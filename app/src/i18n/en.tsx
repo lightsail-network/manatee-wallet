@@ -41,9 +41,9 @@ export const en = {
     namesArePublic: 'Names are public on the Stellar network.',
     nameTooLong: 'That name is too long: 20 plain letters or digits at most, fewer with accents or emoji.',
     nameEmpty: 'Enter a name.',
-    supportedHeading: 'Use one of these instead',
-    // By where the passkey is saved, not by browser; only what has been tested to work.
-    supported: ['iCloud Keychain, in Safari or Chrome', '1Password'],
+    supportedHeading: 'Tested and working',
+    // Device: browser, with where the passkey is saved. Only what has been tested to work.
+    supported: ['iPhone, Mac: Safari or Chrome, with iCloud Keychain or 1Password', 'Android: Chrome, with Google Password Manager', 'Windows: Chrome, with Google Password Manager'],
     copyLink: 'Copy link to Manatee Wallet',
     linkCopied: 'Link copied',
     settingUpFeeAccount: 'Setting up fee account',
@@ -84,8 +84,8 @@ export const en = {
     title: 'This browser is not supported',
     before: 'Manatee Wallet cannot create or open a wallet here.',
     afterCreateTitle: 'This passkey cannot be used',
-    afterCreate: 'Where it was saved cannot give the wallet what it needs, so no wallet was made. Create it again and save it in another password manager, such as iCloud Keychain or 1Password.',
-    afterJoin: 'Where it was saved cannot give the wallet what it needs. Create it again and save it in another password manager, such as iCloud Keychain or 1Password.',
+    afterCreate: 'Where it was saved cannot give the wallet what it needs, so no wallet was made. Create it again and save it in another password manager.',
+    afterJoin: 'Where it was saved cannot give the wallet what it needs. Create it again and save it in another password manager.',
     network: 'Manatee Wallet is not available on this network yet.',
   },
 
@@ -415,7 +415,7 @@ export const en = {
     added: (name: string) => `${name} added`,
     addedLead: 'It can now open this wallet on its own.',
     unsupportedTitle: 'This passkey cannot be used',
-    unsupportedLead: 'Where it was saved cannot give the wallet what it needs, so nothing was added. Create it again and save it in another password manager, such as iCloud Keychain or 1Password.',
+    unsupportedLead: 'Where it was saved cannot give the wallet what it needs, so nothing was added. Create it again and save it in another password manager.',
     trySomewhereElse: 'Try somewhere else',
   },
 

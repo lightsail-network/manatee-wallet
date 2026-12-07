@@ -15,6 +15,7 @@ import { StoppedActions } from './StoppedActions';
 import { usePrepared } from '../../app/usePrepared';
 import { PreparationProblem } from '../../app/PreparationProblem';
 import { passkeysOf } from './levels';
+import { SupportedList } from '../onboarding/SupportedList';
 
 type Phase = 'choose' | 'name' | 'creating' | 'confirm' | 'progress' | 'done' | 'unsupported';
 
@@ -274,6 +275,7 @@ export function AddPasskey() {
           <section>
             <Title>{m.addPasskey.unsupportedTitle}</Title>
             <p className="lead">{m.addPasskey.unsupportedLead}</p>
+            <SupportedList copyLink={false} />
             <div className="stack">
               <button className="btn" type="button" onClick={() => setPhase('name')}>
                 {m.addPasskey.trySomewhereElse}

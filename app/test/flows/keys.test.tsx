@@ -104,8 +104,9 @@ describe('joining with a passkey that cannot be used', () => {
     await tapPasskey();
     await heading('This passkey cannot be used');
     expect(
-      screen.getByText('Where it was saved cannot give the wallet what it needs. Create it again and save it in another password manager, such as iCloud Keychain or 1Password.'),
+      screen.getByText('Where it was saved cannot give the wallet what it needs. Create it again and save it in another password manager.'),
     ).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Tested and working' })).toBeTruthy();
   });
 });
 

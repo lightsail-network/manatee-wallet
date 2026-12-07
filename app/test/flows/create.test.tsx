@@ -5,6 +5,8 @@ import { xlm } from '../../src/lib/amount';
 import { FIRST_RECOVERY_CODE, NEW_RECOVERY_CODE } from '../../src/wallet/mock/fixtures';
 import { click, heading, renderApp, tapPasskey, type } from '../renderApp';
 
+const TESTED = ['iPhone, Mac: Safari or Chrome, with iCloud Keychain or 1Password', 'Android: Chrome, with Google Password Manager', 'Windows: Chrome, with Google Password Manager'];
+
 describe('creating a wallet', () => {
   it('shows real BIP-39 recovery codes', () => {
     expect(checkRecoveryCode(FIRST_RECOVERY_CODE.join(' ')).valid).toBe(true);
@@ -110,8 +112,9 @@ describe('creating a wallet', () => {
     const first = renderApp('/create', { flags: { environmentSupported: false } });
     await heading('This browser is not supported');
     expect(screen.getByText('Manatee Wallet cannot create or open a wallet here.')).toBeTruthy();
-    // By password manager, and only the tested ones.
-    expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['iCloud Keychain, in Safari or Chrome', '1Password']);
+    // Device, browser and password manager, and only the tested ones.
+    expect(screen.getByRole('heading', { name: 'Tested and working' })).toBeTruthy();
+    expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual(TESTED);
     first.unmount();
 
     renderApp('/create', { flags: { prfAfterCreate: false } });
@@ -123,8 +126,9 @@ describe('creating a wallet', () => {
     // The browser is fine: where the passkey was saved is not.
     await heading('This passkey cannot be used');
     expect(
-      screen.getByText('Where it was saved cannot give the wallet what it needs, so no wallet was made. Create it again and save it in another password manager, such as iCloud Keychain or 1Password.'),
+      screen.getByText('Where it was saved cannot give the wallet what it needs, so no wallet was made. Create it again and save it in another password manager.'),
     ).toBeTruthy();
+    expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual(TESTED);
     expect(screen.queryByText(/browser/i)).toBeNull();
   });
 

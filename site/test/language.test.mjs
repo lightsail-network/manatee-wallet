@@ -36,8 +36,8 @@ test('only the English page loads it, in <head>; both keep the hreflang alternat
   }
 });
 
-test('the supported list names tested password managers only', () => {
-  assert.deepEqual(COPY.en.supported, ['iCloud Keychain, in Safari or Chrome', '1Password']);
-  assert.deepEqual(COPY.zh.supported, ['iCloud 钥匙串（Safari 或 Chrome）', '1Password']);
-  for (const html of [page(COPY.en), page(COPY.zh)]) assert.doesNotMatch(html, /Google Password Manager|Google 密码管理器|Windows Hello/);
+test('the supported list names tested setups only', () => {
+  assert.deepEqual(COPY.en.supported, ['iPhone, Mac: Safari or Chrome, with iCloud Keychain or 1Password', 'Android: Chrome, with Google Password Manager', 'Windows: Chrome, with Google Password Manager']);
+  assert.deepEqual(COPY.zh.supported, ['iPhone、Mac：Safari 或 Chrome + iCloud 钥匙串或 1Password', '安卓：Chrome + Google 密码管理器', 'Windows：Chrome + Google 密码管理器']);
+  for (const html of [page(COPY.en), page(COPY.zh)]) assert.doesNotMatch(html, /Windows Hello/);
 });

@@ -35,6 +35,7 @@ export function Unsupported() {
             {/* The browser is fine: where the passkey was saved gives no PRF. */}
             <Title>{m.unsupported.afterCreateTitle}</Title>
             <p className="lead">{after === 'join' ? m.unsupported.afterJoin : m.unsupported.afterCreate}</p>
+            <SupportedList />
           </>
         ) : (
           <>

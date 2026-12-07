@@ -1,8 +1,8 @@
 import { CopyButton } from '../../design/components';
 import { useMessages } from '../../i18n';
 
-/** The password managers that work, and a way to take the link elsewhere. */
-export function SupportedList() {
+/** The tested setups that work, and (unless signed in) a way to take the link elsewhere. */
+export function SupportedList({ copyLink = true }: { copyLink?: boolean }) {
   const m = useMessages();
   return (
     <>
@@ -16,9 +16,11 @@ export function SupportedList() {
           ))}
         </ul>
       </section>
-      <div className="stack">
-        <CopyButton className="btn" text={location.origin} label={m.common.copyLink} copiedLabel={m.common.linkCopied} />
-      </div>
+      {copyLink && (
+        <div className="stack">
+          <CopyButton className="btn" text={location.origin} label={m.common.copyLink} copiedLabel={m.common.linkCopied} />
+        </div>
+      )}
     </>
   );
 }
