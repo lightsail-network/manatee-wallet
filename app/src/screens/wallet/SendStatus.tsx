@@ -1,0 +1,193 @@
+import { useEffect, useRef, useState } from 'react';
+import { Link, Navigate } from 'react-router';
+import { shortAddress } from '../../lib/address';
+import { Brand, NetworkProblem, ResultMark, Screen, Sea, Shore, Title } from '../../design/components';
+import { useFormatXlm, useMessages } from '../../i18n';
+import { useWalletService } from '../../wallet/context';
+import { isNetworkUnavailable } from '../../wallet/errors';
+import type { SubmissionOutcome, SubmissionTicket } from '../../wallet/types';
+import { explorerTx, PATHS } from '../../app/paths';
+import { useNetworkId } from '../../app/network';
+import { usePage } from '../../app/usePage';
+import { useOnce } from '../../app/useOnce';
+import { useSendFlow } from './sendFlow';
+
+type Phase =
+  | { kind: 'loading' }
+  | { kind: 'sending' }
+  | { kind: 'sent'; outcome: Extract<SubmissionOutcome, { status: 'confirmed' }> }
+  | { kind: 'no-answer' }
+  | { kind: 'expired' }
+  | { kind: 'failed' }
+  | { kind: 'not-found' }
+  | { kind: 'unavailable' };
+
+/**
+ * Sending, then sent, or one of the ways it can fail. Works from the ticket
+ * alone, so after a reload it picks up the stored submission.
+ */
+export function SendStatus() {
+  const m = useMessages();
+  const fmt = useFormatXlm();
+  const service = useWalletService();
+  const flow = useSendFlow();
+  const network = useNetworkId();
+  const [ticket, setTicket] = useState<SubmissionTicket | null>(flow.result?.kind === 'ticket' ? flow.result.ticket : null);
+  const [phase, setPhase] = useState<Phase>(flow.result?.kind === 'new-account-minimum' ? { kind: 'not-found' } : flow.result ? { kind: 'sending' } : { kind: 'loading' });
+  const [attempt, setAttempt] = useState(0);
+  const [missing, setMissing] = useState(false);
+  const titles = {
+    loading: m.status.sending,
+    sending: m.status.sending,
+    sent: m.status.sent,
+    'no-answer': m.status.notConfirmed,
+    expired: m.status.notSent,
+    failed: m.status.notSent,
+    'not-found': m.status.notSent,
+    unavailable: m.status.sending,
+  };
+  usePage(titles[phase.kind], phase.kind);
+
+  // After a reload there is no send in memory: the stored submission says what it was.
+  useOnce(() => {
+    // Sent: the form and its review are done with; Back finds an empty form.
+    if (flow.result?.kind === 'ticket') {
+      flow.setReview(null);
+      flow.setDraft(null);
+    }
+    if (flow.result) return;
+    void service.getPendingSubmission().then((stored) => {
+      if (stored?.kind === 'send') {
+        setTicket(stored);
+        setPhase({ kind: 'sending' });
+      } else {
+        setMissing(true);
+      }
+    });
+  });
+
+  // One wait per attempt, kept across StrictMode's double effects.
+  const pending = useRef<{ key: string; promise: Promise<SubmissionOutcome> } | null>(null);
+  useEffect(() => {
+    if (!ticket) return;
+    const key = `${ticket.hash}:${attempt}`;
+    if (pending.current?.key !== key) {
+      pending.current = { key, promise: attempt === 0 ? service.waitForSubmission(ticket) : service.resubmit(ticket) };
+    }
+    let active = true;
+    pending.current.promise.then(
+      (outcome) => {
+        if (!active) return;
+        if (outcome.status === 'confirmed') setPhase({ kind: 'sent', outcome });
+        else setPhase({ kind: outcome.status });
+      },
+      (error: unknown) => {
+        if (active && isNetworkUnavailable(error)) setPhase({ kind: 'unavailable' });
+        else if (active) throw error;
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [ticket, attempt, service]);
+
+  if (missing || (!ticket && phase.kind !== 'loading' && !flow.review)) return <Navigate to={PATHS.send} replace />;
+
+  const to = ticket?.kind === 'send' ? ticket.to : (flow.review?.to ?? '');
+  const amount = ticket?.kind === 'send' ? BigInt(ticket.amount) : (flow.review?.amount ?? 0n);
+  const memoId = ticket?.kind === 'send' ? ticket.memoId : (flow.review?.memoId ?? null);
+  const what = m.status.what(fmt(amount), shortAddress(to));
+  const tryAgain = () => {
+    setPhase({ kind: 'sending' });
+    setAttempt((n) => n + 1);
+  };
+  // Changing the amount starts from the same form, also after a reload.
+  const changeDraft = () => {
+    if (!flow.draft && to) flow.setDraft({ to, amount: fmt(amount, { group: '' }), ...(memoId ? { memoId } : {}) });
+  };
+
+  return (
+    <Screen group="wallet">
+      <Shore>
+        <Brand />
+      </Shore>
+      <Sea>
+        <div aria-live="polite">
+          {phase.kind === 'unavailable' && <NetworkProblem onRetry={tryAgain} />}
+
+          {phase.kind === 'sending' && (
+            <section className="result">
+              <ResultMark kind="wait" />
+              <Title>{m.status.sending}</Title>
+              <p className="what">{what}</p>
+            </section>
+          )}
+
+          {phase.kind === 'sent' && (
+            <section className="result">
+              <ResultMark kind="done" />
+              <Title>{m.status.sent}</Title>
+              <p className="what">{what}</p>
+              <dl className="kv">
+                {memoId !== null && (
+                  <>
+                    <dt>{m.review.memoId}</dt>
+                    <dd>{memoId}</dd>
+                  </>
+                )}
+                <dt>{m.review.networkFee}</dt>
+                <dd>{m.common.amountXlm(fmt(phase.outcome.fee))}</dd>
+                <dt>{m.status.walletBalance}</dt>
+                <dd>{m.common.amountXlm(fmt(phase.outcome.walletAfter))}</dd>
+              </dl>
+              {explorerTx(network, phase.outcome.hash) !== null && (
+                <a className="explorer" href={explorerTx(network, phase.outcome.hash) ?? undefined} target="_blank" rel="noopener noreferrer">
+                  {m.status.explorer}
+                </a>
+              )}
+              <div className="stack">
+                <Link className="btn" to={PATHS.home}>
+                  {m.common.backToHome}
+                </Link>
+              </div>
+            </section>
+          )}
+
+          {(phase.kind === 'not-found' || phase.kind === 'expired' || phase.kind === 'failed') && (
+            <section className="result">
+              <ResultMark kind="bad" />
+              <Title>{m.status.notSent}</Title>
+              <p className="what">{what}</p>
+              <p className="lead">{phase.kind === 'expired' ? m.status.expired : phase.kind === 'failed' ? m.common.refused : m.status.newAccount(shortAddress(to))}</p>
+              <div className="stack">
+                <Link className="btn" to={PATHS.send} onClick={changeDraft}>
+                  {m.status.changeAmount}
+                </Link>
+                <Link className="btn ghost" to={PATHS.home}>
+                  {m.common.backToHome}
+                </Link>
+              </div>
+            </section>
+          )}
+
+          {phase.kind === 'no-answer' && (
+            <section className="result">
+              <ResultMark kind="bad" />
+              <Title>{m.status.notConfirmed}</Title>
+              <p className="what">{what}</p>
+              <p className="lead">{m.status.noAnswer}</p>
+              <div className="stack">
+                <button className="btn" type="button" onClick={tryAgain}>
+                  {m.common.tryAgain}
+                </button>
+                <Link className="btn ghost" to={PATHS.home}>
+                  {m.common.backToHome}
+                </Link>
+              </div>
+            </section>
+          )}
+        </div>
+      </Sea>
+    </Screen>
+  );
+}

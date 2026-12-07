@@ -1,0 +1,91 @@
+/* Additions for the app on top of manatee.css and the three page groups. */
+
+/* Titles take focus on each new screen or step; no ring for that. */
+[data-page-title]:focus { outline: none; }
+
+/* Visually hidden, still read by screen readers. */
+.vh { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* The waiting panel for something that is not a passkey: not a button. */
+.waiting.static { cursor: default; }
+.waiting.static:active { transform: none; }
+.waiting[aria-disabled="true"] { cursor: progress; }
+.waiting[aria-disabled="true"]:active { transform: none; }
+
+/* A button that is working: keeps its place, shows bubbles. */
+.btn[aria-busy="true"] { cursor: progress; }
+
+/* The scanner frame is a button that starts the camera. */
+button.scanner { border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; }
+
+.stack > .link { justify-self: center; }
+
+/* Inline error and status lines under forms keep their place. */
+.form-msg:empty { display: none; }
+
+/* Activity link on home and the explorer link open in a new tab. */
+a[target="_blank"] { text-underline-offset: 4px; }
+
+/* Spacing the design set inline. */
+.stack.or-gap { margin-top: 14px; }
+.hint.show-again { margin-top: 28px; }
+.stack.tight { margin-top: 14px; }
+.field.spaced { margin-top: 28px; }
+.notice.spaced { margin-top: 24px; }
+.para.spaced { margin-top: 18px; }
+.para.after-level { margin-top: 20px; }
+.note.addr-label { margin-top: 22px; }
+.addr.under-label { margin-top: 8px; }
+.acts.under-addr { padding-top: 12px; }
+.copy-under { margin-top: 14px; }
+.hint.first-link { margin-top: 22px; }
+.hint.next-link { margin-top: 8px; }
+.hint.under-min { margin-top: 10px; }
+.hint.under-kv { margin-top: 8px; }
+.network-form { margin-top: 22px; }
+.manatee.small-float { display: block; width: 250px; margin: 8px 0 0 auto; }
+
+/* Chinese: avoid a single character left alone on the last line. */
+:lang(zh) :is(.title, .lead, .error, .hint, .notice, .para, .note) { text-wrap: pretty; }
+
+/* The network's name in the header of testnet and local builds (mainnet shows none). */
+.head-end { display: inline-flex; align-items: center; gap: 10px; flex-wrap: nowrap; }
+.dive.with-network { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.tag.network { white-space: nowrap; }
+/* A narrow header with both the step trail and the network's tag: the trail
+   keeps its pips and its words are read out only, so nothing is cut off. */
+@media (max-width: 460px) {
+  .head-end .trail > span:first-child { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+}
+
+/* Full addresses in the UI font, lined up by layout: every character centred
+   in a cell wide enough for this font's widest capitals (W .86em, M .82em at
+   500), groups of four in columns with a gap that is not a space, the last
+   row starting where the others do. The plain address is the accessible
+   text, kept out of a selection so copying gives the visible characters only. */
+.addr code { display: block; letter-spacing: 0; }
+.addr .addr-text { user-select: none; }
+.addr .cells {
+  --cell: .82em;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, calc(4 * var(--cell)));
+  column-gap: .5em;
+  justify-content: start;
+}
+.addr .group { display: block; white-space: nowrap; }
+.addr .group > span { display: inline-block; width: var(--cell); text-align: center; }
+.addr .group.end { font-weight: 800; }
+:where(.ui-onboarding) .fee-addr .addr .cells, :where(.ui-wallet) .wallet-card .addr .cells { justify-content: center; }
+@media (min-width: 900px) {
+  :where(.ui-onboarding) .two .fee-addr .addr .cells, :where(.ui-wallet) .wallet-card .addr .cells { justify-content: start; }
+}
+
+/* The camera while a QR code is scanned: over the page, the code in the middle. */
+.scan-overlay { position: fixed; inset: 0; z-index: 50; display: grid; grid-template-rows: auto 1fr auto; gap: 16px; padding: 24px var(--side, 22px) 32px; background: var(--floor, #174634); color: var(--on-bed, #f1fbf4); }
+.scan-overlay h2 { font-size: 20px; font-weight: 800; }
+.scan-overlay video { width: 100%; height: 100%; min-height: 0; object-fit: cover; border-radius: 24px; background: #000; }
+.scan-overlay .btn.ghost { color: inherit; box-shadow: inset 0 0 0 2px currentColor; }
+
+/* A checkbox line inside a notice: the explicit yes to a loss it warns about. */
+.notice .check-line { display: flex; align-items: center; gap: 10px; margin-top: 10px; font-weight: 700; }
+.notice .check-line input { width: 20px; height: 20px; accent-color: var(--ink); }

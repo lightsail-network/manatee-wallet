@@ -1,0 +1,130 @@
+import { describe, expect, it } from 'vitest';
+import { xlm } from '../lib/amount';
+import { isContractAddress } from '../lib/address';
+import { localNetwork, MAINNET, networkConfig, selectedNetwork, TESTNET, onDevelopmentHost } from './networks';
+import { parseLocalNetwork } from './localNetwork';
+import testnetDeployment from '../../../contracts/deployments/testnet.json';
+
+describe('network configuration', () => {
+  it('carries the P-256 verifier from spec/formats.md on both networks', () => {
+    expect(MAINNET.contracts.p256Verifier).toBe('CB7HENHJ7NF34I5FFXQK7D5I3WWQRGB5O5XO77D3NXMT7LM7LOKRQ5YR');
+    expect(TESTNET.contracts.p256Verifier).toBe('CCEZKI36QYEIMICPD25KOMEEUSSBAKKGOWBMIFPJR5T7N2SEMKJWVSP6');
+  });
+
+  it('has nothing of ours on mainnet yet', () => {
+    expect(MAINNET.contracts.deployer).toBeNull();
+    expect(MAINNET.contracts.recoveryIndex).toBeNull();
+    expect(MAINNET.contracts.mlDsaVerifier).toBeNull();
+    expect(MAINNET.contracts.accountWasmHash).toBeNull();
+    expect(MAINNET.contracts.knownAccountWasmHashes).toEqual([]);
+  });
+
+  it('carries the testnet deployment, with the deployed account code as the only known one', () => {
+    const { deployer, recoveryIndex, mlDsaVerifier, p256Verifier, nativeToken, accountWasmHash, knownAccountWasmHashes } =
+      TESTNET.contracts;
+    for (const address of [deployer, recoveryIndex, mlDsaVerifier, p256Verifier, nativeToken]) {
+      expect(isContractAddress(address ?? '')).toBe(true);
+    }
+    expect(accountWasmHash).toMatch(/^[0-9a-f]{64}$/);
+    expect(knownAccountWasmHashes).toEqual([accountWasmHash]);
+  });
+
+  it('keeps the money rules in one place', () => {
+    expect(MAINNET.amounts).toEqual({ activationMinimum: xlm(5), feeAccountKeeps: xlm(3), feeRemindBelow: xlm(1) });
+  });
+
+  it('uses mainnet unless the build says otherwise', () => {
+    expect(selectedNetwork().id).toBe('mainnet');
+    expect(networkConfig('testnet').networkPassphrase).toBe('Test SDF Network ; September 2015');
+  });
+
+  it('keeps a development testnet build on localhost under localhost, and nothing else', () => {
+    // The test page is served from http://localhost.
+    expect(location.hostname).toBe('localhost');
+    const local = onDevelopmentHost(TESTNET, true);
+    expect(local.rpId).toBe('localhost');
+    expect(local.origin).toBe(location.origin);
+    expect(local.contracts).toBe(TESTNET.contracts);
+    // A production build keeps the wallet's own site, and so does mainnet in any build.
+    expect(onDevelopmentHost(TESTNET, false)).toBe(TESTNET);
+    expect(onDevelopmentHost(MAINNET, true)).toBe(MAINNET);
+  });
+
+  it('keeps a development build served over https under that host, never a production build or mainnet', () => {
+    const tunnel = { hostname: 'air.folk-iwato.ts.net', protocol: 'https:', origin: 'https://air.folk-iwato.ts.net' };
+    const local = localNetwork(null);
+    for (const config of [TESTNET, local]) {
+      expect(onDevelopmentHost(config, true, tunnel)).toMatchObject({ rpId: 'air.folk-iwato.ts.net', origin: 'https://air.folk-iwato.ts.net', contracts: config.contracts });
+      expect(onDevelopmentHost(config, false, tunnel)).toBe(config);
+      // Plain http from another host: not a secure context, left alone.
+      expect(onDevelopmentHost(config, true, { hostname: '192.168.1.5', protocol: 'http:', origin: 'http://192.168.1.5:5173' })).toBe(config);
+    }
+    expect(onDevelopmentHost(MAINNET, true, tunnel)).toBe(MAINNET);
+    expect(onDevelopmentHost(MAINNET, false, tunnel)).toBe(MAINNET);
+  });
+
+  it('carries the native token of each network', () => {
+    expect(MAINNET.contracts.nativeToken).toBe('CAS3J7GYLGXMF6TDJBBYYSE3HQ6BBSMLNUQ34T6TZMYMW2EVH34XOWMA');
+    expect(TESTNET.contracts.nativeToken).toBe('CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC');
+    expect(TESTNET.rpcUrl).toBe('https://soroban-testnet.stellar.org');
+  });
+
+  it('reads a local network file of the agreed shape, and refuses anything else', () => {
+    const file = {
+      rpcUrl: 'http://localhost:8121/rpc',
+      networkPassphrase: 'Standalone Network ; February 2017',
+      friendbotUrl: 'http://localhost:8121/friendbot',
+      nativeToken: 'C0',
+      contracts: { deployer: 'C1', recoveryIndex: 'C2', mlDsaVerifier: 'C3', p256Verifier: 'C4', accountWasmHash: 'ab' },
+      fixtures: { thresholdPolicy: 'C5' },
+    };
+    const parsed = parseLocalNetwork(file);
+    expect(parsed).toEqual(file);
+    const local = localNetwork(parsed);
+    expect(local.contracts.deployer).toBe('C1');
+    expect(local.contracts.nativeToken).toBe('C0');
+    expect(local.contracts.knownAccountWasmHashes).toEqual(['ab']);
+    expect(local.rpcUrl).toBe('http://localhost:8121/rpc');
+    expect(local.friendbotUrl).toBe('http://localhost:8121/friendbot');
+    expect(local.fixtures.thresholdPolicy).toBe('C5');
+    expect(local.rpId).toBe('localhost');
+    expect(local.origin).toBe(location.hostname === 'localhost' ? location.origin : 'http://localhost:5173');
+    const { friendbotUrl: _f, nativeToken: _n, fixtures: _x, ...older } = file;
+    expect(parseLocalNetwork(older)).toEqual({ ...older, friendbotUrl: null, nativeToken: null, fixtures: { thresholdPolicy: null } });
+    expect(parseLocalNetwork({ ...file, nativeToken: 7 })).toBeNull();
+    expect(parseLocalNetwork({ ...file, contracts: { ...file.contracts, deployer: 5 } })).toBeNull();
+    expect(parseLocalNetwork(null)).toBeNull();
+    expect(localNetwork(null).contracts.deployer).toBeNull();
+  });
+});
+
+describe('passkey algorithms per network', () => {
+  it('offers ML-DSA only where both of its contracts are', async () => {
+    const { offeredPasskeyAlgorithmsFor: passkeyAlgorithmsFor } = await import('../wallet/real/chainConfig');
+    expect(passkeyAlgorithmsFor(MAINNET)).toEqual([-7]);
+    expect(passkeyAlgorithmsFor(TESTNET)).toEqual([-50, -49, -48, -7]);
+    const file = { rpcUrl: 'http://localhost:8121/rpc', networkPassphrase: 'Standalone Network ; February 2017', contracts: { deployer: 'D', recoveryIndex: 'R', mlDsaVerifier: 'M', p256Verifier: 'P', accountWasmHash: 'abcd' } };
+    expect(passkeyAlgorithmsFor(localNetwork(parseLocalNetwork(file)))).toEqual([-7]);
+    expect(passkeyAlgorithmsFor(localNetwork(parseLocalNetwork({ ...file, contracts: { ...file.contracts, mlDsaPasskeyVerifier: 'V' } })))).toEqual([-7]);
+    expect(passkeyAlgorithmsFor(localNetwork(parseLocalNetwork({ ...file, contracts: { ...file.contracts, mlDsaPasskeyVerifier: 'V', keyRegistry: 'K' } })))).toEqual([-50, -49, -48, -7]);
+    expect(parseLocalNetwork({ ...file, contracts: { ...file.contracts, keyRegistry: 7 } })).toBeNull();
+  });
+});
+
+describe('the testnet deployment', () => {
+  it('is the one in contracts/deployments/testnet.json', () => {
+    const deployed = testnetDeployment as { contracts: Record<string, { address: string }>; accountWasmHash?: string };
+    const c = deployed.contracts;
+    expect(TESTNET.contracts).toMatchObject({
+      deployer: c['deployer']?.address,
+      recoveryIndex: c['recoveryIndex']?.address,
+      mlDsaVerifier: c['mlDsaVerifier']?.address,
+      p256Verifier: c['p256Verifier']?.address,
+      mlDsaPasskeyVerifier: c['mlDsaPasskeyVerifier']?.address,
+      keyRegistry: c['keyRegistry']?.address,
+    });
+    expect(TESTNET.contracts.accountWasmHash).toBe(deployed.accountWasmHash);
+    // Old testnet wallets are gone: only the account code deployed now is known.
+    expect(TESTNET.contracts.knownAccountWasmHashes).toEqual([TESTNET.contracts.accountWasmHash]);
+  });
+});

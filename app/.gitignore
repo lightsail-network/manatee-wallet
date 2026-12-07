@@ -1,0 +1,11 @@
+node_modules/
+dist/
+*.tsbuildinfo
+# Written by the local network script; addresses of a throwaway network.
+local-network.json
+# Playwright output
+test-results/
+playwright-report/
+dist-e2e/
+dist-real/
+dist-testnet/

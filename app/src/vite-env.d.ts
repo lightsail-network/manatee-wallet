@@ -1,0 +1,26 @@
+/// <reference types="vite/client" />
+
+interface ImportMetaEnv {
+  /** mainnet (default), testnet or local. See src/config/networks.ts. */
+  readonly VITE_NETWORK?: string;
+  /** mock (default) or real. See src/wallet/index.ts. */
+  readonly VITE_WALLET?: string;
+}
+
+interface ImportMeta {
+  readonly env: ImportMetaEnv;
+}
+
+/** The wallet this build runs against, chosen in vite.config.ts: never the mock in a production build. */
+declare module 'virtual:manatee-wallet' {
+  import type { NetworkConfig } from './config/networks';
+  import type { QrScanner } from './device/scanner';
+  import type { WalletService } from './wallet/WalletService';
+  export function createWallet(network: NetworkConfig): { wallet: WalletService; scanner: QrScanner };
+}
+
+/** app/local-network.json in development builds and tests; null in every other build. */
+declare module 'virtual:manatee-local-network' {
+  const file: unknown;
+  export default file;
+}

@@ -1,0 +1,321 @@
+/* Manatee Wallet, direction A "Shallows".
+   Every page is a cross-section of a shallow sea: shore on top, water in the
+   middle, seagrass bed at the bottom. Everyday screens live in the water.
+   Key and settings screens live on the seagrass bed.
+
+   This file holds the tokens and the shared components. Page-specific styles
+   go in the page's own stylesheet. */
+
+@font-face { font-family: "M PLUS Rounded 1c"; font-weight: 400; font-display: swap; src: url("../fonts/mplus-rounded-1c-400.woff2") format("woff2"); }
+@font-face { font-family: "M PLUS Rounded 1c"; font-weight: 500; font-display: swap; src: url("../fonts/mplus-rounded-1c-500.woff2") format("woff2"); }
+@font-face { font-family: "M PLUS Rounded 1c"; font-weight: 700; font-display: swap; src: url("../fonts/mplus-rounded-1c-700.woff2") format("woff2"); }
+@font-face { font-family: "M PLUS Rounded 1c"; font-weight: 800; font-display: swap; src: url("../fonts/mplus-rounded-1c-800.woff2") format("woff2"); }
+
+/* M PLUS Rounded draws the ellipsis as raised dots, which reads oddly inside a
+   shortened address (GABC…91XQ). Take that one character from a system font. */
+@font-face { font-family: "Baseline Ellipsis"; src: local("Helvetica Neue"), local("Arial"), local("Roboto"); unicode-range: U+2026; }
+
+:root {
+  --sand: #f7eedc;
+  --surface: #c9eee7;      /* water near the surface */
+  --water: #93d6cd;        /* water further down */
+  --ink: #0f4c5c;          /* text in the water */
+  --ink-soft: #1c5866;     /* secondary text in the water */
+  --bed: #225e47;          /* seagrass bed (darkened 2026-12-06 for WCAG AA contrast) */
+  --bed-light: #4a9474;
+  --on-bed: #f1fbf4;       /* text on the bed */
+  --on-bed-soft: #d5eede;
+  --sun: #ffd35c;          /* focus rings, "on" states, warnings */
+  --coral: #8f2638;        /* errors only */
+  --foam: #ffffff;
+  /* The waterline and the seagrass edge as repeating tiles, so they keep
+     their shape at any width. See .surf and .grass-edge below. */
+  --tile-surf: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='216' height='24' viewBox='0 0 216 24'%3E%3Cpath fill='%23c9eee7' d='M0 24V12c36-10 72-10 108 0s72 10 108 0v12z'/%3E%3Cpath fill='none' stroke='%23fff' stroke-opacity='.75' stroke-width='2.5' d='M0 12c36-10 72-10 108 0s72 10 108 0'/%3E%3C/svg%3E");
+  --tile-grass: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='430' height='64' viewBox='0 0 430 64'%3E%3Cg fill='none' stroke='%234a9474' stroke-width='9' stroke-linecap='round'%3E%3Cpath d='M20 70Q24 40 14 12'/%3E%3Cpath d='M64 70Q60 44 70 20'/%3E%3Cpath d='M110 70Q114 38 104 8'/%3E%3Cpath d='M156 70Q152 46 162 24'/%3E%3Cpath d='M202 70Q206 40 196 14'/%3E%3Cpath d='M248 70Q244 44 254 18'/%3E%3Cpath d='M294 70Q298 38 288 10'/%3E%3Cpath d='M340 70Q336 46 346 22'/%3E%3Cpath d='M386 70Q390 40 380 12'/%3E%3Cpath d='M424 70Q420 46 428 26'/%3E%3C/g%3E%3Cg fill='none' stroke='%23225e47' stroke-width='11' stroke-linecap='round'%3E%3Cpath d='M6 70Q4 52 12 38'/%3E%3Cpath d='M40 70Q44 48 36 28'/%3E%3Cpath d='M86 70Q84 54 92 40'/%3E%3Cpath d='M132 70Q136 50 128 32'/%3E%3Cpath d='M178 70Q176 54 184 42'/%3E%3Cpath d='M224 70Q228 48 220 30'/%3E%3Cpath d='M270 70Q268 54 276 38'/%3E%3Cpath d='M316 70Q320 50 312 34'/%3E%3Cpath d='M362 70Q360 54 368 40'/%3E%3Cpath d='M406 70Q410 50 402 30'/%3E%3C/g%3E%3C/svg%3E");
+  /* Latin from M PLUS Rounded 1c; Chinese, until a CJK web font is chosen,
+     from the system's own fonts. */
+  --font: "Baseline Ellipsis", "M PLUS Rounded 1c", ui-rounded, "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Sans SC", system-ui, sans-serif;
+}
+
+/* Type scale: 13, 14, 15, 17 (body), 20, 28, 40, 56 */
+
+* { box-sizing: border-box; }
+html { background: var(--sand); }
+body { margin: 0; color: var(--ink); font: 400 17px/1.5 var(--font); -webkit-font-smoothing: antialiased; }
+h1, h2, h3, p, dl, dd, ol, ul { margin: 0; }
+a { color: inherit; text-underline-offset: 4px; }
+button, input, textarea, select { font: inherit; color: inherit; }
+code { font: inherit; letter-spacing: .04em; }
+:focus-visible { outline: 3px solid var(--sun); outline-offset: 3px; border-radius: 6px; }
+[hidden] { display: none !important; }
+
+/* ---------- Page frame ---------- */
+
+.app { max-width: 430px; margin: 0 auto; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; position: relative; overflow: hidden; }
+
+/* Shore: the sand strip at the top of water pages */
+.shore { min-height: 60px; padding: 18px 22px 44px; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.brand { font-size: 20px; font-weight: 800; letter-spacing: .01em; text-decoration: none; }
+.shore a:not(.brand) { font-size: 15px; font-weight: 500; }
+.back { display: inline-flex; align-items: center; gap: 8px; font-size: 17px; font-weight: 500; text-decoration: none; }
+.back svg { width: 9px; height: 16px; }
+
+/* Sea: the water body. Add .to-bed when a .bed follows it on the same page */
+.sea { position: relative; flex: 1; padding: 8px 22px 40px; background: linear-gradient(var(--surface), var(--water) 60%); }
+.sea.to-bed { flex: none; padding-bottom: 108px; }
+.waterline { position: absolute; left: 0; top: -22px; width: 100%; height: 24px; display: block; }
+
+/* Bed: the seagrass floor. Dark surface, light text */
+.bed { position: relative; flex: 1; background: var(--bed); color: var(--on-bed); padding: 30px 22px 40px; }
+.grass { position: absolute; left: 0; top: -62px; width: 100%; height: 64px; display: block; pointer-events: none; }
+
+/* Dive: the strip of water above a full-page bed (settings and key pages) */
+.dive { background: linear-gradient(var(--surface), var(--water)); padding: 18px 22px 88px; }
+
+/* ---------- Text ---------- */
+
+.title { font-size: 28px; font-weight: 800; line-height: 1.2; }
+.lead { margin-top: 10px; font-size: 17px; max-width: 34em; }
+.small { font-size: 14px; }
+.soft { color: var(--ink-soft); }
+.bed .soft { color: var(--on-bed-soft); }
+.section { margin-top: 32px; }
+.section > h2 { font-size: 15px; font-weight: 700; margin-bottom: 10px; }
+.steps { font-size: 14px; font-weight: 700; color: var(--ink-soft); margin-bottom: 8px; }
+.bed .steps { color: var(--on-bed-soft); }
+
+/* ---------- Buttons and links ---------- */
+
+.btn { display: block; width: 100%; padding: 15px 18px; border: 0; border-radius: 999px; background: var(--ink); color: var(--foam); font: 700 18px/1.3 var(--font); text-align: center; text-decoration: none; cursor: pointer; }
+.btn.quiet { background: var(--foam); color: var(--ink); }
+.btn.ghost { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink); }
+.bed .btn { background: var(--foam); color: var(--ink); }
+.bed .btn.ghost { background: transparent; color: var(--on-bed); box-shadow: inset 0 0 0 1.5px var(--on-bed); }
+.btn[disabled], .btn[aria-disabled="true"] { opacity: .45; cursor: default; }
+.btn:focus-visible { border-radius: 999px; }
+.actions { display: flex; gap: 12px; margin-top: 26px; }
+.actions .btn { flex: 1; }
+.stack { display: grid; gap: 12px; margin-top: 26px; }
+.link { background: none; border: 0; padding: 4px 0; font-size: 15px; font-weight: 500; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+
+/* ---------- Forms ---------- */
+
+.field { display: grid; gap: 6px; margin-top: 18px; }
+.field > label { font-size: 15px; font-weight: 700; }
+.input { width: 100%; padding: 14px 16px; border: 0; border-radius: 18px; background: rgba(255,255,255,.78); color: var(--ink); font: 500 17px/1.4 var(--font); }
+.input::placeholder { color: rgba(15,76,92,.75); }
+.input:focus-visible { outline: 3px solid var(--sun); outline-offset: 2px; border-radius: 18px; }
+textarea.input { resize: vertical; min-height: 96px; }
+.hint { font-size: 14px; color: var(--ink-soft); }
+.error { font-size: 14px; font-weight: 700; color: var(--coral); }
+.bed .input { background: rgba(241,251,244,.12); color: var(--on-bed); }
+.bed .input::placeholder { color: rgba(241,251,244,.6); }
+.bed .hint { color: var(--on-bed-soft); }
+.bed .error { color: var(--sun); }
+
+/* ---------- Notices ---------- */
+
+.notice { margin-top: 18px; padding: 14px 16px; border-radius: 18px; background: rgba(255,255,255,.6); font-size: 15px; }
+.notice b { display: block; }
+.notice.warn { background: var(--sun); color: var(--ink); }
+.bed .notice { background: rgba(241,251,244,.12); }
+.bed .notice.warn { background: var(--sun); color: var(--ink); }
+
+/* ---------- Addresses, QR codes, recovery words ---------- */
+
+.addr { margin-top: 12px; padding: 14px 16px; border-radius: 18px; background: rgba(255,255,255,.72); font-size: 16px; font-weight: 500; letter-spacing: .04em; overflow-wrap: anywhere; }
+.bed .addr { background: rgba(241,251,244,.12); }
+.qr { width: 196px; aspect-ratio: 1; margin: 18px auto 0; padding: 14px; border-radius: 22px; background: var(--foam); }
+.qr svg { display: block; width: 100%; height: 100%; }
+
+.words { list-style: none; padding: 0; margin-top: 18px; display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; counter-reset: word; }
+.words li { counter-increment: word; display: flex; align-items: baseline; gap: 10px; padding: 10px 14px; border-radius: 14px; background: rgba(255,255,255,.72); font-weight: 700; }
+.words li::before { content: counter(word); min-width: 1.4em; text-align: right; font-size: 13px; font-weight: 500; color: var(--ink-soft); }
+.bed .words li { background: rgba(241,251,244,.12); }
+.bed .words li::before { color: var(--on-bed-soft); }
+
+/* Key-value pairs on review screens */
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 10px 16px; margin-top: 18px; }
+.kv dt { color: var(--ink-soft); }
+.kv dd { text-align: right; font-weight: 700; overflow-wrap: anywhere; }
+.bed .kv dt { color: var(--on-bed-soft); }
+
+/* ---------- Lists and rows ---------- */
+
+.row { display: flex; align-items: center; gap: 12px; padding: 10px 0; }
+.bubble { flex: none; width: 38px; height: 38px; border-radius: 50%; background: rgba(255,255,255,.72); display: grid; place-items: center; font-weight: 700; font-size: 20px; line-height: 1; }
+.row .what { flex: 1; min-width: 0; }
+.row .what b { display: block; font-size: 16px; font-variant-numeric: tabular-nums; }
+.row .what span, .row time { font-size: 13px; color: var(--ink-soft); }
+
+.list .item { display: flex; align-items: baseline; gap: 12px; padding: 13px 0; border-top: 1.5px dashed rgba(15,76,92,.22); }
+.list .item:first-child { border-top: 0; padding-top: 4px; }
+.list .item .what { flex: 1; min-width: 0; }
+.list .item .value { display: block; font-size: 13px; color: var(--ink-soft); overflow-wrap: anywhere; }
+.bed .list .item { border-top-color: rgba(241,251,244,.26); }
+.bed .list .item .value { color: var(--on-bed-soft); }
+
+/* A whole row that navigates somewhere */
+.more { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 18px; padding-top: 16px; border-top: 1.5px dashed rgba(15,76,92,.22); text-decoration: none; }
+.more svg { width: 9px; height: 16px; flex: none; }
+.bed .more { border-top-color: rgba(241,251,244,.3); }
+
+/* ---------- Bed components: cards, tags, switches ---------- */
+
+.card { background: rgba(241,251,244,.1); border-radius: 22px; padding: 16px 18px; }
+.card + .card { margin-top: 12px; }
+.card .head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.card .name { font-size: 18px; }
+.card .here { display: block; font-size: 13px; color: var(--on-bed-soft); }
+.opt { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 14px; padding-top: 14px; border-top: 1.5px dashed rgba(241,251,244,.26); }
+.opt .hint { display: block; }
+.acts { display: flex; gap: 22px; padding-top: 10px; }
+
+.tag { flex: none; font-size: 13px; font-weight: 700; line-height: 1.5; padding: 3px 12px; border-radius: 999px; background: rgba(15,76,92,.1); color: var(--ink); }
+.bed .tag { background: rgba(241,251,244,.08); color: var(--on-bed); }
+.tag.strong, .bed .tag.strong { background: var(--sun); color: var(--ink); }
+
+.switch { flex: none; width: 54px; height: 32px; border: 0; border-radius: 999px; background: rgba(15,76,92,.25); position: relative; cursor: pointer; }
+.switch::after { content: ""; position: absolute; left: 4px; top: 4px; width: 24px; height: 24px; border-radius: 50%; background: var(--foam); transition: transform .18s; }
+.bed .switch { background: rgba(241,251,244,.3); }
+.bed .switch::after { background: var(--on-bed); }
+.switch[aria-checked="true"], .bed .switch[aria-checked="true"] { background: var(--sun); }
+.switch[aria-checked="true"]::after, .bed .switch[aria-checked="true"]::after { transform: translateX(22px); background: var(--ink); }
+.switch:focus-visible { border-radius: 999px; }
+
+/* Tiled edges for full-width bands. The landing page uses them at every
+   width; the app switches to them from 900 px up (see Desktop below), where
+   the stretched SVG parts would lose their shape.
+     <div class="surf" aria-hidden="true"></div>        top edge of a water band
+     <div class="grass-edge" aria-hidden="true"></div>  top edge of a bed band
+   The band needs position: relative. */
+.surf { position: absolute; left: 0; right: 0; top: -22px; height: 24px; pointer-events: none; background: var(--tile-surf) 0 0 / 216px 24px repeat-x; }
+.grass-edge { position: absolute; left: 0; right: 0; top: -62px; height: 64px; pointer-events: none; background: var(--tile-grass) 0 100% / 430px 64px repeat-x; }
+
+/* ---------- Bottom sheet ---------- */
+
+.sheet-backdrop { position: fixed; inset: 0; z-index: 20; display: none; align-items: flex-end; justify-content: center; background: rgba(15,76,92,.45); }
+.sheet-backdrop.open { display: flex; }
+.sheet { width: 100%; max-width: 430px; padding: 24px 22px 28px; border-radius: 28px 28px 0 0; background: var(--sand); color: var(--ink); }
+.sheet h2 { font-size: 20px; font-weight: 800; }
+
+/* ---------- Waiting ---------- */
+
+.bubbles { display: inline-flex; gap: 6px; vertical-align: middle; }
+.bubbles i { width: 10px; height: 10px; border-radius: 50%; border: 2px solid currentColor; animation: bubble 1.6s ease-in-out infinite; }
+.bubbles i:nth-child(2) { animation-delay: .25s; }
+.bubbles i:nth-child(3) { animation-delay: .5s; }
+@keyframes bubble { 0%, 100% { transform: translateY(0); opacity: .5; } 50% { transform: translateY(-6px); opacity: 1; } }
+
+/* Waiting panel: something outside the page has to happen before the flow
+   goes on. A <button> or <a>.
+
+   The passkey confirmation is this panel with the key, "Confirm with your
+   passkey" and the Face ID line, so the wording is the same everywhere. Our
+   own waiting state, never an imitation of the system dialog. Start it with
+   a button labelled "Confirm with passkey". A .tap line asks for a tap when
+   one is needed.
+
+   Other waits use the same panel without the key, written out:
+
+     <button class="waiting" type="button">
+       <span class="bubbles" aria-hidden="true"><i></i><i></i><i></i></span>
+       <b>Waiting for your other device</b>
+       <span class="line">Keep this page open.</span>
+     </button> */
+.waiting { display: grid; justify-items: center; gap: 4px; width: 100%; margin-top: 26px; padding: 26px 20px 14px; border: 0; border-radius: 28px; background: rgba(255,255,255,.6); color: var(--ink); font: inherit; text-align: center; text-decoration: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.waiting > .bubbles { gap: 9px; margin: 6px 0 14px; }
+.waiting > .bubbles i { width: 14px; height: 14px; border-width: 2.5px; }
+.waiting .ring { position: relative; width: 92px; height: 92px; margin-bottom: 12px; border-radius: 50%; display: grid; place-items: center; background: rgba(255,255,255,.75); box-shadow: inset 0 0 0 8px rgba(255,255,255,.5); }
+.waiting .ring svg { width: 42px; height: 42px; }
+.waiting .ring .bubbles { position: absolute; top: -8px; right: -2px; flex-direction: column-reverse; gap: 4px; }
+.waiting .ring .bubbles i { width: 8px; height: 8px; }
+.waiting .ring .bubbles i:nth-child(2) { width: 11px; height: 11px; margin-left: 9px; }
+.waiting .ring .bubbles i:nth-child(3) { width: 6px; height: 6px; margin-left: -3px; }
+.waiting b { font-size: 20px; font-weight: 800; line-height: 1.3; }
+.waiting .line { max-width: 22em; font-size: 15px; color: var(--ink-soft); }
+.waiting .tap { align-self: stretch; margin-top: 14px; padding-top: 10px; border-top: 1.5px dashed rgba(15,76,92,.22); font-size: 13px; color: var(--ink-soft); }
+.waiting:focus-visible { border-radius: 28px; }
+.waiting:active { transform: scale(.985); }
+.bed .waiting { background: rgba(241,251,244,.1); color: var(--on-bed); }
+.bed .waiting .ring { background: rgba(241,251,244,.16); box-shadow: inset 0 0 0 8px rgba(241,251,244,.08); }
+.bed .waiting .line, .bed .waiting .tap { color: var(--on-bed-soft); }
+.bed .waiting .tap { border-top-color: rgba(241,251,244,.26); }
+.sheet .waiting { background: rgba(15,76,92,.07); color: var(--ink); }
+.sheet .waiting .ring { background: var(--foam); box-shadow: none; }
+.sheet .waiting .line, .sheet .waiting .tap { color: var(--ink-soft); }
+.sheet .waiting .tap { border-top-color: rgba(15,76,92,.22); }
+
+/* Progress checklist: add .done (ticked) or .now (sun) to each li. Put the
+   waiting bubbles after the text of the step that is running. */
+.checklist { list-style: none; padding: 0; margin-top: 18px; display: grid; gap: 12px; }
+.checklist li { display: flex; align-items: center; gap: 12px; color: var(--ink-soft); }
+.checklist li::before { content: ""; flex: none; width: 22px; height: 22px; border-radius: 50%; box-shadow: inset 0 0 0 2px currentColor; }
+.checklist li.now { color: var(--ink); font-weight: 700; }
+.checklist li.done { color: var(--ink); }
+.checklist li.done::before { background: var(--ink) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%23fff' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 14px no-repeat; box-shadow: none; }
+.checklist li.now::before { background: var(--sun); box-shadow: none; }
+.checklist .bubbles { margin-left: 4px; }
+
+/* ---------- The manatee ---------- */
+
+.manatee { cursor: pointer; -webkit-tap-highlight-color: transparent; animation: bob 7s ease-in-out infinite; }
+.manatee .pop { opacity: 0; transform-box: fill-box; transform-origin: center; }
+.manatee .body { transform-box: fill-box; transform-origin: center; }
+.manatee.hello .pop { animation: rise 1.1s ease-out; }
+.manatee.hello .pop:nth-child(2) { animation-delay: .12s; }
+.manatee.hello .pop:nth-child(3) { animation-delay: .24s; }
+.manatee.hello .body { animation: wiggle .7s ease-in-out; }
+@keyframes bob { 0%, 100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(8px) rotate(1deg); } }
+@keyframes rise { 0% { opacity: 0; transform: translateY(0) scale(.6); } 20% { opacity: 1; } 100% { opacity: 0; transform: translateY(-46px) scale(1.25); } }
+@keyframes wiggle { 0%, 100% { transform: rotate(0); } 30% { transform: rotate(-5deg); } 65% { transform: rotate(4deg); } }
+
+/* ---------- Desktop, from 900 px ----------
+   The same cross-section, full width: the sand, the water and the bed run
+   edge to edge, and the content sits in a centred column.
+     --col  560 px  task screens: one column (the default)
+     .app.wide      960 px  screens with two real parts (home, settings, QR screens)
+   Bands centre their content with side padding, so pages need no wrappers.
+   Two-part content:
+     .two     a grid: everything in the left column, the child marked .aside
+              in the right one. On a 560 px page it widens itself to 960 px.
+     .split   two plain columns, for two wrapper divs side by side.
+   Bottom sheets become centred dialogs. */
+.split > *, .two > * { min-width: 0; }
+
+@media (min-width: 900px) {
+  .app { max-width: none; --col: 560px; --side: max(48px, calc((100% - var(--col)) / 2)); }
+  .app.wide { --col: 960px; }
+
+  .shore { min-height: 0; padding: 28px var(--side) 58px; align-items: center; }
+  .sea { padding: 44px var(--side) 96px; }
+  .sea.to-bed { padding-bottom: 150px; }
+  .dive { padding: 28px var(--side) 112px; }
+  .bed { padding: 52px var(--side) 96px; }
+
+  /* The stretched SVG edges give way to the tiled ones */
+  .waterline, .grass { display: none; }
+  .sea::before { content: ""; position: absolute; left: 0; right: 0; top: -22px; height: 24px; pointer-events: none; background: var(--tile-surf) 0 0 / 216px 24px repeat-x; }
+  .bed::before { content: ""; position: absolute; left: 0; right: 0; top: -62px; height: 64px; pointer-events: none; background: var(--tile-grass) 0 100% / 430px 64px repeat-x; }
+
+  .brand { font-size: 22px; }
+  .title { font-size: 36px; line-height: 1.16; }
+  .lead { font-size: 18px; }
+
+  .words { grid-template-columns: repeat(4, 1fr); }
+
+  .two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: repeat(8, auto) 1fr; column-gap: 72px; align-content: start;
+         margin-left: calc(50% - min(480px, 50vw - 48px)); margin-right: calc(50% - min(480px, 50vw - 48px)); }
+  .two > * { grid-column: 1; }
+  .two > .aside { grid-column: 2; grid-row: 1 / -1; align-self: start; margin-top: 0; }
+  .split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 72px; align-items: start; }
+
+  .sheet-backdrop { align-items: center; padding: 32px; }
+  .sheet { max-width: 480px; border-radius: 28px; padding: 30px 32px 32px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .manatee, .manatee.hello .pop, .manatee.hello .body, .bubbles i { animation: none; }
+  .switch::after { transition: none; }
+  .waiting:active { transform: none; }
+}

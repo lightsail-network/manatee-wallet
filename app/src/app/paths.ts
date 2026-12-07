@@ -1,0 +1,50 @@
+import type { NetworkId } from '../config/networks';
+import type { CreationStage } from '../wallet/types';
+
+export const PATHS = {
+  welcome: '/welcome',
+  unsupported: '/unsupported',
+  create: '/create',
+  recoveryCode: '/create/recovery-code',
+  verify: '/create/verify',
+  activate: '/create/activate',
+  settingUp: '/create/setting-up',
+  ready: '/create/ready',
+  signIn: '/signin',
+  join: '/join',
+  home: '/home',
+  send: '/send',
+  review: '/send/review',
+  status: '/send/status',
+  receive: '/receive',
+  topUp: '/top-up',
+  settings: '/settings',
+  addPasskey: '/settings/add-passkey',
+  addDevice: '/settings/add-device',
+  protection: (id: string, turn: 'on' | 'off') => `/settings/protection/${encodeURIComponent(id)}?turn=${turn}`,
+  replaceRecovery: '/settings/recovery-code',
+  feeAccount: '/settings/fee-account',
+  network: '/settings/network',
+  dev: '/dev',
+} as const;
+
+/** Where an unfinished creation continues. */
+export function creationPath(stage: CreationStage): string {
+  switch (stage) {
+    case 'recovery-code':
+      return PATHS.recoveryCode;
+    case 'activate':
+    case 'setup':
+      return PATHS.activate;
+    case 'resume':
+      return PATHS.welcome;
+  }
+}
+
+export const GITHUB_URL = 'https://github.com/lightsail-network/manatee-wallet';
+/** StellarExpert's name for a network; a local network has no explorer. */
+const EXPLORER: Record<NetworkId, string | null> = { mainnet: 'public', testnet: 'testnet', local: null };
+export const explorerContract = (network: NetworkId, address: string): string | null =>
+  EXPLORER[network] === null ? null : `https://stellar.expert/explorer/${EXPLORER[network]}/contract/${address}`;
+export const explorerTx = (network: NetworkId, hash: string): string | null =>
+  EXPLORER[network] === null ? null : `https://stellar.expert/explorer/${EXPLORER[network]}/tx/${hash}`;

@@ -1,0 +1,138 @@
+/* Scoped to .ui-onboarding (zero specificity), so this group's page styles
+   do not reach the other groups. */
+/* Getting into the wallet: welcome, create, recovery code, activate, set up,
+   ready, sign in. Water pages only. Builds on manatee.css. */
+
+/* ---------- Shore: step trail ---------- */
+
+/* A short trail of pips on the right of the shore. The flow really is a
+   sequence, so it gets one. Done pips are filled, the current one is longer. */
+:where(.ui-onboarding) .trail { display: inline-flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 700; color: var(--ink-soft); white-space: nowrap; }
+:where(.ui-onboarding) .trail .pips { display: inline-flex; gap: 5px; align-items: center; }
+:where(.ui-onboarding) .trail .pips i { width: 8px; height: 8px; border-radius: 999px; box-shadow: inset 0 0 0 1.5px var(--ink-soft); }
+:where(.ui-onboarding) .trail .pips i.done { background: var(--ink); box-shadow: none; }
+:where(.ui-onboarding) .trail .pips i.now { width: 22px; background: var(--ink); box-shadow: none; }
+
+:where(.ui-onboarding) .shore .brand { white-space: nowrap; }
+:where(.ui-onboarding) span.brand { cursor: default; }
+:where(.ui-onboarding) .beta { font-size: 14px; font-weight: 700; padding: 2px 12px; border-radius: 999px; background: rgba(15,76,92,.1); }
+
+/* ---------- Welcome ---------- */
+
+:where(.ui-onboarding) .welcome .sea { display: flex; flex-direction: column; }
+:where(.ui-onboarding) .welcome .manatee { display: block; width: 78%; max-width: 300px; margin: 0 -6px 14px auto; }
+:where(.ui-onboarding) .welcome .title { font-size: 40px; line-height: 1.08; letter-spacing: -.01em; }
+:where(.ui-onboarding) .welcome .lead { margin-top: 14px; }
+:where(.ui-onboarding) .welcome .stack { margin-top: 30px; }
+:where(.ui-onboarding) .welcome .notice b { margin-bottom: 2px; }
+
+/* ---------- Two confirmations, in order ---------- */
+
+:where(.ui-onboarding) .pair { list-style: none; padding: 0; margin-top: 26px; display: grid; gap: 0; counter-reset: pair; }
+:where(.ui-onboarding) .pair li { counter-increment: pair; position: relative; display: grid; grid-template-columns: 36px 1fr; column-gap: 14px; padding-bottom: 20px; }
+:where(.ui-onboarding) .pair li::before { content: counter(pair); grid-row: span 2; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: rgba(255,255,255,.72); font-weight: 800; font-size: 16px; }
+:where(.ui-onboarding) .pair li:not(:last-child)::after { content: ""; position: absolute; left: 17px; top: 42px; bottom: 4px; border-left: 2px dashed rgba(15,76,92,.28); }
+:where(.ui-onboarding) .pair li b { font-size: 17px; line-height: 36px; }
+:where(.ui-onboarding) .pair li span { font-size: 15px; color: var(--ink-soft); }
+:where(.ui-onboarding) .pair li.done::before { content: ""; background: var(--ink) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%23fff' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 18px no-repeat; }
+:where(.ui-onboarding) .pair li.now::before { background: var(--sun); }
+:where(.ui-onboarding) .pair li.later { opacity: .62; }
+
+:where(.ui-onboarding) .center { text-align: center; }
+:where(.ui-onboarding) .center .stack { justify-items: center; }
+
+/* ---------- Recovery code ---------- */
+
+:where(.ui-onboarding) .cover { position: relative; }
+:where(.ui-onboarding) .cover .words { filter: blur(7px); user-select: none; pointer-events: none; }
+:where(.ui-onboarding) .cover .reveal { position: absolute; inset: 0; display: grid; place-items: center; align-content: center; gap: 10px; }
+:where(.ui-onboarding) .cover .reveal .btn { width: auto; padding: 13px 26px; }
+:where(.ui-onboarding) .cover .reveal p { font-size: 14px; font-weight: 500; background: rgba(201,238,231,.92); padding: 2px 12px; border-radius: 999px; }
+:where(.ui-onboarding) .words li { font-size: 16px; padding: 8px 14px; }
+:where(.ui-onboarding) .wordbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; }
+:where(.ui-onboarding) .wordbar .hint { flex: 1; }
+
+:where(.ui-onboarding) .facts { margin-top: 26px; }
+:where(.ui-onboarding) .facts .item { display: block; }
+:where(.ui-onboarding) .facts .item b { display: block; font-size: 16px; }
+:where(.ui-onboarding) .facts .item span { display: block; font-size: 15px; color: var(--ink-soft); margin-top: 2px; }
+
+/* ---------- Verify ---------- */
+
+:where(.ui-onboarding) .picks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 22px; }
+:where(.ui-onboarding) .picks .field { margin-top: 0; min-width: 0; }
+:where(.ui-onboarding) .picks .input { padding: 13px 12px; text-align: center; }
+:where(.ui-onboarding) .picks .input[aria-invalid="true"] { box-shadow: inset 0 0 0 2px var(--coral); }
+:where(.ui-onboarding) .verify .error { margin-top: 12px; }
+:where(.ui-onboarding) .or { display: flex; align-items: center; gap: 12px; margin-top: 26px; font-size: 14px; color: var(--ink-soft); }
+:where(.ui-onboarding) .or::before, :where(.ui-onboarding) .or::after { content: ""; flex: 1; border-top: 1.5px dashed rgba(15,76,92,.25); }
+
+/* ---------- Activate ---------- */
+
+:where(.ui-onboarding) .status { display: flex; align-items: center; gap: 14px; margin-top: 20px; padding: 13px 20px; border-radius: 22px; background: rgba(255,255,255,.6); font-weight: 700; }
+:where(.ui-onboarding) .status .bubbles { color: var(--ink); }
+:where(.ui-onboarding) .status small { display: block; font-size: 13px; font-weight: 500; color: var(--ink-soft); }
+:where(.ui-onboarding) .status.got { background: var(--ink); color: var(--foam); }
+:where(.ui-onboarding) .status.got small { color: var(--surface); }
+:where(.ui-onboarding) .status .tick { flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--foam); display: grid; place-items: center; }
+:where(.ui-onboarding) .status .tick svg { width: 14px; height: 14px; }
+:where(.ui-onboarding) .status.part { background: var(--sun); }
+
+:where(.ui-onboarding) .fee-addr { margin-top: 8px; }
+:where(.ui-onboarding) .fee-addr .qr { margin-top: 22px; }
+:where(.ui-onboarding) .fee-addr .addr { text-align: center; }
+:where(.ui-onboarding) .fee-addr .btn { margin-top: 12px; }
+:where(.ui-onboarding) .min { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-top: 22px; padding-top: 14px; border-top: 1.5px dashed rgba(15,76,92,.22); }
+:where(.ui-onboarding) .min b { font-size: 20px; font-weight: 800; white-space: nowrap; }
+
+:where(.ui-onboarding) .away { margin-top: 26px; padding: 18px 18px 18px 18px; border-radius: 22px; background: var(--sand); }
+:where(.ui-onboarding) .away b { display: block; margin-bottom: 4px; }
+:where(.ui-onboarding) .away p { font-size: 15px; }
+
+/* ---------- Setting up ---------- */
+
+:where(.ui-onboarding) .setup .checklist { margin-top: 28px; gap: 18px; font-size: 17px; }
+:where(.ui-onboarding) .setup .checklist li { transition: color .3s; }
+
+/* ---------- Ready ---------- */
+
+:where(.ui-onboarding) .ready .manatee { display: block; width: 62%; max-width: 240px; margin: -8px auto 10px; }
+:where(.ui-onboarding) .ready .title { text-align: center; }
+:where(.ui-onboarding) .ready .lead { text-align: center; margin-left: auto; margin-right: auto; }
+:where(.ui-onboarding) .ready .kv { margin-top: 14px; font-size: 15px; }
+
+/* Plain inline lists of supported browsers */
+:where(.ui-onboarding) .works { list-style: none; padding: 0; margin-top: 12px; }
+:where(.ui-onboarding) .works li { padding: 12px 0; border-top: 1.5px dashed rgba(15,76,92,.22); }
+:where(.ui-onboarding) .works li:first-child { border-top: 0; padding-top: 2px; }
+:where(.ui-onboarding) .works li b { display: block; font-size: 16px; }
+:where(.ui-onboarding) .works li span { display: block; font-size: 14px; color: var(--ink-soft); }
+
+@media (max-width: 370px) {
+  :where(.ui-onboarding) .welcome .title { font-size: 34px; }
+  :where(.ui-onboarding) .trail > span:first-child { font-size: 13px; }
+  :where(.ui-onboarding) .picks .input { padding: 12px 8px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :where(.ui-onboarding) .setup .checklist li { transition: none; }
+}
+
+/* ---------- Desktop, from 900 px (frame and bands: manatee.css) ---------- */
+
+@media (min-width: 900px) {
+  /* Welcome: words and actions on the left, a large manatee on the right */
+  :where(.ui-onboarding) .welcome .sea { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto auto auto 1fr; column-gap: 72px; padding-top: 64px; }
+  :where(.ui-onboarding) .welcome .sea > * { grid-column: 1; }
+  :where(.ui-onboarding) .welcome .manatee { grid-column: 2; grid-row: 1 / 5; align-self: center; width: 100%; max-width: 480px; margin: 0 0 0 auto; }
+  :where(.ui-onboarding) .welcome .title { font-size: 52px; }
+
+  /* Activate: the code on the right, the address and everything else on the left */
+  :where(.ui-onboarding) .two .fee-addr { display: contents; }
+  :where(.ui-onboarding) .two .fee-addr .qr { grid-column: 2; grid-row: 1 / -1; align-self: start; width: 300px; margin: 6px auto 0 0; }
+  :where(.ui-onboarding) .two .fee-addr .addr, :where(.ui-onboarding) .two .fee-addr .btn { grid-column: 1; }
+  :where(.ui-onboarding) .two .fee-addr .addr { margin-top: 22px; text-align: left; }
+
+  /* Ready: a bigger manatee */
+  :where(.ui-onboarding) .ready .manatee { width: 360px; max-width: none; margin-bottom: 18px; }
+}

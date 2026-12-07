@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- Manatee Wallet icon, small drawing for 48 px and below.
+       Fewer, bigger shapes on a 16 px grid (64 units a pixel): flat water,
+       a darker head so the muzzle stands out, no whisker dots.
+       Each eye is about 3.5 px across (columns 4 to 6 and 9 to 11, rows 6 to 8)
+       with a 1 px white highlight in its top-right pixel, the same in both eyes;
+       the cheeks are 2 × 1 px. -->
+  <rect width="1024" height="1024" fill="#c9eee7"/>
+  <path fill="#7b8791" d="M64 1024C64 640 160 240 512 240S960 640 960 1024Z"/>
+  <g fill="#f2a3b3">
+    <rect x="128" y="576" width="128" height="64" rx="32"/>
+    <rect x="768" y="576" width="128" height="64" rx="32"/>
+  </g>
+  <g fill="#a9b3bb">
+    <circle cx="384" cy="768" r="192"/>
+    <circle cx="640" cy="768" r="192"/>
+  </g>
+  <g fill="#0f4c5c">
+    <ellipse cx="448" cy="656" rx="44" ry="26"/>
+    <ellipse cx="576" cy="656" rx="44" ry="26"/>
+    <circle cx="352" cy="480" r="116"/>
+    <circle cx="672" cy="480" r="116"/>
+  </g>
+  <g fill="#fff">
+    <rect x="384" y="384" width="64" height="64" rx="18"/>
+    <rect x="704" y="384" width="64" height="64" rx="18"/>
+  </g>
+</svg>

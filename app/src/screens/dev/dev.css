@@ -1,0 +1,10 @@
+/* The dev screen picker. Deliberately plain: not part of the product. */
+.devpage { max-width: 760px; margin: 0 auto; padding: 24px 16px 60px; background: #eef0f2; color: #1f2429; font: 14px/1.45 system-ui, sans-serif; min-height: 100vh; }
+.devpage h1 { font-size: 18px; margin: 0 0 6px; }
+.devpage h2 { font-size: 13px; color: #5b636b; margin: 22px 0 6px; }
+.devpage ol { list-style: none; margin: 0; padding: 0; }
+.devpage ol > li { padding: 8px 0; border-top: 1px solid #d5d9dd; }
+.devpage ul { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; }
+.devpage button { font: inherit; font-size: 12.5px; padding: 3px 8px; border: 1px solid #b9bfc5; border-radius: 5px; background: #fff; cursor: pointer; }
+.devpage button:hover { background: #dde7f7; }
+.devfast { display: inline-flex; gap: 6px; align-items: center; margin-top: 8px; }

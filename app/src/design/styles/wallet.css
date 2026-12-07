@@ -1,0 +1,157 @@
+/* Scoped to .ui-wallet (zero specificity), so this group's page styles
+   do not reach the other groups. */
+/* Manatee Wallet: the everyday wallet screens.
+   Home, send, send review, send status, receive and top-up.
+   Builds on manatee.css. Only page-level layout and the few parts
+   these screens need that are not shared yet. */
+
+:where(.ui-wallet) .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ---------- Small shared bits ---------- */
+
+:where(.ui-wallet) .btn.small { display: inline-block; width: auto; padding: 10px 20px; font-size: 16px; }
+:where(.ui-wallet) .chev { width: 7px; height: 12px; flex: none; }
+:where(.ui-wallet) .notice .btn { margin-top: 12px; }
+:where(.ui-wallet) .notice.warn .btn, :where(.ui-wallet) .bed .notice.warn .btn { background: var(--ink); color: var(--foam); }
+:where(.ui-wallet) .notice.warn a:not(.btn) { color: var(--ink); }
+:where(.ui-wallet) .foot { margin-top: 30px; font-size: 14px; color: var(--ink-soft); }
+:where(.ui-wallet) .foot p + p { margin-top: 6px; }
+
+/* A pill-shaped secondary button used for Paste, Scan, Max */
+:where(.ui-wallet) .chip { display: inline-flex; align-items: center; gap: 8px; padding: 8px 15px; border: 0; border-radius: 999px; background: rgba(255,255,255,.62); color: var(--ink); font-size: 15px; font-weight: 700; line-height: 1.3; text-decoration: none; cursor: pointer; }
+:where(.ui-wallet) .chip svg { width: 18px; height: 18px; flex: none; }
+:where(.ui-wallet) .chip:focus-visible { border-radius: 999px; }
+
+/* Result mark on status screens: a big bubble with a tick or a bar */
+:where(.ui-wallet) .mark { width: 76px; height: 76px; border-radius: 50%; display: grid; place-items: center; background: var(--foam); color: var(--ink); }
+:where(.ui-wallet) .mark svg { width: 34px; height: 34px; }
+:where(.ui-wallet) .mark.wait { background: rgba(255,255,255,.55); }
+:where(.ui-wallet) .mark.bad { background: var(--sun); }
+
+/* ---------- Home ---------- */
+
+:where(.ui-wallet) .home .float { position: absolute; right: 2px; top: 10px; width: 250px; }
+:where(.ui-wallet) .balance { padding-top: 150px; container-type: inline-size; }
+/* The balance fits its column: at most --amount-max, smaller as it gets
+   longer (--digits, set by the page; a digit is about .6em, and "XLM" takes
+   about 64 px). */
+:where(.ui-wallet) .amount {
+  --amount-max: 56px;
+  font-size: min(var(--amount-max), calc((100cqi - 64px) / (var(--digits, 6) * .6)));
+  font-weight: 800; line-height: 1.05; letter-spacing: -.015em; font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+:where(.ui-wallet) .amount small { font-size: 20px; font-weight: 700; margin-left: 8px; color: var(--ink-soft); letter-spacing: 0; }
+
+/* The short wallet address with its copy action, as in the approved home screen */
+:where(.ui-wallet) .addr-copy { display: flex; align-items: center; gap: 14px; margin-top: 10px; font-size: 15px; color: var(--ink-soft); }
+:where(.ui-wallet) .addr-copy code { font-weight: 700; color: var(--ink); }
+
+:where(.ui-wallet) .incoming { display: flex; align-items: center; gap: 12px; margin-top: 14px; font-size: 15px; font-weight: 500; }
+:where(.ui-wallet) .incoming .bubbles { flex: none; }
+
+/* Activity lives on StellarExpert, not in the wallet */
+:where(.ui-wallet) .activity { display: inline-block; margin-top: 24px; font-size: 15px; font-weight: 500; }
+
+:where(.ui-wallet) .key { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+:where(.ui-wallet) .key b { display: block; font-weight: 500; font-size: 18px; }
+:where(.ui-wallet) .key .here { font-size: 13px; color: var(--on-bed-soft); }
+
+/* ---------- Send ---------- */
+
+:where(.ui-wallet) .form-title { margin-top: 4px; }
+:where(.ui-wallet) textarea.input.address { min-height: 0; resize: none; overflow: hidden; letter-spacing: .03em; line-height: 1.45; overflow-wrap: anywhere; }
+:where(.ui-wallet) .tools { display: flex; flex-wrap: wrap; gap: 8px; }
+:where(.ui-wallet) .found { display: flex; align-items: flex-start; gap: 8px; font-size: 14px; font-weight: 500; }
+:where(.ui-wallet) .found svg { flex: none; width: 16px; height: 16px; margin-top: 2px; }
+:where(.ui-wallet) .invalid .input, :where(.ui-wallet) .invalid .amount-box { box-shadow: inset 0 0 0 2px var(--coral); }
+
+:where(.ui-wallet) .memo-open { margin-top: 14px; }
+:where(.ui-wallet) .memo { margin-top: 18px; padding: 16px 16px 18px; border-radius: 22px; background: rgba(255,255,255,.4); }
+:where(.ui-wallet) .memo .field { margin-top: 0; }
+:where(.ui-wallet) .memo .head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+:where(.ui-wallet) .memo .head label { font-size: 15px; font-weight: 700; }
+:where(.ui-wallet) .memo .input { background: rgba(255,255,255,.85); }
+:where(.ui-wallet) .combined { margin-top: 12px; font-size: 14px; }
+:where(.ui-wallet) .combined code { font-weight: 700; }
+
+:where(.ui-wallet) .amount-box { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 18px; border-radius: 22px; background: rgba(255,255,255,.78); }
+:where(.ui-wallet) .amount-box input { flex: 1 1 auto; width: 0; min-width: 0; padding: 4px 0; border: 0; background: none; font: 800 34px/1.2 var(--font); font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+:where(.ui-wallet) .amount-box input::placeholder { color: rgba(15,76,92,.4); }
+:where(.ui-wallet) .amount-box input:focus-visible { outline: none; }
+:where(.ui-wallet) .amount-box:focus-within { outline: 3px solid var(--sun); outline-offset: 2px; }
+:where(.ui-wallet) .amount-box .unit { font-size: 17px; font-weight: 700; color: var(--ink-soft); }
+:where(.ui-wallet) .amount-box .chip { background: var(--surface); }
+:where(.ui-wallet) .avail { display: flex; justify-content: space-between; gap: 12px; }
+
+/* ---------- Review ---------- */
+
+:where(.ui-wallet) .review-amount { margin-top: 6px; font-size: 40px; font-weight: 800; line-height: 1.1; letter-spacing: -.01em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+:where(.ui-wallet) .review-amount small { font-size: 18px; margin-left: 6px; color: var(--ink-soft); letter-spacing: 0; }
+:where(.ui-wallet) .to { margin-top: 24px; }
+:where(.ui-wallet) .to h2 { font-size: 15px; font-weight: 700; }
+:where(.ui-wallet) .to .kind { margin-top: 2px; font-size: 14px; color: var(--ink-soft); }
+:where(.ui-wallet) .to .addr { margin-top: 10px; line-height: 1.55; }
+:where(.ui-wallet) .to .addr b { font-weight: 800; }
+:where(.ui-wallet) .kv { padding-top: 16px; border-top: 1.5px dashed rgba(15,76,92,.22); margin-top: 22px; }
+:where(.ui-wallet) .kv dd small { display: block; font-size: 13px; font-weight: 400; color: var(--ink-soft); }
+:where(.ui-wallet) .cancel { display: block; width: fit-content; margin: 14px auto 0; }
+
+/* ---------- Status ---------- */
+
+:where(.ui-wallet) .result { padding-top: 22px; }
+:where(.ui-wallet) .result .title { margin-top: 20px; font-size: 40px; line-height: 1.1; }
+:where(.ui-wallet) .result .what { margin-top: 10px; font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+:where(.ui-wallet) .result .lead { margin-top: 14px; }
+:where(.ui-wallet) .result .lead + .lead { margin-top: 10px; }
+:where(.ui-wallet) .result .kv { margin-top: 24px; }
+:where(.ui-wallet) .explorer { display: inline-block; margin-top: 16px; font-size: 15px; font-weight: 500; }
+
+/* ---------- Receive ---------- */
+
+:where(.ui-wallet) .wallet-card { margin-top: 22px; padding: 22px 18px 20px; border-radius: 28px; background: rgba(255,255,255,.5); }
+:where(.ui-wallet) .wallet-card h2 { font-size: 20px; font-weight: 800; line-height: 1.3; }
+:where(.ui-wallet) .wallet-card .qr { width: 216px; margin-top: 18px; }
+:where(.ui-wallet) .wallet-card .addr { text-align: center; line-height: 1.6; background: rgba(255,255,255,.8); }
+:where(.ui-wallet) .wallet-card .btn { margin-top: 14px; }
+:where(.ui-wallet) .facts { list-style: none; padding: 0; margin-top: 18px; display: grid; gap: 10px; font-size: 15px; }
+:where(.ui-wallet) .facts li { position: relative; padding-left: 20px; }
+:where(.ui-wallet) .facts li::before { content: ""; position: absolute; left: 2px; top: .5em; width: 7px; height: 7px; border-radius: 50%; box-shadow: inset 0 0 0 2px currentColor; }
+:where(.ui-wallet) .facts b { font-weight: 700; }
+:where(.ui-wallet) .fallback { margin-top: 18px; padding: 0 4px; }
+
+/* ---------- Top up ---------- */
+
+:where(.ui-wallet) .topup-move { margin-top: 24px; padding: 18px; border-radius: 24px; background: rgba(255,255,255,.5); }
+:where(.ui-wallet) .topup-move .line { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+:where(.ui-wallet) .topup-move .line + .line { margin-top: 12px; padding-top: 12px; border-top: 1.5px dashed rgba(15,76,92,.22); }
+:where(.ui-wallet) .topup-move .line span { color: var(--ink-soft); }
+:where(.ui-wallet) .topup-move .line b { font-variant-numeric: tabular-nums; text-align: right; }
+:where(.ui-wallet) .topup-move .line b small { display: block; font-size: 13px; font-weight: 400; color: var(--ink-soft); }
+
+@media (max-width: 370px) {
+  :where(.ui-wallet) .amount { --amount-max: 50px; }
+  :where(.ui-wallet) .home .float { width: 220px; }
+  :where(.ui-wallet) .balance { padding-top: 136px; }
+}
+
+:where(.ui-wallet) .topup-note { margin-top: 12px; }
+
+/* ---------- Desktop, from 900 px (frame and bands: manatee.css) ---------- */
+
+@media (min-width: 900px) {
+  /* Home: balance and actions on the left, a large manatee on the right,
+     the passkey in use and the way into settings side by side on the bed */
+  :where(.ui-wallet) .home .sea > :not(.float) { max-width: 440px; }
+  :where(.ui-wallet) .home .float { width: 460px; right: var(--side); top: 0; }
+  :where(.ui-wallet) .balance { padding-top: 28px; }
+  :where(.ui-wallet) .amount { --amount-max: 72px; }
+  :where(.ui-wallet) .home .bed { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 72px; align-items: center; align-content: start; }
+  :where(.ui-wallet) .home .bed .more { margin-top: 0; padding-top: 0; border-top: 0; }
+
+  /* Receive: the code on the left, the address and copy on the right */
+  :where(.ui-wallet) .wallet-card { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto auto 1fr; column-gap: 44px; align-items: start; padding: 30px; }
+  :where(.ui-wallet) .wallet-card .qr { grid-column: 1; grid-row: 1 / -1; width: 260px; margin: 0; }
+  :where(.ui-wallet) .wallet-card h2, :where(.ui-wallet) .wallet-card .addr, :where(.ui-wallet) .wallet-card .btn { grid-column: 2; }
+  :where(.ui-wallet) .wallet-card .addr { margin-top: 16px; text-align: left; }
+  :where(.ui-wallet) .wallet-card .btn { justify-self: start; width: auto; padding-left: 36px; padding-right: 36px; }
+}

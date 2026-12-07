@@ -1,0 +1,86 @@
+import { useEffect, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router';
+import { useWalletService, useWalletState } from '../../wallet/context';
+import { MockWalletService } from '../../wallet/mock/MockWalletService';
+import { useSendFlow } from '../wallet/sendFlow';
+import { DEV_GROUPS, devEntryId, findDevEntry, type DevEntry } from './entries';
+import { PATHS } from '../../app/paths';
+import { LOCALES, useI18n, type Locale } from '../../i18n';
+import './dev.css';
+
+/**
+ * Development only (not in production builds): jump to any screen and
+ * state by putting the mock wallet into the right state first. Plain on
+ * purpose: not the product.
+ */
+export default function DevPage() {
+  const service = useWalletService();
+  const { refresh } = useWalletState();
+  const flow = useSendFlow();
+  const navigate = useNavigate();
+  const [fast, setFast] = useState(false);
+  const [params] = useSearchParams();
+  const goTo = params.get('go');
+  const lang = params.get('lang');
+  const { setLocale } = useI18n();
+
+  // /dev?go=<id> opens a state directly, for bookmarks and screenshots.
+  useEffect(() => {
+    // /dev?lang=zh switches the language first.
+    if (lang && Object.hasOwn(LOCALES, lang)) setLocale(lang as Locale);
+    const entry = goTo ? findDevEntry(goTo) : undefined;
+    if (entry && service instanceof MockWalletService) void go(entry);
+  }, [goTo]); // go() closes over the mock and the router, both stable here
+
+  if (!(service instanceof MockWalletService)) return <p className="devpage">The screen picker works with the mock wallet only.</p>;
+  const mock = service;
+
+  async function go(entry: DevEntry) {
+    mock.setSpeed(entry.speed ?? (fast ? 0.1 : 1));
+    mock.reset(entry.setup);
+    mock.passkeyPrompt.autoConfirm(entry.autoConfirm ?? 0);
+    flow.clear();
+    if (entry.send) {
+      const draft = { to: entry.send.to, amount: entry.send.amount, ...(entry.send.memoId ? { memoId: entry.send.memoId } : {}) };
+      flow.setDraft(draft);
+      if (entry.path.startsWith(PATHS.review)) {
+        const prepared = await mock.prepareSend(draft);
+        if (prepared.ok) flow.setReview(prepared.review);
+      }
+    }
+    await refresh(() => navigate(entry.path));
+  }
+
+  return (
+    <div className="devpage">
+      <h1>Manatee Wallet: screens and states</h1>
+      <p>
+        Development only. Each link resets the mock wallet to that state and opens the screen. Where the passkey is asked for, tap the panel.
+      </p>
+      <label className="devfast">
+        <input type="checkbox" checked={fast} onChange={(e) => setFast(e.target.checked)} /> Fast waits
+      </label>
+      {DEV_GROUPS.map((group) => (
+        <section key={group.title}>
+          <h2>{group.title}</h2>
+          <ol>
+            {group.screens.map((screen) => (
+              <li key={screen.name}>
+                <b>{screen.name}</b>
+                <ul>
+                  {screen.states.map((entry) => (
+                    <li key={entry.label}>
+                      <button type="button" title={devEntryId(screen.name, entry.label)} onClick={() => void go(entry)}>
+                        {entry.label}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </li>
+            ))}
+          </ol>
+        </section>
+      ))}
+    </div>
+  );
+}

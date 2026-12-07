@@ -1,0 +1,72 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter, useNavigate, type NavigateFunction } from 'react-router';
+import { AppProviders, AppRoutes } from '../src/app/App';
+import { MockWalletService, type MockSetup } from '../src/wallet/mock/MockWalletService';
+import type { Locale } from '../src/i18n';
+import { MockScanner } from '../src/device/MockScanner';
+import { networkConfig, type NetworkId } from '../src/config/networks';
+
+/** The whole app at one path, against a mock wallet with no waits. */
+export function renderApp(path: string, setup: MockSetup = {}, locale: Locale | undefined = 'en', existing?: MockWalletService, network: NetworkId = 'mainnet') {
+  // Passing the service of an earlier render stands for a reload: what the
+  // real wallet keeps in local storage is still there, the page state is not.
+  const service = existing ?? new MockWalletService({ speed: 0, setup, network: networkConfig(network) });
+  const scanner = new MockScanner((purpose) => service.sampleQr(purpose));
+  const view = render(
+    <AppProviders service={service} scanner={scanner} timing={{ pollMs: 1 }} locale={locale} network={network}>
+      <MemoryRouter initialEntries={[path]}>
+        <AppRoutes />
+        <History />
+      </MemoryRouter>
+    </AppProviders>,
+  );
+  return { service, ...view };
+}
+
+/** The browser's own history buttons, for tests: back() is the back button. */
+export const history: { navigate: NavigateFunction | null; back: () => void } = {
+  navigate: null,
+  back() {
+    this.navigate?.(-1);
+  },
+};
+
+function History() {
+  history.navigate = useNavigate();
+  return null;
+}
+
+const PANEL = /Confirm with your passkey/;
+
+/** Taps the "Confirm with your passkey" panel once the wallet is waiting for it. */
+export async function tapPasskey(): Promise<void> {
+  await waitFor(() => {
+    if (screen.getByRole('button', { name: PANEL }).getAttribute('aria-disabled') !== 'false') throw new Error('not waiting yet');
+  });
+  fireEvent.click(screen.getByRole('button', { name: PANEL }));
+}
+
+export const heading = (name: string | RegExp) => screen.findByRole('heading', { name }, { timeout: 3000 });
+
+/** Clicks a control once it is ready: a confirm button waits (aria-disabled) until its passkey action is prepared. */
+export async function click(name: string | RegExp, role: 'button' | 'link' = 'button'): Promise<void> {
+  const target = await waitFor(() => {
+    const element = screen.getByRole(role, { name });
+    if (element.getAttribute('aria-disabled') === 'true') throw new Error('not ready yet');
+    return element;
+  }, { timeout: 3000 });
+  fireEvent.click(target);
+}
+
+export function type(label: string | RegExp, value: string): void {
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+}
+
+export async function submit(name: string | RegExp): Promise<void> {
+  const target = await waitFor(() => {
+    const element = screen.getByRole('button', { name });
+    if (element.getAttribute('aria-busy') === 'true') throw new Error('not ready yet');
+    return element;
+  }, { timeout: 3000 });
+  fireEvent.click(target);
+}

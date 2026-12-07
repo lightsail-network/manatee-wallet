@@ -1,0 +1,2488 @@
+// The wallet on a real network: passkeys through a PasskeyProvider, the
+// network through @manatee/chain, what must survive a reload in the
+// DeviceStore. Implements creating a wallet, signing in, sending, settings
+// and the recovery code behind the WalletService the screens already use.
+//
+// Secrets:
+// - a PRF output is used and wiped in the task that received it;
+// - the fee key is held for the session by FeeKey (non-extractable WebCrypto
+//   where possible), never stored, logged or put in an error;
+// - recovery code words live only from showing them to finishing the creation
+//   or replacement; keys derived from them are wiped when their step is done;
+// - the one-time deploy key is wiped as soon as the creation request is signed.
+//
+// Stored before the action it protects: the creation plan before the fee
+// address is shown, a transaction's record before it is submitted, an
+// operation's remaining steps before the first one runs.
+
+import {
+  type AccountSigner,
+  type ChainConfig,
+  type ClassicAccount,
+  type ContractCall,
+  type Outcome,
+  type PreparedCall,
+  type PresignedCheck,
+  type TxRecord,
+  ContractCallError,
+  FEE_RULES,
+  PRESIGNED_CHECK_LEDGERS,
+  ArchivedEntriesError,
+  AuthorizationExpiredError,
+  AuthorizationMismatchError,
+  FeeTooHighError,
+  SharedCodeArchivedError,
+  inclusionFee,
+  nonceState,
+  signedAuthorizationOf,
+  type UnsignedCall,
+  RpcClient,
+  SignerMismatchError,
+  estimateRestoreFee,
+  batchCall,
+  completeContractCall,
+  recordContractCall,
+  transferCall,
+  checkSend as chainCheckSend,
+  creationAddress,
+  externalFeePayer,
+  feeAccountStatus,
+  feeSignerHousekeeping,
+  lookupRecoveryIndex,
+  mlDsaSignature,
+  passkeySignature,
+  planWalletCreation,
+  prepareAddBackupSigner,
+  prepareRemoveBackupSigner,
+  prepareDeployment,
+  prepareFeeSignerChange,
+  prepareMoveExcess,
+  prepareClassic,
+  paymentOp,
+  presignCheck,
+  readClassicAccount,
+  readTokenBalance,
+  readWalletAccount,
+  runPresignedChecks,
+  checkPasskeyRule,
+  supportsMlDsaPasskeys,
+  checkRecoveryRule,
+  signInData,
+  simulateSignedCall,
+  submitRecord,
+  verifyCreation,
+  walletContracts,
+} from '@manatee/chain';
+import {
+  type AccountView,
+  type Op,
+  type PairingCode,
+  type PasskeyPublicKeys,
+  type PasskeyRule,
+  type Signer,
+  type SignerSignature,
+  addPasskeyOps,
+  addRequestChallenge,
+  base64Decode,
+  batchArgs,
+  buildAddRequest,
+  buildUserId,
+  bytesToHex,
+  decodeAccountAddress,
+  decodeAuthEntry,
+  decodeContractAddress,
+  deriveFeeSeed,
+  deriveHardeningKeyPair,
+  deriveRecoveryKeys,
+  ed25519KeyPairFromSeed,
+  encodeAccountAddress,
+  encodeContractAddress,
+  equalBytes,
+  generateEphemeralKeyPair,
+  generateRecoveryCode,
+  hexToBytes,
+  makePairingCode,
+  PAIRING,
+  mlDsaPublicKeyHash,
+  parseAddRequest,
+  parsePairingCode,
+  parseUserId,
+  passkeySigner,
+  protectionOffStep1Ops,
+  protectionOffStep2Ops,
+  protectionOnStep1Ops,
+  protectionOnStep2Ops,
+  recoveryCodeToSeed64,
+  removeRuleOps,
+  renameRuleOps,
+  replaceRecoveryOps,
+  rulesForCredential,
+  ruleProtection,
+  secureRandomBytes,
+  wipe,
+  type Ed25519KeyPair,
+  type RecoveryKeys,
+  selfCheckRecoveryKeys,
+  verifyPasskeyAssertion,
+  type PasskeyKeyData,
+  type PasskeyPublicKey,
+} from '@manatee/core';
+import { checkDestination, isAccountAddress, normalizeAddress, shortAddress } from '../../lib/address';
+import type { Stroops } from '../../lib/amount';
+import { fromBase64Url, toBase64Url } from '../../lib/base64url';
+import { checkPasskeyName, nextPasskeyName } from '../../lib/names';
+import { checkAskedWords, type WordEntry } from '../../lib/recovery';
+import { checkRpcUrl } from '../../lib/rpc';
+import type { NetworkConfig } from '../../config/networks';
+import { TOP_UP_FEE_ALLOWANCE, actionKey, checkRecoveryInput, prepareSendDraft, topUpPlan, randomCheckPositions, readPairingText, sortAddRequestCheck } from '../common';
+import { NetworkUnavailable } from '../errors';
+import type { WalletService } from '../WalletService';
+import type {
+  AccountChange,
+  AccountRule,
+  ActivationStatus,
+  AddRequestCheck,
+  AddStep,
+  Balances,
+  CeremonyOutcome,
+  CreationState,
+  EnvironmentCheck,
+  JoinRequestOutcome,
+  JoinResult,
+  MoveOutOutcome,
+  NetworkSaveOutcome,
+  NetworkSettings,
+  NewPasskeyOutcome,
+  NoAnswer,
+  PairingCodeCheck,
+  PairingInfo,
+  PasskeyAction,
+  PasskeyInfo,
+  PasskeyResult,
+  PreparedAction,
+  PendingOperation,
+  ProtectionChange,
+  ProtectionLevel,
+  ProtectionStepOutcome,
+  RecoveryCheck,
+  RecoveryInput,
+  Refused,
+  RemoveRefusal,
+  RemoveStep,
+  ReplaceStep,
+  RpcChoice,
+  SendCheck,
+  SendDraft,
+  SendPreparation,
+  SendReview,
+  SetupOutcome,
+  SetupStep,
+  SignInOutcome,
+  StepOutcome,
+  SubmissionOutcome,
+  SubmissionTicket,
+  TopUpQuote,
+  UnfinishedOperation,
+  WalletSession,
+} from '../types';
+import { chainConfigFor, isNetworkFailure, reading } from './chainConfig';
+import { CeremonyPrompt, type CeremonyStart } from './CeremonyPrompt';
+import { type FeeKey, holdFeeKey } from './feeKey';
+import { type Built, Preparations, SignedNotSentError } from './preparations';
+import type { CeremonyResult, CreatedPasskey, PasskeyAssertion, PasskeyProvider } from './passkeys/PasskeyProvider';
+import type { DeviceStore } from './storage/DeviceStore';
+import type { StoredOperation, StoredStep, StoredSubmission, UnfinishedCreation } from './storage/records';
+
+const XLM = 10_000_000n;
+/** What the review screen shows as the network fee: more than a transfer costs today. */
+const SEND_FEE_ESTIMATE = XLM / 100n;
+/** Below this spendable balance the fee account cannot pay for a transaction. */
+const FEE_EMPTY_BELOW = XLM / 100n;
+/** How often waitForJoin looks for the new passkey on the account. */
+const JOIN_POLL_MS = 3_000;
+/** Replacing the recovery code: the old backup signer off, the batch, the new backup signer on. */
+const REPLACE_STEPS: readonly ReplaceStep[] = ['old-backup', 'replace', 'fee-account'];
+/** Steps the fee key signs when they run; the others were signed by a passkey beforehand. */
+const FEE_KEY_STEPS: ReadonlySet<string> = new Set(['fee-account', 'old-backup']);
+/** At most this many fee account transactions in one fee account step: each makes one signer change. */
+const FEE_ACCOUNT_ROUNDS = 6;
+/** Ledgers setup may take before its checks run. */
+const SETUP_LEDGERS = 60;
+const SETUP_STEPS: readonly SetupStep[] = ['account', 'check', 'fee-account', 'move'];
+
+/** Stops a preparation once the entries are restored, before anyone is asked to sign. */
+/** A rule's passkey fields as core builds key data from them; protection exists for P-256 passkeys only. */
+function p256Fields(passkey: PasskeyKeyData): PasskeyPublicKeys {
+  if (passkey.algorithm !== 'P-256') throw new Error('post-quantum protection is for P-256 passkeys');
+  return { publicKey: { algorithm: 'P-256', bytes: passkey.publicKey }, feePublicKey: passkey.feePublicKey, credentialId: passkey.credentialId };
+}
+
+/** A stored passkey key: hex bytes and its algorithm; records from before ML-DSA passkeys are P-256. */
+function storedKey(stored: { publicKey: string; algorithm?: PasskeyPublicKey['algorithm'] }): PasskeyPublicKey {
+  return { algorithm: stored.algorithm ?? 'P-256', bytes: hexToBytes(stored.publicKey) };
+}
+
+/** The settings label of a passkey's key. */
+function keyLabel(algorithm: PasskeyPublicKey['algorithm']): PasskeyInfo['key'] {
+  return algorithm === 'ML-DSA-87' ? 'ml-dsa-87' : algorithm === 'ML-DSA-65' ? 'ml-dsa-65' : algorithm === 'ML-DSA-44' ? 'ml-dsa-44' : 'p256';
+}
+
+/** The first passkey's rule name. */
+const FIRST_PASSKEY_NAME = 'manatee#01';
+
+/**
+ * What a password manager shows as the passkey's username: the short wallet
+ * address and the passkey's rule name, as "CDLV…JBFJ manatee#01". No wallet
+ * or network name: the password manager titles the item with the site, which
+ * says both.
+ */
+export function passkeyUserName(account: string, ruleName: string): string {
+  return `${shortAddress(account)} ${ruleName}`;
+}
+
+/** Chain errors after which a step is stopped and can be tried again later (not a bug). */
+function stoppableChainError(error: unknown): boolean {
+  return (
+    isNetworkFailure(error) ||
+    error instanceof ContractCallError ||
+    error instanceof FeeTooHighError ||
+    error instanceof SharedCodeArchivedError ||
+    error instanceof AuthorizationMismatchError ||
+    error instanceof ArchivedEntriesError ||
+    error instanceof AuthorizationExpiredError
+  );
+}
+
+
+/** A step of an operation to sign again, prepared like a passkey action. */
+interface OperationStep {
+  kind: 'operation-step';
+  operationId: string;
+  step: string;
+}
+
+/** A prepared call after its tap: signed and assembled, or why not. */
+type Signed = { ok: true; prepared: PreparedCall } | { ok: false; reason: 'cancelled' | 'network' | 'mismatch' };
+
+/** A ceremony that did not give an assertion: cancelled, or no PRF here. */
+class CeremonyStopped extends Error {
+  constructor(readonly reason: 'cancelled' | 'unsupported') {
+    super(`passkey ceremony ${reason}`);
+    this.name = 'CeremonyStopped';
+  }
+}
+
+/** A signed step of an operation can no longer land: its authorisation expired or the network refused it. */
+class SignedStepLost extends Error {
+  constructor() {
+    super('a signed step can no longer land');
+    this.name = 'SignedStepLost';
+  }
+}
+
+/** The PRF output of this confirmation does not give the keys it gave before. */
+class PrfMismatch extends Error {
+  constructor() {
+    super('the passkey gave a different PRF output');
+    this.name = 'PrfMismatch';
+  }
+}
+
+interface Session {
+  account: string;
+  contractId: Uint8Array;
+  credentialId: Uint8Array;
+  feeKey: FeeKey;
+  feeAccount: string;
+  /** The key of the passkey in use: an ML-DSA passkey's signatures carry it. */
+  passkeyKey: PasskeyPublicKey;
+  /** The passkey's user.id, as the password manager keeps it (null when unknown): its name there is changed by it. */
+  userHandle: Uint8Array | null;
+  /** Hardening public keys by credential (Base64Url), from PRF outputs of this session. */
+  hardening: Map<string, Uint8Array>;
+  unknownCode: boolean;
+  view: AccountView;
+  /** The account's archived entries, as last read: the next transaction restores them, at the fee account's cost. */
+  archived: readonly string[];
+}
+
+/** A creation up to its recovery code, before the request is signed, in memory only. */
+interface Draft {
+  ephemeral: Ed25519KeyPair;
+  account: string;
+  contractId: Uint8Array;
+  credentialId: Uint8Array;
+  publicKey: PasskeyPublicKey;
+  /** The user.id the passkey was made with. */
+  userId: Uint8Array;
+  /** The fee key's public key from the PRF output at creation, to compare at the confirmation. */
+  feeAtCreation: Uint8Array | null;
+  confirmed: { feeKey: FeeKey; feePublicKey: Uint8Array; hardeningPublicKey: Uint8Array; check: PresignedCheck } | null;
+  words: string[] | null;
+  positions: number[];
+}
+
+/** The fee key of a wallet being created, after the confirmation or after signing in to continue. */
+interface CreationKey {
+  account: string;
+  credentialId: Uint8Array;
+  feeKey: FeeKey;
+  hardeningPublicKey: Uint8Array;
+  /** The passkey's user.id (null when the browser did not say): what renaming it in the password manager names. */
+  userHandle: Uint8Array | null;
+}
+
+export interface RealWalletOptions {
+  network: NetworkConfig;
+  passkeys: PasskeyProvider;
+  store: DeviceStore;
+  /** Tests only: how long the creation's pre-signed checks stay valid (default about 30 days). */
+  checkValidForLedgers?: number;
+}
+
+export class RealWalletService implements WalletService {
+  readonly passkeyPrompt = new CeremonyPrompt();
+  private readonly network: NetworkConfig;
+  private readonly passkeys: PasskeyProvider;
+  private readonly store: DeviceStore;
+  private readonly checkValidForLedgers: number;
+  private chainConfig: ChainConfig | null;
+  private rpcChoice: RpcChoice = { mode: 'default' };
+  /** Counts endpoint saves, so only the latest applies. */
+  private rpcSaves = 0;
+  private readonly rpcLoaded: Promise<void>;
+
+  private session: Session | null = null;
+  private draft: Draft | null = null;
+  private creationKey: CreationKey | null = null;
+  /** The stored creation as last read or written: sign-in needs it before its first await. */
+  private creationCache: UnfinishedCreation | null = null;
+  private readonly creationLoaded: Promise<UnfinishedCreation | null>;
+  private creationKnown = false;
+  private funded = false;
+  private arrivedAt: number | null = null;
+  /** A fee key whose account holds XLM of a creation that cannot finish here. */
+  private orphan: { feeKey: FeeKey; feeAccount: string } | null = null;
+  private joining: (CreationKey & { contractId: Uint8Array; publicKey: PasskeyPublicKey }) | null = null;
+  private additional: { name: string; passkey: PasskeyPublicKeys } | null = null;
+  /** The new recovery code while it is replaced; `publicKeys` once its batch is built (public keys only, hex). */
+  /** The name a passkey made by joining will most likely get, from the account read with the pairing code. */
+  private joinName: { account: string; name: string } | null = null;
+  private replacement: { words: string[]; positions: number[]; publicKeys?: { publicKey: string; backupFeeSignerPublicKey: string }; approved?: boolean } | null = null;
+  /** The pairing code shown: good for one request, for 10 minutes, for this session's wallet. */
+  private pairing: { code: PairingCode; account: string; madeAt: number; used: boolean } | null = null;
+  /** Add requests that passed checkAddRequest, with the pairing code they were checked against. */
+  private readonly checkedRequests = new Map<string, string>();
+  private readonly settled = new Map<string, SubmissionOutcome>();
+  private readonly operations = new Map<string, PendingOperation<string>>();
+  private queue: Promise<unknown> = Promise.resolve();
+  private moving: Stroops | null = null;
+  /** The creation transaction's fee, estimated once the XLM has arrived. */
+  private creationFee: bigint | null = null;
+  /** What a transaction the fee account was last found short for needs, spendable. */
+  private feeNeed: Stroops | null = null;
+  /** Actions signed and not sent, by wallet and action key: whose authorisation, its nonce, and the ledger it is valid until. */
+  private readonly held = new Map<string, { account: string; nonce: bigint | null; expirationLedger: number }>();
+  private readonly preparations = new Preparations(async () => (await this.requireChain().rpc.getLatestLedger()).sequence);
+
+  constructor(options: RealWalletOptions) {
+    this.network = options.network;
+    this.passkeys = options.passkeys;
+    this.store = options.store;
+    this.checkValidForLedgers = options.checkValidForLedgers ?? PRESIGNED_CHECK_LEDGERS;
+    this.chainConfig = chainConfigFor(this.network, this.network.rpcUrl);
+    this.rpcLoaded = this.loadRpcChoice();
+    this.creationLoaded = this.loadCreation();
+  }
+
+  // ---------- State ----------
+
+  async checkEnvironment(): Promise<EnvironmentCheck> {
+    if (!this.chainConfig) return { supported: false, reason: 'network' };
+    const can = await this.passkeys.capabilities();
+    return can.webauthn && can.prf !== false ? { supported: true } : { supported: false, reason: 'browser' };
+  }
+
+  async checkNetwork(): Promise<void> {
+    const cfg = this.chainConfig;
+    if (!cfg) return;
+    await reading(() => cfg.rpc.getLatestLedger());
+  }
+
+  async getSession(): Promise<WalletSession | null> {
+    const s = this.session;
+    if (!s) return null;
+    return { address: s.account, feeAccount: s.feeAccount, passkey: this.sessionPasskeyInfo(s), unknownCode: s.unknownCode };
+  }
+
+  async getCreation(): Promise<CreationState | null> {
+    if (this.draft?.confirmed) return { stage: 'recovery-code' };
+    const stored = await this.loadCreation();
+    if (!stored) return null;
+    if (!this.creationKey || this.creationKey.account !== stored.plan.account) return { stage: 'resume' };
+    if (stored.stage === 'deployed' || this.funded) return { stage: 'setup' };
+    return { stage: 'activate' };
+  }
+
+  async getPendingSubmission(): Promise<SubmissionTicket | null> {
+    const submissions = await this.submissionsHere();
+    return submissions.find((s) => s.ticket.kind !== 'account-change')?.ticket ?? null;
+  }
+
+  async getPendingOperation(): Promise<UnfinishedOperation | null> {
+    const s = this.session;
+    if (!s) return null;
+    const stored = await this.operationsHere();
+    for (const op of stored) {
+      if (op.kind === 'protection') {
+        // Still half done? Another device may have finished or undone it. Without the network: as stored.
+        let fresh: Session | null = null;
+        try {
+          fresh = await reading(() => this.refreshView(s));
+        } catch (error) {
+          if (!(error instanceof NetworkUnavailable)) throw error;
+        }
+        const rules = fresh ? rulesForCredential(fresh.view, fromBase64Url(op.credentialId) ?? new Uint8Array()) : [null, null];
+        if (rules.length < 2) {
+          await this.dropOperation(op.id);
+          continue;
+        }
+        return { kind: 'protection', passkeyId: op.credentialId, passkeyName: op.passkeyName, change: op.change };
+      }
+      return this.unfinishedOf(op);
+    }
+    return null;
+  }
+
+  // ---------- Creating a wallet ----------
+
+  async createPasskey(): Promise<CeremonyOutcome> {
+    const cfg = this.chainConfig;
+    if (!cfg) return { ok: false, reason: 'unsupported' };
+    // The one-time deploy key gives the address. Nothing awaits
+    // before the ceremony starts, so it keeps the tap's user activation.
+    const ephemeral = generateEphemeralKeyPair();
+    const account = creationAddress(cfg, ephemeral.secretKey);
+    const contractId = decodeContractAddress(account);
+    this.forgetDraft();
+    const userId = buildUserId(contractId);
+    const result = await this.passkeyPrompt.run(
+      'now',
+      (signal) => this.passkeys.create({ userId, userName: passkeyUserName(account, FIRST_PASSKEY_NAME), challenge: secureRandomBytes(32), signal }),
+      (late) => this.lateCreation(late),
+    );
+    if (result === 'cancelled' || !result.ok) {
+      wipe(ephemeral.secretKey);
+      if (result !== 'cancelled') diagnose('creating the passkey', result);
+      if (result !== 'cancelled' && result.reason === 'failed' && result.problem === 'not-supported') return { ok: false, reason: 'unsupported' };
+      return { ok: false, reason: 'cancelled' };
+    }
+    const created = result.value;
+    let feeAtCreation: Uint8Array | null = null;
+    if (created.prf) {
+      feeAtCreation = feePublicKeyOf(created.prf, contractId);
+      wipe(created.prf);
+    }
+    this.draft = {
+      ephemeral,
+      account,
+      contractId,
+      credentialId: created.credentialId,
+      publicKey: created.publicKey,
+      userId,
+      feeAtCreation,
+      confirmed: null,
+      words: null,
+      positions: [],
+    };
+    return { ok: true };
+  }
+
+  async confirmNewPasskey(): Promise<CeremonyOutcome> {
+    const cfg = this.requireChain();
+    const d = this.draft;
+    if (!d) return { ok: false, reason: 'cancelled' };
+    // Confirmed already, and only the recovery index check waited for the network: no second confirmation.
+    if (d.confirmed) return this.draftRecoveryCode(cfg, d);
+    let expiresAt: number;
+    try {
+      expiresAt = (await cfg.rpc.getLatestLedger()).sequence + this.checkValidForLedgers;
+    } catch (error) {
+      // The passkey exists; its check waits for the network ("Try again").
+      if (isNetworkFailure(error)) return { ok: false, reason: 'network' };
+      throw error;
+    }
+    let confirmed: Omit<NonNullable<Draft['confirmed']>, 'check'> | null = null;
+    // The confirmation: one that gives the PRF output, checks it against
+    // creation's, checks the signature locally, and signs the passkey's check.
+    // Which PRF value counts: sign-in gives a get() value, so a confirmation's.
+    // - creation gave a value and the confirmation matches it: done;
+    // - creation gave none: the confirmation's value is used;
+    // - creation gave one that differs: one more confirmation (a tap on the
+    //   panel), and the two confirmations must agree, else this passkey stops.
+    const sign: AccountSigner = async (request) => {
+      const a = await this.assertion('auto', request.digest, [d.credentialId]);
+      const feeSeed = deriveFeeSeed(a.prf, d.contractId);
+      let held = false;
+      try {
+        const feePublicKey = feePublicKeyFromSeed(feeSeed);
+        if (!d.feeAtCreation) {
+          diagnose('confirming the new passkey', 'no PRF value at creation; the confirmation’s value is used');
+        } else if (equalBytes(d.feeAtCreation, feePublicKey)) {
+          diagnose('confirming the new passkey', 'the PRF values at creation and confirmation agree');
+        } else {
+          const again = await this.assertion('auto', secureRandomBytes(32), [d.credentialId]);
+          const agree = equalBytes(feePublicKeyOf(again.prf, d.contractId), feePublicKey);
+          wipe(again.prf);
+          diagnose(
+            'confirming the new passkey',
+            agree ? 'the PRF value at creation differed; two confirmations agree, their value is used' : 'the PRF values of two confirmations differ',
+          );
+          if (!agree) throw new PrfMismatch();
+        }
+        const hardeningPublicKey = hardeningPublicKeyOf(a.prf, d.contractId);
+        // The signature first: a passkey whose signature does not check never gets a fee key held.
+        const signer = passkeySigner(walletContracts(cfg), { publicKey: d.publicKey, feePublicKey, credentialId: d.credentialId });
+        const signature = passkeySignature(signer, a, d.publicKey);
+        held = true;
+        const feeKey = await holdFeeKey(feeSeed);
+        confirmed = { feeKey, feePublicKey, hardeningPublicKey };
+        return [signature];
+      } finally {
+        wipe(a.prf);
+        if (!held) wipe(feeSeed);
+      }
+    };
+    let check: PresignedCheck;
+    try {
+      check = await presignCheck(cfg, { account: d.account, ruleId: 0, expiresAt, sign });
+    } catch (error) {
+      if (error instanceof CeremonyStopped && error.reason === 'cancelled') return { ok: false, reason: 'cancelled' };
+      if (error instanceof CeremonyStopped || error instanceof PrfMismatch || error instanceof SignerMismatchError) {
+        // No usable PRF, or a signature that does not check: no wallet with this passkey. It is cleaned up.
+        // forgetDraft tells the password manager.
+        this.forgetDraft();
+        return { ok: false, reason: 'unsupported' };
+      }
+      throw error;
+    }
+    const done = confirmed as Omit<NonNullable<Draft['confirmed']>, 'check'> | null;
+    if (!done) return { ok: false, reason: 'cancelled' };
+    d.confirmed = { ...done, check };
+    return this.draftRecoveryCode(cfg, d);
+  }
+
+  /** The recovery code, checked against the recovery index first. */
+  private async draftRecoveryCode(cfg: ChainConfig, d: Draft): Promise<CeremonyOutcome> {
+    try {
+      d.words = await this.freshRecoveryCode(cfg);
+    } catch (error) {
+      if (isNetworkFailure(error)) return { ok: false, reason: 'network' };
+      throw error;
+    }
+    d.positions = randomCheckPositions(randomBelow);
+    return { ok: true };
+  }
+
+  async getRecoveryCode(): Promise<readonly string[]> {
+    return this.draft?.words ?? [];
+  }
+
+  async getRecoveryCheckPositions(): Promise<readonly number[]> {
+    return this.draft?.positions ?? [];
+  }
+
+  async checkRecoveryCode(input: RecoveryInput): Promise<RecoveryCheck> {
+    const cfg = this.requireChain();
+    const d = this.draft;
+    if (!d?.words || !d.confirmed) return { ok: false, reason: 'mismatch', position: 1, invalid: [1] };
+    const result = checkRecoveryInput(d.words, d.positions, input);
+    if (!result.ok) return result;
+
+    // Sign the creation request with the one-time key; store the plan; then forget the key and words.
+    // The recovery code signs nothing the network sees (its signature would carry its ML-DSA public key):
+    // its keys are checked here, locally, while the words are in memory.
+    const keys = recoveryKeysOf(d.words);
+    const { feeKey, feePublicKey, hardeningPublicKey, check } = d.confirmed;
+    try {
+      if (!selfCheckRecoveryKeys(keys)) throw new Error('the recovery code does not sign and verify');
+      const plan = await planWalletCreation(cfg, {
+        ephemeralSecretKey: d.ephemeral.secretKey,
+        passkey: { publicKey: d.publicKey, feePublicKey, credentialId: d.credentialId },
+        recovery: {
+          publicKey: keys.signing.publicKey,
+          backupFeeSignerPublicKey: keys.backupFeeSigner.publicKey,
+          lookupSecretKey: keys.lookup.secretKey,
+          lookupPublicKey: keys.lookup.publicKey,
+        },
+        signPasskeyCheck: check,
+      });
+      await this.saveCreation({
+        stage: 'awaiting-funds',
+        plan,
+        passkey: { credentialId: toBase64Url(d.credentialId), publicKey: bytesToHex(d.publicKey.bytes), algorithm: d.publicKey.algorithm, name: FIRST_PASSKEY_NAME },
+        pending: null,
+        setupDone: [],
+        startedAt: Date.now(),
+      });
+    } finally {
+      wipeRecoveryKeys(keys);
+    }
+    // Only once the plan is stored: if storing failed, the check can be made again with the same key.
+    wipe(d.ephemeral.secretKey);
+    this.creationKey = { account: d.account, credentialId: d.credentialId, feeKey, hardeningPublicKey, userHandle: d.userId };
+    this.funded = false;
+    this.arrivedAt = null;
+    d.confirmed = null;
+    this.draft = null;
+    return { ok: true };
+  }
+
+  async getActivation(): Promise<ActivationStatus> {
+    const cfg = this.requireChain();
+    const creation = await this.loadCreation();
+    if (!creation) throw new Error('no wallet is being created');
+    const feeAccount = creation.plan.feeAccount;
+    const minimum = this.network.amounts.activationMinimum;
+    const fee = await reading(() => readClassicAccount(cfg, feeAccount));
+    const received = fee.state === 'live' ? fee.value.balance : 0n;
+    if (received < minimum && creation.stage !== 'deployed') {
+      return { state: received === 0n ? 'waiting' : 'partial', feeAccount, minimum, received };
+    }
+    this.funded = true;
+    this.arrivedAt ??= Date.now();
+    // An estimate: what the fee account keeps and the creation transaction's fee, from simulating it.
+    if (this.creationFee === null && creation.stage !== 'deployed') {
+      try {
+        const deploy = await prepareDeployment(cfg, creation.plan, externalFeePayer(feeAccount));
+        // The inclusion fee follows the network now (baseFee is only its floor).
+        this.creationFee = deploy.resourceFee + (await inclusionFee(cfg, { soroban: true, operations: 1 }));
+      } catch (error) {
+        if (!stoppableChainError(error)) throw error;
+      }
+    }
+    const into = received - this.network.amounts.feeAccountKeeps - (this.creationFee ?? 0n);
+    return { state: 'arrived', feeAccount, minimum, received, intoWallet: into > 0n ? into : 0n, arrivedAt: this.arrivedAt, setupNeedsYou: await this.setupNeedsYou(cfg, creation) };
+  }
+
+  get canGetTestXlm(): boolean {
+    return this.network.id !== 'mainnet' && this.network.friendbotUrl !== null;
+  }
+
+  async getTestXlm(): Promise<{ ok: boolean }> {
+    const creation = await this.loadCreation();
+    const friendbot = this.network.friendbotUrl;
+    if (!creation || !friendbot || this.network.id === 'mainnet') return { ok: false };
+    try {
+      const response = await fetch(`${friendbot}?addr=${encodeURIComponent(creation.plan.feeAccount)}`);
+      return { ok: response.ok };
+    } catch {
+      return { ok: false };
+    }
+  }
+
+  /** Whether setup will ask for the passkey: its pre-signed check expired, or is missing. */
+  private async setupNeedsYou(cfg: ChainConfig, creation: UnfinishedCreation): Promise<boolean> {
+    if (creation.setupDone.includes('check')) return false;
+    const { checks, checksExpireAt } = creation.plan;
+    // Only the passkey has a check (the recovery code signs none; its rule is compared with the plan).
+    if (!checks?.passkey) return true;
+    // Setup's first step takes a few ledgers before the checks run.
+    const latest = await reading(() => cfg.rpc.getLatestLedger());
+    return latest.sequence + SETUP_LEDGERS > checksExpireAt;
+  }
+
+  async runSetup(onStep: (running: SetupStep) => void): Promise<SetupOutcome> {
+    const cfg = this.requireChain();
+    const key = this.creationKey;
+    let creation = await this.loadCreation();
+    if (!creation || !key || key.account !== creation.plan.account) return { ok: false, stoppedAt: 'account' };
+    const payer = key.feeKey.payer(creation.plan.feeAccount);
+    const plan = creation.plan;
+
+    for (const step of SETUP_STEPS) {
+      if (creation.setupDone.includes(step)) continue;
+      onStep(step);
+      let ok = false;
+      try {
+        if (step === 'account') {
+          // Deploy, then read the chain whatever the outcome said.
+          if ((await verifyCreation(cfg, plan)).state !== 'created') {
+            if (creation.pending?.label !== 'create-wallet') {
+              const prepared = await prepareDeployment(cfg, plan, payer);
+              creation = await this.saveCreation({ ...creation, pending: prepared.record });
+            }
+            if (creation.pending) {
+              const outcome = await this.submit(creation.pending, payer, (r) => this.saveCreation({ ...this.requireCreation(), pending: r }).then(() => undefined));
+              // Expired or refused: it never lands, so Try again builds a new one instead of asking about this one forever.
+              if (outcome.status === 'expired' || outcome.status === 'failed') creation = await this.saveCreation({ ...this.requireCreation(), pending: null });
+            }
+          }
+          ok = (await verifyCreation(cfg, plan)).state === 'created';
+          if (ok) creation = await this.saveCreation({ ...this.requireCreation(), stage: 'deployed', pending: null });
+        } else if (step === 'check') {
+          ok = (await this.checkCreation(cfg, creation, key)) === 'ok';
+        } else if (step === 'fee-account') {
+          ok = await this.runCreationTransaction(creation, 'fee-account-backup-signer', () => prepareAddBackupSigner(cfg, plan, payer), payer);
+        } else {
+          ok = await this.runCreationTransaction(creation, 'move-excess', async () => (await prepareMoveExcess(cfg, { feePayer: payer, wallet: plan.account }))?.record ?? null, payer);
+        }
+      } catch (error) {
+        if (!stoppableChainError(error)) throw error;
+        ok = false;
+      }
+      if (!ok) return { ok: false, stoppedAt: step };
+      creation = await this.saveCreation({ ...this.requireCreation(), setupDone: [...this.requireCreation().setupDone, step], pending: null });
+    }
+
+    // Set up: this device is signed in with the new wallet.
+    const contractId = decodeContractAddress(plan.account);
+    let data: Awaited<ReturnType<typeof signInData>>;
+    try {
+      data = await reading(() => signInData(cfg, { contractId, credentialId: key.credentialId, feePublicKey: key.feeKey.publicKey }));
+    } catch (error) {
+      // Every step is done; only reading the wallet back waits for the network ("Try again").
+      if (error instanceof NetworkUnavailable || isNetworkFailure(error)) return { ok: false, stoppedAt: 'move' };
+      throw error;
+    }
+    if (data.state !== 'ready') return { ok: false, stoppedAt: 'account' };
+    this.openSession({
+      account: plan.account,
+      contractId,
+      credentialId: key.credentialId,
+      feeKey: key.feeKey,
+      hardeningPublicKey: key.hardeningPublicKey,
+      passkeyKey: data.publicKey ?? storedKey(creation.passkey),
+      userHandle: key.userHandle,
+      view: data.wallet.view,
+      unknownCode: !data.knownCode,
+    });
+    await this.rememberAccount({ walletAddress: plan.account, credentialId: toBase64Url(key.credentialId), usedAt: Date.now() });
+    await this.store.remove('creation');
+    this.creationCache = null;
+    this.creationKey = null;
+    return { ok: true };
+  }
+
+  // ---------- Signing in ----------
+
+  async signIn(options: { credential?: 'any' | 'pending-creation' } = {}): Promise<SignInOutcome> {
+    const cfg = this.chainConfig;
+    if (!cfg) return { kind: 'unsupported' };
+    // The stored creation is read at start-up, long before anyone taps. Nothing
+    // is awaited before the prompt (that would cost the tap's user activation):
+    // if it is not read yet, any passkey of this site is offered.
+    const known = this.creationCache;
+    const creationCredential = known ? fromBase64Url(known.passkey.credentialId) : null;
+    const credentialIds = options.credential === 'pending-creation' && creationCredential ? [creationCredential] : [];
+    // The assertion, started before anything awaits.
+    const result = await this.passkeyPrompt.run('now', (signal) => this.passkeys.get({ challenge: secureRandomBytes(32), credentialIds, signal }), lateAssertion);
+    if (result === 'cancelled') return { kind: 'cancelled' };
+    if (!result.ok) {
+      diagnose('signing in', result);
+      return result.reason === 'cancelled' ? { kind: 'cancelled' } : ceremonyUnsupported(result) ? { kind: 'unsupported' } : { kind: 'cancelled' };
+    }
+    const a = result.value;
+    try {
+      const creation = this.creationKnown ? this.creationCache : await this.creationLoaded;
+      return await reading(() => this.signInWith(cfg, a, creation));
+    } finally {
+      wipe(a.prf);
+    }
+  }
+
+  async moveOutUnfinished(destination: string): Promise<MoveOutOutcome> {
+    const cfg = this.requireChain();
+    if (!destination.trim()) return { ok: false, reason: 'empty' };
+    if (!isAccountAddress(destination)) return { ok: false, reason: 'not-an-account' };
+    const orphan = this.orphan;
+    if (!orphan) return { ok: false, reason: 'empty' };
+    // Read the way it was checked: spaces and line breaks of a pasted address go.
+    const to = normalizeAddress(destination);
+    // Back to the fee account itself would burn a fee and leave the XLM where it is.
+    if (to === orphan.feeAccount) return { ok: false, reason: 'not-an-account' };
+    try {
+      if ((await readClassicAccount(cfg, to)).state !== 'live') return { ok: false, reason: 'not-an-account' };
+      const payer = orphan.feeKey.payer(orphan.feeAccount);
+      const [fee, txFee] = await Promise.all([readClassicAccount(cfg, orphan.feeAccount), moveOutFee(cfg)]);
+      const movable = fee.state === 'live' ? movableOf(fee.value, txFee) : 0n;
+      if (movable <= 0n) return { ok: false, reason: 'empty' };
+      // What the screen says: the account's 1 XLM minimum stays behind.
+      const record = await prepareClassic(cfg, { feePayer: payer, operations: [paymentOp(to, movable)], label: 'move-out' });
+      const outcome = await this.submit(record, payer);
+      if (outcome.status !== 'confirmed') return { ok: false, reason: 'no-answer' };
+    } catch (error) {
+      if (isNetworkFailure(error)) return { ok: false, reason: 'no-answer' };
+      throw error;
+    }
+    orphan.feeKey.forget();
+    this.orphan = null;
+    if (this.creationCache?.plan.feeAccount === orphan.feeAccount) {
+      await this.store.remove('creation');
+      this.creationCache = null;
+    }
+    return { ok: true };
+  }
+
+  // ---------- Adding this device to a wallet ----------
+
+  async readPairingCode(text: string): Promise<PairingCodeCheck> {
+    const read = readPairingText(text, this.network.networkPassphrase, (value) => checkDestination(value).ok);
+    if (read.ok) {
+      // The name the new passkey will most likely get: the next free one. The other device decides;
+      // the name shown in the password manager is put right once it has (signalUserDetails).
+      this.joinName = null;
+      try {
+        const cfg = this.requireChain();
+        const account = await reading(() => readWalletAccount(cfg, read.pairing.walletAddress));
+        if (account.state !== 'missing') this.joinName = { account: read.pairing.walletAddress, name: nextPasskeyName(account.value.view.passkeys.map((p) => p.rule.name)) };
+      } catch {
+        // Without it, the address alone.
+      }
+    }
+    return read;
+  }
+
+  async createJoinRequest(pairing: PairingInfo): Promise<JoinRequestOutcome> {
+    const code = parsePairingCode(pairing.code);
+    const account = encodeContractAddress(code.contractId);
+    const userId = buildUserId(code.contractId);
+    const created = await this.passkeyPrompt.run(
+      'now',
+      (signal) =>
+        this.passkeys.create({
+          userId,
+          userName: this.joinName?.account === account ? passkeyUserName(account, this.joinName.name) : shortAddress(account),
+          challenge: secureRandomBytes(32),
+          signal,
+        }),
+      (late) => this.lateCreation(late),
+    );
+    if (created === 'cancelled' || !created.ok) {
+      return created !== 'cancelled' && created.reason === 'failed' && created.problem === 'not-supported' ? { ok: false, reason: 'unsupported' } : { ok: false, reason: 'cancelled' };
+    }
+    const { credentialId, publicKey } = created.value;
+    try {
+      // The fee key needs the PRF output: from creation where the browser gives it, else from one more confirmation.
+      // As at creation, a confirmation's value is what counts: if creation's differs from the signing
+      // confirmation's, the request is signed again with the confirmation's value, and the two must agree.
+      const fromCreation = created.value.prf !== null;
+      let prf = created.value.prf ?? (await this.assertion('auto', secureRandomBytes(32), [credentialId])).prf;
+      for (let attempt = 0; ; attempt += 1) {
+        const feeSeed = deriveFeeSeed(prf, code.contractId);
+        const feePublicKey = feePublicKeyFromSeed(feeSeed);
+        const hardeningPublicKey = hardeningPublicKeyOf(prf, code.contractId);
+        wipe(prf);
+        const passkey = { publicKey, credentialId, feePublicKey };
+        let signed: PasskeyAssertion;
+        try {
+          signed = await this.assertion('auto', addRequestChallenge(code, passkey), [credentialId]);
+        } catch (error) {
+          wipe(feeSeed);
+          throw error;
+        }
+        if (equalBytes(feePublicKeyOf(signed.prf, code.contractId), feePublicKey)) {
+          wipe(signed.prf);
+          const feeKey = await holdFeeKey(feeSeed);
+          this.joining?.feeKey.forget();
+          this.joining = { account, contractId: code.contractId, credentialId, feeKey, hardeningPublicKey, publicKey, userHandle: userId };
+          return { ok: true, request: buildAddRequest(passkey, signed) };
+        }
+        wipe(feeSeed);
+        if (attempt > 0 || !fromCreation) {
+          wipe(signed.prf);
+          diagnose('making the add request', 'the PRF values of two confirmations differ');
+          throw new PrfMismatch();
+        }
+        diagnose('making the add request', 'the PRF value at creation differed; signing again with the confirmation’s');
+        prf = signed.prf;
+      }
+    } catch (error) {
+      // The confirmation dismissed: the next try makes another passkey, so this one is no one's.
+      if (error instanceof CeremonyStopped && error.reason === 'cancelled') {
+        await this.passkeys.signalUnknown(credentialId);
+        return { ok: false, reason: 'cancelled' };
+      }
+      if (error instanceof CeremonyStopped || error instanceof PrfMismatch) {
+        await this.passkeys.signalUnknown(credentialId);
+        return { ok: false, reason: 'unsupported' };
+      }
+      throw error;
+    }
+  }
+
+  async waitForJoin(signal: AbortSignal): Promise<JoinResult> {
+    const cfg = this.requireChain();
+    const j = this.joining;
+    if (!j) throw new Error('no add request was made on this device');
+    for (;;) {
+      if (signal.aborted) throw signal.reason;
+      try {
+        const data = await signInData(cfg, { contractId: j.contractId, credentialId: j.credentialId, feePublicKey: j.feeKey.publicKey });
+        if (data.state === 'ready' && data.rules.length > 0) {
+          const s = this.openSession({
+            account: j.account,
+            contractId: j.contractId,
+            credentialId: j.credentialId,
+            feeKey: j.feeKey,
+            hardeningPublicKey: j.hardeningPublicKey,
+            passkeyKey: data.publicKey ?? j.publicKey,
+            userHandle: j.userHandle,
+            view: data.wallet.view,
+            unknownCode: !data.knownCode,
+          });
+          this.joining = null;
+          await this.rememberAccount({ walletAddress: j.account, credentialId: toBase64Url(j.credentialId), usedAt: Date.now() });
+          this.signalUserName(s);
+          return { passkey: this.sessionPasskeyInfo(s), walletAddress: j.account };
+        }
+      } catch (error) {
+        if (!isNetworkFailure(error)) throw error;
+      }
+      await abortableSleep(JOIN_POLL_MS, signal);
+    }
+  }
+
+  // ---------- Everyday ----------
+
+  async getBalances(): Promise<Balances> {
+    const cfg = this.requireChain();
+    const s = this.requireSession();
+    const [wallet, fee] = await reading(() => Promise.all([readTokenBalance(cfg, cfg.nativeToken, s.account), readClassicAccount(cfg, s.feeAccount)]));
+    const status = fee.state === 'live' ? feeAccountStatus(fee.value) : null;
+    const spendable = status?.spendable ?? 0n;
+    // What the fee account holds above what it keeps moves into the wallet, without asking.
+    if (status?.shouldMoveExcess) this.moveExcess();
+    return {
+      wallet,
+      fee: spendable,
+      feeLocked: status?.locked ?? 0n,
+      feeTarget: FEE_RULES.keepSpendable,
+      feeState: spendable < FEE_EMPTY_BELOW ? 'empty' : spendable < this.network.amounts.feeRemindBelow ? 'low' : 'ok',
+      incoming: this.moving !== null && this.moving > 0n ? this.moving : status?.shouldMoveExcess ? status.excess : null,
+    };
+  }
+
+  async prepareSend(draft: SendDraft): Promise<SendPreparation> {
+    const cfg = this.requireChain();
+    const s = this.requireSession();
+    const balance = await reading(() => readTokenBalance(cfg, cfg.nativeToken, s.account));
+    return prepareSendDraft(draft, { own: { wallet: s.account, feeAccount: s.feeAccount }, balance, feeEstimate: SEND_FEE_ESTIMATE });
+  }
+
+  async checkSend(review: SendReview): Promise<SendCheck> {
+    const cfg = this.requireChain();
+    const s = this.requireSession();
+    const check = await reading(() => chainCheckSend(cfg, { from: s.account, to: review.payTo, amount: review.amount }));
+    if (check.problems.includes('new-account-minimum')) return { ok: false, reason: 'new-account-minimum' };
+    // A C or W address with nothing there: the send would be lost, so the person confirms it knowing that.
+    return check.contractExists === false ? { ok: true, noContract: true } : { ok: true };
+  }
+
+
+  /** Passkey: the tap starts the prompt with the send prepared while the review showed. */
+  async confirmSend(review: SendReview): Promise<PasskeyResult<SubmissionTicket>> {
+    const signed = await this.confirmPrepared({ kind: 'send', review });
+    if (!signed.ok) return { ok: false, reason: signed.reason === 'network' ? 'network' : 'cancelled' };
+    const record = signed.prepared.record;
+    const ticket: SubmissionTicket = { kind: 'send', hash: record.hash, authExpiresAtLedger: authExpiry(record), to: review.to, memoId: review.memoId, amount: review.amount.toString() };
+    await this.saveSubmission({ ticket, record, submittedAt: Date.now() });
+    return { ok: true, value: ticket };
+  }
+
+  async getTopUpQuote(): Promise<TopUpQuote> {
+    const cfg = this.requireChain();
+    const s = this.requireSession();
+    const [wallet, fee] = await reading(() => Promise.all([readTokenBalance(cfg, cfg.nativeToken, s.account), readClassicAccount(cfg, s.feeAccount)]));
+    if (fee.state !== 'live') throw new NetworkUnavailable('the fee account cannot be read');
+    const status = feeAccountStatus(fee.value);
+    // Sized for a transaction the fee account was found short for, if any (see feeAccountCovers).
+    const { move, sendToFeeAccount } = topUpPlan({ balance: status.balance, locked: status.locked, walletBalance: wallet, need: this.feeNeed });
+    const after = status.spendable + (move > TOP_UP_FEE_ALLOWANCE ? move - TOP_UP_FEE_ALLOWANCE : 0n);
+    return { move, sendToFeeAccount, feeNow: status.spendable, feeAfter: move > 0n ? after : status.spendable, walletNow: wallet, walletAfter: wallet - move };
+  }
+
+
+  async confirmTopUp(quote: TopUpQuote): Promise<PasskeyResult<SubmissionTicket>> {
+    const signed = await this.confirmPrepared({ kind: 'top-up', quote });
+    if (!signed.ok) return { ok: false, reason: signed.reason === 'network' ? 'network' : 'cancelled' };
+    const record = signed.prepared.record;
+    const ticket: SubmissionTicket = { kind: 'top-up', hash: record.hash, authExpiresAtLedger: authExpiry(record), amount: quote.move.toString() };
+    await this.saveSubmission({ ticket, record, submittedAt: Date.now() });
+    return { ok: true, value: ticket };
+  }
+
+  async waitForSubmission(ticket: SubmissionTicket): Promise<SubmissionOutcome> {
+    const cfg = this.requireChain();
+    const known = this.settled.get(ticket.hash);
+    if (known) return known;
+    const stored = (await this.submissionsHere()).find((s) => s.ticket.hash === ticket.hash);
+    if (!stored) return { status: 'expired' };
+    const outcome = await this.submit(stored.record, this.session ? this.payer(this.session) : undefined, (record) => this.saveSubmission({ ...stored, record }));
+    if (outcome.status === 'no-answer') return { status: 'no-answer' };
+    let settled: SubmissionOutcome;
+    if (outcome.status === 'confirmed') {
+      const s = this.requireSession();
+      let balances: [bigint, Awaited<ReturnType<typeof readClassicAccount>>];
+      try {
+        balances = await Promise.all([readTokenBalance(cfg, cfg.nativeToken, s.account), readClassicAccount(cfg, s.feeAccount)]);
+      } catch (error) {
+        // Landed, but the balances after it cannot be read yet: asking again finds it landed.
+        if (isNetworkFailure(error)) return { status: 'no-answer' };
+        throw error;
+      }
+      const [wallet, fee] = balances;
+      settled = { status: 'confirmed', hash: outcome.hash, fee: outcome.feeCharged, walletAfter: wallet, feeBalanceAfter: fee.state === 'live' ? feeAccountStatus(fee.value).spendable : 0n };
+    } else {
+      // Expired, or refused by the network: either way nothing was sent.
+      settled = { status: outcome.status === 'failed' ? 'failed' : 'expired' };
+    }
+    this.settled.set(ticket.hash, settled);
+    await this.dropSubmission(ticket.hash);
+    return settled;
+  }
+
+  async resubmit(ticket: SubmissionTicket): Promise<SubmissionOutcome> {
+    // chain looks the transaction up first and refuses it once its last ledger has passed.
+    return this.waitForSubmission(ticket);
+  }
+
+  // ---------- Passkeys and other rules ----------
+
+  async listRules(): Promise<AccountRule[]> {
+    const s = this.requireSession();
+    const view = (await reading(() => this.refreshView(s))).view;
+    const seen = new Map<string, PasskeyInfo>();
+    for (const rule of view.passkeys) {
+      const id = toBase64Url(rule.passkey.credentialId);
+      const level = protectionOf(rule);
+      const earlier = seen.get(id);
+      // A passkey half way through a protection switch has two rules: it counts as its weaker one.
+      if (earlier) {
+        if (level === 'standard') earlier.protection = 'standard';
+        continue;
+      }
+      seen.set(id, { kind: 'passkey', id, name: rule.rule.name, protection: level, key: keyLabel(rule.passkey.algorithm), inUse: equalBytes(rule.passkey.credentialId, s.credentialId) });
+    }
+    const custom: AccountRule[] = view.customRules.map((r) => ({ kind: 'custom', id: `rule-${r.rule.id}`, name: r.rule.name }));
+    return [...seen.values(), ...custom];
+  }
+
+
+  async renamePasskey(id: string, name: string): Promise<PasskeyResult<void> | NoAnswer | Refused> {
+    const signed = await this.confirmPrepared({ kind: 'rename', passkeyId: id, name });
+    if (!signed.ok) return { ok: false, reason: signed.reason === 'network' ? 'network' : 'cancelled' };
+    const landed = await this.submitChange('rename', signed.prepared);
+    if (!landed.ok) return landed;
+    // The name in the password manager follows the passkey in use's rule name.
+    const s = this.session;
+    if (s) {
+      await reading(() => this.refreshView(s)).catch(() => undefined);
+      this.signalUserName(s);
+    }
+    return { ok: true, value: undefined };
+  }
+
+
+  removePasskey(id: string): Promise<PasskeyResult<PendingOperation<RemoveStep>> | RemoveRefusal> {
+    const s = this.session;
+    if (s && id === toBase64Url(s.credentialId)) return Promise.resolve({ ok: false, reason: 'in-use' });
+    const signing = this.confirmPrepared({ kind: 'remove', passkeyId: id });
+    return (async () => {
+      const signed = await signing;
+      if (!signed.ok) return { ok: false, reason: signed.reason === 'network' ? 'network' : 'cancelled' };
+      const rule = this.rulesOf(this.requireSession(), id)[0];
+      const op: StoredOperation = {
+        kind: 'remove-passkey',
+        id: newId(),
+        name: rule?.rule.name ?? '',
+        credentialId: id,
+        doneSteps: [],
+        pending: [{ step: 'remove', record: signed.prepared.record }],
+        startedAt: Date.now(),
+      };
+      await this.saveOperation(op);
+      return { ok: true, value: this.pendingOperation<RemoveStep>(op, ['remove', 'fee-account']) };
+    })();
+  }
+
+  async createAdditionalPasskey(name: string): Promise<NewPasskeyOutcome> {
+    const check = checkPasskeyName(name);
+    if (!check.ok) return { ok: false, reason: check.reason === 'empty' ? 'name-empty' : 'name-too-long' };
+    const s = this.requireSession();
+    const exclude = s.view.passkeys.map((p) => p.passkey.credentialId);
+    const created = await this.passkeyPrompt.run(
+      'now',
+      (signal) => this.passkeys.create({ userId: buildUserId(s.contractId), userName: passkeyUserName(s.account, check.name), challenge: secureRandomBytes(32), excludeCredentialIds: exclude, signal }),
+      (late) => this.lateCreation(late),
+    );
+    if (created === 'cancelled' || !created.ok) {
+      if (created !== 'cancelled' && created.reason === 'failed' && created.problem === 'exists') return { ok: false, reason: 'exists' };
+      return created !== 'cancelled' && created.reason === 'failed' && created.problem === 'not-supported' ? { ok: false, reason: 'unsupported' } : { ok: false, reason: 'cancelled' };
+    }
+    const { credentialId, publicKey } = created.value;
+    try {
+      // As at creation: a confirmation's PRF value is what sign-in will reproduce, so it counts.
+      // Creation's value, when given, must match it; if it does not, one more confirmation must.
+      const fromCreation = created.value.prf;
+      let confirmed: Uint8Array | null = null;
+      try {
+        const confirmation = await this.assertion('auto', secureRandomBytes(32), [credentialId]);
+        confirmed = confirmation.prf;
+        const feePublicKey = feePublicKeyOf(confirmed, s.contractId);
+        // The new passkey really signs with the key it was created with, as its rule will expect.
+        if (!equalBytes(confirmation.credentialId, credentialId)) throw new SignerMismatchError('another passkey answered');
+        if (!verifyPasskeyAssertion(publicKey, confirmation)) throw new SignerMismatchError('the new passkey did not sign with its key');
+        if (fromCreation && !equalBytes(feePublicKeyOf(fromCreation, s.contractId), feePublicKey)) {
+          const again = (await this.assertion('auto', secureRandomBytes(32), [credentialId])).prf;
+          const agree = equalBytes(feePublicKeyOf(again, s.contractId), feePublicKey);
+          wipe(again);
+          diagnose('confirming the added passkey', agree ? 'the PRF value at creation differed; two confirmations agree' : 'the PRF values of two confirmations differ');
+          if (!agree) throw new PrfMismatch();
+        }
+        s.hardening.set(toBase64Url(credentialId), hardeningPublicKeyOf(confirmed, s.contractId));
+        this.additional = { name: check.name, passkey: { publicKey, credentialId, feePublicKey } };
+      } finally {
+        // On every way out: the PRF outputs are used up.
+        if (confirmed) wipe(confirmed);
+        if (fromCreation) wipe(fromCreation);
+      }
+      return { ok: true, name: check.name };
+    } catch (error) {
+      // The confirmation dismissed: the next try makes another passkey, so this one is no one's.
+      if (error instanceof CeremonyStopped && error.reason === 'cancelled') {
+        await this.passkeys.signalUnknown(credentialId);
+        return { ok: false, reason: 'cancelled' };
+      }
+      if (error instanceof CeremonyStopped || error instanceof PrfMismatch || error instanceof SignerMismatchError) {
+        await this.passkeys.signalUnknown(credentialId);
+        return { ok: false, reason: 'unsupported' };
+      }
+      throw error;
+    }
+  }
+
+
+  async approveAdditionalPasskey(): Promise<PasskeyResult<PendingOperation<AddStep>>> {
+    const a = this.additional;
+    const signing = this.confirmPrepared({ kind: 'approve-passkey' });
+    if (!a) return { ok: false, reason: 'cancelled' };
+    const result = await this.addPasskeyOperation(signing, a.name, a.passkey);
+    if (result.ok) this.additional = null;
+    return result;
+  }
+
+  // ---------- Adding another device ----------
+
+  async createPairingCode(): Promise<string> {
+    const s = this.requireSession();
+    const code = makePairingCode({ networkPassphrase: this.network.networkPassphrase, contractId: s.contractId });
+    // A new code: requests checked against the old one no longer count.
+    this.pairing = { code, account: s.account, madeAt: Date.now(), used: false };
+    this.forgetCheckedRequests();
+    return code.text;
+  }
+
+  forgetPairingCode(): void {
+    this.pairing = null;
+    this.forgetCheckedRequests();
+  }
+
+  /** Requests checked against a code that is gone: neither they nor approvals prepared for them count. */
+  private forgetCheckedRequests(): void {
+    this.checkedRequests.clear();
+    this.preparations.invalidate((key) => (JSON.parse(key) as { kind?: unknown }).kind === 'approve-request');
+  }
+
+  /** Where add requests must come from, and whether this network can take an ML-DSA passkey's. */
+  private requestSite(): { origin: string; rpId: string; mlDsaPasskeys: boolean } {
+    return { origin: this.network.origin, rpId: this.network.rpId, mlDsaPasskeys: supportsMlDsaPasskeys(this.requireChain()) };
+  }
+
+  /** Whether `text` is the pairing code shown now, for this wallet, unused and under 10 minutes old. */
+  private pairingValid(text: string): boolean {
+    const p = this.pairing;
+    const s = this.session;
+    return p !== null && s !== null && !p.used && p.code.text === text && p.account === s.account && Date.now() - p.madeAt <= PAIRING.lifetimeMs;
+  }
+
+  async checkAddRequest(pairingCode: string, request: string): Promise<AddRequestCheck> {
+    const s = this.requireSession();
+    const sorted = sortAddRequestCheck(pairingCode, request, this.requestSite());
+    if (!sorted.ok) return sorted;
+    if (!this.pairingValid(pairingCode)) {
+      // Not the code shown now: another one, used, expired, or another wallet's.
+      return { ok: false, reason: 'failed-checks', checks: sorted.checks.map((c) => (c.id === 'pairing' ? { id: 'pairing', ok: false } : c)) };
+    }
+    const view = (await reading(() => this.refreshView(s))).view;
+    const parsed = parseAddRequest(request.trim());
+    if (rulesForCredential(view, parsed.credentialId).length > 0) return { ok: false, reason: 'already-added' };
+    // Only a request that passed these checks, against this pairing code, can be approved.
+    this.checkedRequests.set(request.trim(), pairingCode);
+    return {
+      ok: true,
+      checks: sorted.checks,
+      suggestedName: nextPasskeyName(view.passkeys.map((p) => p.rule.name)),
+      // An ML-DSA passkey is post-quantum by itself.
+      protection: parsed.publicKey.algorithm === 'P-256' ? 'standard' : 'post-quantum',
+      confirmWith: this.sessionPasskeyInfo(s).name,
+    };
+  }
+
+
+  async approveAddRequest(request: string, name: string): Promise<PasskeyResult<PendingOperation<AddStep>>> {
+    // Synchronously, before the prompt (still inside the tap): the request reads, and the
+    // pairing code it was checked against is still shown, unused and under 10 minutes old.
+    const trimmed = request.trim();
+    const pairingCode = this.checkedRequests.get(trimmed);
+    let parsed: ReturnType<typeof parseAddRequest>;
+    try {
+      parsed = parseAddRequest(trimmed);
+    } catch {
+      return { ok: false, reason: 'cancelled' };
+    }
+    if (pairingCode === undefined || !this.pairingValid(pairingCode)) return { ok: false, reason: 'cancelled' };
+    const signing = this.confirmPrepared({ kind: 'approve-request', request, name });
+    const passkey: PasskeyPublicKeys = { publicKey: parsed.publicKey, credentialId: parsed.credentialId, feePublicKey: parsed.feePublicKey };
+    const result = await this.addPasskeyOperation(signing, this.requestName(name), passkey);
+    // Approved: the pairing code has had its one request.
+    if (result.ok && this.pairing) {
+      this.pairing.used = true;
+      this.forgetCheckedRequests();
+    }
+    return result;
+  }
+
+  // ---------- Post-quantum protection ----------
+
+
+  async protectionStep1(passkeyId: string, change: ProtectionChange): Promise<ProtectionStepOutcome> {
+    const signed = await this.confirmPrepared({ kind: 'protection', step: 'step1', passkeyId, change });
+    if (!signed.ok) return { ok: false, reason: signed.reason };
+    const rule = this.rulesOf(this.requireSession(), passkeyId)[0];
+    // Kept from here until step 2 or the undo lands, so a reload comes back to it.
+    await this.saveOperation({ kind: 'protection', id: newId(), credentialId: passkeyId, passkeyName: rule?.rule.name ?? '', change, startedAt: Date.now() });
+    return this.submitChange('protection-step-1', signed.prepared);
+  }
+
+
+  async protectionStep2(passkeyId: string, change: ProtectionChange): Promise<ProtectionStepOutcome> {
+    const signed = await this.confirmPrepared({ kind: 'protection', step: 'step2', passkeyId, change });
+    if (!signed.ok) return { ok: false, reason: signed.reason };
+    const landed = await this.submitChange('protection-step-2', signed.prepared);
+    if (landed.ok) await this.dropProtectionOperation(passkeyId);
+    return landed;
+  }
+
+
+  async protectionUndo(passkeyId: string, change: ProtectionChange): Promise<ProtectionStepOutcome> {
+    const signed = await this.confirmPrepared({ kind: 'protection', step: 'undo', passkeyId, change });
+    if (!signed.ok) return { ok: false, reason: signed.reason };
+    const landed = await this.submitChange('protection-undo', signed.prepared);
+    if (landed.ok) await this.dropProtectionOperation(passkeyId);
+    return landed;
+  }
+
+  // ---------- Replacing the recovery code ----------
+
+  async newRecoveryCode(): Promise<readonly string[]> {
+    this.replacement ??= { words: generateRecoveryCode().split(' '), positions: randomCheckPositions(randomBelow) };
+    return this.replacement.words;
+  }
+
+  forgetNewRecoveryCode(): void {
+    // Approved and under way: its steps may need to sign again, and finishing lets them go.
+    if (this.replacement?.approved) return;
+    this.replacement = null;
+  }
+
+  async getNewRecoveryCheckPositions(): Promise<readonly number[]> {
+    return this.replacement?.positions ?? [];
+  }
+
+  async checkNewRecoveryCode(entries: WordEntry[]): Promise<{ position: number }[]> {
+    const r = this.replacement;
+    if (!r) return entries.map(({ position }) => ({ position }));
+    return checkAskedWords(r.words, r.positions, entries).map(({ position }) => ({ position }));
+  }
+
+
+  async approveNewRecoveryCode(): Promise<PasskeyResult<PendingOperation<ReplaceStep>>> {
+    const signed = await this.confirmPrepared({ kind: 'replace-recovery-code' });
+    if (!signed.ok) return { ok: false, reason: signed.reason === 'network' ? 'network' : 'cancelled' };
+    // The rule the batch replaces: its backup signer comes off the fee account first.
+    const old = this.requireSession().view.recoveryRules[0];
+    // The new code's public keys, kept with the operation: its rule is checked from them, also after a reload.
+    const newRecovery = this.replacement?.publicKeys;
+    const op: StoredOperation = {
+      kind: 'replace-recovery-code',
+      id: newId(),
+      ...(old ? { oldBackupSigner: bytesToHex(old.backupFeeSignerPublicKey) } : {}),
+      ...(newRecovery ? { newRecovery } : {}),
+      doneSteps: [],
+      pending: [{ step: 'replace', record: signed.prepared.record }],
+      startedAt: Date.now(),
+    };
+    await this.saveOperation(op);
+    if (this.replacement) this.replacement.approved = true;
+    return { ok: true, value: this.pendingOperation<ReplaceStep>(op, REPLACE_STEPS) };
+  }
+
+  // ---------- Before the tap ----------
+
+  prepare(action: PasskeyAction): PreparedAction {
+    const key = actionKey(action);
+    return this.preparations.handle(key, () => this.buildUnlessHeld(key, action));
+  }
+
+  /**
+   * Signed a moment ago and not sent (an error after the passkey signed): that
+   * signature stays valid until its ledger, so the same action is not offered
+   * again before then; doing it twice could pay twice.
+   */
+  private async buildUnlessHeld(key: string, action: PasskeyAction | OperationStep): Promise<Built> {
+    const s = this.requireSession();
+    const heldKey = `${s.account} ${key}`;
+    const held = this.held.get(heldKey);
+    if (held !== undefined) {
+      const cfg = this.requireChain();
+      // Settled by the nonce where it can be: expired means the signed entry can never apply now.
+      const state =
+        held.nonce === null
+          ? (await reading(() => cfg.rpc.getLatestLedger())).sequence > held.expirationLedger
+            ? 'expired'
+            : 'unused'
+          : await reading(() => nonceState(cfg, { account: held.account, nonce: held.nonce as bigint, expirationLedger: held.expirationLedger }));
+      if (state !== 'expired') throw new SignedNotSentError(held.expirationLedger);
+      this.held.delete(heldKey);
+    }
+    return this.build(action);
+  }
+
+  // ---------- Network ----------
+
+  async getNetwork(): Promise<NetworkSettings> {
+    await this.rpcLoaded;
+    return { defaultUrl: this.network.rpcUrl, current: this.rpcChoice };
+  }
+
+  async saveNetwork(choice: RpcChoice): Promise<NetworkSaveOutcome> {
+    // Only the latest save counts: a slow check of an earlier one never overrides it.
+    const save = ++this.rpcSaves;
+    if (choice.mode === 'default') {
+      await this.useRpc(choice);
+      return { ok: true, checked: false };
+    }
+    const checked = checkRpcUrl(choice.url, { allowLocalHttp: this.network.id === 'local' });
+    if (!checked.ok) return { ok: false, reason: 'not-https' };
+    const url = checked.url.href.replace(/\/$/, '');
+    try {
+      const answer = await new RpcClient({ url, timeoutMs: 10_000 }).getNetwork();
+      if (answer.passphrase !== this.network.networkPassphrase) return { ok: false, reason: 'other-network' };
+    } catch (error) {
+      if (isNetworkFailure(error)) return { ok: false, reason: 'no-answer' };
+      throw error;
+    }
+    if (save !== this.rpcSaves) return { ok: false, reason: 'no-answer' };
+    await this.useRpc({ mode: 'custom', url });
+    return { ok: true, checked: true };
+  }
+
+  // ---------- Signing in, step by step ----------
+
+  private async signInWith(cfg: ChainConfig, a: PasskeyAssertion, creation: UnfinishedCreation | null): Promise<SignInOutcome> {
+    const isCreationPasskey = creation !== null && creation.passkey.credentialId === toBase64Url(a.credentialId);
+    let contractId: Uint8Array | null = null;
+    try {
+      if (a.userHandle) contractId = parseUserId(a.userHandle).contractId;
+    } catch {
+      contractId = null;
+    }
+    if (!contractId && isCreationPasskey) contractId = decodeContractAddress(creation.plan.account);
+    if (!contractId) return { kind: 'no-wallet' };
+    const account = encodeContractAddress(contractId);
+    const feeSeed = deriveFeeSeed(a.prf, contractId);
+    const feePublicKey = feePublicKeyFromSeed(feeSeed);
+    // The seed is wiped on every way out, unless a fee key now holds it.
+    let held = false;
+    const hold = () => {
+      held = true;
+      return holdFeeKey(feeSeed);
+    };
+    try {
+      // A creation under way on this device continues where it is.
+      if (isCreationPasskey && creation.plan.account === account) {
+        const creationKey = storedKey(creation.passkey);
+        const signer = passkeySigner(walletContracts(cfg), { publicKey: creationKey, feePublicKey, credentialId: a.credentialId });
+        if (encodeAccountAddress(feePublicKey) !== creation.plan.feeAccount || !signsAs(signer, a, creationKey)) {
+          wipe(feeSeed);
+          return { kind: 'unsupported' };
+        }
+        this.creationKey?.feeKey.forget();
+        this.creationKey = { account, credentialId: a.credentialId, feeKey: await hold(), hardeningPublicKey: hardeningPublicKeyOf(a.prf, contractId), userHandle: a.userHandle ?? null };
+        const fee = await readClassicAccount(cfg, creation.plan.feeAccount);
+        const received = fee.state === 'live' ? fee.value.balance : 0n;
+        return { kind: 'unfinished', feeAccount: creation.plan.feeAccount, received, minimum: this.network.amounts.activationMinimum };
+      }
+
+      const data = await signInData(cfg, { contractId, credentialId: a.credentialId, feePublicKey });
+      if (data.state === 'no-account') {
+        // Started on another device, or abandoned: the XLM sent to activate it can be moved out.
+        const feeAccount = encodeAccountAddress(feePublicKey);
+        const fee = await readClassicAccount(cfg, feeAccount);
+        if (fee.state !== 'live' || fee.value.balance === 0n) {
+          wipe(feeSeed);
+          return { kind: 'no-wallet' };
+        }
+        this.orphan?.feeKey.forget();
+        this.orphan = { feeKey: await hold(), feeAccount };
+        return { kind: 'other-device', feeAccount, waiting: fee.value.balance, movable: movableOf(fee.value, await moveOutFee(cfg)) };
+      }
+
+      // An ML-DSA passkey whose key cannot be read from the registry: still on the account, never "removed".
+      if (data.state === 'key-unavailable') {
+        wipe(feeSeed);
+        diagnose('signing in', `the passkey's key is unavailable: ${data.reason}`);
+        return { kind: 'key-unavailable' };
+      }
+      const rules = data.rules;
+      const first = rules[0];
+      const passkeyKey = data.publicKey;
+      if (!first || !passkeyKey) {
+        wipe(feeSeed);
+        return { kind: 'removed' };
+      }
+      // The assertion against the key on chain, then the PRF output
+      // gives this rule's fee key and, for a hardened rule, its hardening key.
+      const hardeningPublicKey = hardeningPublicKeyOf(a.prf, contractId);
+      const keysMatch =
+        rules.every((r) => signsAs(this.signersOf(r).passkey, a, passkeyKey)) &&
+        rules.every((r) => equalBytes(r.passkey.feePublicKey, feePublicKey)) &&
+        rules.every((r) => r.kind !== 'p256-hardened' || equalBytes(r.hardeningKeyHash, mlDsaPublicKeyHash(hardeningPublicKey)));
+      if (!keysMatch || !data.feeAccount.address) {
+        wipe(feeSeed);
+        return { kind: 'unsupported' };
+      }
+      // This passkey's fee key does not sign for the fee account; another passkey's sign-in adds it.
+      if (data.feeAccount.feeKeyIsSigner === false) {
+        wipe(feeSeed);
+        return { kind: 'fee-key-missing' };
+      }
+      const session = this.openSession({
+        account,
+        contractId,
+        credentialId: a.credentialId,
+        feeKey: await hold(),
+        hardeningPublicKey,
+        passkeyKey,
+        userHandle: a.userHandle ?? null,
+        view: data.wallet.view,
+        unknownCode: !data.knownCode,
+        archived: data.wallet.archivedEntries,
+      });
+      await this.rememberAccount({ walletAddress: account, credentialId: toBase64Url(a.credentialId), usedAt: Date.now() });
+
+      // Two rules: a post-quantum switch stopped after step 1.
+      const second = rules[1];
+      if (second) {
+        const added = second.rule.id > first.rule.id ? second : first;
+        const change: ProtectionChange = added.kind === 'p256-hardened' ? 'on' : 'off';
+        const credentialId = toBase64Url(a.credentialId);
+        const stored = (await this.operationsHere()).some((op) => op.kind === 'protection' && op.credentialId === credentialId);
+        if (!stored) await this.saveOperation({ kind: 'protection', id: newId(), credentialId, passkeyName: first.rule.name, change, startedAt: Date.now() });
+        this.signalUserName(session);
+        return { kind: 'protection-half-done', passkeyId: credentialId, passkeyName: first.rule.name, change };
+      }
+      // Fee account signers left over from an interrupted change are put right first.
+      if (data.pendingSignerChange) {
+        const pending = (await this.operationsHere()).some((op) => op.kind !== 'protection');
+        if (!pending) await this.saveOperation({ kind: 'fee-account', id: newId(), doneSteps: [], pending: [], startedAt: Date.now() });
+      } else if (data.excessToMove) {
+        this.moveExcess();
+      }
+      this.signalUserName(session);
+      return { kind: 'signed-in', passkeyName: this.sessionPasskeyInfo(session).name };
+    } catch (error) {
+      if (!held) wipe(feeSeed);
+      throw error;
+    }
+  }
+
+  /** Which wallet this device used last: a convenience only, so storage that refuses it never stops anything. */
+  private async rememberAccount(last: { walletAddress: string; credentialId: string; usedAt: number }): Promise<void> {
+    try {
+      await this.store.write('lastAccount', last);
+    } catch {
+      // Blocked or full storage: the next sign-in simply finds the wallet from the passkey.
+    }
+  }
+
+  private openSession(p: {
+    account: string;
+    contractId: Uint8Array;
+    credentialId: Uint8Array;
+    feeKey: FeeKey;
+    hardeningPublicKey: Uint8Array;
+    passkeyKey: PasskeyPublicKey;
+    userHandle: Uint8Array | null;
+    view: AccountView;
+    unknownCode: boolean;
+    archived?: readonly string[];
+  }): Session {
+    if (this.session && this.session.feeKey !== p.feeKey) this.session.feeKey.forget();
+    // Nothing of an earlier session carries over: its operations, outcomes, preparations and
+    // what it was adding, replacing or pairing belong to that session's wallet.
+    this.operations.clear();
+    this.settled.clear();
+    this.preparations.reset();
+    this.additional = null;
+    this.replacement = null;
+    this.pairing = null;
+    this.checkedRequests.clear();
+    this.feeNeed = null;
+    const feeAccount = p.view.feeAccount?.address ?? encodeAccountAddress(p.feeKey.publicKey);
+    this.session = {
+      account: p.account,
+      contractId: p.contractId,
+      credentialId: p.credentialId,
+      feeKey: p.feeKey,
+      feeAccount,
+      passkeyKey: p.passkeyKey,
+      userHandle: p.userHandle,
+      hardening: new Map([[toBase64Url(p.credentialId), p.hardeningPublicKey]]),
+      unknownCode: p.unknownCode,
+      view: p.view,
+      archived: p.archived ?? [],
+    };
+    return this.session;
+  }
+
+  // ---------- Creation helpers ----------
+
+  /**
+   * The final check: the passkey's pre-signed check simulated, signed again
+   * with one more confirmation when it expired or is missing. The recovery
+   * code signs nothing: its side rests on the account step's verifyCreation,
+   * which compares every rule with the plan byte for byte (the recovery
+   * signer's key data included) and the code's lookup key with the index.
+   */
+  private async checkCreation(cfg: ChainConfig, creation: UnfinishedCreation, key: CreationKey): Promise<'ok' | 'failed'> {
+    const plan = creation.plan;
+    const result = await runPresignedChecks(cfg, plan);
+    if (result.passkey.ok) return 'ok';
+    const expiresAt = (await cfg.rpc.getLatestLedger()).sequence + 60;
+    const simulate = async (check: PresignedCheck) =>
+      simulateSignedCall(cfg, { source: plan.feeAccount, call: { contract: plan.account, fn: 'batch', args: batchArgs([], check.ruleId) }, entries: [decodeEntry(check.entry)] });
+    {
+      const creationKey = storedKey(creation.passkey);
+      const signer = passkeySigner(walletContracts(cfg), { publicKey: creationKey, feePublicKey: key.feeKey.publicKey, credentialId: key.credentialId });
+      const sign: AccountSigner = async (request) => {
+        const a = await this.assertion('auto', request.digest, [key.credentialId]);
+        wipe(a.prf);
+        return [passkeySignature(signer, a, creationKey)];
+      };
+      try {
+        await simulate(await presignCheck(cfg, { account: plan.account, ruleId: 0, expiresAt, sign }));
+      } catch (error) {
+        if (error instanceof CeremonyStopped) return 'failed';
+        throw error;
+      }
+    }
+    return 'ok';
+  }
+
+  /** A setup step that is one fee account transaction: stored, submitted, confirmed. */
+  private async runCreationTransaction(creation: UnfinishedCreation, label: string, prepare: () => Promise<TxRecord | null>, payer: ReturnType<FeeKey['payer']>): Promise<boolean> {
+    let pending = creation.pending?.label === label ? creation.pending : null;
+    if (!pending) {
+      pending = await prepare();
+      if (!pending) return true;
+      await this.saveCreation({ ...creation, pending });
+    }
+    const outcome = await this.submit(pending, payer, (r) => this.saveCreation({ ...this.requireCreation(), pending: r }).then(() => undefined));
+    // Expired or refused: it never lands, so the next run prepares a new one.
+    if (outcome.status === 'expired' || outcome.status === 'failed') await this.saveCreation({ ...this.requireCreation(), pending: null });
+    return outcome.status === 'confirmed';
+  }
+
+  /** 24 words that are not registered in the recovery index yet. */
+  private async freshRecoveryCode(cfg: ChainConfig): Promise<string[]> {
+    for (;;) {
+      const words = generateRecoveryCode().split(' ');
+      const keys = recoveryKeysOf(words);
+      const lookup = keys.lookup.publicKey.slice();
+      wipeRecoveryKeys(keys);
+      if ((await reading(() => lookupRecoveryIndex(cfg, lookup))) === null) return words;
+    }
+  }
+
+  /** A creation given up before its plan was stored: its passkey belongs to no wallet, so the password manager is told. */
+  private forgetDraft(): void {
+    const d = this.draft;
+    if (!d) return;
+    wipe(d.ephemeral.secretKey);
+    d.confirmed?.feeKey.forget();
+    this.draft = null;
+    void this.passkeys.signalUnknown(d.credentialId).catch(() => undefined);
+  }
+
+  private async loadCreation(): Promise<UnfinishedCreation | null> {
+    let stored = await this.store.read('creation');
+    // An older plan holds the recovery code's pre-signed check: a signature, which carries the code's
+    // public key. It is never used, so it goes.
+    if (stored?.plan.checks.recovery) {
+      const { passkey } = stored.plan.checks;
+      stored = { ...stored, plan: { ...stored.plan, checks: { passkey } } };
+      await this.store.write('creation', stored);
+    }
+    this.creationCache = stored;
+    this.creationKnown = true;
+    return stored;
+  }
+
+  private async saveCreation(creation: UnfinishedCreation): Promise<UnfinishedCreation> {
+    await this.store.write('creation', creation);
+    this.creationCache = creation;
+    return creation;
+  }
+
+  private requireCreation(): UnfinishedCreation {
+    if (!this.creationCache) throw new Error('no wallet is being created');
+    return this.creationCache;
+  }
+
+  // ---------- Passkeys ----------
+
+
+  /** A passkey made after its ceremony was cancelled: nobody uses it, so its PRF output goes and the password manager is told to forget it. */
+  private lateCreation(late: CeremonyResult<CreatedPasskey>): void {
+    if (!late.ok) return;
+    if (late.value.prf) wipe(late.value.prf);
+    void this.passkeys.signalUnknown(late.value.credentialId);
+  }
+
+  /** One assertion through the prompt; throws CeremonyStopped when there is none. */
+  private async assertion(how: CeremonyStart, challenge: Uint8Array, credentialIds: readonly Uint8Array[]): Promise<PasskeyAssertion> {
+    const result = await this.passkeyPrompt.run(how, (signal) => this.passkeys.get({ challenge, credentialIds, signal }), lateAssertion);
+    if (result === 'cancelled') throw new CeremonyStopped('cancelled');
+    if (!result.ok) {
+      diagnose('passkey confirmation', result);
+      throw new CeremonyStopped(result.reason === 'cancelled' || !ceremonyUnsupported(result) ? 'cancelled' : 'unsupported');
+    }
+    return result.value;
+  }
+
+  private signersOf(rule: PasskeyRule): { passkey: Signer; hardening: Signer | null } {
+    const cfg = this.requireChain();
+    const external = rule.rule.signers.filter((x): x is Extract<Signer, { type: 'External' }> => x.type === 'External');
+    const verifier = rule.kind === 'ml-dsa-passkey' ? cfg.contracts.mlDsaPasskeyVerifier : cfg.contracts.p256Verifier;
+    const passkey = external.find((x) => x.verifier === verifier);
+    if (!passkey) throw new Error('a passkey rule without a passkey signer');
+    return { passkey, hardening: rule.kind === 'p256-hardened' ? (external.find((x) => x.verifier === cfg.contracts.mlDsaVerifier) ?? null) : null };
+  }
+
+  // ---------- Transactions ----------
+
+  private payer(s: Session) {
+    return s.feeKey.payer(s.feeAccount);
+  }
+
+  /** Submits a stored record, one transaction of this device at a time. */
+  private submit(record: TxRecord, payer: ReturnType<FeeKey['payer']> | undefined, onRecord?: (record: TxRecord) => Promise<void>): Promise<Outcome> {
+    const cfg = this.requireChain();
+    const run = async () => (await submitRecord(cfg, record, { ...(payer ? { feePayer: payer } : {}), ...(onRecord ? { onRecord } : {}) })).outcome;
+    const next = this.queue.then(run, run);
+    this.queue = next.catch(() => undefined);
+    return next;
+  }
+
+  /** An account change of one transaction: stored, submitted; no answer gives the ticket for "Try again". */
+  private async submitChange(change: AccountChange, prepared: PreparedCall): Promise<{ ok: true } | NoAnswer | Refused> {
+    const record = prepared.record;
+    const ticket: SubmissionTicket = { kind: 'account-change', hash: record.hash, authExpiresAtLedger: authExpiry(record), change };
+    await this.saveSubmission({ ticket, record, submittedAt: Date.now() });
+    const outcome = await this.waitForSubmission(ticket);
+    if (outcome.status === 'confirmed') {
+      if (this.session) await reading(() => this.refreshView(this.session as Session)).catch(() => undefined);
+      return { ok: true };
+    }
+    if (outcome.status === 'no-answer') return { ok: false, reason: 'no-answer', ticket };
+    // Refused, or (rarely) expired before it landed: nothing changed; the person starts again.
+    return { ok: false, reason: 'failed' };
+  }
+
+  private moveExcess(): void {
+    const s = this.session;
+    const cfg = this.chainConfig;
+    if (!s || !cfg || this.moving !== null) return;
+    this.moving = 0n;
+    void (async () => {
+      try {
+        const payer = this.payer(s);
+        const prepared = await prepareMoveExcess(cfg, { feePayer: payer, wallet: s.account });
+        if (!prepared) return;
+        const fee = await readClassicAccount(cfg, s.feeAccount);
+        if (fee.state === 'live') this.moving = feeAccountStatus(fee.value).excess;
+        await this.submit(prepared.record, payer);
+      } catch {
+        // Tried again on the next refresh.
+      } finally {
+        this.moving = null;
+      }
+    })();
+  }
+
+  private async saveSubmission(submission: StoredSubmission): Promise<void> {
+    const walletAddress = submission.walletAddress ?? this.requireSession().account;
+    const all = ((await this.store.read('submissions')) ?? []).filter((s) => s.ticket.hash !== submission.ticket.hash);
+    await this.store.write('submissions', [...all, { ...submission, walletAddress }]);
+  }
+
+  /** The submissions of the wallet signed in: never another wallet's, on the same device. */
+  private async submissionsHere(): Promise<StoredSubmission[]> {
+    const account = this.session?.account;
+    if (!account) return [];
+    return ((await this.store.read('submissions')) ?? []).filter((s) => s.walletAddress === account);
+  }
+
+  /** The operations of the wallet signed in: never another wallet's, on the same device. */
+  private async operationsHere(): Promise<StoredOperation[]> {
+    const account = this.session?.account;
+    if (!account) return [];
+    return ((await this.store.read('operations')) ?? []).filter((op) => op.walletAddress === account);
+  }
+
+  private async dropSubmission(hash: string): Promise<void> {
+    const all = ((await this.store.read('submissions')) ?? []).filter((s) => s.ticket.hash !== hash);
+    if (all.length) await this.store.write('submissions', all);
+    else await this.store.remove('submissions');
+  }
+
+  // ---------- Operations ----------
+
+
+  /** After the approval's confirmation: the add operation, stored before its first step runs. */
+  private async addPasskeyOperation(signing: Promise<Signed>, name: string, passkey: PasskeyPublicKeys): Promise<PasskeyResult<PendingOperation<AddStep>>> {
+    const signed = await signing;
+    if (!signed.ok) return { ok: false, reason: signed.reason === 'network' ? 'network' : 'cancelled' };
+    const op: StoredOperation = {
+      kind: 'add-passkey',
+      id: newId(),
+      name,
+      passkey: { credentialId: toBase64Url(passkey.credentialId), publicKey: bytesToHex(passkey.publicKey.bytes), algorithm: passkey.publicKey.algorithm, feePublicKey: bytesToHex(passkey.feePublicKey) },
+      doneSteps: [],
+      pending: [{ step: 'add', record: signed.prepared.record }],
+      startedAt: Date.now(),
+    };
+    await this.saveOperation(op);
+    return { ok: true, value: this.pendingOperation<AddStep>(op, ['fee-account', 'add']) };
+  }
+
+  private requestName(name: string): string {
+    const check = checkPasskeyName(name);
+    return check.ok ? check.name : nextPasskeyName((this.session?.view.passkeys ?? []).map((p) => p.rule.name));
+  }
+
+  // ---------- Prepared actions ----------
+
+  /** The network work of an action, before its tap: the call recorded, the digest computed. */
+  private async build(action: PasskeyAction | OperationStep): Promise<Built> {
+    const cfg = this.requireChain();
+    const s = this.requireSession();
+    const contracts = walletContracts(cfg);
+    const keeper = (): PasskeyRule => {
+      const rules = rulesForCredential(s.view, s.credentialId);
+      const rule = rules.find((r) => r.kind === 'p256') ?? rules[0];
+      if (!rule) throw new Error('the passkey in use is not on the account');
+      return rule;
+    };
+    const record = async (rule: PasskeyRule, call: ContractCall, label: string, checkPrf?: (prf: Uint8Array) => void): Promise<Built> => {
+      const unsigned = await this.recordCall(cfg, s, call, rule);
+      // Before asking for the passkey: can the fee account pay for it? An idle wallet's first
+      // transaction also restores what is archived. A top-up is never held back by this.
+      if (action.kind !== 'top-up' && !(await this.feeAccountCovers(cfg, s, unsigned))) return { kind: 'fee-short' };
+      return { kind: 'call', unsigned, rule, label, ...(checkPrf ? { checkPrf } : {}) };
+    };
+    const batch = (rule: PasskeyRule, ops: Op[], label: string, checkPrf?: (prf: Uint8Array) => void) => record(rule, batchCall(s.account, ops, rule.rule.id), label, checkPrf);
+    switch (action.kind) {
+      case 'send':
+        return record(keeper(), transferCall(cfg.nativeToken, s.account, action.review.payTo, action.review.amount), 'send');
+      case 'top-up':
+        if (action.quote.move <= 0n) throw new Error('nothing to top up');
+        return record(keeper(), transferCall(cfg.nativeToken, s.account, s.feeAccount, action.quote.move), 'top-up');
+      case 'rename': {
+        // Every rule of the passkey, from the latest state: two while a protection switch stopped after step 1.
+        await this.refreshView(s);
+        const check = checkPasskeyName(action.name);
+        const targets = this.rulesOf(s, action.passkeyId);
+        if (!check.ok || targets.length === 0) throw new Error('nothing to rename');
+        return batch(keeper(), targets.flatMap((t) => renameRuleOps(t.rule.id, check.name)), 'rename');
+      }
+      case 'remove': {
+        // The latest state before removing.
+        await this.refreshView(s);
+        return batch(keeper(), this.removeAllRulesOps(s, action.passkeyId), 'remove-rule');
+      }
+      case 'approve-passkey': {
+        const a = this.additional;
+        if (!a) throw new Error('no passkey was created to add');
+        return batch(keeper(), addPasskeyOps({ contracts, name: a.name, passkey: a.passkey }), 'add-passkey');
+      }
+      case 'approve-request': {
+        // The P-256 verifier on chain does not check origin or RP ID: the wallet does, here, again
+        // (spec section 14), with the pairing code the request was checked against.
+        const pairingCode = this.checkedRequests.get(action.request.trim());
+        const checked = pairingCode === undefined || !this.pairingValid(pairingCode) ? null : sortAddRequestCheck(pairingCode, action.request, this.requestSite());
+        if (!checked?.ok) throw new Error('this add request has not passed its checks');
+        const parsed = parseAddRequest(action.request.trim());
+        const passkey = { publicKey: parsed.publicKey, credentialId: parsed.credentialId, feePublicKey: parsed.feePublicKey };
+        return batch(keeper(), addPasskeyOps({ contracts, name: this.requestName(action.name), passkey }), 'add-passkey');
+      }
+      case 'protection':
+        return this.buildProtection(s, action, batch);
+      case 'replace-recovery-code': {
+        const r = this.replacement;
+        if (!r) throw new Error('no new recovery code');
+        await this.refreshView(s);
+        const old = s.view.recoveryRules[0];
+        if (!old) throw new Error('the account has no recovery code rule');
+        const keys = recoveryKeysOf(r.words);
+        try {
+          // Checked locally before the passkey signs: the new code signs nothing the network sees.
+          if (!selfCheckRecoveryKeys(keys)) throw new Error('the new recovery code does not sign and verify');
+          r.publicKeys = { publicKey: bytesToHex(keys.signing.publicKey), backupFeeSignerPublicKey: bytesToHex(keys.backupFeeSigner.publicKey) };
+          const ops = replaceRecoveryOps({
+            contracts,
+            account: s.account,
+            oldRuleId: old.rule.id,
+            recovery: { publicKey: keys.signing.publicKey, backupFeeSignerPublicKey: keys.backupFeeSigner.publicKey, feeAccountPublicKey: decodeAccountAddress(s.feeAccount) },
+            lookupSecretKey: keys.lookup.secretKey,
+          });
+          return await batch(keeper(), ops, 'replace-recovery-code');
+        } finally {
+          wipeRecoveryKeys(keys);
+        }
+      }
+      case 'operation-step':
+        return this.buildOperationStep(s, action, batch, keeper);
+    }
+  }
+
+  private async buildProtection(
+    s: Session,
+    action: Extract<PasskeyAction, { kind: 'protection' }>,
+    batch: (rule: PasskeyRule, ops: Op[], label: string, checkPrf?: (prf: Uint8Array) => void) => Promise<Built>,
+  ): Promise<Built> {
+    const contracts = walletContracts(this.requireChain());
+    await this.refreshView(s);
+    const rules = this.rulesOf(s, action.passkeyId);
+    const plain = rules.find((r) => r.kind === 'p256');
+    const hardened = rules.find((r) => r.kind === 'p256-hardened');
+    const on = action.change === 'on';
+    if (action.step === 'step1') {
+      if (on) {
+        if (!plain) throw new Error('this passkey has no plain rule');
+        const hardeningPublicKey = s.hardening.get(toBase64Url(plain.passkey.credentialId));
+        // Another passkey than the one in use: its key comes from its own confirmation first.
+        if (!hardeningPublicKey) return { kind: 'key-first', rule: plain };
+        // The PRF output of this confirmation must give the key derived before.
+        const checkPrf = (prf: Uint8Array) => {
+          if (!equalBytes(hardeningPublicKeyOf(prf, s.contractId), hardeningPublicKey)) throw new PrfMismatch();
+        };
+        return batch(plain, protectionOnStep1Ops({ contracts, name: plain.rule.name, passkey: p256Fields(plain.passkey), hardeningPublicKey }), 'protection-on-1', checkPrf);
+      }
+      if (!hardened) throw new Error('this passkey has no post-quantum rule');
+      return batch(hardened, protectionOffStep1Ops({ contracts, name: hardened.rule.name, passkey: p256Fields(hardened.passkey) }), 'protection-off-1');
+    }
+    if (!plain || !hardened) throw new Error('this passkey is not half way through a switch');
+    if (action.step === 'step2') {
+      return on
+        ? batch(hardened, protectionOnStep2Ops(plain.rule.id), 'protection-on-2')
+        : batch(plain, protectionOffStep2Ops(hardened.rule.id), 'protection-off-2');
+    }
+    // Undo: the rule that was there before signs; the one step 1 added goes.
+    const [keeper, added] = on ? [plain, hardened] : [hardened, plain];
+    return batch(keeper, removeRuleOps(added.rule.id), 'protection-undo');
+  }
+
+  /**
+   * Records a call before the tap. Archived entries of the wallet's own are
+   * restored within the transaction. An RPC that prescribes a separate restore
+   * instead is refused by @manatee/chain (ArchivedEntriesError): the screen
+   * offers another RPC server.
+   */
+  private recordCall(cfg: ChainConfig, s: Session, call: ContractCall, rule: PasskeyRule) {
+    return recordContractCall(cfg, { source: s.feeAccount, call, account: s.account, ruleId: rule.rule.id });
+  }
+
+  /** Whether the fee account's spendable balance pays for a transaction, with what it restores. */
+  private async feeAccountCovers(cfg: ChainConfig, s: Session, unsigned?: UnsignedCall): Promise<boolean> {
+    const fee = await readClassicAccount(cfg, s.feeAccount);
+    if (fee.state !== 'live') return false;
+    // The call's own first simulation, restores included, when it gave one: a quarter more for the
+    // verifiers the final simulation also runs, and the network's inclusion fee.
+    let need: bigint;
+    if (unsigned?.resourceFee !== undefined) {
+      need = unsigned.resourceFee + unsigned.resourceFee / 4n + (await inclusionFee(cfg, { soroban: true, operations: 1 }));
+    } else {
+      const restore = s.archived.length > 0 ? ((await estimateRestoreFee(cfg, s.feeAccount, s.archived)) ?? 0n) : 0n;
+      need = SEND_FEE_ESTIMATE + restore;
+    }
+    const covers = feeAccountStatus(fee.value).spendable >= need;
+    // Remembered for the top-up the screen offers next: it brings at least this much.
+    this.feeNeed = covers ? null : need;
+    return covers;
+  }
+
+  /** A step of an operation signed again after its authorisation expired. */
+  private async buildOperationStep(
+    s: Session,
+    action: OperationStep,
+    batch: (rule: PasskeyRule, ops: Op[], label: string) => Promise<Built>,
+    keeper: () => PasskeyRule,
+  ): Promise<Built> {
+    const op = await this.findOperation(action.operationId);
+    if (!op || op.kind === 'protection') throw new Error('that operation is gone');
+    const contracts = walletContracts(this.requireChain());
+    if (op.kind === 'add-passkey' && action.step === 'add') {
+      const passkey = { publicKey: storedKey(op.passkey), feePublicKey: hexToBytes(op.passkey.feePublicKey), credentialId: fromBase64Url(op.passkey.credentialId) ?? new Uint8Array() };
+      return batch(keeper(), addPasskeyOps({ contracts, name: op.name, passkey }), 'add-passkey');
+    }
+    if (op.kind === 'remove-passkey' && action.step === 'remove') {
+      await this.refreshView(s);
+      return batch(keeper(), this.removeAllRulesOps(s, op.credentialId), 'remove-rule');
+    }
+    if (op.kind === 'replace-recovery-code' && action.step === 'replace') return this.build({ kind: 'replace-recovery-code' });
+    throw new Error(`step ${action.step} of ${op.kind} cannot be signed again`);
+  }
+
+  /**
+   * The tap: takes the prepared call and starts the passkey prompt before
+   * anything else, then signs, simulates again and assembles. Without a
+   * fresh preparation, nothing starts ("cancelled").
+   */
+  private confirmPrepared(action: PasskeyAction | OperationStep): Promise<Signed> {
+    const s = this.session;
+    const cfg = this.chainConfig;
+    const key = actionKey(action);
+    const built = this.preparations.ready(key);
+    if (!s || !cfg || !built) return Promise.resolve({ ok: false, reason: 'cancelled' });
+    if (built.kind === 'key-first') return this.confirmKeyFirst(s, action, built.rule);
+    if (built.kind === 'fee-short') return Promise.resolve({ ok: false, reason: 'cancelled' });
+    const { unsigned, rule } = built;
+    const ceremony = this.passkeyPrompt.run('now', (signal) => this.passkeys.get({ challenge: unsigned.digest, credentialIds: [rule.passkey.credentialId], signal }), lateAssertion);
+    return this.finishPrepared(s, cfg, key, built, ceremony);
+  }
+
+  private async finishPrepared(
+    s: Session,
+    cfg: ChainConfig,
+    key: string,
+    built: Extract<Built, { kind: 'call' }>,
+    ceremony: Promise<CeremonyResult<PasskeyAssertion> | 'cancelled'>,
+  ): Promise<Signed> {
+    const result = await ceremony;
+    if (result === 'cancelled' || !result.ok) return { ok: false, reason: 'cancelled' };
+    const a = result.value;
+    let signatures: SignerSignature[];
+    try {
+      built.checkPrf?.(a.prf);
+      signatures = this.signaturesFor(s, built.rule, a, built.unsigned.digest);
+    } catch (error) {
+      if (error instanceof PrfMismatch) return { ok: false, reason: 'mismatch' };
+      if (error instanceof SignerMismatchError) return { ok: false, reason: 'cancelled' };
+      throw error;
+    } finally {
+      wipe(a.prf);
+    }
+    try {
+      const prepared = await completeContractCall(cfg, built.unsigned, signatures, { feePayer: this.payer(s), label: built.label });
+      this.preparations.spent(key);
+      return { ok: true, prepared };
+    } catch (error) {
+      // Not sent, but signed: the authorisation stays valid until its ledger. The same action is held back until then.
+      if (!stoppableChainError(error)) throw error;
+      const left = signedAuthorizationOf(error);
+      // Per wallet: another wallet on this page may do the same action.
+      this.held.set(`${s.account} ${key}`, { account: s.account, nonce: left?.nonce ?? null, expirationLedger: left?.expirationLedger ?? built.unsigned.expiresAt });
+      this.preparations.spent(key);
+      return { ok: false, reason: 'network' };
+    }
+  }
+
+  /** Protection on for a passkey other than the one in use: its key first (this tap), then the step (a tap on the panel). */
+  private confirmKeyFirst(s: Session, action: PasskeyAction | OperationStep, rule: PasskeyRule): Promise<Signed> {
+    const cfg = this.requireChain();
+    const first = this.passkeyPrompt.run('now', (signal) => this.passkeys.get({ challenge: secureRandomBytes(32), credentialIds: [rule.passkey.credentialId], signal }), lateAssertion);
+    return (async (): Promise<Signed> => {
+      const result = await first;
+      if (result === 'cancelled' || !result.ok) return { ok: false, reason: 'cancelled' };
+      try {
+        if (!equalBytes(feePublicKeyOf(result.value.prf, s.contractId), rule.passkey.feePublicKey)) return { ok: false, reason: 'mismatch' };
+        s.hardening.set(toBase64Url(rule.passkey.credentialId), hardeningPublicKeyOf(result.value.prf, s.contractId));
+      } finally {
+        wipe(result.value.prf);
+      }
+      let built: Built;
+      try {
+        built = await this.build(action);
+      } catch (error) {
+        if (isNetworkFailure(error)) return { ok: false, reason: 'network' };
+        throw error;
+      }
+      if (built.kind !== 'call') return { ok: false, reason: 'cancelled' };
+      const call = built;
+      const ceremony = this.passkeyPrompt.run('tap', (signal) => this.passkeys.get({ challenge: call.unsigned.digest, credentialIds: [rule.passkey.credentialId], signal }), lateAssertion);
+      return this.finishPrepared(s, cfg, actionKey(action), call, ceremony);
+    })();
+  }
+
+  /** The signatures of a passkey rule over a digest: the passkey's, and with hardening the ML-DSA key's from the same PRF output. */
+  private signaturesFor(s: Session, rule: PasskeyRule, a: PasskeyAssertion, digest: Uint8Array): SignerSignature[] {
+    const signers = this.signersOf(rule);
+    // An ML-DSA passkey's signature carries its key: the one read at sign-in for the passkey in use.
+    const out: SignerSignature[] = [passkeySignature(signers.passkey, a, rule.kind === 'ml-dsa-passkey' ? s.passkeyKey : undefined)];
+    if (signers.hardening) {
+      const pair = deriveHardeningKeyPair(a.prf, s.contractId);
+      try {
+        out.push(mlDsaSignature(signers.hardening, pair, digest));
+      } finally {
+        wipe(pair.secretKey);
+      }
+    }
+    return out;
+  }
+
+  private unfinishedOf(op: Exclude<StoredOperation, { kind: 'protection' }>): UnfinishedOperation {
+    switch (op.kind) {
+      case 'add-passkey':
+        return { kind: 'add-passkey', name: op.name, operation: this.pendingOperation<AddStep>(op, ['fee-account', 'add']) };
+      case 'remove-passkey':
+        return { kind: 'remove-passkey', name: op.name, operation: this.pendingOperation<RemoveStep>(op, ['remove', 'fee-account']) };
+      case 'replace-recovery-code':
+        return { kind: 'replace-recovery-code', operation: this.pendingOperation<ReplaceStep>(op, REPLACE_STEPS) };
+      case 'fee-account':
+        return { kind: 'fee-account', operation: this.pendingOperation<'fee-account'>(op, ['fee-account']) };
+    }
+  }
+
+  /** Steps that pick up where they stopped, with the signature already given; also after a reload. */
+  private pendingOperation<S extends string>(op: Exclude<StoredOperation, { kind: 'protection' }>, steps: readonly S[]): PendingOperation<S> {
+    const cached = this.operations.get(op.id);
+    if (cached) return cached as PendingOperation<S>;
+    let current = op;
+    const done = (step: string) => (current.doneSteps as readonly string[]).includes(step);
+    /** The next step, when its signature must be given again (its authorisation expired). */
+    const toSignAgain = (): S | null => {
+      const next = steps.find((step) => !done(step));
+      return next !== undefined && !FEE_KEY_STEPS.has(next) && !current.pending.some((p) => p.step === next) ? next : null;
+    };
+    const stepAction = (step: string): OperationStep => ({ kind: 'operation-step', operationId: op.id, step });
+    const reload = async () => {
+      const found = await this.findOperation(current.id);
+      if (found && found.kind !== 'protection') current = found;
+    };
+    const operation: PendingOperation<S> = {
+      steps,
+      doneSteps: () => [...(current.doneSteps as readonly string[])] as S[],
+      prepareRetry: () => {
+        const step = toSignAgain();
+        return step === null ? null : this.preparations.handle(actionKey(stepAction(step)), () => this.buildUnlessHeld(actionKey(stepAction(step)), stepAction(step)));
+      },
+      run: (onStep) => {
+        // Called from a tap: a step to sign again starts its passkey prompt before anything else.
+        const again = toSignAgain();
+        const signing = again === null ? null : this.confirmPrepared(stepAction(again));
+        return (async (): Promise<StepOutcome<S>> => {
+          if (again !== null && signing !== null) {
+            onStep(again);
+            const signed = await signing;
+            if (!signed.ok) return { ok: false, stoppedAt: again };
+            current = { ...current, pending: [...current.pending.filter((p) => p.step !== again), { step: again, record: signed.prepared.record }] } as typeof current;
+            await this.saveOperation(current);
+          }
+          for (const step of steps) {
+            if (done(step)) continue;
+            onStep(step);
+            let result: 'ok' | 'stopped' | 'sign-again' = 'stopped';
+            try {
+              result = await this.runStep(current, step);
+            } catch (error) {
+              if (error instanceof SignedStepLost) {
+                await this.abandonOperation(current);
+                return { ok: false, stoppedAt: step, gone: true };
+              }
+              if (!stoppableChainError(error)) throw error;
+            }
+            if (result === 'sign-again') {
+              await reload();
+              // The new recovery code's words are gone after a reload: nothing to sign again with.
+              if (current.kind === 'replace-recovery-code' && !this.replacement) {
+                await this.abandonOperation(current);
+                return { ok: false, stoppedAt: step, gone: true };
+              }
+              return { ok: false, stoppedAt: step };
+            }
+            if (result !== 'ok') return { ok: false, stoppedAt: step };
+            await reload();
+            current = { ...current, doneSteps: [...current.doneSteps, step], pending: current.pending.filter((p) => p.step !== step) } as typeof current;
+            await this.saveOperation(current);
+          }
+          await this.dropOperation(current.id);
+          await this.finishOperation(current);
+          return { ok: true };
+        })();
+      },
+    };
+    this.operations.set(op.id, operation as PendingOperation<string>);
+    return operation;
+  }
+
+  private async runStep(op: Exclude<StoredOperation, { kind: 'protection' }>, step: string, round = 0): Promise<'ok' | 'stopped' | 'sign-again'> {
+    const cfg = this.requireChain();
+    const s = this.requireSession();
+    const payer = this.payer(s);
+    const stored = await this.findOperation(op.id);
+    const steps: StoredStep<string>[] = stored && stored.kind !== 'protection' ? stored.pending : [];
+    const signed = steps.find((p) => p.step === step);
+    const persist = async (record: TxRecord) => {
+      const latest = await this.findOperation(op.id);
+      if (!latest || latest.kind === 'protection') return;
+      await this.saveOperation({ ...latest, pending: latest.pending.map((p) => (p.step === step ? { ...p, record } : p)) } as StoredOperation);
+    };
+    let record = signed?.record ?? null;
+    if (!record) {
+      if (!FEE_KEY_STEPS.has(step)) return 'sign-again';
+      record = step === 'old-backup' ? await this.oldBackupRemoval(cfg, s, op) : await this.feeAccountChange(cfg, s, op);
+      if (!record) return 'ok';
+      const latest = await this.findOperation(op.id);
+      if (latest && latest.kind !== 'protection') await this.saveOperation({ ...latest, pending: [...latest.pending, { step, record }] } as StoredOperation);
+    }
+    const outcome = await this.submit(record, payer, persist);
+    // Refused by the network: signing the same again would not help.
+    if (outcome.status === 'failed' && !FEE_KEY_STEPS.has(step)) throw new SignedStepLost();
+    if (outcome.status === 'expired' || outcome.status === 'failed') {
+      // Expired: a fee account step is prepared again on the next run; a step the passkey signed is signed again ("Try again").
+      const latest = await this.findOperation(op.id);
+      if (latest && latest.kind !== 'protection') await this.saveOperation({ ...latest, pending: latest.pending.filter((p) => p.step !== step) } as StoredOperation);
+      return FEE_KEY_STEPS.has(step) ? 'stopped' : 'sign-again';
+    }
+    if (outcome.status !== 'confirmed') return 'stopped';
+    await reading(() => this.refreshView(s));
+    if (step === 'fee-account' && round < FEE_ACCOUNT_ROUNDS) {
+      // One signer change per transaction (removals, then additions, the signing key last): ask again until none is left.
+      const latest = await this.findOperation(op.id);
+      if (latest && latest.kind !== 'protection') await this.saveOperation({ ...latest, pending: latest.pending.filter((p) => p.step !== step) } as StoredOperation);
+      if (await this.feeAccountChange(cfg, s, op)) return this.runStep(op, step, round + 1);
+    }
+    if (step === 'remove' && op.kind === 'remove-passkey') {
+      // Tell the password manager only once the passkey is in no rule at all.
+      const id = fromBase64Url(op.credentialId);
+      if (id && rulesForCredential(s.view, id).length === 0) await this.passkeys.signalUnknown(id);
+    }
+    if (step === 'replace') await this.checkNewRecoveryRule(cfg, s, op);
+    if (step === 'add' && op.kind === 'add-passkey') await this.checkNewPasskeyRule(cfg, s, op);
+    return 'ok';
+  }
+
+  /**
+   * A step the passkey signed was refused (or expired with nothing left to
+   * sign it again with): the operation cannot finish, so it is dropped and
+   * the person starts over. What its first steps left on the fee account is put right as a fee
+   * account change: signers added for a step that never landed come off.
+   */
+  private async abandonOperation(op: Exclude<StoredOperation, { kind: 'protection' }>): Promise<void> {
+    await this.dropOperation(op.id);
+    this.operations.delete(op.id);
+    const s = this.session;
+    const cfg = this.chainConfig;
+    if (!s || !cfg) return;
+    try {
+      const view = (await this.refreshView(s)).view;
+      const fee = await readClassicAccount(cfg, s.feeAccount);
+      if (fee.state === 'live' && feeSignerHousekeeping(view, fee.value, s.feeKey.publicKey)) {
+        await this.saveOperation({ kind: 'fee-account', id: newId(), doneSteps: [], pending: [], startedAt: Date.now() });
+      }
+    } catch (error) {
+      if (!isNetworkFailure(error)) throw error;
+    }
+  }
+
+  /** Replacing the recovery code, step 1: the old code's backup signer off the fee account, by the fee key. */
+  private async oldBackupRemoval(cfg: ChainConfig, s: Session, op: Exclude<StoredOperation, { kind: 'protection' }>): Promise<TxRecord | null> {
+    if (op.kind !== 'replace-recovery-code' || !op.oldBackupSigner) return null;
+    return prepareRemoveBackupSigner(cfg, { feePayer: this.payer(s), feeAccount: s.feeAccount, backupSignerPublicKey: hexToBytes(op.oldBackupSigner) });
+  }
+
+  /** The fee account's signers after an account change. */
+  private async feeAccountChange(cfg: ChainConfig, s: Session, op: Exclude<StoredOperation, { kind: 'protection' }>): Promise<TxRecord | null> {
+    const view = (await this.refreshView(s)).view;
+    const fee = await readClassicAccount(cfg, s.feeAccount);
+    if (fee.state !== 'live') throw new NetworkUnavailable('the fee account cannot be read');
+    if (op.kind === 'add-passkey') {
+      // The new passkey's fee key first, before its rule exists.
+      const key = hexToBytes(op.passkey.feePublicKey);
+      if (isSigner(fee.value, key)) return null;
+      return prepareFeeSignerChange(cfg, { feePayer: this.payer(s), change: { add: [key] } });
+    }
+    const change = feeSignerHousekeeping(view, fee.value, s.feeKey.publicKey);
+    return change ? prepareFeeSignerChange(cfg, { feePayer: this.payer(s), change }) : null;
+  }
+
+  /**
+   * After replacing the recovery code: the new code's rule
+   * is read back and compared, key data byte for byte, with what the wallet
+   * computed from the code's public keys. The code signs nothing.
+   */
+  private async checkNewRecoveryRule(cfg: ChainConfig, s: Session, op: Exclude<StoredOperation, { kind: 'protection' }>): Promise<void> {
+    const keys = op.kind === 'replace-recovery-code' ? (op.newRecovery ?? this.replacement?.publicKeys) : undefined;
+    if (!keys) return;
+    const check = await reading(() =>
+      checkRecoveryRule(cfg, {
+        account: s.account,
+        recovery: { publicKey: hexToBytes(keys.publicKey), backupFeeSignerPublicKey: hexToBytes(keys.backupFeeSignerPublicKey), feeAccountPublicKey: decodeAccountAddress(s.feeAccount) },
+      }),
+    );
+    if (check.state !== 'ok') throw new Error(`the new recovery code's rule is not as computed: ${check.state === 'different' ? check.reason : 'missing'}`);
+  }
+
+  /**
+   * After adding a passkey: its rule is read back and compared with the
+   * signer the wallet computed; for an ML-DSA passkey, also its key in the
+   * key registry, byte for byte.
+   */
+  private async checkNewPasskeyRule(cfg: ChainConfig, s: Session, op: Extract<StoredOperation, { kind: 'add-passkey' }>): Promise<void> {
+    const passkey = { publicKey: storedKey(op.passkey), feePublicKey: hexToBytes(op.passkey.feePublicKey), credentialId: fromBase64Url(op.passkey.credentialId) ?? new Uint8Array() };
+    const check = await reading(() => checkPasskeyRule(cfg, { account: s.account, passkey }));
+    if (check.state !== 'ok') throw new Error(`the new passkey's rule is not as computed: ${check.state === 'different' ? check.reason : 'missing'}`);
+  }
+
+  private async finishOperation(op: StoredOperation): Promise<void> {
+    // The words were needed until the new code's rule was on the account and checked; now they go.
+    if (op.kind === 'replace-recovery-code') this.replacement = null;
+    this.operations.delete(op.id);
+  }
+
+  private async findOperation(id: string): Promise<StoredOperation | null> {
+    return ((await this.store.read('operations')) ?? []).find((op) => op.id === id) ?? null;
+  }
+
+  private async saveOperation(op: StoredOperation): Promise<void> {
+    const walletAddress = op.walletAddress ?? this.requireSession().account;
+    const all = ((await this.store.read('operations')) ?? []).filter((o) => o.id !== op.id);
+    await this.store.write('operations', [...all, { ...op, walletAddress }]);
+  }
+
+  private async dropOperation(id: string): Promise<void> {
+    const all = ((await this.store.read('operations')) ?? []).filter((o) => o.id !== id);
+    if (all.length) await this.store.write('operations', all);
+    else await this.store.remove('operations');
+  }
+
+  private async dropProtectionOperation(credentialId: string): Promise<void> {
+    for (const op of await this.operationsHere()) {
+      if (op.kind === 'protection' && op.credentialId === credentialId) await this.dropOperation(op.id);
+    }
+  }
+
+  // ---------- Account ----------
+
+  private async refreshView(s: Session): Promise<Session> {
+    const cfg = this.requireChain();
+    const account = await readWalletAccount(cfg, s.account);
+    // Archived reads in full: the next transaction restores what is archived.
+    if (account.state !== 'missing') {
+      s.view = account.value.view;
+      s.unknownCode = !account.value.knownCode;
+      s.archived = account.value.archivedEntries;
+    }
+    return s;
+  }
+
+  /** Removes every rule of a passkey in one batch: two while a protection switch stopped after step 1. */
+  private removeAllRulesOps(s: Session, credentialId: string): Op[] {
+    const targets = this.rulesOf(s, credentialId);
+    if (targets.length === 0) throw new Error('that passkey is not on the account');
+    return targets.flatMap((t) => removeRuleOps(t.rule.id));
+  }
+
+  private rulesOf(s: Session, credentialId: string): PasskeyRule[] {
+    const id = fromBase64Url(credentialId);
+    return id ? rulesForCredential(s.view, id) : [];
+  }
+
+  private sessionPasskeyInfo(s: Session): PasskeyInfo {
+    const rules = rulesForCredential(s.view, s.credentialId);
+    const first = rules[0];
+    return {
+      kind: 'passkey',
+      id: toBase64Url(s.credentialId),
+      name: first?.rule.name ?? '',
+      protection: rules.length > 0 && rules.every((r) => protectionOf(r) === 'post-quantum') ? 'post-quantum' : 'standard',
+      key: keyLabel(s.passkeyKey.algorithm),
+      inUse: true,
+    };
+  }
+
+  private requireSession(): Session {
+    if (!this.session) throw new Error('not signed in');
+    return this.session;
+  }
+
+  private requireChain(): ChainConfig {
+    if (!this.chainConfig) throw new Error('Manatee Wallet is not available on this network yet');
+    return this.chainConfig;
+  }
+
+  /**
+   * Keeps the password manager's username for the passkey in use in step with
+   * its rule name, where the browser can: by the user.id it keeps, which is
+   * random in part, so only a known one names it.
+   */
+  private signalUserName(s: Session): void {
+    const name = this.sessionPasskeyInfo(s).name;
+    if (name && s.userHandle) void this.passkeys.signalUserDetails(s.userHandle, passkeyUserName(s.account, name)).catch(() => undefined);
+  }
+
+  /** The endpoint the person chose, read before anything can ask the network: never the default first. */
+  private async loadRpcChoice(): Promise<void> {
+    const stored = this.store.readNow('rpc');
+    // Held to the same rule as when it was saved; anything else (an older app's, or edited by hand) gives way to the default.
+    if (stored && (stored.mode === 'default' || checkRpcUrl(stored.url, { allowLocalHttp: this.network.id === 'local' }).ok)) this.applyRpc(stored);
+  }
+
+  private async useRpc(choice: RpcChoice): Promise<void> {
+    await this.store.write('rpc', choice);
+    this.applyRpc(choice);
+  }
+
+  private applyRpc(choice: RpcChoice): void {
+    this.rpcChoice = choice;
+    this.chainConfig = chainConfigFor(this.network, choice.mode === 'custom' ? choice.url : this.network.rpcUrl);
+    // What was prepared against the endpoint before is prepared again against this one.
+    this.preparations.reset();
+  }
+}
+
+// ---------- Helpers ----------
+
+/**
+ * Development builds only: why a passkey ceremony ended as it did, in the
+ * console, for whoever is testing a browser. Never anything secret: the
+ * outcome's reason and problem only.
+ */
+function diagnose(what: string, outcome: Exclude<CeremonyResult<unknown>, { ok: true }> | string): void {
+  if (!import.meta.env.DEV || import.meta.env.MODE === 'test') return;
+  const reason =
+    typeof outcome === 'string'
+      ? outcome
+      : outcome.reason === 'failed'
+        ? `${outcome.problem}: ${outcome.message}`
+        : outcome.reason === 'prf-unavailable' && outcome.detail
+          ? `prf-unavailable (${outcome.detail})`
+          : outcome.reason;
+  console.warn(`Manatee Wallet: ${what} ended: ${reason}`);
+}
+
+/** The fee key's public key; the private key copy the derivation makes is wiped at once. */
+function feePublicKeyFromSeed(seed: Uint8Array): Uint8Array {
+  const pair = ed25519KeyPairFromSeed(seed);
+  wipe(pair.secretKey);
+  return pair.publicKey;
+}
+
+function feePublicKeyOf(prf: Uint8Array, contractId: Uint8Array): Uint8Array {
+  const seed = deriveFeeSeed(prf, contractId);
+  const pair = ed25519KeyPairFromSeed(seed);
+  wipe(seed, pair.secretKey);
+  return pair.publicKey;
+}
+
+function hardeningPublicKeyOf(prf: Uint8Array, contractId: Uint8Array): Uint8Array {
+  const pair = deriveHardeningKeyPair(prf, contractId);
+  wipe(pair.secretKey);
+  return pair.publicKey;
+}
+
+function recoveryKeysOf(words: readonly string[]): RecoveryKeys {
+  const seed = recoveryCodeToSeed64(words.join(' '));
+  try {
+    return deriveRecoveryKeys(seed);
+  } finally {
+    wipe(seed);
+  }
+}
+
+function wipeRecoveryKeys(keys: RecoveryKeys): void {
+  wipe(keys.signing.secretKey, keys.lookup.secretKey, keys.backupFeeSigner.secretKey);
+}
+
+function signsAs(signer: Signer, a: PasskeyAssertion, publicKey?: PasskeyPublicKey): boolean {
+  try {
+    passkeySignature(signer, a, publicKey);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function isSigner(account: ClassicAccount, key: Uint8Array): boolean {
+  if (account.address === encodeAccountAddress(key)) return account.masterWeight > 0;
+  return account.signers.some((x) => x.weight > 0 && equalBytes(x.publicKey, key));
+}
+
+function protectionOf(rule: PasskeyRule): ProtectionLevel {
+  return ruleProtection(rule) === 'post-quantum' ? 'post-quantum' : 'standard';
+}
+
+/** An assertion that ended after its cancel: its PRF output is not kept. */
+function lateAssertion(late: CeremonyResult<PasskeyAssertion>): void {
+  if (late.ok) wipe(late.value.prf);
+}
+
+function ceremonyUnsupported(result: Exclude<CeremonyResult<unknown>, { ok: true }>): boolean {
+  return result.reason === 'prf-unavailable' || (result.reason === 'failed' && (result.problem === 'not-supported' || result.problem === 'user-not-verified'));
+}
+
+/** What can leave an account that stays open: its balance less what is locked and one transaction's fee. */
+/** What a move out can send: all but the locked reserve and the move's own fee. */
+function movableOf(account: ClassicAccount, fee: bigint): bigint {
+  const movable = account.balance - account.locked - fee;
+  return movable > 0n ? movable : 0n;
+}
+
+/** The fee of moving XLM out of a fee account: one payment at the network's inclusion fee now. */
+function moveOutFee(cfg: ChainConfig): Promise<bigint> {
+  return inclusionFee(cfg, { soroban: false, operations: 1 });
+}
+
+function authExpiry(record: TxRecord): number {
+  return record.authExpirationLedger ?? record.maxLedger;
+}
+
+function decodeEntry(entry: string) {
+  return decodeAuthEntry(base64Decode(entry));
+}
+
+function newId(): string {
+  return toBase64Url(secureRandomBytes(9));
+}
+
+function randomBelow(n: number): number {
+  const [x = 0] = crypto.getRandomValues(new Uint32Array(1));
+  return x % n;
+}
+
+function abortableSleep(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(resolve, ms);
+    signal.addEventListener(
+      'abort',
+      () => {
+        clearTimeout(timer);
+        reject(signal.reason);
+      },
+      { once: true },
+    );
+  });
+}

@@ -1,0 +1,195 @@
+/* Scoped to .ui-settings (zero specificity), so this group's page styles
+   do not reach the other groups. */
+/* Settings, passkeys, protection, recovery and fee account pages.
+   All of these are bed pages: .dive strip with a back link, then .bed.
+   Loaded after manatee.css. */
+
+/* ---------- Bed text ---------- */
+
+:where(.ui-settings) .bed .lead { font-size: 16px; color: var(--on-bed-soft); max-width: 32em; }
+:where(.ui-settings) .bed .section > h2 { margin-bottom: 12px; }
+:where(.ui-settings) .bed .steps { margin-bottom: 6px; }
+:where(.ui-settings) .bed .title + .lead { margin-top: 10px; }
+:where(.ui-settings) .bed p + p.para { margin-top: 12px; }
+:where(.ui-settings) .para { font-size: 16px; max-width: 32em; }
+:where(.ui-settings) .bed .para { color: var(--on-bed); }
+:where(.ui-settings) .note { margin-top: 8px; font-size: 14px; color: var(--on-bed-soft); max-width: 32em; }
+:where(.ui-settings) .bed strong { font-weight: 700; color: var(--on-bed); }
+:where(.ui-settings) .bed a.inline { font-weight: 700; }
+
+/* Overall level at the top of settings */
+:where(.ui-settings) .overall { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 22px; padding: 16px 18px; border-radius: 22px; box-shadow: inset 0 0 0 1.5px rgba(241,251,244,.34); }
+:where(.ui-settings) .overall p { font-size: 17px; font-weight: 700; }
+:where(.ui-settings) .overall .tag { font-size: 15px; padding: 4px 14px; }
+:where(.ui-settings) .overall + .note { margin-top: 10px; padding: 0 4px; }
+:where(.ui-settings) .overall .level { display: inline-flex; align-items: center; gap: 4px; }
+/* An "i" that shows one short explanation below its row */
+:where(.ui-settings) .info { display: inline-grid; place-items: center; width: 36px; height: 36px; margin: -8px -8px -8px 0; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--on-bed-soft); vertical-align: middle; cursor: pointer; }
+:where(.ui-settings) .info svg { width: 20px; height: 20px; }
+:where(.ui-settings) .info[aria-expanded="true"] { color: var(--on-bed); }
+:where(.ui-settings) .opt .info { margin-left: 2px; }
+:where(.ui-settings) .card .info-text { margin-top: 10px; }
+
+/* Settings rows */
+:where(.ui-settings) .pair { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+:where(.ui-settings) .pair b { font-weight: 500; font-size: 17px; }
+
+/* A navigating row with two lines on the bed */
+:where(.ui-settings) .bed .more { color: var(--on-bed); }
+:where(.ui-settings) .bed .more .what { flex: 1; min-width: 0; }
+:where(.ui-settings) .bed .more .value { display: block; font-size: 13px; color: var(--on-bed-soft); overflow-wrap: anywhere; }
+:where(.ui-settings) .bed .more.first { margin-top: 0; padding-top: 4px; border-top: 0; }
+:where(.ui-settings) .bed .more + .more { margin-top: 0; padding-top: 14px; padding-bottom: 0; }
+
+:where(.ui-settings) .foot { margin-top: 40px; padding-top: 18px; border-top: 1.5px dashed rgba(241,251,244,.26); font-size: 14px; color: var(--on-bed-soft); max-width: 32em; }
+:where(.ui-settings) .foot a { color: var(--on-bed); font-weight: 700; overflow-wrap: anywhere; }
+
+/* Passkey cards on settings */
+:where(.ui-settings) .card .acts .link { color: var(--on-bed); font-size: 15px; }
+:where(.ui-settings) .card .opt .hint { font-size: 13px; }
+:where(.ui-settings) .card.gone { display: none; }
+:where(.ui-settings) .card .name { font-weight: 500; }
+/* The passkey's algorithm, under its name. */
+:where(.ui-settings) .card .alg { display: block; font-size: 13px; color: var(--on-bed-soft); }
+:where(.ui-settings) .status { margin-top: 12px; font-size: 14px; font-weight: 700; color: var(--sun); }
+
+
+/* ---------- Buttons on the bed ---------- */
+:where(.ui-settings) .bed .btn.sun { background: var(--sun); color: var(--ink); }
+:where(.ui-settings) .bed .center { text-align: center; }
+:where(.ui-settings) .bed .link { color: var(--on-bed); }
+:where(.ui-settings) .stack .link { justify-self: center; }
+
+/* ---------- Choice rows (passkey-add) ---------- */
+:where(.ui-settings) .choices { margin-top: 26px; }
+:where(.ui-settings) .choice { display: flex; align-items: center; gap: 14px; width: 100%; padding: 18px 0; border: 0; border-top: 1.5px dashed rgba(241,251,244,.3); background: none; color: var(--on-bed); text-align: left; text-decoration: none; cursor: pointer; }
+:where(.ui-settings) .choice:last-child { border-bottom: 1.5px dashed rgba(241,251,244,.3); }
+:where(.ui-settings) .choice .what { flex: 1; min-width: 0; }
+:where(.ui-settings) .choice b { display: block; font-size: 18px; font-weight: 700; }
+:where(.ui-settings) .choice span { display: block; margin-top: 4px; font-size: 14px; color: var(--on-bed-soft); }
+:where(.ui-settings) .choice svg { width: 9px; height: 16px; flex: none; }
+:where(.ui-settings) .choice .glyph { flex: none; width: 46px; height: 46px; border-radius: 50%; background: rgba(241,251,244,.12); display: grid; place-items: center; }
+:where(.ui-settings) .choice .glyph svg { width: 26px; height: 26px; }
+
+/* ---------- Check list (what was checked) ---------- */
+:where(.ui-settings) .checks { list-style: none; padding: 0; margin-top: 18px; display: grid; gap: 14px; }
+:where(.ui-settings) .checks li { display: flex; align-items: flex-start; gap: 12px; }
+:where(.ui-settings) .checks li::before { content: ""; flex: none; width: 24px; height: 24px; margin-top: 1px; border-radius: 50%; background: var(--on-bed) no-repeat center / 14px 14px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M2.5 7.4 5.6 10.4 11.5 3.8' fill='none' stroke='%230f4c5c' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+:where(.ui-settings) .checks li.fail::before { background-color: var(--sun); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M3.5 3.5l7 7M10.5 3.5l-7 7' fill='none' stroke='%230f4c5c' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E"); }
+:where(.ui-settings) .checks li.todo::before { background: none; box-shadow: inset 0 0 0 2px rgba(241,251,244,.5); }
+:where(.ui-settings) .checks li.todo b { color: var(--on-bed-soft); }
+:where(.ui-settings) .checks li > span { flex: 1; min-width: 0; }
+:where(.ui-settings) .checks b { display: block; font-weight: 700; color: var(--on-bed); }
+:where(.ui-settings) .checks li > span > span { display: block; font-size: 14px; color: var(--on-bed-soft); overflow-wrap: anywhere; }
+:where(.ui-settings) .checks li.fail > span > span { color: var(--sun); }
+
+/* ---------- Scanner ---------- */
+:where(.ui-settings) .scanner { position: relative; width: 100%; max-width: 280px; aspect-ratio: 1; margin: 22px auto 0; border-radius: 28px; background: #1d5a43; display: grid; place-items: center; overflow: hidden; }
+:where(.ui-settings) .scanner::before { content: ""; position: absolute; inset: 34px; border-radius: 18px;
+  background:
+    linear-gradient(var(--sun), var(--sun)) top left / 34px 4px,
+    linear-gradient(var(--sun), var(--sun)) top left / 4px 34px,
+    linear-gradient(var(--sun), var(--sun)) top right / 34px 4px,
+    linear-gradient(var(--sun), var(--sun)) top right / 4px 34px,
+    linear-gradient(var(--sun), var(--sun)) bottom left / 34px 4px,
+    linear-gradient(var(--sun), var(--sun)) bottom left / 4px 34px,
+    linear-gradient(var(--sun), var(--sun)) bottom right / 34px 4px,
+    linear-gradient(var(--sun), var(--sun)) bottom right / 4px 34px;
+  background-repeat: no-repeat; }
+:where(.ui-settings) .scanner p { position: relative; max-width: 150px; text-align: center; font-size: 14px; color: var(--on-bed-soft); }
+:where(.ui-settings) .or { display: flex; align-items: center; gap: 12px; margin: 24px 0 0; font-size: 14px; color: var(--on-bed-soft); }
+:where(.ui-settings) .or::before, :where(.ui-settings) .or::after { content: ""; flex: 1; border-top: 1.5px dashed rgba(241,251,244,.3); }
+
+/* QR on the bed with its copy link */
+:where(.ui-settings) .qr-block { text-align: center; }
+:where(.ui-settings) .qr-block .qr { width: 220px; }
+:where(.ui-settings) .qr-block .link { margin-top: 12px; }
+:where(.ui-settings) .code-text { margin-top: 10px; font-size: 13px; color: var(--on-bed-soft); overflow-wrap: anywhere; }
+
+/* ---------- Done ---------- */
+:where(.ui-settings) .done-mark { width: 64px; height: 64px; border-radius: 50%; background: var(--sun); display: grid; place-items: center; margin-bottom: 20px; }
+:where(.ui-settings) .done-mark svg { width: 30px; height: 30px; }
+:where(.ui-settings) .level-change { display: flex; align-items: center; gap: 10px; margin-top: 18px; font-size: 15px; color: var(--on-bed-soft); }
+:where(.ui-settings) .level-change .tag { font-size: 15px; padding: 4px 14px; }
+:where(.ui-settings) .level-change .old { text-decoration: line-through; opacity: .8; }
+
+/* ---------- Protection facts ---------- */
+:where(.ui-settings) .facts { list-style: none; padding: 0; margin-top: 22px; }
+:where(.ui-settings) .facts li { padding: 14px 0; border-top: 1.5px dashed rgba(241,251,244,.26); }
+:where(.ui-settings) .facts li:first-child { border-top: 0; padding-top: 0; }
+:where(.ui-settings) .facts b { display: block; font-size: 17px; }
+:where(.ui-settings) .facts span { display: block; margin-top: 4px; font-size: 15px; color: var(--on-bed-soft); }
+
+/* Two-step track on protection pages */
+:where(.ui-settings) .track { display: flex; gap: 8px; margin: 4px 0 18px; }
+:where(.ui-settings) .track i { flex: 1; height: 6px; border-radius: 999px; background: rgba(241,251,244,.22); }
+:where(.ui-settings) .track i.on { background: var(--sun); }
+
+/* ---------- Recovery words on the bed ---------- */
+:where(.ui-settings) .bed .words li { font-weight: 700; }
+:where(.ui-settings) .verify .field { margin-top: 14px; }
+:where(.ui-settings) .verify .field > label { font-weight: 500; }
+:where(.ui-settings) .verify .input { font-weight: 700; }
+
+/* ---------- Radio rows (network, language) ---------- */
+:where(.ui-settings) .radios { border: 0; padding: 0; margin: 0; }
+:where(.ui-settings) .radios legend { padding: 0; font-size: 15px; font-weight: 700; margin-bottom: 6px; }
+:where(.ui-settings) .radio { display: flex; align-items: center; gap: 14px; padding: 14px 0; border-top: 1.5px dashed rgba(241,251,244,.26); cursor: pointer; }
+:where(.ui-settings) .radio:first-of-type { border-top: 0; }
+:where(.ui-settings) .radio .what { flex: 1; min-width: 0; }
+:where(.ui-settings) .radio .what span { display: block; font-size: 13px; color: var(--on-bed-soft); overflow-wrap: anywhere; }
+:where(.ui-settings) .radio input { appearance: none; -webkit-appearance: none; flex: none; width: 24px; height: 24px; margin: 0; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--on-bed); cursor: pointer; }
+:where(.ui-settings) .radio input:checked { background: var(--sun); box-shadow: inset 0 0 0 2px var(--sun), inset 0 0 0 7px var(--bed); background-color: var(--sun); }
+:where(.ui-settings) .radio input:focus-visible { outline: 3px solid var(--sun); outline-offset: 3px; }
+:where(.ui-settings) .custom-url { margin: 0 0 6px 38px; }
+:where(.ui-settings) .custom-url .field { margin-top: 0; }
+:where(.ui-settings) .ok { font-size: 14px; font-weight: 700; color: var(--on-bed); }
+:where(.ui-settings) .ok::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 50%; background: var(--sun); }
+
+/* A navigating row that opens a sheet instead of a page */
+:where(.ui-settings) button.more { width: 100%; padding: 14px 0 0; border: 0; border-top: 1.5px dashed rgba(241,251,244,.3); background: none; font: inherit; text-align: left; cursor: pointer; }
+
+/* ---------- Sheets (on sand) ---------- */
+:where(.ui-settings) .sheet .radios { margin-top: 12px; }
+:where(.ui-settings) .sheet .radio { border-top-color: rgba(15,76,92,.22); }
+:where(.ui-settings) .sheet .radio input { box-shadow: inset 0 0 0 2px var(--ink); }
+:where(.ui-settings) .sheet .radio input:checked { background: var(--ink); box-shadow: inset 0 0 0 2px var(--ink), inset 0 0 0 7px var(--sand); }
+:where(.ui-settings) .sheet .lead { font-size: 16px; color: var(--ink-soft); }
+:where(.ui-settings) .sheet .field > label { color: var(--ink); }
+:where(.ui-settings) .sheet .input { background: var(--foam); box-shadow: inset 0 0 0 1.5px rgba(15,76,92,.25); }
+:where(.ui-settings) .sheet .link { color: var(--ink); }
+
+@media (max-width: 370px) {
+  :where(.ui-settings) .bed { padding-left: 18px; padding-right: 18px; }
+  :where(.ui-settings) .dive { padding-left: 18px; padding-right: 18px; }
+}
+
+/* ---------- Fee balance figure ---------- */
+:where(.ui-settings) .figure { font-size: 40px; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
+:where(.ui-settings) .figure small { margin-left: 8px; font-size: 20px; font-weight: 700; color: var(--on-bed-soft); }
+
+/* Shared checklist, on the bed */
+:where(.ui-settings) .bed .checklist li { color: var(--on-bed-soft); }
+:where(.ui-settings) .bed .checklist li.now, :where(.ui-settings) .bed .checklist li.done { color: var(--on-bed); }
+:where(.ui-settings) .bed .checklist li.done::before { background: var(--on-bed) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%230f4c5c' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 14px no-repeat; }
+
+/* The level a passkey had before: struck through and quiet */
+:where(.ui-settings) .bed .level-change .tag.old { background: transparent; box-shadow: inset 0 0 0 1.5px rgba(241,251,244,.35); color: var(--on-bed-soft); }
+
+/* Visually hidden, still read by screen readers */
+:where(.ui-settings) .sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+:where(.ui-settings) .sheet h2:focus { outline: none; }
+@media (max-width: 370px) { :where(.ui-settings) .custom-url { margin-left: 0; } }
+
+/* ---------- Desktop, from 900 px (frame and bands: manatee.css) ---------- */
+
+@media (min-width: 900px) {
+  /* Settings: passkeys on the left, recovery code and the rest on the right */
+  :where(.ui-settings) .split { margin-top: 28px; }
+  :where(.ui-settings) .split .overall { margin-top: 0; }
+  :where(.ui-settings) .split .col-more > .section:first-child { margin-top: 0; }
+  :where(.ui-settings) .split .foot { margin-top: 32px; }
+
+  /* Pages with a code: the code on the right */
+  :where(.ui-settings) .two .qr-block .qr { width: 260px; margin-top: 6px; }
+}

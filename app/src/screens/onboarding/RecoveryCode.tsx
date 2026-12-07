@@ -1,0 +1,72 @@
+import { useEffect, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router';
+import { Brand, CopyButton, Screen, Sea, Shore, Title, Trail, Words } from '../../design/components';
+import { useMessages } from '../../i18n';
+import { useWalletService } from '../../wallet/context';
+import { PATHS } from '../../app/paths';
+import { usePage } from '../../app/usePage';
+import { useDevState } from '../../app/devState';
+
+/** What the cover blurs before "Show": shapes of words, none of the code. */
+const COVERED: readonly string[] = Array.from({ length: 24 }, (_, i) => '•'.repeat(4 + ((i * 5) % 4)));
+
+/** Step 2 of 4: the 24 words, covered until asked for. No way to skip. */
+export function RecoveryCode() {
+  const m = useMessages();
+  const service = useWalletService();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const dev = useDevState();
+  const [words, setWords] = useState<readonly string[]>([]);
+  const comingBack = (location.state as { shown?: boolean } | null)?.shown === true;
+  const [shown, setShown] = useState(comingBack || dev === 'shown');
+  usePage(m.recovery.title);
+
+  // The words reach the page only once "Show" is tapped: until then the cover hides placeholders, not the code.
+  useEffect(() => {
+    if (shown) void service.getRecoveryCode().then(setWords);
+  }, [service, shown]);
+
+  return (
+    <Screen group="onboarding">
+      <Shore>
+        <Brand />
+        <Trail step={2} />
+      </Shore>
+      <Sea>
+        <Title>{m.recovery.title}</Title>
+        <p className="lead">{m.recovery.lead}</p>
+
+        <div className={shown ? undefined : 'cover'}>
+          <Words words={shown ? words : COVERED} label={m.recovery.listLabel} hidden={!shown} />
+          {!shown && (
+            <div className="reveal">
+              <button className="btn" type="button" onClick={() => setShown(true)}>
+                {m.recovery.show}
+              </button>
+              <p>{m.recovery.noOneLooking}</p>
+            </div>
+          )}
+        </div>
+        {shown && (
+          <div className="wordbar">
+            <CopyButton text={words.join(' ')} label={m.recovery.copyWords} />
+          </div>
+        )}
+
+        <div className="stack">
+          <button
+            className="btn"
+            type="button"
+            aria-disabled={!shown}
+            onClick={() => {
+              if (shown) navigate(PATHS.verify);
+            }}
+          >
+            {m.recovery.saved}
+          </button>
+        </div>
+      </Sea>
+    </Screen>
+  );
+}
