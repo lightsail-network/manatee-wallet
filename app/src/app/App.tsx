@@ -1,3 +1,4 @@
+import { DebugTools } from '../debug/DebugTools';
 import { lazy, Suspense, type ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { I18nProvider, type Locale } from '../i18n';
@@ -129,6 +130,7 @@ export function App({ services }: { services: Services }) {
       <BrowserRouter>
         <AppRoutes />
       </BrowserRouter>
+      <DebugTools />
     </AppProviders>
   );
 }

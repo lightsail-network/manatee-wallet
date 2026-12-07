@@ -4,7 +4,9 @@
 
 import { PRF_INPUT, checkAssertion, passkeyAlgorithmOfCose, passkeyPublicKey, passkeyPublicKeyFromSpki, type PasskeyPublicKey } from '@manatee/core';
 import { toBase64Url } from '../../../lib/base64url';
+import { beginCeremony, endCeremony, flagsOf, now, shortId, type CeremonyEntry, type CeremonyKind, type ReturnedCredential } from '../../../debug/passkeyLog';
 import type {
+  ProbeOutcome,
   CeremonyResult,
   CreatedPasskey,
   CreatePasskeyOptions,
@@ -97,12 +99,28 @@ export class BrowserPasskeyProvider implements PasskeyProvider {
       extensions: { credProps: true, ...prfExtension() },
     };
     // Started here, before any await: the tap that led here still counts.
-    const pending = credentials.create({ publicKey, ...(options.signal ? { signal: options.signal } : {}) });
-    if (offered.length === 1) return settle(pending, (credential) => this.readCreated(credential, options, offered));
+    const started = now();
+    const created = credentials.create({ publicKey, ...(options.signal ? { signal: options.signal } : {}) });
+    const entry = beginCeremony({
+      kind: 'create',
+      purpose: options.purpose ?? 'unlabelled',
+      start: options.start ?? '-',
+      rpId: this.relyingParty.id,
+      credentials: (options.excludeCredentialIds ?? []).map(shortId),
+      extensions: ['prf-eval', 'credProps'],
+      algorithms: [...offered],
+      userVerification: 'required',
+    });
+    const pending = watch(entry, started, created, 'create');
+    if (offered.length === 1) return finish(entry, settle(pending, (credential) => this.readCreated(credential, options, offered)));
     // A browser that will not take the algorithm ids it does not know: once more with ES256 alone.
     return pending.then(
-      (credential) => settle(Promise.resolve(credential), (c) => this.readCreated(c, options, offered)),
-      (error: unknown) => (refusedAlgorithms(error) ? this.createWith(options, [ES256]) : settle(Promise.reject(error), (c) => this.readCreated(c, options, offered))),
+      (credential) => finish(entry, settle(Promise.resolve(credential), (c) => this.readCreated(c, options, offered))),
+      (error: unknown) => {
+        if (!refusedAlgorithms(error)) return finish(entry, settle(Promise.reject(error), (c) => this.readCreated(c, options, offered)));
+        endCeremony(entry, 'refused the algorithm ids; asking again with ES256 alone');
+        return this.createWith(options, [ES256]);
+      },
     );
   }
 
@@ -119,8 +137,54 @@ export class BrowserPasskeyProvider implements PasskeyProvider {
       extensions: prfExtension(),
     };
     // Started here, before any await: the tap that led here still counts.
+    const started = now();
     const pending = credentials.get({ publicKey, ...(options.signal ? { signal: options.signal } : {}) });
-    return settle(pending, (credential) => this.readAssertion(credential, options));
+    const entry = beginCeremony({
+      kind: 'get',
+      purpose: options.purpose ?? 'unlabelled',
+      start: options.start ?? '-',
+      rpId: this.relyingParty.id,
+      credentials: (options.credentialIds ?? []).map(shortId),
+      extensions: ['prf-eval'],
+      userVerification: 'required',
+    });
+    return finish(entry, settle(watch(entry, started, pending, 'get'), (credential) => this.readAssertion(credential, options)));
+  }
+
+  probe(options: { credentialIds: readonly Uint8Array[]; prf: boolean; purpose: string }): Promise<ProbeOutcome> {
+    const credentials = this.credentials;
+    if (!credentials) return Promise.resolve('failed: no WebAuthn');
+    const publicKey: PublicKeyCredentialRequestOptions = {
+      challenge: buffer(crypto.getRandomValues(new Uint8Array(32))),
+      rpId: this.relyingParty.id,
+      allowCredentials: options.credentialIds.map((id) => ({ type: 'public-key', id: buffer(id) })),
+      userVerification: 'required',
+      timeout: TIMEOUT_MS,
+      ...(options.prf ? { extensions: prfExtension() } : {}),
+    };
+    // Started here, before any await: each signature needs its own tap.
+    const started = now();
+    const pending = credentials.get({ publicKey });
+    const entry = beginCeremony({
+      kind: 'get',
+      purpose: options.purpose,
+      start: 'tap',
+      rpId: this.relyingParty.id,
+      credentials: options.credentialIds.map(shortId),
+      extensions: options.prf ? ['prf-eval'] : [],
+      userVerification: 'required',
+    });
+    return watch(entry, started, pending, 'get').then(
+      (credential): ProbeOutcome => {
+        if (credential === null) return 'cancelled';
+        const pkc = asPublicKeyCredential(credential);
+        return options.prf && !(pkc && prfCameBack(pkc)) ? 'no-prf' : 'ok';
+      },
+      (error: unknown): ProbeOutcome => `failed: ${isRecord(error) && typeof error.name === 'string' ? error.name : 'error'}`,
+    ).then((outcome) => {
+      endCeremony(entry, outcome);
+      return outcome;
+    });
   }
 
   async signalUnknown(credentialId: Uint8Array): Promise<void> {
@@ -402,3 +466,67 @@ function buffer(bytes: Uint8Array): ArrayBuffer {
   return out;
 }
 
+// ---------- Debug log ----------
+
+/** Notes in the entry how the browser answered, by the time it answered; passes the answer on unchanged. */
+function watch(entry: CeremonyEntry | null, started: number, pending: Promise<Credential | null>, kind: CeremonyKind): Promise<Credential | null> {
+  if (!entry) return pending;
+  return pending.then(
+    (credential) => {
+      entry.ms = Math.round(now() - started);
+      if (credential !== null) entry.returned = describeCredential(credential, kind);
+      return credential;
+    },
+    (error: unknown) => {
+      entry.ms = Math.round(now() - started);
+      entry.error = {
+        name: isRecord(error) && typeof error.name === 'string' ? error.name : typeof error,
+        message: isRecord(error) && typeof error.message === 'string' ? error.message : '',
+      };
+      throw error;
+    },
+  );
+}
+
+/** Ends the entry with the outcome the caller sees. */
+function finish<T>(entry: CeremonyEntry | null, result: Promise<CeremonyResult<T>>): Promise<CeremonyResult<T>> {
+  if (!entry) return result;
+  return result.then((r) => {
+    endCeremony(
+      entry,
+      r.ok ? 'ok' : r.reason === 'failed' ? `failed ${r.problem}: ${r.message}` : r.reason === 'prf-unavailable' ? `prf-unavailable${r.detail ? ` (${r.detail})` : ''}` : r.reason,
+    );
+    return r;
+  });
+}
+
+function prfCameBack(pkc: PublicKeyCredential): boolean {
+  const ext: unknown = typeof pkc.getClientExtensionResults === 'function' ? call(() => pkc.getClientExtensionResults()) : null;
+  const prf = isRecord(ext) ? ext.prf : null;
+  return isRecord(prf) && isRecord(prf.results) && prf.results.first !== undefined && prf.results.first !== null;
+}
+
+/** What came back, by shape and flag: never the bytes of anything secret. Read before the PRF output is taken and zeroed. */
+function describeCredential(credential: Credential, kind: CeremonyKind): ReturnedCredential {
+  const pkc = asPublicKeyCredential(credential);
+  if (!pkc) return { id: 'not a public key credential', attachment: 'unsaid', flags: 'unknown', prf: 'unknown' };
+  const ext: unknown = typeof pkc.getClientExtensionResults === 'function' ? call(() => pkc.getClientExtensionResults()) : null;
+  const prf = isRecord(ext) ? ext.prf : undefined;
+  const prfShape = !isRecord(prf) ? 'none' : isRecord(prf.results) ? `results.first ${shapeOf(prf.results.first)}` : `results ${shapeOf(prf.results)}`;
+  const attachment = typeof pkc.authenticatorAttachment === 'string' ? pkc.authenticatorAttachment : 'unsaid';
+  const out: ReturnedCredential = { id: shortId(bytesOf(pkc.rawId)), attachment, flags: 'unknown', prf: prfShape };
+  const response: unknown = pkc.response;
+  if (kind === 'get' && isAssertionResponse(response)) {
+    out.flags = flagsOf(bytesOf(response.authenticatorData));
+    out.signatureLength = bytesOf(response.signature)?.length ?? 0;
+    out.userHandle = (bytesOf(response.userHandle)?.length ?? 0) > 0;
+  } else if (kind === 'create' && isAttestationResponse(response)) {
+    const fromGetter = typeof response.getAuthenticatorData === 'function' ? bytesOf(call(() => response.getAuthenticatorData())) : null;
+    const authenticatorData = fromGetter && fromGetter.length > 0 ? fromGetter : authDataOfAttestation(bytesOf(response.attestationObject));
+    out.flags = flagsOf(authenticatorData);
+    const alg = typeof response.getPublicKeyAlgorithm === 'function' ? call(() => response.getPublicKeyAlgorithm()) : null;
+    out.algorithm = typeof alg === 'number' ? alg : authenticatorData ? (coseKeyOfAuthData(authenticatorData)?.alg ?? null) : null;
+    out.prfEnabled = isRecord(prf) && typeof prf.enabled === 'boolean' ? prf.enabled : null;
+  }
+  return out;
+}

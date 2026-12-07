@@ -28,6 +28,9 @@ export interface CreatePasskeyOptions {
   /** COSE algorithms for this passkey alone, in place of the provider's list (the person chose one). */
   algorithms?: readonly number[];
   signal?: AbortSignal;
+  /** For the debug log only: what the ceremony is for, and how it was started. */
+  purpose?: string;
+  start?: string;
 }
 
 /** COSE algorithm id of ES256 (P-256). */
@@ -57,6 +60,9 @@ export interface GetAssertionOptions {
   /** Only these passkeys; omitted or empty for any discoverable passkey of this RP. */
   credentialIds?: readonly Uint8Array[];
   signal?: AbortSignal;
+  /** For the debug log only: what the ceremony is for, and how it was started. */
+  purpose?: string;
+  start?: string;
 }
 
 export interface PasskeyAssertion extends WebAuthnAssertion {
@@ -124,7 +130,16 @@ export interface PasskeyProvider {
    * (signalCurrentUserDetails); otherwise nothing. Never fails.
    */
   signalUserDetails(userId: Uint8Array, name: string): Promise<void>;
+  /**
+   * Debug self-test: one assertion with a random challenge, with or without
+   * PRF, checked for nothing and sent nowhere; the debug log describes it.
+   * Starts before its first await, for a tap handler. The outcome in a word.
+   */
+  probe?(options: { credentialIds: readonly Uint8Array[]; prf: boolean; purpose: string }): Promise<ProbeOutcome>;
 }
+
+/** ok, ok without PRF (asked for), cancelled, or failed with the error's name. */
+export type ProbeOutcome = 'ok' | 'no-prf' | 'cancelled' | `failed: ${string}`;
 
 /** The PRF salt: the UTF-8 bytes of "manatee-wallet/prf/v1" (spec section 3). */
 export { PRF_INPUT } from '@manatee/core';

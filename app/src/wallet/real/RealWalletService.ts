@@ -188,6 +188,7 @@ import type {
   WalletSession,
 } from '../types';
 import { chainConfigFor, isNetworkFailure, reading } from './chainConfig';
+import { debugNote, debugOn } from '../../debug/passkeyLog';
 import { CeremonyPrompt, type CeremonyStart } from './CeremonyPrompt';
 import { type FeeKey, holdFeeKey } from './feeKey';
 import { type Built, Preparations, SignedNotSentError } from './preparations';
@@ -470,7 +471,7 @@ export class RealWalletService implements WalletService {
     const userId = buildUserId(contractId);
     const result = await this.passkeyPrompt.run(
       'now',
-      (signal) => this.passkeys.create({ userId, userName: passkeyUserName(account, FIRST_PASSKEY_NAME), challenge: secureRandomBytes(32), signal }),
+      (signal) => this.passkeys.create({ userId, userName: passkeyUserName(account, FIRST_PASSKEY_NAME), challenge: secureRandomBytes(32), signal, purpose: 'create wallet', start: 'now' }),
       (late) => this.lateCreation(late),
     );
     if (result === 'cancelled' || !result.ok) {
@@ -523,7 +524,7 @@ export class RealWalletService implements WalletService {
     // - creation gave one that differs: one more confirmation (a tap on the
     //   panel), and the two confirmations must agree, else this passkey stops.
     const sign: AccountSigner = async (request) => {
-      const a = await this.assertion('auto', request.digest, [d.credentialId]);
+      const a = await this.assertion('auto', request.digest, [d.credentialId], 'creation confirm');
       const feeSeed = deriveFeeSeed(a.prf, d.contractId);
       let held = false;
       try {
@@ -533,7 +534,7 @@ export class RealWalletService implements WalletService {
         } else if (equalBytes(d.feeAtCreation, feePublicKey)) {
           diagnose('confirming the new passkey', 'the PRF values at creation and confirmation agree');
         } else {
-          const again = await this.assertion('auto', secureRandomBytes(32), [d.credentialId]);
+          const again = await this.assertion('auto', secureRandomBytes(32), [d.credentialId], 'creation confirm again');
           const agree = equalBytes(feePublicKeyOf(again.prf, d.contractId), feePublicKey);
           wipe(again.prf);
           diagnose(
@@ -778,7 +779,7 @@ export class RealWalletService implements WalletService {
     const creationCredential = known ? fromBase64Url(known.passkey.credentialId) : null;
     const credentialIds = options.credential === 'pending-creation' && creationCredential ? [creationCredential] : [];
     // The assertion, started before anything awaits.
-    const result = await this.passkeyPrompt.run('now', (signal) => this.passkeys.get({ challenge: secureRandomBytes(32), credentialIds, signal }), lateAssertion);
+    const result = await this.passkeyPrompt.run('now', (signal) => this.passkeys.get({ challenge: secureRandomBytes(32), credentialIds, signal, purpose: 'sign-in', start: 'now' }), lateAssertion);
     if (result === 'cancelled') return { kind: 'cancelled' };
     if (!result.ok) {
       diagnose('signing in', result);
@@ -845,6 +846,12 @@ export class RealWalletService implements WalletService {
     return read;
   }
 
+  debugProbe(withPrf: boolean): Promise<string> {
+    const ids = this.session ? [this.session.credentialId] : [];
+    // Started before any await: the tap on "Sign" or "Next" is the one the password manager needs.
+    return this.passkeys.probe?.({ credentialIds: ids, prf: withPrf, purpose: `self-test ${withPrf ? 'with' : 'without'} PRF` }) ?? Promise.resolve('failed: not available');
+  }
+
   mlDsaPasskeysAvailable(): boolean {
     return this.chainConfig !== null && supportsMlDsaPasskeys(this.chainConfig);
   }
@@ -871,6 +878,8 @@ export class RealWalletService implements WalletService {
           challenge: secureRandomBytes(32),
           ...(algorithms ? { algorithms } : {}),
           signal,
+          purpose: 'join create',
+          start: 'now',
         }),
       (late) => this.lateCreation(late),
     );
@@ -883,7 +892,7 @@ export class RealWalletService implements WalletService {
       // As at creation, a confirmation's value is what counts: if creation's differs from the signing
       // confirmation's, the request is signed again with the confirmation's value, and the two must agree.
       const fromCreation = created.value.prf !== null;
-      let prf = created.value.prf ?? (await this.assertion('auto', secureRandomBytes(32), [credentialId])).prf;
+      let prf = created.value.prf ?? (await this.assertion('auto', secureRandomBytes(32), [credentialId], 'join prf')).prf;
       for (let attempt = 0; ; attempt += 1) {
         const feeSeed = deriveFeeSeed(prf, code.contractId);
         const feePublicKey = feePublicKeyFromSeed(feeSeed);
@@ -892,7 +901,7 @@ export class RealWalletService implements WalletService {
         const passkey = { publicKey, credentialId, feePublicKey };
         let signed: PasskeyAssertion;
         try {
-          signed = await this.assertion('auto', addRequestChallenge(code, passkey), [credentialId]);
+          signed = await this.assertion('auto', addRequestChallenge(code, passkey), [credentialId], 'join sign request');
         } catch (error) {
           wipe(feeSeed);
           throw error;
@@ -1131,7 +1140,7 @@ export class RealWalletService implements WalletService {
     const exclude = s.view.passkeys.map((p) => p.passkey.credentialId);
     const created = await this.passkeyPrompt.run(
       'now',
-      (signal) => this.passkeys.create({ userId: buildUserId(s.contractId), userName: passkeyUserName(s.account, check.name), challenge: secureRandomBytes(32), excludeCredentialIds: exclude, ...(algorithms ? { algorithms } : {}), signal }),
+      (signal) => this.passkeys.create({ userId: buildUserId(s.contractId), userName: passkeyUserName(s.account, check.name), challenge: secureRandomBytes(32), excludeCredentialIds: exclude, ...(algorithms ? { algorithms } : {}), signal, purpose: 'add create', start: 'now' }),
       (late) => this.lateCreation(late),
     );
     if (created === 'cancelled' || !created.ok) {
@@ -1145,14 +1154,14 @@ export class RealWalletService implements WalletService {
       const fromCreation = created.value.prf;
       let confirmed: Uint8Array | null = null;
       try {
-        const confirmation = await this.assertion('auto', secureRandomBytes(32), [credentialId]);
+        const confirmation = await this.assertion('auto', secureRandomBytes(32), [credentialId], 'add confirm');
         confirmed = confirmation.prf;
         const feePublicKey = feePublicKeyOf(confirmed, s.contractId);
         // The new passkey really signs with the key it was created with, as its rule will expect.
         if (!equalBytes(confirmation.credentialId, credentialId)) throw new SignerMismatchError('another passkey answered');
         if (!verifyPasskeyAssertion(publicKey, confirmation)) throw new SignerMismatchError('the new passkey did not sign with its key');
         if (fromCreation && !equalBytes(feePublicKeyOf(fromCreation, s.contractId), feePublicKey)) {
-          const again = (await this.assertion('auto', secureRandomBytes(32), [credentialId])).prf;
+          const again = (await this.assertion('auto', secureRandomBytes(32), [credentialId], 'add confirm again')).prf;
           const agree = equalBytes(feePublicKeyOf(again, s.contractId), feePublicKey);
           wipe(again);
           diagnose('confirming the added passkey', agree ? 'the PRF value at creation differed; two confirmations agree' : 'the PRF values of two confirmations differ');
@@ -1595,7 +1604,7 @@ export class RealWalletService implements WalletService {
       const creationKey = storedKey(creation.passkey);
       const signer = passkeySigner(walletContracts(cfg), { publicKey: creationKey, feePublicKey: key.feeKey.publicKey, credentialId: key.credentialId });
       const sign: AccountSigner = async (request) => {
-        const a = await this.assertion('auto', request.digest, [key.credentialId]);
+        const a = await this.assertion('auto', request.digest, [key.credentialId], 'creation check');
         wipe(a.prf);
         return [passkeySignature(signer, a, creationKey)];
       };
@@ -1680,8 +1689,8 @@ export class RealWalletService implements WalletService {
   }
 
   /** One assertion through the prompt; throws CeremonyStopped when there is none. */
-  private async assertion(how: CeremonyStart, challenge: Uint8Array, credentialIds: readonly Uint8Array[]): Promise<PasskeyAssertion> {
-    const result = await this.passkeyPrompt.run(how, (signal) => this.passkeys.get({ challenge, credentialIds, signal }), lateAssertion);
+  private async assertion(how: CeremonyStart, challenge: Uint8Array, credentialIds: readonly Uint8Array[], purpose: string): Promise<PasskeyAssertion> {
+    const result = await this.passkeyPrompt.run(how, (signal) => this.passkeys.get({ challenge, credentialIds, signal, purpose, start: how }), lateAssertion);
     if (result === 'cancelled') throw new CeremonyStopped('cancelled');
     if (!result.ok) {
       diagnose('passkey confirmation', result);
@@ -1988,7 +1997,7 @@ export class RealWalletService implements WalletService {
     if (built.kind === 'key-first') return this.confirmKeyFirst(s, action, built.rule);
     if (built.kind === 'fee-short') return Promise.resolve({ ok: false, reason: 'cancelled' });
     const { unsigned, rule } = built;
-    const ceremony = this.passkeyPrompt.run('now', (signal) => this.passkeys.get({ challenge: unsigned.digest, credentialIds: [rule.passkey.credentialId], signal }), lateAssertion);
+    const ceremony = this.passkeyPrompt.run('now', (signal) => this.passkeys.get({ challenge: unsigned.digest, credentialIds: [rule.passkey.credentialId], signal, purpose: actionLabel(action), start: 'now' }), lateAssertion);
     return this.finishPrepared(s, cfg, key, built, ceremony);
   }
 
@@ -2031,7 +2040,7 @@ export class RealWalletService implements WalletService {
   /** Protection on for a passkey other than the one in use: its key first (this tap), then the step (a tap on the panel). */
   private confirmKeyFirst(s: Session, action: PasskeyAction | OperationStep, rule: PasskeyRule): Promise<Signed> {
     const cfg = this.requireChain();
-    const first = this.passkeyPrompt.run('now', (signal) => this.passkeys.get({ challenge: secureRandomBytes(32), credentialIds: [rule.passkey.credentialId], signal }), lateAssertion);
+    const first = this.passkeyPrompt.run('now', (signal) => this.passkeys.get({ challenge: secureRandomBytes(32), credentialIds: [rule.passkey.credentialId], signal, purpose: `${actionLabel(action)} (its key)`, start: 'now' }), lateAssertion);
     return (async (): Promise<Signed> => {
       const result = await first;
       if (result === 'cancelled' || !result.ok) return { ok: false, reason: 'cancelled' };
@@ -2050,7 +2059,7 @@ export class RealWalletService implements WalletService {
       }
       if (built.kind !== 'call') return { ok: false, reason: 'cancelled' };
       const call = built;
-      const ceremony = this.passkeyPrompt.run('tap', (signal) => this.passkeys.get({ challenge: call.unsigned.digest, credentialIds: [rule.passkey.credentialId], signal }), lateAssertion);
+      const ceremony = this.passkeyPrompt.run('tap', (signal) => this.passkeys.get({ challenge: call.unsigned.digest, credentialIds: [rule.passkey.credentialId], signal, purpose: actionLabel(action), start: 'tap' }), lateAssertion);
       return this.finishPrepared(s, cfg, actionKey(action), call, ceremony);
     })();
   }
@@ -2390,7 +2399,8 @@ export class RealWalletService implements WalletService {
  * outcome's reason and problem only.
  */
 function diagnose(what: string, outcome: Exclude<CeremonyResult<unknown>, { ok: true }> | string): void {
-  if (!import.meta.env.DEV || import.meta.env.MODE === 'test') return;
+  const dev = import.meta.env.DEV && import.meta.env.MODE !== 'test';
+  if (!dev && !debugOn()) return;
   const reason =
     typeof outcome === 'string'
       ? outcome
@@ -2399,7 +2409,20 @@ function diagnose(what: string, outcome: Exclude<CeremonyResult<unknown>, { ok: 
         : outcome.reason === 'prf-unavailable' && outcome.detail
           ? `prf-unavailable (${outcome.detail})`
           : outcome.reason;
-  console.warn(`Manatee Wallet: ${what} ended: ${reason}`);
+  debugNote(`${what} ended: ${reason}`);
+  if (dev) console.warn(`Manatee Wallet: ${what} ended: ${reason}`);
+}
+
+/** What a prepared confirmation is for, in the debug log. */
+function actionLabel(action: PasskeyAction | OperationStep): string {
+  switch (action.kind) {
+    case 'protection':
+      return `protection ${action.change} ${action.step}`;
+    case 'operation-step':
+      return `operation step ${action.step}`;
+    default:
+      return action.kind;
+  }
 }
 
 /** The fee key's public key; the private key copy the derivation makes is wiped at once. */

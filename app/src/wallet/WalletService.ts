@@ -126,6 +126,12 @@ export interface WalletService {
    */
   mlDsaPasskeysAvailable(): boolean;
   /**
+   * Debug self-test (?debug): one signature by the passkey in use (any of
+   * this site's without a session), random challenge, nothing sent anywhere.
+   * Starts before its first await, for a tap handler. Absent in the mock.
+   */
+  debugProbe?(withPrf: boolean): Promise<string>;
+  /**
    * Passkey. Creates the passkey on this device and returns the add request
    * to show. `type` asks for that key alone (ML-DSA-87: a version 2 request).
    */
