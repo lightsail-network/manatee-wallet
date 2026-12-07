@@ -6,11 +6,12 @@ import { Address, BackLink, Bed, CopyButton, Dive, DoneMark, NetworkProblem, Pas
 import { useMessages } from '../../i18n';
 import { useWalletService, useWalletState } from '../../wallet/context';
 import { useScanner } from '../../device/scanner';
-import type { JoinResult, PairingInfo } from '../../wallet/types';
+import type { JoinResult, NewPasskeyType, PairingInfo } from '../../wallet/types';
 import { PATHS } from '../../app/paths';
 import { usePage } from '../../app/usePage';
 import { useOnce } from '../../app/useOnce';
 import { useDevState } from '../../app/devState';
+import { PasskeyType } from '../settings/PasskeyType';
 
 type Phase =
   | { kind: 'scan'; error: 'address' | 'not-a-code' | 'other-network' | null }
@@ -30,6 +31,9 @@ export function Join() {
   const [phase, setPhase] = useState<Phase>({ kind: 'scan', error: null });
   const [copyFailed, setCopyFailed] = useState(false);
   const [code, setCode] = useState('');
+  const [type, setType] = useState<NewPasskeyType>(dev === 'ml-dsa-failed' ? 'ML-DSA-87' : 'P-256');
+  // An ML-DSA-87 attempt that did not make a passkey: offer P-256 instead.
+  const [mlDsaFailed, setMlDsaFailed] = useState(dev === 'ml-dsa-failed');
   const titles = { scan: m.join.title, create: m.join.createTitle, creating: m.join.createTitle, request: m.join.requestTitle, done: m.join.doneTitle };
   usePage(titles[phase.kind], phase.kind === 'scan' ? `scan-${phase.error ?? ''}` : phase.kind);
 
@@ -51,7 +55,7 @@ export function Join() {
     return read(text);
   }
 
-  // Development: ?state=bad-code|create|creating opens that step (the dev
+  // Development: ?state=bad-code|create|ml-dsa-failed|creating opens that step (the dev
   // page confirms the passkey for the later ones).
   useOnce(() => {
     if (dev === 'bad-code') {
@@ -61,7 +65,7 @@ export function Join() {
         void read(address);
       });
     }
-    if (dev === 'create') void scan();
+    if (dev === 'create' || dev === 'ml-dsa-failed') void scan();
     if (dev === 'creating') {
       void scan().then((pairing) => {
         if (pairing) void createPasskey(pairing);
@@ -69,11 +73,16 @@ export function Join() {
     }
   });
 
-  async function createPasskey(pairing: PairingInfo) {
+  async function createPasskey(pairing: PairingInfo, as: NewPasskeyType = type) {
     setPhase({ kind: 'creating', pairing });
-    const outcome = await service.createJoinRequest(pairing);
+    setMlDsaFailed(false);
+    const outcome = await service.createJoinRequest(pairing, as);
     if (outcome.ok) setPhase({ kind: 'request', request: outcome.request });
-    else if (outcome.reason === 'unsupported') navigate(`${PATHS.unsupported}?after=join`);
+    // Cancelled or refused, the page cannot tell which: back to this step, with P-256 one tap away.
+    else if (as === 'ML-DSA-87') {
+      setMlDsaFailed(true);
+      setPhase({ kind: 'create', pairing });
+    } else if (outcome.reason === 'unsupported') navigate(`${PATHS.unsupported}?after=join`);
     else setPhase({ kind: 'create', pairing });
   }
 
@@ -171,10 +180,31 @@ export function Join() {
             <Title>{m.join.createTitle}</Title>
             <p className="lead">{m.join.createLead}</p>
             <Address value={phase.pairing.walletAddress} />
+            {service.mlDsaPasskeysAvailable() && (
+              <PasskeyType
+                value={type}
+                onChange={(next) => {
+                  setType(next);
+                  setMlDsaFailed(false);
+                }}
+              />
+            )}
             <div className="stack">
               <button className="btn" type="button" onClick={() => void createPasskey(phase.pairing)}>
                 {m.join.createButton}
               </button>
+              {mlDsaFailed && type === 'ML-DSA-87' && (
+                <button
+                  className="btn ghost"
+                  type="button"
+                  onClick={() => {
+                    setType('P-256');
+                    void createPasskey(phase.pairing, 'P-256');
+                  }}
+                >
+                  {m.common.useP256}
+                </button>
+              )}
               <button
                 className="link center"
                 type="button"

@@ -5,7 +5,7 @@ import { checkPasskeyName, nextPasskeyName } from '../../lib/names';
 import { BackLink, Bed, Checklist, ChevronRight, Dive, DoneMark, PasskeyPanel, PhoneIcon, Screen, stepStates, Title, TwoDevicesIcon } from '../../design/components';
 import { useMessages } from '../../i18n';
 import { useSession, useWalletService } from '../../wallet/context';
-import type { AddStep } from '../../wallet/types';
+import type { AddStep, NewPasskeyType } from '../../wallet/types';
 import { PATHS } from '../../app/paths';
 import { usePage } from '../../app/usePage';
 import { useDevState } from '../../app/devState';
@@ -16,6 +16,7 @@ import { usePrepared } from '../../app/usePrepared';
 import { PreparationProblem } from '../../app/PreparationProblem';
 import { passkeysOf } from './levels';
 import { SupportedList } from '../onboarding/SupportedList';
+import { PasskeyType } from './PasskeyType';
 
 type Phase = 'choose' | 'name' | 'creating' | 'confirm' | 'progress' | 'done' | 'unsupported';
 
@@ -25,10 +26,13 @@ export function AddPasskey() {
   const service = useWalletService();
   const session = useSession();
   const dev = useDevState();
-  const [phase, setPhase] = useState<Phase>(dev === 'name' ? 'name' : 'choose');
+  const [phase, setPhase] = useState<Phase>(dev === 'name' || dev === 'ml-dsa-failed' ? 'name' : 'choose');
   const [name, setName] = useState('');
   const [nameError, setNameError] = useState('');
   const [offline, setOffline] = useState(false);
+  const [type, setType] = useState<NewPasskeyType>(dev === 'ml-dsa-failed' ? 'ML-DSA-87' : 'P-256');
+  // An ML-DSA-87 attempt that did not make a passkey: offer P-256 instead.
+  const [mlDsaFailed, setMlDsaFailed] = useState(dev === 'ml-dsa-failed');
   const op = useOperation<AddStep>();
   const stopped = op.state.kind === 'stopped';
   const title = {
@@ -61,7 +65,7 @@ export function AddPasskey() {
     if (dev === 'creating') void service.listRules().then((list) => create(nextPasskeyName(passkeysOf(list).map((p) => p.name))));
   });
 
-  async function create(chosen = name) {
+  async function create(chosen = name, as: NewPasskeyType = type) {
     const named = checkPasskeyName(chosen);
     if (!named.ok) {
       setNameError(named.reason === 'empty' ? m.common.nameEmpty : m.common.nameTooLong);
@@ -70,8 +74,14 @@ export function AddPasskey() {
     }
     setNameError('');
     setPhase('creating');
-    const made = await service.createAdditionalPasskey(named.name);
+    setMlDsaFailed(false);
+    const made = await service.createAdditionalPasskey(named.name, as);
     if (made.ok) return setPhase('confirm');
+    // Cancelled or refused, the page cannot tell which: back to the form, with P-256 one tap away.
+    if (as === 'ML-DSA-87' && (made.reason === 'cancelled' || made.reason === 'unsupported')) {
+      setMlDsaFailed(true);
+      return setPhase('name');
+    }
     if (made.reason === 'unsupported') return setPhase('unsupported');
     if (made.reason === 'name-empty' || made.reason === 'name-too-long') {
       setNameError(made.reason === 'name-empty' ? m.common.nameEmpty : m.common.nameTooLong);
@@ -177,10 +187,31 @@ export function AddPasskey() {
                 </p>
               )}
             </div>
+            {service.mlDsaPasskeysAvailable() && (
+              <PasskeyType
+                value={type}
+                onChange={(next) => {
+                  setType(next);
+                  setMlDsaFailed(false);
+                }}
+              />
+            )}
             <div className="stack">
               <button className="btn" type="submit">
                 {m.addPasskey.create}
               </button>
+              {mlDsaFailed && type === 'ML-DSA-87' && (
+                <button
+                  className="btn ghost"
+                  type="button"
+                  onClick={() => {
+                    setType('P-256');
+                    void create(name, 'P-256');
+                  }}
+                >
+                  {m.common.useP256}
+                </button>
+              )}
               <button className="link center" type="button" onClick={() => setPhase('choose')}>
                 {m.addPasskey.chooseAnother}
               </button>

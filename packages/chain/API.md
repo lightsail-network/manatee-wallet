@@ -10,7 +10,6 @@ Every export of `src/index.ts`, grouped by task. `test/unit/api.test.ts` fails i
 - `ChainConfig` — `{ rpc, networkPassphrase, nativeToken, contracts, accountWasmHash, knownAccountWasmHashes, baseFee?, feeLimits? }`. `baseFee` is now the lowest inclusion fee, not the fee used. `contracts` has optional `mlDsaPasskeyVerifier` and `keyRegistry` (new).
 - `configFromNetworkFile(file: NetworkFile, rpc?: Partial<RpcOptions>): ChainConfig` — from `app/local-network.json`; carries the two new contracts when the file has them.
 - `supportsMlDsaPasskeys(cfg): boolean` — the network has both the ML-DSA passkey verifier and the key registry.
-- `offeredPasskeyAlgorithms(cfg): readonly number[]` — `pubKeyCredParams` order: [-50, -49, -48, -7] when `supportsMlDsaPasskeys`, else [-7]. Refuse a new passkey whose algorithm is not in it.
 - `nativeTokenAddress(networkPassphrase): string` — XLM's token contract on a network.
 - `walletContracts(cfg): WalletContracts` — verifiers, index, and (when there) the ML-DSA passkey verifier and key registry, for core's batch builders.
 - `knownVerifiers(cfg): KnownVerifiers` — for core's classifier; with `mlDsaPasskey` when the network has it.

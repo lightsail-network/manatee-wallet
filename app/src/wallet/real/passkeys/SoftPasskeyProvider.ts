@@ -4,7 +4,7 @@
 // one device's password manager; a second instance with another seed is
 // "another device". Never for real funds.
 
-import { ascii, equalBytes, hkdfSeed, PRF_INPUT, type MlDsaParam, type PasskeyPublicKey } from '@manatee/core';
+import { ascii, COSE_ALGORITHM, equalBytes, hkdfSeed, PRF_INPUT, type MlDsaParam, type PasskeyPublicKey } from '@manatee/core';
 import { SoftAuthenticator, SoftMlDsaAuthenticator } from '@manatee/core/testing';
 import type {
   CeremonyResult,
@@ -16,6 +16,7 @@ import type {
   PasskeyProvider,
   RelyingParty,
 } from './PasskeyProvider';
+import { ES256 } from './PasskeyProvider';
 
 const PRF_SALT = ascii(PRF_INPUT);
 
@@ -40,6 +41,12 @@ export interface SoftPasskeyProviderOptions {
   prf?: 'on' | 'at-get-only' | 'none';
   /** The key of the passkeys it makes: P-256 (the default) or an ML-DSA parameter set. */
   algorithm?: 'P-256' | MlDsaParam;
+  /**
+   * The COSE algorithms the wallet offers, as BrowserPasskeyProvider's
+   * (ES256 only by default). A creation whose list lacks the key it makes
+   * fails as not supported, like a password manager that cannot make any.
+   */
+  algorithms?: readonly number[];
 }
 
 export class SoftPasskeyProvider implements PasskeyProvider {
@@ -57,12 +64,16 @@ export class SoftPasskeyProvider implements PasskeyProvider {
   private getCount = 0;
   private created = 0;
   private algorithm: 'P-256' | MlDsaParam;
+  private readonly algorithms: readonly number[];
+  /** The algorithm lists of the creations so far, for tests. */
+  readonly offered: (readonly number[])[] = [];
 
   constructor(options: SoftPasskeyProviderOptions) {
     this.relyingParty = options.relyingParty;
     this.seed = options.seed.slice();
     this.prfMode = options.prf ?? 'on';
     this.algorithm = options.algorithm ?? 'P-256';
+    this.algorithms = options.algorithms?.length ? options.algorithms : [ES256];
   }
 
   /** The passkeys made from now on use this key (a password manager that makes ML-DSA passkeys, or not). */
@@ -143,6 +154,9 @@ export class SoftPasskeyProvider implements PasskeyProvider {
 
   async create(options: CreatePasskeyOptions): Promise<CeremonyResult<CreatedPasskey>> {
     if (this.takeCancel() || options.signal?.aborted) return { ok: false, reason: 'cancelled' };
+    const offered = options.algorithms?.length ? options.algorithms : this.algorithms;
+    this.offered.push(offered.slice());
+    if (!offered.includes(COSE_ALGORITHM[this.algorithm])) return { ok: false, reason: 'failed', problem: 'not-supported', message: `makes ${this.algorithm} passkeys only` };
     const elsewhere = this.otherAuthenticator;
     this.otherAuthenticator = false;
     for (const id of elsewhere ? [] : (options.excludeCredentialIds ?? [])) {

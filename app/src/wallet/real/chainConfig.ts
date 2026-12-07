@@ -1,7 +1,7 @@
 // From the app's network configuration to @manatee/chain's, and chain's
 // network errors to the one error screens know.
 
-import { type ChainConfig, NetworkError, RpcClient, RpcError, nativeTokenAddress, offeredPasskeyAlgorithms } from '@manatee/chain';
+import { type ChainConfig, NetworkError, RpcClient, RpcError, nativeTokenAddress } from '@manatee/chain';
 import { hexToBytes } from '@manatee/core';
 import type { NetworkConfig } from '../../config/networks';
 import { NetworkUnavailable } from '../errors';
@@ -44,10 +44,4 @@ export async function reading<T>(work: () => Promise<T>): Promise<T> {
     if (isNetworkFailure(error)) throw new NetworkUnavailable();
     throw error;
   }
-}
-
-/** What a new passkey may use on this network (chain's offeredPasskeyAlgorithms): ES256 alone without the chain config. */
-export function offeredPasskeyAlgorithmsFor(network: NetworkConfig): readonly number[] {
-  const cfg = chainConfigFor(network, network.rpcUrl);
-  return cfg ? offeredPasskeyAlgorithms(cfg) : [-7];
 }

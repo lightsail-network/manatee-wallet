@@ -13,6 +13,7 @@ import type {
   NetworkSaveOutcome,
   NetworkSettings,
   NewPasskeyOutcome,
+  NewPasskeyType,
   NoAnswer,
   PairingCodeCheck,
   PairingInfo,
@@ -119,8 +120,16 @@ export interface WalletService {
   // ---------- Adding this device to a wallet ----------
 
   readPairingCode(text: string): Promise<PairingCodeCheck>;
-  /** Passkey. Creates the passkey on this device and returns the add request to show. */
-  createJoinRequest(pairing: PairingInfo): Promise<JoinRequestOutcome>;
+  /**
+   * Whether a new passkey may be ML-DSA-87 here: the network has the ML-DSA
+   * passkey verifier and the key registry. Wallet creation is always P-256.
+   */
+  mlDsaPasskeysAvailable(): boolean;
+  /**
+   * Passkey. Creates the passkey on this device and returns the add request
+   * to show. `type` asks for that key alone (ML-DSA-87: a version 2 request).
+   */
+  createJoinRequest(pairing: PairingInfo, type?: NewPasskeyType): Promise<JoinRequestOutcome>;
   /** Resolves once the other device has added this passkey; then this device is signed in. */
   waitForJoin(signal: AbortSignal): Promise<JoinResult>;
 
@@ -152,8 +161,8 @@ export interface WalletService {
   renamePasskey(id: string, name: string): Promise<PasskeyResult<void> | NoAnswer | Refused>;
   /** Passkey. A passkey cannot remove itself. */
   removePasskey(id: string): Promise<PasskeyResult<PendingOperation<RemoveStep>> | RemoveRefusal>;
-  /** Passkey (the new one). Creates a passkey on this device to add. */
-  createAdditionalPasskey(name: string): Promise<NewPasskeyOutcome>;
+  /** Passkey (the new one). Creates a passkey on this device to add; `type` asks for that key alone. */
+  createAdditionalPasskey(name: string, type?: NewPasskeyType): Promise<NewPasskeyOutcome>;
   /** Passkey (the one in use). Adds the passkey made by createAdditionalPasskey. */
   approveAdditionalPasskey(): Promise<PasskeyResult<PendingOperation<AddStep>>>;
 

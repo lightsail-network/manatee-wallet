@@ -111,6 +111,14 @@
 :where(.ui-settings) .works li:first-child { border-top: 0; padding-top: 2px; }
 :where(.ui-settings) .works li b { display: block; font-size: 16px; }
 
+/* Type of a new passkey: the caution under ML-DSA-87, always shown */
+:where(.ui-settings) .radios.passkey-type { margin-top: 24px; }
+:where(.ui-settings) .radio .what .caution { display: flex; align-items: flex-start; gap: 8px; margin-top: 4px; }
+:where(.ui-settings) .warn-icon { flex: none; width: 16px; height: 16px; margin-top: 1px; }
+:where(.ui-settings) .warn-icon .disc { fill: var(--sun); }
+:where(.ui-settings) .warn-icon .bang { fill: none; stroke: var(--ink); }
+:where(.ui-settings) .warn-icon .dot { fill: var(--ink); }
+
 /* Fee account address: the bed is dark, so the tile itself is the quiet zone (4+ modules) */
 :where(.ui-settings) .fee-qr { width: 220px; padding: 22px; margin-top: 12px; }
 :where(.ui-settings) .code-text { margin-top: 10px; font-size: 13px; color: var(--on-bed-soft); overflow-wrap: anywhere; }

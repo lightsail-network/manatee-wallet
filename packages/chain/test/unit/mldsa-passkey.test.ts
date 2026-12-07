@@ -23,7 +23,6 @@ import {
   RpcClient,
   SignerMismatchError,
   configFromNetworkFile,
-  offeredPasskeyAlgorithms,
   passkeyAccountSigner,
   passkeyKeyOf,
   passkeyRuleCheck,
@@ -46,16 +45,14 @@ const withMlDsa = { ...file, contracts: { ...file.contracts, mlDsaPasskeyVerifie
 const soft = () => new SoftMlDsaAuthenticator({ seed: new Uint8Array(32).fill(7), credentialId: new Uint8Array(16).fill(1) });
 
 describe('config', () => {
-  it('offers ML-DSA only with both contracts', () => {
+  it('supports ML-DSA passkeys only with both contracts', () => {
     const plain = configFromNetworkFile(file);
     expect(supportsMlDsaPasskeys(plain)).toBe(false);
-    expect(offeredPasskeyAlgorithms(plain)).toEqual([-7]);
     expect(walletContracts(plain).keyRegistry).toBeUndefined();
     const half = configFromNetworkFile({ ...file, contracts: { ...file.contracts, mlDsaPasskeyVerifier: C(5) } });
-    expect(offeredPasskeyAlgorithms(half)).toEqual([-7]);
+    expect(supportsMlDsaPasskeys(half)).toBe(false);
     const full = configFromNetworkFile(withMlDsa);
     expect(supportsMlDsaPasskeys(full)).toBe(true);
-    expect(offeredPasskeyAlgorithms(full)).toEqual([-50, -49, -48, -7]);
     expect(walletContracts(full)).toMatchObject({ mlDsaPasskeyVerifier: C(5), keyRegistry: C(6) });
   });
 });

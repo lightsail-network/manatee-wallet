@@ -45,6 +45,9 @@ export const en = {
     // Device: browser, with where the passkey is saved. Only what has been tested to work.
     supported: ['iPhone, Mac: Safari or Chrome, with iCloud Keychain or 1Password', 'Android: Chrome, with Google Password Manager', 'Windows: Chrome, with Google Password Manager'],
     copyLink: 'Copy link to Manatee Wallet',
+    passkeyType: 'Type',
+    mlDsaNote: 'Few password managers support it yet, such as 1Password on a computer.',
+    useP256: 'Use P-256 instead',
     linkCopied: 'Link copied',
     settingUpFeeAccount: 'Setting up fee account',
     addingPasskeyToWallet: 'Adding passkey to wallet',

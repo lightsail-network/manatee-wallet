@@ -98,15 +98,22 @@ describe('network configuration', () => {
   });
 });
 
-describe('passkey algorithms per network', () => {
-  it('offers ML-DSA only where both of its contracts are', async () => {
-    const { offeredPasskeyAlgorithmsFor: passkeyAlgorithmsFor } = await import('../wallet/real/chainConfig');
-    expect(passkeyAlgorithmsFor(MAINNET)).toEqual([-7]);
-    expect(passkeyAlgorithmsFor(TESTNET)).toEqual([-50, -49, -48, -7]);
-    const file = { rpcUrl: 'http://localhost:8121/rpc', networkPassphrase: 'Standalone Network ; February 2017', contracts: { deployer: 'D', recoveryIndex: 'R', mlDsaVerifier: 'M', p256Verifier: 'P', accountWasmHash: 'abcd' } };
-    expect(passkeyAlgorithmsFor(localNetwork(parseLocalNetwork(file)))).toEqual([-7]);
-    expect(passkeyAlgorithmsFor(localNetwork(parseLocalNetwork({ ...file, contracts: { ...file.contracts, mlDsaPasskeyVerifier: 'V' } })))).toEqual([-7]);
-    expect(passkeyAlgorithmsFor(localNetwork(parseLocalNetwork({ ...file, contracts: { ...file.contracts, mlDsaPasskeyVerifier: 'V', keyRegistry: 'K' } })))).toEqual([-50, -49, -48, -7]);
+describe('passkey algorithms at creation', () => {
+  it('asks for ES256 only, also where the network has the ML-DSA passkey contracts', async () => {
+    const { newPasskeys } = await import('../wallet/createReal');
+    const file = { rpcUrl: 'http://localhost:8121/rpc', networkPassphrase: 'Standalone Network ; February 2017', contracts: { deployer: 'D', recoveryIndex: 'R', mlDsaVerifier: 'M', p256Verifier: 'P', accountWasmHash: 'abcd', mlDsaPasskeyVerifier: 'V', keyRegistry: 'K' } };
+    for (const network of [MAINNET, TESTNET, localNetwork(parseLocalNetwork(file))]) {
+      const offered: number[][] = [];
+      const credentials = {
+        create: (options?: CredentialCreationOptions) => {
+          offered.push((options?.publicKey?.pubKeyCredParams ?? []).map((p) => p.alg));
+          return Promise.reject(Object.assign(new Error('cancelled'), { name: 'NotAllowedError' }));
+        },
+        get: () => Promise.reject(new Error('not used')),
+      };
+      await newPasskeys(network, credentials).create({ userId: new Uint8Array(32), userName: 'x', challenge: new Uint8Array(32) });
+      expect(offered).toEqual([[-7]]);
+    }
     expect(parseLocalNetwork({ ...file, contracts: { ...file.contracts, keyRegistry: 7 } })).toBeNull();
   });
 });

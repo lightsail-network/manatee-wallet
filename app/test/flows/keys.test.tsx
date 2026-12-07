@@ -112,10 +112,11 @@ describe('joining with a passkey that cannot be used', () => {
 
 describe('joining with an ML-DSA passkey', () => {
   it('offers the request to copy, and to select by hand once the clipboard refuses', async () => {
-    const { service } = renderApp('/join', { flags: { mlDsaPasskeys: true } });
+    const { service } = renderApp('/join', {}, 'en', undefined, 'testnet');
     await heading('Add this device to your wallet');
     await click('Point the camera at the pairing code');
     await heading('Create a passkey on this device');
+    fireEvent.click(screen.getByRole('radio', { name: /ML-DSA-87/ }));
     // The other device takes its time: the request stays on screen.
     service.setSpeed(1000);
     await click('Create passkey');
@@ -140,6 +141,8 @@ describe('adding a passkey on this device', () => {
     await heading('Add a passkey');
     await click(/On this device/);
     await heading('Add a passkey on this device');
+    // No ML-DSA passkey contracts on mainnet: no choice of type.
+    expect(screen.queryByRole('radio')).toBeNull();
     type('Name', 'a name that is far too long');
     await click('Create passkey');
     expect((await screen.findByRole('alert')).textContent).toBe('That name is too long: 20 plain letters or digits at most, fewer with accents or emoji.');
@@ -152,6 +155,63 @@ describe('adding a passkey on this device', () => {
     await heading('Adding laptop key did not finish');
     await click('Try again');
     await heading('laptop key added');
+  });
+});
+
+describe('choosing the type of a new passkey', () => {
+  const ON_TESTNET = ['en', undefined, 'testnet'] as const;
+
+  async function nameForm() {
+    renderApp('/settings/add-passkey', SIGNED_IN, ...ON_TESTNET);
+    await heading('Add a passkey');
+    await click(/On this device/);
+    await heading('Add a passkey on this device');
+  }
+
+  it('preselects P-256 and shows the ML-DSA-87 caution without a tap', async () => {
+    await nameForm();
+    expect(screen.getByRole('group', { name: 'Type' })).toBeTruthy();
+    expect((screen.getByRole('radio', { name: 'P-256' }) as HTMLInputElement).checked).toBe(true);
+    const mlDsa = screen.getByRole('radio', { name: /ML-DSA-87/ });
+    expect(mlDsa.getAttribute('aria-describedby')).toBe('ml-dsa-note');
+    expect(screen.getByText('Few password managers support it yet, such as 1Password on a computer.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Use P-256 instead' })).toBeNull();
+  });
+
+  it('adds an ML-DSA-87 passkey when chosen', async () => {
+    await nameForm();
+    fireEvent.click(screen.getByRole('radio', { name: /ML-DSA-87/ }));
+    type('Name', 'pq key');
+    await click('Create passkey');
+    await tapPasskey();
+    await heading('Confirm adding pq key');
+    await click('Confirm with passkey');
+    await tapPasskey();
+    await heading('pq key added');
+    await click('Back to settings', 'link');
+    await heading('Settings');
+    const card = (await screen.findByText('pq key')).closest('.card') as HTMLElement;
+    expect(within(card).getByText('ML-DSA-87')).toBeTruthy();
+  });
+
+  it('offers P-256 after an ML-DSA-87 attempt that made nothing, and makes a P-256 passkey straight away', async () => {
+    await nameForm();
+    fireEvent.click(screen.getByRole('radio', { name: /ML-DSA-87/ }));
+    type('Name', 'laptop key');
+    await click('Create passkey');
+    await heading('Create the new passkey');
+    await click('Cancel');
+    await heading('Add a passkey on this device');
+    await click('Use P-256 instead');
+    await tapPasskey();
+    await heading('Confirm adding laptop key');
+    await click('Confirm with passkey');
+    await tapPasskey();
+    await heading('laptop key added');
+    await click('Back to settings', 'link');
+    await heading('Settings');
+    const card = (await screen.findByText('laptop key')).closest('.card') as HTMLElement;
+    expect(within(card).getByText('P-256')).toBeTruthy();
   });
 });
 

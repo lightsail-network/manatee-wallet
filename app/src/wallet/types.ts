@@ -368,6 +368,9 @@ export type ReplaceStep = 'old-backup' | 'replace' | 'fee-account';
 
 export type RemoveRefusal = { ok: false; reason: 'in-use' };
 
+/** What a new passkey signs with, when the person chooses (adding one, joining): P-256 unless they pick ML-DSA-87. */
+export type NewPasskeyType = 'P-256' | 'ML-DSA-87';
+
 export type NewPasskeyOutcome =
   | { ok: true; name: string }
   /** exists: the password manager already holds a passkey for this wallet. */

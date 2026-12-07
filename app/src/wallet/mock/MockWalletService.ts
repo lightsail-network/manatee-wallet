@@ -23,6 +23,7 @@ import {
   makePairingCode,
   parsePairingCode,
   type PairingCode,
+  PASSKEY_ALGORITHMS_OFFERED,
 } from '@manatee/core';
 import { TOP_UP_FEE_ALLOWANCE, checkRecoveryInput, prepareSendDraft, readPairingText, sortAddRequestCheck } from '../common';
 import { MAINNET, type NetworkConfig } from '../../config/networks';
@@ -49,6 +50,7 @@ import type {
   NetworkSaveOutcome,
   NetworkSettings,
   NewPasskeyOutcome,
+  NewPasskeyType,
   NoAnswer,
   PairingCodeCheck,
   PairingInfo,
@@ -280,6 +282,8 @@ export class MockWalletService implements WalletService {
   /** This device's password manager, for the passkey it makes to join a wallet. */
   private readonly thisDevice: SoftPasskeyProvider;
   private additionalName: string | null = null;
+  private additionalMlDsa = false;
+  private joinMlDsa = false;
   private replacementPending = false;
   private networkTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -287,7 +291,8 @@ export class MockWalletService implements WalletService {
     this.speed = options.speed ?? 1;
     this.config = options.network ?? MAINNET;
     this.passkeyPrompt = options.prompt ?? new TapPrompt();
-    this.thisDevice = new SoftPasskeyProvider({ relyingParty: this.relyingParty(), seed: ascii('this device') });
+    // Makes whichever key the mock is set to; the list offers each, so the soft provider never refuses.
+    this.thisDevice = new SoftPasskeyProvider({ relyingParty: this.relyingParty(), seed: ascii('this device'), algorithms: PASSKEY_ALGORITHMS_OFFERED.withMlDsa });
     this.wallet = this.establishedWallet('established');
     if (options.setup) this.reset(options.setup);
   }
@@ -316,6 +321,8 @@ export class MockWalletService implements WalletService {
     this.unfinished = null;
     this.pairing = null;
     this.additionalName = null;
+    this.additionalMlDsa = false;
+    this.joinMlDsa = false;
     this.replacementPending = false;
     if (setup.networkDownForMs !== undefined) {
       this.flags.networkDown = true;
@@ -557,12 +564,19 @@ export class MockWalletService implements WalletService {
     return readPairingText(text, this.config.networkPassphrase, (value) => checkDestination(value).ok);
   }
 
+  mlDsaPasskeysAvailable(): boolean {
+    return Boolean(this.config.contracts.mlDsaPasskeyVerifier && this.config.contracts.keyRegistry);
+  }
+
   /** Two ceremonies, as the real wallet: create the passkey, then sign the add request with it. */
-  async createJoinRequest(pairing: PairingInfo): Promise<JoinRequestOutcome> {
+  async createJoinRequest(pairing: PairingInfo, type?: NewPasskeyType): Promise<JoinRequestOutcome> {
+    if (type === 'ML-DSA-87' && !this.mlDsaPasskeysAvailable()) return { ok: false, reason: 'unsupported' };
     if ((await this.passkeyPrompt.wait()) === 'cancelled') return { ok: false, reason: 'cancelled' };
     if (this.takeFlag('newPasskeyUnsupportedOnce') || !this.flags.prfAfterCreate) return { ok: false, reason: 'unsupported' };
     if ((await this.passkeyPrompt.wait()) === 'cancelled') return { ok: false, reason: 'cancelled' };
-    this.thisDevice.makeKeys(this.flags.mlDsaPasskeys ? 'ML-DSA-87' : 'P-256');
+    // The flag stands for a dev picker state that skips the choice.
+    this.joinMlDsa = type === 'ML-DSA-87' || this.flags.mlDsaPasskeys;
+    this.thisDevice.makeKeys(this.joinMlDsa ? 'ML-DSA-87' : 'P-256');
     const request = await addRequestFrom(this.thisDevice, parsePairingCode(pairing.code));
     return request ? { ok: true, request } : { ok: false, reason: 'unsupported' };
   }
@@ -570,7 +584,7 @@ export class MockWalletService implements WalletService {
   async waitForJoin(signal: AbortSignal): Promise<JoinResult> {
     await sleep(DELAY.join * this.speed, signal);
     const name = nextPasskeyName(this.wallet.passkeys.map((p) => p.name));
-    const passkey: MockPasskey = this.flags.mlDsaPasskeys ? { id: this.nextId('pk'), name, protection: 'post-quantum', key: 'ml-dsa-87' } : { id: this.nextId('pk'), name, protection: 'standard' };
+    const passkey: MockPasskey = this.joinMlDsa ? { id: this.nextId('pk'), name, protection: 'post-quantum', key: 'ml-dsa-87' } : { id: this.nextId('pk'), name, protection: 'standard' };
     this.wallet.passkeys.push(passkey);
     this.sessionPasskeyId = passkey.id;
     return { passkey: this.info(passkey), walletAddress: this.wallet.address };
@@ -704,13 +718,15 @@ export class MockWalletService implements WalletService {
     return { ok: true, value: operation };
   }
 
-  async createAdditionalPasskey(name: string): Promise<NewPasskeyOutcome> {
+  async createAdditionalPasskey(name: string, type?: NewPasskeyType): Promise<NewPasskeyOutcome> {
     const check = checkPasskeyName(name);
     if (!check.ok) return { ok: false, reason: check.reason === 'empty' ? 'name-empty' : 'name-too-long' };
+    if (type === 'ML-DSA-87' && !this.mlDsaPasskeysAvailable()) return { ok: false, reason: 'unsupported' };
     if ((await this.passkeyPrompt.wait()) === 'cancelled') return { ok: false, reason: 'cancelled' };
     if (this.takeFlag('newPasskeyUnsupportedOnce')) return { ok: false, reason: 'unsupported' };
     if (this.takeFlag('newPasskeyExistsOnce')) return { ok: false, reason: 'exists' };
     this.additionalName = check.name;
+    this.additionalMlDsa = type === 'ML-DSA-87';
     return { ok: true, name: check.name };
   }
 
@@ -718,7 +734,7 @@ export class MockWalletService implements WalletService {
     if ((await this.passkeyPrompt.wait()) === 'cancelled') return { ok: false, reason: 'cancelled' };
     if (this.takeFlag('actionNetworkOnce')) return { ok: false, reason: 'network' };
     const name = this.additionalName ?? nextPasskeyName(this.wallet.passkeys.map((p) => p.name));
-    return { ok: true, value: this.addOperation(name) };
+    return { ok: true, value: this.addOperation(name, this.additionalMlDsa) };
   }
 
   // ---------- Adding another device ----------
@@ -923,10 +939,10 @@ export class MockWalletService implements WalletService {
     if (passkey) passkey.protection = protection;
   }
 
-  private addOperation(name: string): PendingOperation<AddStep> {
+  private addOperation(name: string, mlDsa = false): PendingOperation<AddStep> {
     const id = this.nextId('pk');
     const operation = this.operation<AddStep>(['fee-account', 'add'], (step) => {
-      if (step === 'add') this.wallet.passkeys.push({ id, name, protection: 'standard' });
+      if (step === 'add') this.wallet.passkeys.push(mlDsa ? { id, name, protection: 'post-quantum', key: 'ml-dsa-87' } : { id, name, protection: 'standard' });
     });
     this.unfinished = { kind: 'add-passkey', name, operation };
     return operation;

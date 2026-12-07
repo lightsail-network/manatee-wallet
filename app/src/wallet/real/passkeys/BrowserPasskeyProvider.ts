@@ -40,8 +40,8 @@ export interface BrowserPasskeyProviderOptions {
   publicKeyCredential?: PublicKeyCredentialStatics;
   /**
    * The algorithms a new passkey may use, in order of preference: ES256 only
-   * (the default), or ML-DSA too where the network has its contracts. The
-   * password manager picks; the person is not asked.
+   * (the default, what the wallet asks for), or ML-DSA too for tests and a
+   * future opt-in, on a network with its contracts. The password manager picks.
    */
   algorithms?: readonly number[];
 }
@@ -79,7 +79,7 @@ export class BrowserPasskeyProvider implements PasskeyProvider {
   }
 
   create(options: CreatePasskeyOptions): Promise<CeremonyResult<CreatedPasskey>> {
-    return this.createWith(options, this.algorithms);
+    return this.createWith(options, options.algorithms?.length ? options.algorithms : this.algorithms);
   }
 
   private createWith(options: CreatePasskeyOptions, offered: readonly number[]): Promise<CeremonyResult<CreatedPasskey>> {

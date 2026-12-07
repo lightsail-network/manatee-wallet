@@ -60,7 +60,7 @@ Every export of `src/index.ts`, grouped by task. `test/api.test.ts` fails if thi
 - `passkeyPublicKey(algorithm: PasskeyAlgorithm, bytes: Uint8Array): PasskeyPublicKey` — checked: a P-256 point on the curve, or an ML-DSA key of its set's exact length (`invalid-length` otherwise). Copies.
 - `isMlDsaPasskeyKey(key): boolean` — narrows to an ML-DSA key.
 - `COSE_ALGORITHM` — `P-256` -7, `ML-DSA-44` -48, `ML-DSA-65` -49, `ML-DSA-87` -50.
-- `PASSKEY_ALGORITHMS_OFFERED` — `pubKeyCredParams` order: `withMlDsa` [-50, -49, -48, -7] where the network has the ML-DSA passkey verifier and the key registry, else `p256Only` [-7]. Refuse an algorithm that was not offered.
+- `PASSKEY_ALGORITHMS_OFFERED` — `pubKeyCredParams` lists: `p256Only` [-7], what the wallet asks for at creation on every network; `withMlDsa` [-50, -49, -48, -7], for tests and a future opt-in, only where the network has the ML-DSA passkey verifier and the key registry. Refuse an algorithm that was not offered.
 - `passkeyAlgorithmOfCose(coseAlgorithm: number): PasskeyAlgorithm | null` — null for one the wallet does not use.
 - `passkeyPublicKeyFromCose(cose: Uint8Array): PasskeyPublicKey` — a COSE_Key, strictly: EC2 P-256 with alg -7, or AKP (kty 7) with alg -48/-49/-50 and `pub` of exactly that length. Refuses repeated labels, private-key labels, indefinite lengths, trailing bytes.
 - `passkeyFromAuthenticatorData(authenticatorData): { credentialId; publicKey }` — from a registration's attested credential data (AT flag; extensions only with ED).

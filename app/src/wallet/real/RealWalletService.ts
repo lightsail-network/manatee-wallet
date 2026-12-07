@@ -74,6 +74,7 @@ import {
   walletContracts,
 } from '@manatee/chain';
 import {
+  COSE_ALGORITHM,
   type AccountView,
   type Op,
   type PairingCode,
@@ -153,6 +154,7 @@ import type {
   NetworkSaveOutcome,
   NetworkSettings,
   NewPasskeyOutcome,
+  NewPasskeyType,
   NoAnswer,
   PairingCodeCheck,
   PairingInfo,
@@ -843,7 +845,20 @@ export class RealWalletService implements WalletService {
     return read;
   }
 
-  async createJoinRequest(pairing: PairingInfo): Promise<JoinRequestOutcome> {
+  mlDsaPasskeysAvailable(): boolean {
+    return this.chainConfig !== null && supportsMlDsaPasskeys(this.chainConfig);
+  }
+
+  /** The COSE list for a chosen type (undefined: the provider's own); null when this network cannot take it. */
+  private algorithmsFor(type: NewPasskeyType | undefined): readonly number[] | undefined | null {
+    if (type === undefined) return undefined;
+    if (type === 'P-256') return [COSE_ALGORITHM['P-256']];
+    return this.mlDsaPasskeysAvailable() ? [COSE_ALGORITHM['ML-DSA-87']] : null;
+  }
+
+  async createJoinRequest(pairing: PairingInfo, type?: NewPasskeyType): Promise<JoinRequestOutcome> {
+    const algorithms = this.algorithmsFor(type);
+    if (algorithms === null) return { ok: false, reason: 'unsupported' };
     const code = parsePairingCode(pairing.code);
     const account = encodeContractAddress(code.contractId);
     const userId = buildUserId(code.contractId);
@@ -854,6 +869,7 @@ export class RealWalletService implements WalletService {
           userId,
           userName: this.joinName?.account === account ? passkeyUserName(account, this.joinName.name) : shortAddress(account),
           challenge: secureRandomBytes(32),
+          ...(algorithms ? { algorithms } : {}),
           signal,
         }),
       (late) => this.lateCreation(late),
@@ -1106,14 +1122,16 @@ export class RealWalletService implements WalletService {
     })();
   }
 
-  async createAdditionalPasskey(name: string): Promise<NewPasskeyOutcome> {
+  async createAdditionalPasskey(name: string, type?: NewPasskeyType): Promise<NewPasskeyOutcome> {
     const check = checkPasskeyName(name);
     if (!check.ok) return { ok: false, reason: check.reason === 'empty' ? 'name-empty' : 'name-too-long' };
+    const algorithms = this.algorithmsFor(type);
+    if (algorithms === null) return { ok: false, reason: 'unsupported' };
     const s = this.requireSession();
     const exclude = s.view.passkeys.map((p) => p.passkey.credentialId);
     const created = await this.passkeyPrompt.run(
       'now',
-      (signal) => this.passkeys.create({ userId: buildUserId(s.contractId), userName: passkeyUserName(s.account, check.name), challenge: secureRandomBytes(32), excludeCredentialIds: exclude, signal }),
+      (signal) => this.passkeys.create({ userId: buildUserId(s.contractId), userName: passkeyUserName(s.account, check.name), challenge: secureRandomBytes(32), excludeCredentialIds: exclude, ...(algorithms ? { algorithms } : {}), signal }),
       (late) => this.lateCreation(late),
     );
     if (created === 'cancelled' || !created.ok) {

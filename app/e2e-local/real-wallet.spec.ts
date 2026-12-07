@@ -176,24 +176,15 @@ test('create, activate, send, reload and sign in again', async ({ page }) => {
   await tapWhenReady(page, 'Save name');
   await page.getByText('Name saved. phone is now visible on the network.').waitFor({ timeout: 90_000 });
 
-  // The local network has the ML-DSA passkey contracts, so ML-DSA-87, -65 and -44 were offered before
-  // ES256: the label says which one Chrome's virtual authenticator chose.
-  const algorithm = ((await page.locator('.alg').first().textContent()) ?? '').trim();
-  console.log(`the virtual authenticator made a ${algorithm} passkey`);
-  const mlDsa = algorithm.startsWith('ML-DSA');
-  if (mlDsa) {
-    // Post-quantum by itself: no switch.
-    expect(await page.getByRole('switch', { name: /Post-quantum protection/ }).count()).toBe(0);
-  } else {
-    expect(algorithm).toBe('P-256');
-    // Post-quantum protection on: two steps, each prepared before its tap; the ML-DSA key signs in the browser.
-    await page.getByRole('switch', { name: /Post-quantum protection/ }).first().click();
-    await heading(page, 'Turn on post-quantum protection for phone').waitFor();
-    await tapWhenReady(page, 'Start step 1');
-    await heading(page, 'One more confirmation').waitFor({ timeout: 90_000 });
-    await tapWhenReady(page, 'Start step 2');
-    await heading(page, 'Post-quantum protection is on').waitFor({ timeout: 90_000 });
-  }
+  // New passkeys are P-256 on every network, the local one with the ML-DSA passkey contracts included.
+  expect(((await page.locator('.alg').first().textContent()) ?? '').trim()).toBe('P-256');
+  // Post-quantum protection on: two steps, each prepared before its tap; the ML-DSA key signs in the browser.
+  await page.getByRole('switch', { name: /Post-quantum protection/ }).first().click();
+  await heading(page, 'Turn on post-quantum protection for phone').waitFor();
+  await tapWhenReady(page, 'Start step 1');
+  await heading(page, 'One more confirmation').waitFor({ timeout: 90_000 });
+  await tapWhenReady(page, 'Start step 2');
+  await heading(page, 'Post-quantum protection is on').waitFor({ timeout: 90_000 });
 
   // A reload ends the session; signing in brings the wallet back.
   // Every passkey prompt so far started inside a tap's handling.
@@ -204,8 +195,7 @@ test('create, activate, send, reload and sign in again', async ({ page }) => {
   // The one prompt allowed to start by itself: the confirmation right after creating the passkey.
   expect(watched.violations.filter((v) => v !== 'credentials.get outside a tap (/create)')).toEqual([]);
   // Creating, confirming once more (the panel's tap), sending, renaming (a form submit), protection steps 1 and 2.
-  const protection = mlDsa ? [] : ['get /settings/protection', 'get /settings/protection'];
-  expect(watched.calls).toEqual(['create /create', 'get /create', 'get /send/review', 'get /settings', ...protection]);
+  expect(watched.calls).toEqual(['create /create', 'get /create', 'get /send/review', 'get /settings', 'get /settings/protection', 'get /settings/protection']);
 
   await page.reload();
   await heading(page, 'A Stellar wallet you open with a passkey').waitFor();

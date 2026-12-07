@@ -1,7 +1,8 @@
 // A wallet whose passkeys are ML-DSA (RFC 9964, as 1Password makes them) on
 // the local network, driven only through WalletService: created, paying,
 // signing in, adding passkeys here and through a version 2 add request,
-// renaming and removing them.
+// renaming and removing them. The wallet asks for P-256 passkeys only; these
+// password managers make ML-DSA ones by name, so passkeys made that way keep working.
 
 import { readClassicAccount, readRegisteredKey } from '@manatee/chain';
 import { PAIRING, mlDsaPublicKeyHash } from '@manatee/core';
@@ -196,6 +197,41 @@ describe('a P-256 wallet', () => {
     expect((await device.service.listRules()).map((r) => r.kind === 'passkey' && [r.name, r.key])).toEqual([
       ['manatee#01', 'p256'],
       ['laptop', 'ml-dsa-87'],
+    ]);
+  });
+
+  it('makes the type the person chose: ML-DSA-87 alone when asked for, refused by a P-256-only password manager', async () => {
+    if (!hasContracts) return;
+    const owner = new CountingPasskeys('type chooser');
+    const device = new Device(owner);
+    expect(await device.tap((s) => s.createPasskey())).toEqual({ ok: true });
+    // Creating a wallet asks for ES256 alone.
+    expect(owner.offered.at(-1)).toEqual([-7]);
+    expect(await device.service.confirmNewPasskey()).toEqual({ ok: true });
+    const words = await device.service.getRecoveryCode();
+    expect(await device.service.checkRecoveryCode(await typedBack(device.service, words))).toEqual({ ok: true });
+    const { feeAccount } = await device.service.getActivation();
+    await exchange.pay(feeAccount, 20n * XLM, true);
+    await device.service.getActivation();
+    expect(await device.service.runSetup(() => undefined)).toEqual({ ok: true });
+    expect(device.service.mlDsaPasskeysAvailable()).toBe(true);
+
+    // This password manager makes P-256 only: asked for ML-DSA-87 alone, it makes nothing.
+    owner.pickOtherAuthenticatorNext();
+    expect(await device.tap((s) => s.createAdditionalPasskey('pq key', 'ML-DSA-87'))).toEqual({ ok: false, reason: 'unsupported' });
+    expect(owner.offered.at(-1)).toEqual([-50]);
+
+    // One that makes ML-DSA-87: the add completes with that key.
+    owner.makeKeys('ML-DSA-87');
+    owner.pickOtherAuthenticatorNext();
+    expect(await device.tap((s) => s.createAdditionalPasskey('pq key', 'ML-DSA-87'))).toEqual({ ok: true, name: 'pq key' });
+    expect(owner.offered.at(-1)).toEqual([-50]);
+    const approved = await device.confirm({ kind: 'approve-passkey' }, (s) => s.approveAdditionalPasskey());
+    if (!approved.ok) throw new Error('not approved');
+    expect(await device.run(approved.value)).toEqual({ ok: true });
+    expect((await device.service.listRules()).map((r) => r.kind === 'passkey' && [r.name, r.key, r.protection])).toEqual([
+      ['manatee#01', 'p256', 'standard'],
+      ['pq key', 'ml-dsa-87', 'post-quantum'],
     ]);
   });
 });

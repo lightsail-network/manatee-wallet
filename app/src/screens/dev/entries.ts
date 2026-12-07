@@ -123,6 +123,7 @@ export const DEV_GROUPS: { title: string; screens: DevScreen[] }[] = [
           { label: 'Pairing code (tap the camera box to scan)', setup: {}, path: PATHS.join },
           { label: 'Not a pairing code', setup: {}, path: at(PATHS.join, 'bad-code') },
           { label: 'Create passkey', setup: {}, path: at(PATHS.join, 'create') },
+          { label: 'ML-DSA-87 made nothing', setup: {}, path: at(PATHS.join, 'ml-dsa-failed') },
           { label: 'Creating', setup: {}, path: at(PATHS.join, 'creating') },
           { label: 'Show request', setup: {}, path: at(PATHS.join, 'creating'), autoConfirm: 2 },
           { label: 'Show request, ML-DSA passkey (copy only)', setup: { flags: { mlDsaPasskeys: true } }, path: at(PATHS.join, 'creating'), autoConfirm: 2 },
@@ -226,6 +227,7 @@ export const DEV_GROUPS: { title: string; screens: DevScreen[] }[] = [
         states: [
           { label: 'Choose', setup: SIGNED_IN, path: PATHS.addPasskey },
           { label: 'Name', setup: SIGNED_IN, path: at(PATHS.addPasskey, 'name') },
+          { label: 'ML-DSA-87 made nothing', setup: SIGNED_IN, path: at(PATHS.addPasskey, 'ml-dsa-failed') },
           { label: 'Creating', setup: SIGNED_IN, path: at(PATHS.addPasskey, 'creating') },
           { label: 'Confirm', setup: SIGNED_IN, path: at(PATHS.addPasskey, 'creating'), autoConfirm: 1 },
           { label: 'Adding', setup: SIGNED_IN, path: at(PATHS.addPasskey, 'creating'), autoConfirm: 2, speed: 3 },

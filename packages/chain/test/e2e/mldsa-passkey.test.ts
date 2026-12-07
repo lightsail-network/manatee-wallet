@@ -25,7 +25,6 @@ import {
   checkPasskeyRule,
   feeSignerHousekeeping,
   findWalletByRecoveryCode,
-  offeredPasskeyAlgorithms,
   passkeyAccountSigner,
   prepareAddPasskey,
   prepareFeeSignerChange,
@@ -40,6 +39,7 @@ import {
   runPresignedChecks,
   signInData,
   softwareFeePayer,
+  supportsMlDsaPasskeys,
   walletContracts,
 } from '../../src/index.ts';
 import { cfg } from './env.ts';
@@ -49,8 +49,8 @@ import { XLM, confirm, fundWallet, settledTestWallet, theExchange } from './kit.
 const auth = (account: string, ruleId: number, sign: AccountAuthorization['sign']): AccountAuthorization => ({ account, ruleId, sign });
 
 describe('ML-DSA passkeys', () => {
-  it('the local network offers them', () => {
-    expect(offeredPasskeyAlgorithms(cfg)).toEqual([-50, -49, -48, -7]);
+  it('the local network supports them', () => {
+    expect(supportsMlDsaPasskeys(cfg)).toBe(true);
   });
 
   it('create, pay, sign in afresh, add by pairing, remove, recover', async () => {

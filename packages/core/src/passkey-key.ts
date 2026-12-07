@@ -31,8 +31,9 @@ export const COSE_ALGORITHM: Readonly<Record<PasskeyAlgorithm, number>> = {
 };
 
 /**
- * `pubKeyCredParams` order when the network has the ML-DSA passkey verifier
- * and the key registry: ML-DSA-87 first, P-256 last. Without them, P-256 only.
+ * `pubKeyCredParams` lists. The wallet asks for `p256Only` on every network.
+ * `withMlDsa` (ML-DSA-87 first, P-256 last) is for tests and a future opt-in,
+ * and only where the network has the ML-DSA passkey verifier and the key registry.
  */
 export const PASSKEY_ALGORITHMS_OFFERED = {
   withMlDsa: [-50, -49, -48, -7],

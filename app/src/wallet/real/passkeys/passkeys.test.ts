@@ -557,6 +557,19 @@ describe('ML-DSA passkeys (RFC 9964)', () => {
     expect(made).toMatchObject({ ok: true, value: { publicKey: { algorithm: 'P-256' } } });
   });
 
+  it('asks for ML-DSA-87 alone when the person chose it, and never takes a P-256 key in its place', async () => {
+    const browser = mlDsaBrowser(-50);
+    const provider = new BrowserPasskeyProvider({ relyingParty: RP, credentials: browser.credentials });
+    const made = await provider.create({ userId, userName: 'x', challenge: challenge(1), algorithms: [-50] });
+    expect(browser.offers).toEqual([[-50]]);
+    expect(made).toMatchObject({ ok: true, value: { publicKey: { algorithm: 'ML-DSA-87' } } });
+    // A password manager without ML-DSA-87 that makes a P-256 key anyway: refused, and not asked again with ES256.
+    const p256Only = mlDsaBrowser(-49);
+    const refused = await new BrowserPasskeyProvider({ relyingParty: RP, credentials: p256Only.credentials }).create({ userId, userName: 'x', challenge: challenge(1), algorithms: [-50] });
+    expect(refused).toMatchObject({ ok: false, reason: 'failed' });
+    expect(p256Only.offers).toEqual([[-50]]);
+  });
+
   it('asks again with ES256 alone when the browser refuses the ids it does not know', async () => {
     const browser = mlDsaBrowser(-50, { refuseIdsFirst: true });
     const provider = new BrowserPasskeyProvider({ relyingParty: RP, credentials: browser.credentials, algorithms: [-50, -49, -48, -7] });

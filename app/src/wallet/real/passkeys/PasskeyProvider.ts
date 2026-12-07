@@ -25,6 +25,8 @@ export interface CreatePasskeyOptions {
   challenge: Uint8Array;
   /** Passkeys already on this account, so the same authenticator is not used twice. */
   excludeCredentialIds?: readonly Uint8Array[];
+  /** COSE algorithms for this passkey alone, in place of the provider's list (the person chose one). */
+  algorithms?: readonly number[];
   signal?: AbortSignal;
 }
 

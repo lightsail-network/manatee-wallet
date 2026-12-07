@@ -14,7 +14,7 @@ import {
   submitRecord,
   transferCall,
 } from '@manatee/chain';
-import { ascii, ed25519KeyPairFromSeed, encodeAccountAddress, secureRandomBytes, type MlDsaParam } from '@manatee/core';
+import { PASSKEY_ALGORITHMS_OFFERED, ascii, ed25519KeyPairFromSeed, encodeAccountAddress, secureRandomBytes, type MlDsaParam } from '@manatee/core';
 import { localNetwork, networkConfig } from '../src/config/networks';
 import { parseLocalNetwork } from '../src/config/localNetwork';
 import { chainConfigFor } from '../src/wallet/real/chainConfig';
@@ -80,9 +80,18 @@ export class CountingPasskeys extends SoftPasskeyProvider {
   creates = 0;
   gets = 0;
 
-  /** `algorithm`: the key of the passkeys it makes (P-256 by default; an ML-DSA one like 1Password's). */
+  /**
+   * `algorithm`: the key of the passkeys it makes (P-256 by default; an ML-DSA one like 1Password's).
+   * The wallet asks for ES256 alone; for an ML-DSA one the test offers the ML-DSA list explicitly.
+   */
   constructor(name: string, algorithm: 'P-256' | MlDsaParam = 'P-256', prf: 'on' | 'at-get-only' | 'none' = 'on') {
-    super({ relyingParty: { id: network.rpId, name: 'Manatee Wallet', origin: network.origin }, seed: ascii(`${name} ${Date.now()} ${Math.random()}`), algorithm, prf });
+    super({
+      relyingParty: { id: network.rpId, name: 'Manatee Wallet', origin: network.origin },
+      seed: ascii(`${name} ${Date.now()} ${Math.random()}`),
+      algorithm,
+      prf,
+      ...(algorithm === 'P-256' ? {} : { algorithms: PASSKEY_ALGORITHMS_OFFERED.withMlDsa }),
+    });
   }
 
   private noPrfAtCreation = false;

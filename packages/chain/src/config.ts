@@ -1,5 +1,5 @@
 /** What the package needs to know about a network. */
-import { type KnownVerifiers, PASSKEY_ALGORITHMS_OFFERED, type WalletContracts, hexToBytes } from '@manatee/core';
+import { type KnownVerifiers, type WalletContracts, hexToBytes } from '@manatee/core';
 import { Asset } from '@stellar/stellar-sdk/base';
 import { RpcClient, type RpcOptions } from './rpc.ts';
 
@@ -110,15 +110,6 @@ export function knownVerifiers(cfg: ChainConfig): KnownVerifiers {
 /** Whether the network has both contracts ML-DSA passkeys need: the ML-DSA passkey verifier and the key registry. */
 export function supportsMlDsaPasskeys(cfg: ChainConfig): boolean {
   return Boolean(cfg.contracts.mlDsaPasskeyVerifier) && Boolean(cfg.contracts.keyRegistry);
-}
-
-/**
- * The COSE algorithms to offer in `pubKeyCredParams`, in this order:
- * [-50, -49, -48, -7] where the network has both ML-DSA passkey contracts,
- * [-7] otherwise. Refuse a new passkey of an algorithm not in this list.
- */
-export function offeredPasskeyAlgorithms(cfg: ChainConfig): readonly number[] {
-  return supportsMlDsaPasskeys(cfg) ? PASSKEY_ALGORITHMS_OFFERED.withMlDsa : PASSKEY_ALGORITHMS_OFFERED.p256Only;
 }
 
 /** The address of the native asset's (XLM's) token contract on a network. */
