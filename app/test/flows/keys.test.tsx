@@ -141,8 +141,9 @@ describe('adding a passkey on this device', () => {
     await heading('Add a passkey');
     await click(/On this device/);
     await heading('Add a passkey on this device');
-    // No ML-DSA passkey contracts on mainnet: no choice of type.
-    expect(screen.queryByRole('radio')).toBeNull();
+    // Mainnet has the ML-DSA passkey contracts: the type can be chosen, P-256 first.
+    expect((screen.getByRole('radio', { name: 'P-256' }) as HTMLInputElement).checked).toBe(true);
+    expect(screen.getByRole('radio', { name: /ML-DSA-87/ })).toBeTruthy();
     type('Name', 'a name that is far too long');
     await click('Create passkey');
     expect((await screen.findByRole('alert')).textContent).toBe('That name is too long: 20 plain letters or digits at most, fewer with accents or emoji.');

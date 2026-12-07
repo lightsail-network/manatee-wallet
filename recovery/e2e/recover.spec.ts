@@ -30,11 +30,6 @@ test('recovers a wallet from 24 words, from a page opened from disk', async ({ p
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
 
   await page.goto(PAGE);
-  // Mainnet says plainly that it is not available yet (nothing is requested).
-  await page.getByRole('radio', { name: 'Mainnet' }).click();
-  await page.getByLabel('RPC URL').fill('https://rpc.example');
-  await page.getByRole('button', { name: 'Continue' }).click();
-  await expect(page.getByRole('alert')).toHaveText('Not available on this network yet.');
   // Network: a local network file.
   await page.getByRole('radio', { name: 'Other' }).click();
   await page.locator('#network-file').setInputFiles(networkFileFor(mkdtempSync(join(tmpdir(), 'recovery-'))));

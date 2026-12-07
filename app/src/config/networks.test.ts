@@ -11,12 +11,21 @@ describe('network configuration', () => {
     expect(TESTNET.contracts.p256Verifier).toBe('CCEZKI36QYEIMICPD25KOMEEUSSBAKKGOWBMIFPJR5T7N2SEMKJWVSP6');
   });
 
-  it('has nothing of ours on mainnet yet', () => {
-    expect(MAINNET.contracts.deployer).toBeNull();
-    expect(MAINNET.contracts.recoveryIndex).toBeNull();
-    expect(MAINNET.contracts.mlDsaVerifier).toBeNull();
-    expect(MAINNET.contracts.accountWasmHash).toBeNull();
-    expect(MAINNET.contracts.knownAccountWasmHashes).toEqual([]);
+  it('carries the mainnet deployment (generation 1), with the deployed account code as the only known one', () => {
+    expect(MAINNET.contracts).toEqual({
+      nativeToken: 'CAS3J7GYLGXMF6TDJBBYYSE3HQ6BBSMLNUQ34T6TZMYMW2EVH34XOWMA',
+      deployer: 'CDRZZ3Y5QBMIQ73FBYW6KDWDNDR2LHBGFHTGSEVH5LT4GG4EG4GFMRHS',
+      recoveryIndex: 'CCX4GI3XCJK6MR75N7HD457WFAOYGQMCJRMB7UAAJAB4J43GEQ7DUMXV',
+      mlDsaVerifier: 'CA53SESKTNBJ67RVSGGSJNMOBY6NEC76UNGY24QTVDNTBBFCEN6ANNGW',
+      p256Verifier: 'CB7HENHJ7NF34I5FFXQK7D5I3WWQRGB5O5XO77D3NXMT7LM7LOKRQ5YR',
+      mlDsaPasskeyVerifier: 'CCO6JMCVONWS75KUR7YMPXR6E2FTJ6U3K6ZPYHSFTKO3YXWLNQTCEAHO',
+      keyRegistry: 'CAHBONSOCIRHQQIUNXOSBUEKDSF555ZJKYUHBVDA65XOBSJHXXSYACH7',
+      accountWasmHash: '6281ecdb2805f07891e261190609dc3768660a9eda4c6d7cf5518d4545ef7646',
+      knownAccountWasmHashes: ['6281ecdb2805f07891e261190609dc3768660a9eda4c6d7cf5518d4545ef7646'],
+    });
+    for (const address of Object.values(MAINNET.contracts).filter((v) => typeof v === 'string' && v.startsWith('C'))) {
+      expect(isContractAddress(address as string)).toBe(true);
+    }
   });
 
   it('carries the testnet deployment, with the deployed account code as the only known one', () => {

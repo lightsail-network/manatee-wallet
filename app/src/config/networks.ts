@@ -61,26 +61,24 @@ const AMOUNTS: NetworkConfig['amounts'] = {
   feeRemindBelow: xlm(1),
 };
 
-const EMPTY_CONTRACTS: Omit<NetworkContracts, 'p256Verifier' | 'nativeToken'> = {
-  mlDsaPasskeyVerifier: null,
-  keyRegistry: null,
-  deployer: null,
-  recoveryIndex: null,
-  mlDsaVerifier: null,
-  accountWasmHash: null,
-  knownAccountWasmHashes: [],
-};
-
-/** spec/formats.md section 12. Only the P-256 verifier exists on mainnet so far. */
+/** spec/formats.md section 12. */
 export const MAINNET: NetworkConfig = {
   id: 'mainnet',
   name: 'Mainnet',
   networkPassphrase: 'Public Global Stellar Network ; September 2015',
   rpcUrl: 'https://rpc.lightsail.network',
+  // contracts/deployments/mainnet.json: generation 1, at fixed addresses (spec/formats.md section 12).
+  // The P-256 verifier is OpenZeppelin's instance.
   contracts: {
-    ...EMPTY_CONTRACTS,
     nativeToken: 'CAS3J7GYLGXMF6TDJBBYYSE3HQ6BBSMLNUQ34T6TZMYMW2EVH34XOWMA',
+    deployer: 'CDRZZ3Y5QBMIQ73FBYW6KDWDNDR2LHBGFHTGSEVH5LT4GG4EG4GFMRHS',
+    recoveryIndex: 'CCX4GI3XCJK6MR75N7HD457WFAOYGQMCJRMB7UAAJAB4J43GEQ7DUMXV',
+    mlDsaVerifier: 'CA53SESKTNBJ67RVSGGSJNMOBY6NEC76UNGY24QTVDNTBBFCEN6ANNGW',
     p256Verifier: 'CB7HENHJ7NF34I5FFXQK7D5I3WWQRGB5O5XO77D3NXMT7LM7LOKRQ5YR',
+    mlDsaPasskeyVerifier: 'CCO6JMCVONWS75KUR7YMPXR6E2FTJ6U3K6ZPYHSFTKO3YXWLNQTCEAHO',
+    keyRegistry: 'CAHBONSOCIRHQQIUNXOSBUEKDSF555ZJKYUHBVDA65XOBSJHXXSYACH7',
+    accountWasmHash: '6281ecdb2805f07891e261190609dc3768660a9eda4c6d7cf5518d4545ef7646',
+    knownAccountWasmHashes: ['6281ecdb2805f07891e261190609dc3768660a9eda4c6d7cf5518d4545ef7646'],
   },
   rpId: 'app.manateewallet.com',
   origin: 'https://app.manateewallet.com',

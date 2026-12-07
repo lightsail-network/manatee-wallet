@@ -30,14 +30,15 @@ export interface NetworkSettings {
 type Known = Omit<NetworkSettings, 'rpcUrl'>;
 
 export const KNOWN_NETWORKS: Readonly<Record<'mainnet' | 'testnet', Known>> = {
+  // contracts/deployments/mainnet.json: generation 1, at fixed addresses (the deployer is not needed here).
   mainnet: {
     passphrase: NETWORK_PASSPHRASE.mainnet,
-    recoveryIndex: null,
-    mlDsaVerifier: null,
+    recoveryIndex: 'CCX4GI3XCJK6MR75N7HD457WFAOYGQMCJRMB7UAAJAB4J43GEQ7DUMXV',
+    mlDsaVerifier: 'CA53SESKTNBJ67RVSGGSJNMOBY6NEC76UNGY24QTVDNTBBFCEN6ANNGW',
     p256Verifier: P256_VERIFIER.mainnet,
-    mlDsaPasskeyVerifier: null,
-    keyRegistry: null,
-    accountWasmHashes: [],
+    mlDsaPasskeyVerifier: 'CCO6JMCVONWS75KUR7YMPXR6E2FTJ6U3K6ZPYHSFTKO3YXWLNQTCEAHO',
+    keyRegistry: 'CAHBONSOCIRHQQIUNXOSBUEKDSF555ZJKYUHBVDA65XOBSJHXXSYACH7',
+    accountWasmHashes: ['6281ecdb2805f07891e261190609dc3768660a9eda4c6d7cf5518d4545ef7646'],
     rpId: WALLET_SITE.mainnet.rpId,
     origin: WALLET_SITE.mainnet.origin,
   },

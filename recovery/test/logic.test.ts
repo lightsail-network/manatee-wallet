@@ -77,8 +77,8 @@ describe('small helpers', () => {
 });
 
 describe('networks', () => {
-  it('knows testnet, and says mainnet is not available yet', () => {
-    expect(missingContracts(knownSettings('mainnet', 'https://rpc.example'))).toEqual(['recoveryIndex', 'mlDsaVerifier']);
+  it('knows testnet and mainnet', () => {
+    expect(missingContracts(knownSettings('mainnet', 'https://rpc.example'))).toEqual([]);
     expect(missingContracts(knownSettings('testnet', 'https://rpc.example'))).toEqual([]);
     expect(KNOWN_NETWORKS.testnet.p256Verifier).toBe(P256_VERIFIER.testnet);
     expect(KNOWN_NETWORKS.testnet.p256Verifier).toBe('CCEZKI36QYEIMICPD25KOMEEUSSBAKKGOWBMIFPJR5T7N2SEMKJWVSP6');
@@ -87,7 +87,15 @@ describe('networks', () => {
     expect(KNOWN_NETWORKS.testnet.mlDsaPasskeyVerifier).toBe('CAP46I65PW7MTSFCKQ2XEJ6OICNLNENVUT4MVYBK7PXAW3S7FYHVIKL5');
     expect(KNOWN_NETWORKS.testnet.keyRegistry).toBe('CC4FRXNJVANG545E5PH7SACIT6R2EPLGH645GBBDC6X72YVEBLZ3UPIZ');
     expect(KNOWN_NETWORKS.testnet.accountWasmHashes).toEqual(['6281ecdb2805f07891e261190609dc3768660a9eda4c6d7cf5518d4545ef7646']);
-    expect(KNOWN_NETWORKS.mainnet.mlDsaPasskeyVerifier).toBeNull();
+    // contracts/deployments/mainnet.json, generation 1.
+    expect(KNOWN_NETWORKS.mainnet).toMatchObject({
+      p256Verifier: P256_VERIFIER.mainnet,
+      recoveryIndex: 'CCX4GI3XCJK6MR75N7HD457WFAOYGQMCJRMB7UAAJAB4J43GEQ7DUMXV',
+      mlDsaVerifier: 'CA53SESKTNBJ67RVSGGSJNMOBY6NEC76UNGY24QTVDNTBBFCEN6ANNGW',
+      mlDsaPasskeyVerifier: 'CCO6JMCVONWS75KUR7YMPXR6E2FTJ6U3K6ZPYHSFTKO3YXWLNQTCEAHO',
+      keyRegistry: 'CAHBONSOCIRHQQIUNXOSBUEKDSF555ZJKYUHBVDA65XOBSJHXXSYACH7',
+      accountWasmHashes: ['6281ecdb2805f07891e261190609dc3768660a9eda4c6d7cf5518d4545ef7646'],
+    });
   });
 
   it('allows https anywhere and http to this machine only', () => {
@@ -124,7 +132,7 @@ describe('networks', () => {
     expect(cfg.knownAccountWasmHashes).toHaveLength(1);
     expect(cfg.contracts.mlDsaPasskeyVerifier).toBe('CABZVEMLKWEUOLGAKBNMF2MDMBJFJUDFNP4QMMDDQNUEUNCUHAUGXXNM');
     expect(cfg.contracts.keyRegistry).toBe('CDAXXS3TCMRX3KXS3LUR3UR2OEE6AOVNNJOUPNMRKKL757Y55MJZJFVO');
-    expect(toChainConfig(knownSettings('mainnet', 'https://rpc.example')).contracts.keyRegistry).toBeUndefined();
+    expect(toChainConfig(knownSettings('mainnet', 'https://rpc.example')).contracts.keyRegistry).toBe('CAHBONSOCIRHQQIUNXOSBUEKDSF555ZJKYUHBVDA65XOBSJHXXSYACH7');
     expect(() => settingsFromNetworkFile('{}')).toThrow();
     expect(() => settingsFromNetworkFile('nope')).toThrow();
   });
