@@ -1,0 +1,15 @@
+{
+  "name": "manatee-wallet-site",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "manateewallet.com: the landing page",
+  "license": "MIT",
+  "scripts": {
+    "build": "node build.mjs && node check-headers.mjs",
+    "check": "node check-headers.mjs",
+    "test": "node --test test/",
+    "og": "node scripts/make-og.mjs",
+    "promo": "node scripts/make-promo.mjs"
+  }
+}

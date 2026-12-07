@@ -1,0 +1,27 @@
+# Cloudflare Pages headers for manateewallet.com (the landing page).
+# The Content-Security-Policy is the page's meta tag plus frame-ancestors,
+# which only a header can carry; check-headers.mjs keeps them in step.
+# This site never uses passkeys: Permissions-Policy turns WebAuthn off.
+# HSTS without includeSubDomains or preload until every subdomain is known
+# to stay on HTTPS.
+
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  Strict-Transport-Security: max-age=31536000
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  Cross-Origin-Opener-Policy: same-origin
+  Permissions-Policy: publickey-credentials-get=(), publickey-credentials-create=(), camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), hid=(), bluetooth=(), midi=(), display-capture=(), accelerometer=(), gyroscope=(), magnetometer=(), browsing-topics=(), clipboard-read=(), clipboard-write=(), fullscreen=()
+  Cache-Control: public, max-age=300
+
+/fonts/*
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
+
+/icons/*
+  ! Cache-Control
+  Cache-Control: public, max-age=86400
+
+/og/*
+  ! Cache-Control
+  Cache-Control: public, max-age=86400

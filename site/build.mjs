@@ -1,0 +1,306 @@
+// Builds manateewallet.com into dist/: plain HTML and CSS, English at / and
+// Chinese at /zh/, a 404 page, and the files Cloudflare Pages reads. No
+// dependencies: `node build.mjs`. Run `node check-headers.mjs` after it (the
+// "build" script does both).
+
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { COPY, LINKS } from './src/copy.mjs';
+
+const ROOT = dirname(fileURLToPath(import.meta.url));
+const SRC = join(ROOT, 'src');
+const DIST = join(ROOT, 'dist');
+
+/**
+ * The page's Content-Security-Policy. The same policy is in src/_headers as
+ * a header, with frame-ancestors added there (a meta tag cannot carry it);
+ * check-headers.mjs fails the build when the two disagree.
+ */
+export const CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self'",
+  "img-src 'self' data:",
+  "font-src 'self'",
+  "connect-src 'none'",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'none'",
+].join('; ');
+
+const esc = (text) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+const MANATEE_BODY = 'M36 82C34 60 52 51 78 38c32-16 98-20 136 6 16 10 26 20 36 24 8-16 46-20 50 8 4 28-32 36-48 16-12 8-26 16-44 20-38 14-96 14-128 2-22-4-42-12-44-32z';
+
+function manatee(label) {
+  return `<svg class="manatee" viewBox="0 0 312 150" role="img" aria-label="${esc(label)}">
+        <defs><clipPath id="hide"><path d="${MANATEE_BODY}"/></clipPath></defs>
+        <g fill="none" stroke="#fff" stroke-width="2"><circle class="pop" cx="26" cy="62" r="4"/><circle class="pop" cx="15" cy="70" r="2.6"/><circle class="pop" cx="30" cy="76" r="3.2"/></g>
+        <circle cx="22" cy="52" r="5" fill="none" stroke="#fff" stroke-width="2" opacity=".85"/>
+        <circle cx="11" cy="34" r="3" fill="none" stroke="#fff" stroke-width="2" opacity=".7"/>
+        <g class="body">
+          <path fill="#8b97a1" d="${MANATEE_BODY}"/>
+          <g clip-path="url(#hide)">
+            <ellipse cx="56" cy="95" rx="24" ry="18" fill="#a9b3bb"/>
+            <path fill="#a6b0b9" opacity=".8" d="M84 45c32-18 90-20 124 3-36-10-88-10-124-3z"/>
+            <ellipse cx="75" cy="81" rx="8" ry="4.5" fill="#f2a3b3" opacity=".65"/>
+          </g>
+          <path fill="#7b8791" d="M104 104c-6 16-12 30-4 38 10 8 28-4 34-32z"/>
+          <circle cx="78" cy="66" r="3.8" fill="#0f4c5c"/><circle cx="79.3" cy="64.6" r="1.3" fill="#fff"/>
+          <circle cx="41" cy="81" r="1.4" fill="#0f4c5c" opacity=".6"/><circle cx="47" cy="78" r="1.4" fill="#0f4c5c" opacity=".6"/>
+          <path d="M44 99q9 7 20 1" fill="none" stroke="#0f4c5c" stroke-width="2" stroke-linecap="round" opacity=".55"/>
+          <circle cx="53" cy="90" r="1.2" fill="#0f4c5c" opacity=".4"/><circle cx="60" cy="88" r="1.2" fill="#0f4c5c" opacity=".4"/><circle cx="66" cy="93" r="1.2" fill="#0f4c5c" opacity=".4"/>
+        </g>
+      </svg>`;
+}
+
+function head(t, { title, description, path, noindex = false, languageRedirect = false }) {
+  const url = LINKS.site + path;
+  const alternates = noindex
+    ? ''
+    : `
+<link rel="canonical" href="${url}">
+<link rel="alternate" hreflang="en" href="${LINKS.site}/">
+<link rel="alternate" hreflang="zh-CN" href="${LINKS.site}/zh/">
+<link rel="alternate" hreflang="x-default" href="${LINKS.site}/">`;
+  return `<!doctype html>
+<html lang="${t.lang}">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="${CSP}">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#f7eedc">
+<title>${esc(title)}</title>
+<meta name="description" content="${esc(description)}">${noindex ? '\n<meta name="robots" content="noindex">' : ''}${alternates}${languageRedirect ? '\n<script src="/lang.js"></script>' : ''}
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="${esc(t.brand)}">
+<meta property="og:title" content="${esc(title)}">
+<meta property="og:description" content="${esc(description)}">
+<meta property="og:url" content="${url}">
+<meta property="og:locale" content="${t.ogLocale}">
+<meta property="og:image" content="${LINKS.site}${t.ogImage}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="${esc(t.heroTitle)}">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" href="/icons/icon-small.svg" type="image/svg+xml">
+<link rel="icon" href="/icons/icon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="/icons/icon-180.png">
+<link rel="preload" href="/fonts/mplus-rounded-1c-800.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/css/manatee.css">
+<link rel="stylesheet" href="/css/site.css">
+</head>`;
+}
+
+function topBar(t) {
+  return `<nav class="wrap top" aria-label="${esc(t.nav)}">
+    <a class="brand" href="${t.path}"><img class="brand-icon" src="/icons/icon-small.svg" width="32" height="32" alt="">${esc(t.brand)}</a>
+  </nav>`;
+}
+
+/** The app's settings screen, drawn with its own styles: the overall level and the passkey cards. */
+function keyring(t) {
+  const k = t.keyring;
+  const card = (c) => `<div class="card">
+          <div class="head">
+            <p><span class="name">${esc(c.name)}</span><span class="alg">${esc(c.key)}</span>${c.here ? `<span class="here">${esc(k.inUse)}</span>` : ''}</p>
+            <span class="tag strong">${esc(k.level)}</span>
+          </div>${
+            c.toggle
+              ? `
+          <div class="opt"><span>${esc(k.protection)}</span><span class="switch on" aria-hidden="true"></span></div>`
+              : ''
+          }
+        </div>`;
+  return `<figure class="keyring bed" aria-label="${esc(t.keyringLabel)}">
+        <div class="overall"><p>${esc(k.overall)}</p><span class="tag strong">${esc(k.level)}</span></div>
+        <p class="keyring-title">${esc(k.passkeys)}</p>
+        ${k.cards.map(card).join('\n        ')}
+      </figure>`;
+}
+
+function goButtons(t, className) {
+  return `<div class="${className}">
+      <a class="btn" href="${LINKS.app}">${esc(t.openWallet)}</a>
+      <a class="testnet" href="${LINKS.testnet}">${esc(t.testnet)}</a>
+    </div>`;
+}
+
+export function page(t) {
+  const githubLink = (label) => `<a href="${LINKS.github}">${esc(label)}</a>`;
+  // Only the English page at / sends Chinese readers on (lang.js); /zh/ sends no one back.
+  return `${head(t, { title: t.title, description: t.description, path: t.path, languageRedirect: t.path === '/' })}
+<body class="site">
+
+<header class="beach">
+  ${topBar(t)}
+
+  <div class="wrap hero">
+    <h1 class="hero-title">${esc(t.heroTitle)}</h1>
+    <p class="hero-lead">${esc(t.heroLead)}</p>
+    ${goButtons(t, 'hero-go')}
+    <p class="hero-beta"><span class="tag strong">${esc(t.beta)}</span> ${esc(t.betaLine)}</p>
+  </div>
+</header>
+
+<main>
+  <div class="water">
+    <div class="surf" aria-hidden="true"></div>
+
+    <section class="wrap band pq" aria-labelledby="pq-title">
+      ${manatee(t.manatee)}
+
+      <div class="say">
+        <h2 id="pq-title">${esc(t.pqTitle)}</h2>
+        <p>${esc(t.pqBody)}</p>
+      </div>
+    </section>
+
+    <section class="wrap band keys" aria-labelledby="keys-title">
+      <div class="say">
+        <h2 id="keys-title">${esc(t.keysTitle)}</h2>
+        <p>${esc(t.keysLead)}</p>
+      </div>
+
+      ${keyring(t)}
+    </section>
+  </div>
+
+  <div class="floor">
+    <div class="grass-edge" aria-hidden="true"></div>
+
+    <section class="wrap band recover" aria-labelledby="recover-title">
+      <div class="say">
+        <h2 id="recover-title">${esc(t.recoverTitle)}</h2>
+        <p>${esc(t.recoverLead)}</p>
+      </div>
+
+      <figure class="slots">
+        <ol aria-hidden="true">
+          ${'<li></li>'.repeat(24)}
+        </ol>
+        <figcaption>${esc(t.slotsCaption)}</figcaption>
+      </figure>
+    </section>
+
+    <section class="wrap band pay" aria-labelledby="pay-title">
+      <div class="say">
+        <h2 id="pay-title">${esc(t.payTitle)}</h2>
+        <p>${esc(t.payLead)}</p>
+      </div>
+
+      <figure class="demo" aria-label="${esc(t.demoLabel)}">
+        <figcaption>${esc(t.demoCaption)}</figcaption>
+        <dl class="kv">
+          ${t.demoRows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('\n          ')}
+        </dl>
+        <div class="demo-act" aria-live="polite">
+          <button class="btn" type="button" id="demo-confirm">${esc(t.confirm)}</button>
+          <button class="waiting" type="button" id="demo-wait" hidden>
+            <span class="ring" aria-hidden="true"><svg viewBox="0 0 64 64"><g fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><circle cx="20" cy="32" r="11"/><path d="M31 32h25M48 32v9M56 32v7"/></g></svg><span class="bubbles"><i></i><i></i><i></i></span></span>
+            <b>${esc(t.panelTitle)}</b>
+            <span class="line">${esc(t.panelLine)}</span>
+            <span class="tap">${esc(t.panelTap)}</span>
+          </button>
+          <p class="demo-done" hidden><b>${esc(t.sent)}</b> <button class="link" type="button" id="demo-again">${esc(t.again)}</button></p>
+        </div>
+      </figure>
+    </section>
+
+    <section class="wrap band start" aria-labelledby="start-title">
+      <div class="say">
+        <h2 id="start-title">${esc(t.startTitle)}</h2>
+        <p>${esc(t.startLead)}</p>
+      </div>
+
+      <div class="start-body">
+        <ol class="path">
+          ${t.steps.map(([h, p]) => `<li>\n            <h3>${esc(h)}</h3>\n            <p>${esc(p)}</p>\n          </li>`).join('\n          ')}
+        </ol>
+        <ul class="works">
+          ${t.supported.map((item) => `<li>${esc(item)}</li>`).join('\n          ')}
+        </ul>
+        ${goButtons(t, 'start-go')}
+        <p class="start-note">${esc(t.startNote)}</p>
+      </div>
+    </section>
+  </div>
+</main>
+
+<footer class="deep">
+  <div class="wrap foot">
+    <p>${t.foot1(githubLink)}</p>
+    <p>${esc(t.foot2)}</p>
+  </div>
+</footer>
+
+<script src="/demo.js" defer></script>
+</body>
+</html>
+`;
+}
+
+/** One 404 page for both languages: it cannot know which one the visitor reads. */
+function notFound() {
+  const { en, zh } = COPY;
+  return `${head(en, { title: `${en.notFoundTitle} · ${zh.notFoundTitle}`, description: en.description, path: '/404', noindex: true })}
+<body class="site">
+
+<header class="beach short">
+  ${topBar(en)}
+</header>
+
+<main class="water lost">
+  <div class="surf" aria-hidden="true"></div>
+  <div class="wrap lost-body">
+    ${manatee(en.manatee)}
+    <section>
+      <h1 class="hero-title">${esc(en.notFoundTitle)}</h1>
+      <p class="hero-lead">${esc(en.notFoundLead)}</p>
+      <p class="lost-home"><a class="btn" href="/">${esc(en.notFoundHome)}</a></p>
+    </section>
+    <section lang="${zh.lang}">
+      <h2 class="lost-zh">${esc(zh.notFoundTitle)}</h2>
+      <p class="hero-lead">${esc(zh.notFoundLead)}</p>
+      <p class="lost-home"><a class="btn quiet" href="/zh/">${esc(zh.notFoundHome)}</a></p>
+    </section>
+  </div>
+</main>
+</body>
+</html>
+`;
+}
+
+function sitemap() {
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+${['/', '/zh/']
+  .map(
+    (path) => `  <url>
+    <loc>${LINKS.site}${path}</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="${LINKS.site}/"/>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="${LINKS.site}/zh/"/>
+  </url>`,
+  )
+  .join('\n')}
+</urlset>
+`;
+}
+
+function build() {
+  rmSync(DIST, { recursive: true, force: true });
+  mkdirSync(join(DIST, 'zh'), { recursive: true });
+  writeFileSync(join(DIST, 'index.html'), page(COPY.en));
+  writeFileSync(join(DIST, 'zh', 'index.html'), page(COPY.zh));
+  writeFileSync(join(DIST, '404.html'), notFound());
+  writeFileSync(join(DIST, 'sitemap.xml'), sitemap());
+  for (const dir of ['css', 'fonts', 'icons', 'og']) cpSync(join(SRC, dir), join(DIST, dir), { recursive: true });
+  cpSync(join(SRC, 'icons', 'favicon.ico'), join(DIST, 'favicon.ico'));
+  for (const file of ['demo.js', 'lang.js', 'robots.txt', '_headers']) cpSync(join(SRC, file), join(DIST, file));
+  console.log(`built ${readFileSync(join(DIST, 'index.html')).length} + ${readFileSync(join(DIST, 'zh', 'index.html')).length} bytes of HTML into dist/`);
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) build();

@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- Manatee Wallet icon, master. "Hello": the manatee's face from the front.
+       Use icon-small.svg at 32 px and below. -->
+  <defs>
+    <linearGradient id="sea" x2="0" y2="1">
+      <stop offset="0" stop-color="#c9eee7"/>
+      <stop offset="1" stop-color="#93d6cd"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#sea)"/>
+  <!-- head and body: one wide, low mound, no neck, no ears -->
+  <path fill="#8b97a1" d="M80 1024C80 800 108 560 180 430C244 316 380 268 512 268S780 316 844 430C916 560 944 800 944 1024Z"/>
+  <!-- cheeks -->
+  <g fill="#f2a3b3">
+    <ellipse cx="222" cy="648" rx="52" ry="32"/>
+    <ellipse cx="802" cy="648" rx="52" ry="32"/>
+  </g>
+  <!-- muzzle: the wide upper lip in two round lobes -->
+  <g fill="#a9b3bb">
+    <circle cx="408" cy="694" r="172"/>
+    <circle cx="616" cy="694" r="172"/>
+  </g>
+  <!-- nostrils, on top of the muzzle -->
+  <g fill="#0f4c5c">
+    <ellipse cx="460" cy="574" rx="32" ry="16" transform="rotate(22 460 574)"/>
+    <ellipse cx="564" cy="574" rx="32" ry="16" transform="rotate(-22 564 574)"/>
+  </g>
+  <!-- whisker dots -->
+  <g fill="#7b8791">
+    <circle cx="316" cy="680" r="15"/><circle cx="372" cy="706" r="15"/><circle cx="318" cy="742" r="15"/><circle cx="378" cy="770" r="15"/>
+    <circle cx="708" cy="680" r="15"/><circle cx="652" cy="706" r="15"/><circle cx="706" cy="742" r="15"/><circle cx="646" cy="770" r="15"/>
+  </g>
+  <!-- a small smile under the cleft -->
+  <path fill="none" stroke="#0f4c5c" stroke-width="16" stroke-linecap="round" d="M476 884q36 26 72 0"/>
+  <!-- small eyes, set wide apart -->
+  <g fill="#0f4c5c">
+    <circle cx="298" cy="488" r="40"/>
+    <circle cx="726" cy="488" r="40"/>
+  </g>
+  <g fill="#fff">
+    <circle cx="311" cy="474" r="13"/>
+    <circle cx="739" cy="474" r="13"/>
+  </g>
+</svg>
