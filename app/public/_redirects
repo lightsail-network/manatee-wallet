@@ -1,2 +1,17 @@
-# Single-page app: every path that is not a file is the app.
-/*  /index.html  200
+# The app's routes are the app; any other missing path is a 404, so a stale
+# /assets/ URL never gets index.html. Rewrite to "/", not "/index.html":
+# Workers redirects /index.html to / and rejects the rule as a loop.
+# test/redirects.test.ts checks every route in src/app/paths.ts is here.
+/welcome      /  200
+/unsupported  /  200
+/create       /  200
+/signin       /  200
+/join         /  200
+/home         /  200
+/send         /  200
+/receive      /  200
+/top-up       /  200
+/settings     /  200
+/create/*     /  200
+/send/*       /  200
+/settings/*   /  200

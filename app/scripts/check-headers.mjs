@@ -1,6 +1,6 @@
 // Run after `vite build` (npm run build does): fails when dist/_headers and
 // dist/index.html disagree about the Content-Security-Policy, and when the
-// single-page fallback or the manifest is missing from the build.
+// route rewrites (_redirects) or the manifest are missing from the build.
 
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';

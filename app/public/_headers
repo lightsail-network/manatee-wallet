@@ -1,4 +1,4 @@
-# Cloudflare Pages headers for the wallet (app.manateewallet.com, and the
+# Cloudflare Workers static-asset headers for the wallet (app.manateewallet.com, and the
 # testnet site built the same way). The Content-Security-Policy is the
 # built index.html's meta tag plus frame-ancestors, which only a header can
 # carry; scripts/check-headers.mjs fails the build when they disagree.
