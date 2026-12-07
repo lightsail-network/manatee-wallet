@@ -1,0 +1,23 @@
+[package]
+name = "manatee-integration-tests"
+description = "Tests that run the built Wasm files together, as on the network"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+doctest = false
+
+[dev-dependencies]
+soroban-sdk = { version = "=30.0.0", features = ["testutils"] }
+# Only for the fee rate types used by the cost table.
+soroban-env-host = "=30.0.1"
+ml-dsa = "=0.1.2"
+p256 = { version = "0.13", features = ["ecdsa"] }
+ed25519-dalek = "2"
+sha2 = "0.10"
+base64 = "0.22"
+hex = "0.4"
+serde_json = "1"

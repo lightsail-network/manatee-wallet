@@ -1,0 +1,16 @@
+[package]
+name = "manatee-fixture-threshold-policy"
+description = "Test fixture: the OpenZeppelin simple threshold policy as a contract. Not deployed by Manatee Wallet"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = "=28.0.0"
+stellar-accounts = "=0.8.0"
