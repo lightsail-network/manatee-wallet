@@ -2,7 +2,7 @@
 // the custom domain app.manateewallet.com (passkeys are bound to it).
 // The app's routes come from public/_redirects; anything else missing is a 404.
 {
-  "name": "manatee-wallet",
+  "name": "manatee-wallet-mainnet",
   "compatibility_date": "2026-12-01",
   "workers_dev": false,
   "preview_urls": false,

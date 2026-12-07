@@ -108,7 +108,7 @@ bash app/scripts/build-for-cloudflare.sh testnet
 npx wrangler deploy --config app/wrangler.testnet.jsonc
 ```
 
-**Mainnet wallet.** Worker `manatee-wallet`, custom domain `app.manateewallet.com`. It deploys from the `prod` branch only: a release is `git push origin main:prod`, a fast-forward of `main`.
+**Mainnet wallet.** Worker `manatee-wallet-mainnet`, custom domain `app.manateewallet.com`. It deploys from the `prod` branch only: a release is `git push origin main:prod`, a fast-forward of `main`.
 
 ```
 bash app/scripts/build-for-cloudflare.sh mainnet
