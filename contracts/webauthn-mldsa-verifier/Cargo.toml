@@ -1,0 +1,25 @@
+[package]
+name = "manatee-webauthn-mldsa-verifier"
+description = "Stateless verifier for passkeys whose key is ML-DSA (WebAuthn, RFC 9964), for Manatee Wallet smart accounts"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = "=30.0.0"
+# The client data parser OpenZeppelin's WebAuthn verifier uses, same versions.
+serde = { version = "1", default-features = false, features = ["derive"] }
+serde-json-core = { version = "0.6.0", default-features = false }
+
+[dev-dependencies]
+soroban-sdk = { version = "=30.0.0", features = ["testutils"] }
+ml-dsa = "=0.1.2"
+base64 = "0.22"
+serde_json = "1"
+sha2 = "0.10"
