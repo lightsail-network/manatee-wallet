@@ -1,0 +1,8 @@
+# Ledger snapshots written by the Soroban test environment
+test_snapshots/
+
+# The local network's throwaway deployment key, see scripts/local-network.sh
+.local-network/
+
+# Throwaway keys that pay for deployments, see scripts/deploy.sh
+.deployer/
