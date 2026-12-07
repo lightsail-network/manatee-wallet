@@ -99,13 +99,14 @@ scripts/renew.sh testnet --source manatee-testnet
 
 ## Build for hosting
 
-The testnet wallet is a static site for `https://testnet.manateewallet.com`. Passkeys are bound to that address, so it only works when served from there.
+The testnet wallet is a static site on Cloudflare Workers at `https://testnet.manateewallet.com`. Passkeys are bound to that address, so it only works when served from there.
 
 ```
-cd packages/core && npm ci && cd ../chain && npm ci && cd ../../app && npm ci && npm run build:testnet
+bash app/scripts/build-for-cloudflare.sh testnet
+npx wrangler deploy --config app/wrangler.testnet.jsonc
 ```
 
-The output is `app/dist`, with its `_headers` and `_redirects` for Cloudflare Pages. A production build must name its wallet and network: a plain `npm run build` fails on purpose.
+The script installs, runs the unit tests and builds into `app/dist`, with its `_headers` and `_redirects`. Workers Builds runs the same two commands on every push to `main`. The Worker has no `workers.dev` address; `testnet.manateewallet.com` is added to it as a custom domain. A production build must name its wallet and network: a plain `npm run build` fails on purpose.
 
 The landing page is built with `npm run build` in `site/`, into `site/dist`.
 
