@@ -1,0 +1,27 @@
+{
+  "name": "manatee-recovery",
+  "version": "1.0.0",
+  "description": "Manatee Wallet recovery tool: one HTML file that works without the wallet's site",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.ts",
+    "test": "vitest run --dir test",
+    "test:browser": "npm run build && playwright test",
+    "typecheck": "tsc -p tsconfig.json",
+    "test:browser:testnet": "npm run build && MANATEE_TESTNET_RUN=1 MANATEE_ALLOW_TESTNET=1 MANATEE_NETWORK_FILE=${MANATEE_NETWORK_FILE:-${TMPDIR:-/tmp}/manatee-testnet/network.json} playwright test e2e/testnet.spec.ts"
+  },
+  "dependencies": {
+    "@manatee/chain": "file:../packages/chain",
+    "@manatee/core": "file:../packages/core"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "@stellar/stellar-sdk": "17.4.0",
+    "@types/node": "22.20.5",
+    "esbuild": "0.28.2",
+    "typescript": "7.0.2",
+    "vitest": "5.1.1"
+  }
+}
