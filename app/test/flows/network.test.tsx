@@ -25,14 +25,15 @@ describe("the build's network", () => {
     expect(screen.getByText('Testnet')).toBeTruthy();
   });
 
-  it('says Beta · Testnet on the welcome screen, and 测试版 · 测试网 in Chinese', async () => {
+  it('says only Testnet on the welcome screen, and 测试网 in Chinese', async () => {
     const first = renderApp('/welcome', {}, 'en', undefined, 'testnet');
-    expect((await screen.findByText('Beta · Testnet')).closest('header')).toBeTruthy();
+    expect((await screen.findByText('Testnet')).closest('header')).toBeTruthy();
+    expect(screen.queryByText(/Beta/)).toBeNull();
     first.unmount();
     renderApp('/welcome', {}, 'zh', undefined, 'testnet');
-    expect(await screen.findByText('测试版 · 测试网')).toBeTruthy();
     // One tag: the network is not named twice.
-    expect(screen.queryByText('测试网')).toBeNull();
+    expect(await screen.findAllByText('测试网')).toHaveLength(1);
+    expect(screen.queryByText(/测试版/)).toBeNull();
   });
 
   it('says only Beta on the mainnet welcome screen', async () => {

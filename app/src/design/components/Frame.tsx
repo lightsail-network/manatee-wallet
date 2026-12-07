@@ -41,7 +41,7 @@ function withNetwork(children: ReactNode, label: string | null): ReactNode {
   );
 }
 
-/** The header. `network={false}`: the page names the network itself (welcome's "Beta · Testnet"). */
+/** The header. `network={false}`: the page names the network itself (welcome's "Testnet", or "Beta" on mainnet). */
 export function Shore({ network = true, children }: { network?: boolean; children: ReactNode }) {
   const label = useContext(NetworkLabelContext);
   return <header className="shore">{withNetwork(children, network ? label : null)}</header>;
