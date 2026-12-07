@@ -1,0 +1,155 @@
+{
+  "source": "NIST ACVP-Server gen-val/json-files/ML-DSA-keyGen-FIPS204/internalProjection.json (vsId 42, revision FIPS204), test group 3 (ML-DSA-87, KeyGen_internal). pk and sk are given as SHA-256 of the expected encodings.",
+  "cases": [
+    {
+      "tcId": 51,
+      "seed_hex": "8998d24ac3c5bc14f7a882db264ad148bda19ca0245b5ff3619c23886eaae8e8",
+      "pk_sha256_hex": "50fd0cb1bdcec5db75098c5acfd140cd0cf09ebae89b761fab699e549b81f8ef",
+      "sk_sha256_hex": "5a4eab3182818d36036fdfc369f8019d136fc404e687f40f65169b5606132ff8"
+    },
+    {
+      "tcId": 52,
+      "seed_hex": "d698fa936dab984ba0edf571fb8bb036d6a2752e0f933b2d88e0ef547db30e8d",
+      "pk_sha256_hex": "3990a7742c381a9436079282de1334249713b2a158a3bf7399851c30b50d4d2f",
+      "sk_sha256_hex": "70db127851724b15f5ff9353a7a925f8eee2d6142f6eb456c6130282d3ddbac6"
+    },
+    {
+      "tcId": 53,
+      "seed_hex": "0b9be8ee4b9d8d41abef5f6ca7382b9929b7c528130590d24770d3dfa85d11b7",
+      "pk_sha256_hex": "b68f6af17438303125ea132dd73ec8ea4460557f9431528b093d6a8e3735e2ab",
+      "sk_sha256_hex": "78e7057ecb35d966ea43d2e49e44034495cc18c1b2a048e81215a89d0e662647"
+    },
+    {
+      "tcId": 54,
+      "seed_hex": "169dd036b35f23bf28a775a60cbb7e162fd5e76f8ad637b1b9d500eb9e0c4af2",
+      "pk_sha256_hex": "9ba62ecf1f1371784d2473fa6b1c8b5f1083a8dd4b474eda46491e448d81cf7a",
+      "sk_sha256_hex": "38b7a79271ecfc109390e95ddf89730c2853c2c349cb460f7de2047be23a7fac"
+    },
+    {
+      "tcId": 55,
+      "seed_hex": "a4ff5f2bc90c865a02da572f33c5eded263cc42e250e4385c2677b708412af97",
+      "pk_sha256_hex": "3989c9ad9ac36b2941f6cbb86ada63e11ba2c7df3284e42d1f6fff47d58f5fdc",
+      "sk_sha256_hex": "11d703eceacdf1f80e5a50b5aa1f0141069c934466d618714506ef06d0fca059"
+    },
+    {
+      "tcId": 56,
+      "seed_hex": "2016d85ecb59b23f662b375b5a297126fc8435a4f88d695a46effffb68b994e9",
+      "pk_sha256_hex": "ad701595a9c78030fdfed87b9ca5db5dfd4be0f06168d696b44de5639c156ae5",
+      "sk_sha256_hex": "ed5a1c21e0b07ebc288aa455eb43458a0a15708703deb006c4ab943454e16033"
+    },
+    {
+      "tcId": 57,
+      "seed_hex": "ad33bb46ea90de9e864bff1cbb69c84886e6d48e53291298b714a0f1de012b62",
+      "pk_sha256_hex": "e9863a5de55d68d44d0c7c5c8293d4930cb7f97aa75948fab5c7e3306db5ff94",
+      "sk_sha256_hex": "5835683493a40d99cdad261da355a67dc0f957f3a571f3315916e64c86f0baef"
+    },
+    {
+      "tcId": 58,
+      "seed_hex": "d7b66cac1cb60cc7324b4fd29fe902238ac36497e321a85062ceca8cfb34aea5",
+      "pk_sha256_hex": "2027f172ffb4c2c7eef05791cc0e1af36707e172f0b04aa2f931a63966d4f26b",
+      "sk_sha256_hex": "8d55e645bd5b9a1efd085b77504a40625c5805d9ff48bae6b3662deba6d5359c"
+    },
+    {
+      "tcId": 59,
+      "seed_hex": "8fe31fdf44facd10f32b9d5f97d2e82caadf18d4f0a6b9ce47c9d79aca49ea58",
+      "pk_sha256_hex": "32cfa96723971d411de316247e5fd59734cce68e44312ad5d10877350ba9af4a",
+      "sk_sha256_hex": "b266330df45bb1a2adfd344cba69241b3df5debd665d640b450da65c675e1fff"
+    },
+    {
+      "tcId": 60,
+      "seed_hex": "9530e1e7cad99103e7a3ce8dc16d3673924fad59d0520edde47790e068806008",
+      "pk_sha256_hex": "8556500463d7e3a42b5220d2fb45b44223d2b55554939718927d8e44fb8de9e2",
+      "sk_sha256_hex": "cf4a051797eeff1d1f9518ab51ad48a4d3ebd52ec141725d577c9debc2ea4e83"
+    },
+    {
+      "tcId": 61,
+      "seed_hex": "81b40f397e00b7e0b258bfc02011e8f820428051d5a4983860a02285ab2df82e",
+      "pk_sha256_hex": "13a02cff85e77e5c1c42739c0dfcee99add1580da8d653f05e52c0ea8331ebda",
+      "sk_sha256_hex": "e967236818bd238532a33df261b41e69aad4eed981df96e50513864bda6357b1"
+    },
+    {
+      "tcId": 62,
+      "seed_hex": "7529e2ffb598c3cb3fe3f05c0c66559d974783ab31e5bded9a9d870e69cc259c",
+      "pk_sha256_hex": "1775d60926224516b1e01d35014b9c6b385d37c4f3888cfa704d0acbfb21b767",
+      "sk_sha256_hex": "a7935b1c4131cbd6762b6bc4b592214b2cd929eea0f890a3eb871e58615d73f5"
+    },
+    {
+      "tcId": 63,
+      "seed_hex": "4717c20099523ecd43a586aae47b773e02533592e523ee1701331709c6c1a434",
+      "pk_sha256_hex": "2b87592fe163a802f81c4738a6358f35d18980700194ecdf39461d7a4922b9b1",
+      "sk_sha256_hex": "226306ddc2a196eefc4f616b5d6b6ac6145068218d59403ae9803e0fe1a17844"
+    },
+    {
+      "tcId": 64,
+      "seed_hex": "dc712910123f7be062035cb5bfde5d20a4aa007656ca67882c0f3cbb5dc9c166",
+      "pk_sha256_hex": "bc9c4f5e700d19e85310748823a3b7723a5105e58bdd4ac322ee33bcc092d75f",
+      "sk_sha256_hex": "7fb853ae759e1a862494fb2da4b7e77a3d49a420b6dce717478a63e8400486f9"
+    },
+    {
+      "tcId": 65,
+      "seed_hex": "c9add82c3188b1db8736a09ec9e73c0b7f2bc8107934424200731a5faf1723e4",
+      "pk_sha256_hex": "7596ce283399ad6fa6b4bc477a6246fcd21deb38b584522ba888a5d19c4bb410",
+      "sk_sha256_hex": "e17fe3740b17d15850698ce9bdbe4ff34bde20a4702be9d53c90a9876800d753"
+    },
+    {
+      "tcId": 66,
+      "seed_hex": "f62af2887f3b13687a9a59a06b415a2e76312abeebf2006a43bfd8aace3505e1",
+      "pk_sha256_hex": "86d26354e9fb719bdb1ff8160d9171c55652a822dd43a9a409e9d603b8952e72",
+      "sk_sha256_hex": "d15546becb01a4bf5b766752c72812aa9605d735a3ac46cb8f995b113295fade"
+    },
+    {
+      "tcId": 67,
+      "seed_hex": "81e823a648285268b22e3ea9d99dc937df52b0f471cb04e248c139e30b3ad1c7",
+      "pk_sha256_hex": "e57c06bca317ca322854749c1e928349f07daccafe04aa94d704c54d487870ee",
+      "sk_sha256_hex": "87f36c30d560cc116621ca347db039afb4bb5bf495fc2eb35c211e0c58f79ff5"
+    },
+    {
+      "tcId": 68,
+      "seed_hex": "33f57343bb32122098ef67a67c6044770f55fa1d2ea3415c3968a5c6f9dc424a",
+      "pk_sha256_hex": "c26bcccfd82f02345d4581b1cd456af510ade0ebfb38fd2d2f2e2c21106de6aa",
+      "sk_sha256_hex": "91456ff159718f62f36790bfb1f99ad0f916cbb2b6d454a499586a8db0d55843"
+    },
+    {
+      "tcId": 69,
+      "seed_hex": "af6785ddccb955bfbbc7351b2ad180f8a2a245d8148e392aa225ca58a5f867e4",
+      "pk_sha256_hex": "26f8cf07ba53c836617c6d836a626cb35b3d8d86a90bacd85dd858223096e43e",
+      "sk_sha256_hex": "cdb215c8b43630d9df6eece39a467fee52f89ce32b533f39e8f120a12131e1cb"
+    },
+    {
+      "tcId": 70,
+      "seed_hex": "0c4e1943e92b249c8d7b7f0c31aa977cdd65e9711f0526f0f956d840539942b1",
+      "pk_sha256_hex": "d39cd2ada971a0f700850b730728c744978bb625d954802cfb1b83520e9f3995",
+      "sk_sha256_hex": "463903b480c038a866d554290ffa1f5531cce7259f00cb815ce04d660b37a2ce"
+    },
+    {
+      "tcId": 71,
+      "seed_hex": "a5c5581003e53ca0ae73b94d5f4b572aca1b170f266c30c262513a206c0c17d6",
+      "pk_sha256_hex": "48643f62c0dadaa534cf63cdd9249b64ffc3e36e864c5293827fbe71a076fef6",
+      "sk_sha256_hex": "52fe47bacfa4ab8640c1b3b10ae5a6a8c5d55d1233a41d7ef51b86c24f8955ec"
+    },
+    {
+      "tcId": 72,
+      "seed_hex": "776eb44945408f5b16b105bf73f7ee8bbb9c4e77757d50add4d00d1f1b933a96",
+      "pk_sha256_hex": "2cc4af889dbe844a099aacdfc9dfc1fb66c12f4b270409f7c0707a981872c373",
+      "sk_sha256_hex": "7d9a240514893de4651e3c9d1e38666cc000de2c57826e0643358e188de53a0b"
+    },
+    {
+      "tcId": 73,
+      "seed_hex": "a85a372469109b0e618c641cc590e61fddd6c4c0d6096372144662c261fcf9b6",
+      "pk_sha256_hex": "2ae0a896774d3ee8144153b84317c3b9bd60e0822f1371f8dd8f2069445c43fe",
+      "sk_sha256_hex": "7e43de3ea2d82a1fdd978bf86dff3b161dbce4aac209fbffe843f1cc9caa76ab"
+    },
+    {
+      "tcId": 74,
+      "seed_hex": "1fc6243dbb7681de0f153a797be9765628ee2d750975d0c83d1ba14aea956f3d",
+      "pk_sha256_hex": "6a563fa3e6f21359f7969ab1165b8d654ceebb20251e2fd6d0ee492a0d278d89",
+      "sk_sha256_hex": "4a39d1c18e15974c8fb75b662b7a34f9efb873b5c0b4f23065df8f2b8b746478"
+    },
+    {
+      "tcId": 75,
+      "seed_hex": "cee17c7f75b2bb40165d89604830737a831146c179c798edb30b248581e9fb72",
+      "pk_sha256_hex": "49b56c89ba1b34371ff61b3b318d289327a8f0579a41fcf18fb5715b5d8da59e",
+      "sk_sha256_hex": "38eb8afa54fa489e3f3f2e8526f10158d8e48c55f04a06ae37bf71628133f743"
+    }
+  ]
+}

@@ -1,0 +1,40 @@
+{
+  "name": "@manatee/core",
+  "version": "0.1.0",
+  "description": "Deterministic key derivation and data encodings for Manatee Wallet (spec/formats.md, draft v1)",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./testing": "./testing/soft-authenticator.ts"
+  },
+  "files": [
+    "src",
+    "testing",
+    "API.md"
+  ],
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.node.json",
+    "vectors": "node scripts/generate-vectors.ts"
+  },
+  "dependencies": {
+    "@noble/curves": "2.4.0",
+    "@noble/hashes": "2.4.0",
+    "@noble/post-quantum": "0.7.1",
+    "@scure/base": "2.4.0",
+    "@scure/bip39": "2.4.0"
+  },
+  "devDependencies": {
+    "@stellar/stellar-base": "15.0.0",
+    "@stellar/stellar-sdk": "17.4.0",
+    "@types/node": "22.20.5",
+    "typescript": "7.0.2",
+    "vitest": "5.1.1"
+  }
+}
