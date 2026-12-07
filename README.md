@@ -1,0 +1,114 @@
+# Manatee Wallet
+
+A passkey-only smart-account wallet for the Stellar network.
+
+- Your XLM lives in a Soroban smart account (a `C...` address). Every payment is confirmed with a passkey.
+- P-256 passkeys, or native ML-DSA passkeys where the password manager supports them (1Password today). Post-quantum protection with ML-DSA can be added to a P-256 passkey.
+- No second wallet to connect. A small built-in fee account pays the network fees.
+- A 24-word recovery code that works without the website, through an open-source recovery tool.
+- Static front end, no backend.
+
+## Status
+
+Early development. The contracts are on testnet ([addresses](contracts/deployments/testnet.json)); nothing is on mainnet. Do not use it with real funds.
+
+Everything below runs today on a local network and on testnet: creating a wallet, paying, adding and removing passkeys, adding a passkey from another device, native ML-DSA passkeys, post-quantum protection, replacing the recovery code, and recovering from the 24 words alone.
+
+| Directory | What is there |
+|---|---|
+| [spec](spec) | Data formats, key derivation and test vectors, for anyone who wants to implement recovery independently |
+| [contracts](contracts) | The smart account and the five small contracts around it, with scripts to deploy them, keep them alive and run a local network |
+| [packages/core](packages/core) | What the wallet and the recovery tool share and that needs no network: derivation, encodings, signing |
+| [packages/chain](packages/chain) | What they share that talks to the network: RPC, transactions, the fee account |
+| [app](app) | The wallet's web app, in English and Chinese |
+| [recovery](recovery) | The recovery tool: one HTML file that works from disk |
+| [site](site) | The landing page |
+
+## Run it locally
+
+You need Rust with the `wasm32v1-none` target, the [Stellar CLI](https://developers.stellar.org/docs/tools/cli), Node 22 or later, and Docker.
+
+```
+# The contracts, and a local network with them on it (http://localhost:8121)
+cd contracts
+make test
+make local
+
+# The packages
+(cd packages/core && npm install && npm test)
+(cd packages/chain && npm install && npm test && npm run test:e2e)
+
+# The wallet, with a mock wallet behind the screens
+cd app && npm install && npm run dev
+
+# The wallet for real, against the local network
+VITE_WALLET=real VITE_NETWORK=local npm run dev
+```
+
+With the real wallet, open `http://localhost:5173` in a browser whose password manager supports the WebAuthn PRF extension (iCloud Keychain or 1Password), create a wallet, and when it shows its fee account address send it XLM from the local faucet:
+
+```
+contracts/scripts/local-network.sh fund G...
+```
+
+To use testnet instead of the local network, run `VITE_WALLET=real VITE_NETWORK=testnet npm run dev` and fund the fee account from `https://friendbot.stellar.org?addr=G...`. A wallet made this way keeps its passkey under `localhost` and opens only on that machine.
+
+The recovery tool is built with `npm run build` in `recovery/`, which writes `dist/manatee-recovery.html` and its SHA-256.
+
+## Deploy the contracts
+
+The contracts have no administrator. The account that deploys them only pays: it gets no power over them. Use a separate account for each network, and keep the mainnet one offline.
+
+**1. Add the paying account to the Stellar CLI, once.** From a 24-word recovery phrase, kept in the macOS Keychain:
+
+```
+stellar keys add manatee-testnet --secure-store
+stellar keys address manatee-testnet
+```
+
+The first command asks for the words; they do not end up in your shell history. If the phrase's account is not the first one, add `--hd-path <n>`. For mainnet, a Ledger is better: `stellar keys add manatee-mainnet --ledger`.
+
+**2. Deploy.** From a clean checkout (the script refuses uncommitted changes under `contracts/`):
+
+```
+cd contracts
+scripts/deploy.sh testnet --source manatee-testnet
+```
+
+It builds the contracts and shows where each one will be and whether it is already there. You type the network's name to confirm. Then it:
+
+- funds a new testnet account from the faucet;
+- deploys what is missing and reads every contract's code back;
+- writes `contracts/deployments/testnet.json`;
+- extends every contract's lifetime as far as the network allows.
+
+On testnet it takes a few minutes and costs only test XLM. On mainnet it costs about 150 XLM at the rent of December 2026.
+
+**3. Point the wallet at the new addresses**, if they changed: the network settings in `app/src/config/networks.ts` and `recovery/src/networks.ts`, and section 12 of `spec/formats.md`. A test in the app compares its testnet settings with `contracts/deployments/testnet.json`.
+
+**After a testnet reset**, run step 2 again with the same account. The addresses depend only on the account and a fixed salt per contract, so everything comes back at the same addresses and step 3 is not needed. **To deploy new contract code**, add `--generation 2` (then 3, and so on): new code gets new addresses, and step 3 is needed.
+
+**Keep them alive.** Nothing extends the contracts' lifetimes by itself, and every wallet stops working once the shared code is archived. Check every day, and extend every month or two, with any funded account:
+
+```
+scripts/renew.sh testnet --check --days 60
+scripts/renew.sh testnet --source manatee-testnet
+```
+
+`contracts/README.md` has the details, including what keeping them alive costs.
+
+## Build for hosting
+
+The testnet wallet is a static site for `https://testnet.manateewallet.com`. Passkeys are bound to that address, so it only works when served from there.
+
+```
+cd packages/core && npm ci && cd ../chain && npm ci && cd ../../app && npm ci && npm run build:testnet
+```
+
+The output is `app/dist`, with its `_headers` and `_redirects` for Cloudflare Pages. A production build must name its wallet and network: a plain `npm run build` fails on purpose.
+
+The landing page is built with `npm run build` in `site/`, into `site/dist`.
+
+## License
+
+[MIT](LICENSE)
