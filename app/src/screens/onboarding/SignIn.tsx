@@ -62,7 +62,7 @@ export function SignIn() {
       case 'key-unavailable':
         return m.signIn.keyUnavailableTitle;
       case 'unsupported':
-        return m.unsupported.title;
+        return m.signIn.unsupportedTitle;
     }
   }
 
@@ -238,7 +238,7 @@ export function SignIn() {
 
         {phase.kind === 'unsupported' && (
           <section>
-            <Title>{m.unsupported.title}</Title>
+            <Title>{m.signIn.unsupportedTitle}</Title>
             <p className="lead">{m.signIn.unsupportedLead}</p>
             <SupportedList />
           </section>

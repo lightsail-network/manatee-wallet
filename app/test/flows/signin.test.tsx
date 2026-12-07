@@ -96,11 +96,11 @@ describe('signing in', () => {
     expect(screen.getByText('If you did not remove it, sign in with another passkey and check your passkeys.')).toBeTruthy();
   });
 
-  it('stops on a browser without PRF', async () => {
+  it('stops on a browser or password manager without PRF', async () => {
     renderApp('/signin', { flags: { signIn: 'unsupported' } });
     await signIn();
-    await heading('This browser is not supported');
-    expect(screen.getByText('This browser cannot open your wallet. Your XLM is not affected.')).toBeTruthy();
+    await heading('The wallet cannot open here');
+    expect(screen.getByText('This browser or password manager cannot give the wallet what it needs. Your XLM is not affected.')).toBeTruthy();
   });
 
   it('moves the XLM out of a setup started on another device', async () => {

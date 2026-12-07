@@ -199,7 +199,8 @@ export const en = {
     keyUnavailableTitle: 'This passkey cannot sign in right now',
     keyUnavailableLead: 'It is still on your wallet. Try again later, or use another passkey.',
     removedWarn: 'If you did not remove it, sign in with another passkey and check your passkeys.',
-    unsupportedLead: 'This browser cannot open your wallet. Your XLM is not affected.',
+    unsupportedTitle: 'The wallet cannot open here',
+    unsupportedLead: 'This browser or password manager cannot give the wallet what it needs. Your XLM is not affected.',
   },
 
   join: {

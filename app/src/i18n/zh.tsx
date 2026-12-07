@@ -196,7 +196,8 @@ export const zh: Messages = {
     keyUnavailableTitle: '这个通行密钥暂时无法登录',
     keyUnavailableLead: '它仍在你的钱包中。请稍后再试，或换一个通行密钥。',
     removedWarn: '如果不是你移除的，请用其他通行密钥登录，检查通行密钥列表。',
-    unsupportedLead: '这个浏览器无法打开你的钱包。你的 XLM 不受影响。',
+    unsupportedTitle: '无法在这里打开钱包',
+    unsupportedLead: '这个浏览器或密码管理器给不了钱包需要的东西。你的 XLM 不受影响。',
   },
 
   join: {
