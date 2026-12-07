@@ -104,7 +104,7 @@ export const en = {
 
   recovery: {
     title: 'Save your recovery code',
-    lead: 'These 24 words are the only way back in if you lose every passkey. Manatee will never ask for them.',
+    lead: 'These 24 words are the only way back in if you lose every passkey. Do not share them with anyone: whoever has them can control your wallet.',
     show: 'Show the 24 words',
     noOneLooking: 'Make sure no one can see your screen',
     copyWords: 'Copy words',
