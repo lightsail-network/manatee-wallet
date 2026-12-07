@@ -125,6 +125,7 @@ export const en = {
   scan: {
     title: 'Point the camera at the QR code',
     noCamera: 'Could not open the camera',
+    stop: 'Stop camera',
   },
 
   activate: {

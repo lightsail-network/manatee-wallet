@@ -1,10 +1,11 @@
-import type { QrScanner, ScanPurpose, ScanSession } from './scanner';
+import type { QrScanner, ScanOptions, ScanPurpose, ScanSession } from './scanner';
 
 export interface MockScannerOptions {
   /**
-   * A scan the page starts by itself: 'wait' opens the overlay until it is
-   * cancelled or a tap scans instead (tests); 'skip' reads nothing and opens
-   * nothing (the development screen picker, whose states stay as they are).
+   * A scan the page starts by itself: 'wait' shows the camera (in the page's
+   * box or the overlay) until it is cancelled or a tap scans instead (tests);
+   * 'skip' reads nothing and shows nothing (the development screen picker,
+   * whose states stay as they are). A tapped scan reads the sample at once.
    */
   autoStart?: 'wait' | 'skip';
 }
@@ -35,19 +36,20 @@ export class MockScanner implements QrScanner {
     return () => this.listeners.delete(listener);
   }
 
-  async scan(purpose: ScanPurpose, options: { auto?: boolean } = {}): Promise<string | null> {
+  async scan(purpose: ScanPurpose, options: ScanOptions = {}): Promise<string | null> {
     this.current?.cancel();
     const auto = options.auto === true;
     this.started.push({ purpose, auto });
     if (!auto) return this.sample(purpose);
     if (this.options.autoStart === 'skip') return null;
-    // The camera overlay, open until cancelled.
+    // The camera, on until cancelled.
     return new Promise((resolve) => {
       const id = ++this.ids;
       this.set({
         id,
         purpose,
         problem: null,
+        inline: options.inline === true,
         attach: () => undefined,
         cancel: () => {
           if (this.current?.id === id) this.set(null);

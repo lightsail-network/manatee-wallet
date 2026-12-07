@@ -5,7 +5,7 @@ import { requestFitsQr } from '../../lib/addRequest';
 import { Address, BackLink, Bed, CopyButton, Dive, DoneMark, NetworkProblem, PasskeyPanel, QrCode, Screen, Title, WaitingPanel } from '../../design/components';
 import { useMessages } from '../../i18n';
 import { useWalletService, useWalletState } from '../../wallet/context';
-import { useAutoScan, useScanner } from '../../device/scanner';
+import { ScanBox, useAutoScan, useScanner } from '../../device/scanner';
 import type { JoinResult, NewPasskeyType, PairingInfo } from '../../wallet/types';
 import { PATHS } from '../../app/paths';
 import { usePage } from '../../app/usePage';
@@ -49,7 +49,7 @@ export function Join() {
   }
 
   async function scan(auto = false): Promise<PairingInfo | null> {
-    const text = await scanner.scan('pairing-code', { auto });
+    const text = await scanner.scan('pairing-code', { auto, inline: true });
     if (!text) return null;
     setCode(text);
     return read(text);
@@ -118,9 +118,7 @@ export function Join() {
             <p className="steps">{m.common.stepOf(1, 3)}</p>
             <Title>{m.join.title}</Title>
             <p className="lead">{m.join.lead}</p>
-            <button className="scanner" type="button" onClick={() => void scan()}>
-              <p>{m.join.scanner}</p>
-            </button>
+            <ScanBox purpose="pairing-code" hint={m.join.scanner} onStart={() => void scan()} />
             <p className="or">{m.common.or}</p>
             <div className="field">
               <label htmlFor="code">{m.join.pasteLabel}</label>

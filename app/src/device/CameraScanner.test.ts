@@ -40,6 +40,16 @@ describe('the camera scanner', () => {
     expect(scanner.session()).toBeNull();
   });
 
+  it('keeps a scan shown in the page marked inline, also when there is no camera', async () => {
+    const scanner = new CameraScanner({ getUserMedia: () => Promise.reject(new DOMException('denied', 'NotAllowedError')), decoder: async () => async () => null });
+    const scanning = scanner.scan('pairing-code', { inline: true });
+    expect(scanner.session()?.inline).toBe(true);
+    await settle();
+    expect(scanner.session()).toMatchObject({ inline: true, problem: 'camera' });
+    scanner.session()?.cancel();
+    expect(await scanning).toBeNull();
+  });
+
   it('stops the camera when cancelled, also if it opens only afterwards', async () => {
     const { stream, track } = fakeStream();
     let open: (s: MediaStream) => void = () => undefined;

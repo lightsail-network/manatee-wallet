@@ -5,7 +5,7 @@ import { checkPasskeyName } from '../../lib/names';
 import { BackLink, Bed, Checklist, CopyButton, Dive, DoneMark, NetworkProblem, PasskeyPanel, QrCode, Screen, stepStates, Title } from '../../design/components';
 import { useMessages, type Messages } from '../../i18n';
 import { useWalletService } from '../../wallet/context';
-import { useAutoScan, useScanner } from '../../device/scanner';
+import { ScanBox, useAutoScan, useScanner } from '../../device/scanner';
 import type { AddRequestCheck, AddStep, RequestCheckItem } from '../../wallet/types';
 import { PATHS } from '../../app/paths';
 import { isNetworkUnavailable } from '../../wallet/errors';
@@ -98,7 +98,7 @@ export function PairDevice() {
   }
 
   async function scan(thenConfirm = false, auto = false) {
-    const text = await scanner.scan('add-request', { auto });
+    const text = await scanner.scan('add-request', { auto, inline: true });
     if (!text) return;
     setRequest(text);
     const result = await check(text);
@@ -178,9 +178,7 @@ export function PairDevice() {
             <p className="steps">{m.common.stepOf(2, 3)}</p>
             <Title>{m.pair.scanTitle}</Title>
             <p className="lead">{m.pair.scanLead}</p>
-            <button className="scanner" type="button" onClick={() => void scan()}>
-              <p>{m.pair.scanner}</p>
-            </button>
+            <ScanBox purpose="add-request" hint={m.pair.scanner} onStart={() => void scan()} />
             <p className="or">{m.common.or}</p>
             <div className="field">
               <label htmlFor="req">{m.pair.pasteLabel}</label>

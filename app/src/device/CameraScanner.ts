@@ -3,7 +3,7 @@
 // nothing comes from another origin. The camera stops as soon as a code is
 // read, the scan is cancelled, or the screen that asked is left.
 
-import type { QrScanner, ScanPurpose, ScanSession } from './scanner';
+import type { QrScanner, ScanOptions, ScanPurpose, ScanSession } from './scanner';
 
 /** Finds the text of a QR code in the current video frame, or null. */
 type FrameDecoder = (video: HTMLVideoElement) => Promise<string | null>;
@@ -71,7 +71,7 @@ export class CameraScanner implements QrScanner {
     return () => this.listeners.delete(listener);
   }
 
-  scan(purpose: ScanPurpose): Promise<string | null> {
+  scan(purpose: ScanPurpose, options: ScanOptions = {}): Promise<string | null> {
     this.current?.cancel();
     const id = ++this.scans;
     return new Promise<string | null>((resolve) => {
@@ -92,6 +92,7 @@ export class CameraScanner implements QrScanner {
         id,
         purpose,
         problem: null,
+        inline: options.inline === true,
         attach: (element) => {
           video = element;
           if (element && stream) void start();

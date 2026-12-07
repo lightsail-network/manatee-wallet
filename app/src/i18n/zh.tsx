@@ -122,6 +122,7 @@ export const zh: Messages = {
   scan: {
     title: '把摄像头对准二维码',
     noCamera: '无法打开摄像头',
+    stop: '关闭摄像头',
   },
 
   activate: {
