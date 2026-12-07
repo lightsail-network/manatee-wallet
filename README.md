@@ -108,7 +108,14 @@ npx wrangler deploy --config app/wrangler.testnet.jsonc
 
 The script installs, runs the unit tests and builds into `app/dist`, with its `_headers` and `_redirects`. Workers Builds runs the same two commands on every push to `main`. The Worker has no `workers.dev` address; `testnet.manateewallet.com` is added to it as a custom domain. A production build must name its wallet and network: a plain `npm run build` fails on purpose.
 
-The landing page is built with `npm run build` in `site/`, into `site/dist`.
+**Landing page.** Worker `manatee-wallet-site`, custom domain `manateewallet.com` (and `www.manateewallet.com` if wanted), set in the dashboard.
+
+```
+bash site/scripts/build-for-cloudflare.sh
+npx wrangler deploy --config site/wrangler.jsonc
+```
+
+The script runs the site's tests and builds into `site/dist`; the site has no npm dependencies. A missing path gets `404.html` with status 404.
 
 ## License
 

@@ -1,4 +1,4 @@
-# Cloudflare Pages headers for manateewallet.com (the landing page).
+# Cloudflare Workers static-asset headers for manateewallet.com (the landing page).
 # The Content-Security-Policy is the page's meta tag plus frame-ancestors,
 # which only a header can carry; check-headers.mjs keeps them in step.
 # This site never uses passkeys: Permissions-Policy turns WebAuthn off.
