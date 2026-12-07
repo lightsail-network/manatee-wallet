@@ -99,23 +99,32 @@ scripts/renew.sh testnet --source manatee-testnet
 
 ## Build for hosting
 
-The testnet wallet is a static site on Cloudflare Workers at `https://testnet.manateewallet.com`. Passkeys are bound to that address, so it only works when served from there.
+Each site is static assets on its own Cloudflare Worker, with no `workers.dev` address; the custom domain is added in the dashboard. The wallets' passkeys are bound to their domain, so each works only when served from there. A production wallet build must name its wallet and network: a plain `npm run build` fails on purpose.
+
+**Testnet wallet.** Worker `manatee-wallet-testnet`, custom domain `testnet.manateewallet.com`, deployed on every push to `main`.
 
 ```
 bash app/scripts/build-for-cloudflare.sh testnet
 npx wrangler deploy --config app/wrangler.testnet.jsonc
 ```
 
-The script installs, runs the unit tests and builds into `app/dist`, with its `_headers` and `_redirects`. Workers Builds runs the same two commands on every push to `main`. The Worker has no `workers.dev` address; `testnet.manateewallet.com` is added to it as a custom domain. A production build must name its wallet and network: a plain `npm run build` fails on purpose.
+**Mainnet wallet.** Worker `manatee-wallet`, custom domain `app.manateewallet.com`. It deploys from the `prod` branch only: a release is `git push origin main:prod`, a fast-forward of `main`.
 
-**Landing page.** Worker `manatee-wallet-site`, custom domain `manateewallet.com` (and `www.manateewallet.com` if wanted), set in the dashboard.
+```
+bash app/scripts/build-for-cloudflare.sh mainnet
+npx wrangler deploy --config app/wrangler.mainnet.jsonc
+```
+
+The wallet script installs, runs the unit tests and builds into `app/dist`, with its `_headers` and `_redirects`.
+
+**Landing page.** Worker `manatee-wallet-site`, custom domain `manateewallet.com` (and `www.manateewallet.com` if wanted), deployed on every push to `main`.
 
 ```
 bash site/scripts/build-for-cloudflare.sh
 npx wrangler deploy --config site/wrangler.jsonc
 ```
 
-The script runs the site's tests and builds into `site/dist`; the site has no npm dependencies. A missing path gets `404.html` with status 404.
+The site script runs the site's tests and builds into `site/dist`; the site has no npm dependencies. A missing path gets `404.html` with status 404.
 
 ## License
 
