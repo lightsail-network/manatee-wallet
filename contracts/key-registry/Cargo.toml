@@ -1,0 +1,19 @@
+[package]
+name = "manatee-key-registry"
+description = "Stores public keys under their SHA-256 hash, so a device that knows only the hash can fetch the key"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = "=30.0.0"
+
+[dev-dependencies]
+soroban-sdk = { version = "=30.0.0", features = ["testutils"] }
+sha2 = "0.10"
