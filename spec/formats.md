@@ -288,16 +288,16 @@ None of the three needs anyone's authorisation: for the index and the deployer t
 | Contract | Mainnet | Testnet | Wasm hash |
 |---|---|---|---|
 | P-256 verifier | `CB7HENHJ7NF34I5FFXQK7D5I3WWQRGB5O5XO77D3NXMT7LM7LOKRQ5YR` | `CCEZKI36QYEIMICPD25KOMEEUSSBAKKGOWBMIFPJR5T7N2SEMKJWVSP6` | `e63a030d0f1a1481e36059a4837c433083b33e704c1f9625b7314795b6d72b76` |
-| ML-DSA verifier | not deployed | `CANJ3PIMAOBUEIJRQN7FZ2MHUISKQH7PDXHU4L5HLRMK6HSUSFTB6J43` | `041be009d865a6e1358c3b59d48e50348e6684d514b9e60aef4a544101c5249b` |
-| Recovery index | not deployed | `CDCA74NISUZGOOJVJFCCPZKHYIJIBLEPCPR47L65TCVY7FP3IWPSPHTV` | `67a29563e56277be70d9ed7244854c6468f4cfe45758cc11a7732def010653ed` |
-| Deployer | not deployed | `CBHLYH5P7KHG5JON6ZH7GBYKAZADYYNXMRJTO4REZG52B2KQVFWQVH7F` | `29b5da8ca0c9c714551b87eb9999c1994581cccaa5cd93296c44bd72f751d849` |
-| ML-DSA passkey verifier | not deployed | `CAP46I65PW7MTSFCKQ2XEJ6OICNLNENVUT4MVYBK7PXAW3S7FYHVIKL5` | `92e0f73bbfbeda176b1761546bf7445d4db0074576007a8fd2f69adf33f94fe7` |
-| Key registry | not deployed | `CC4FRXNJVANG545E5PH7SACIT6R2EPLGH645GBBDC6X72YVEBLZ3UPIZ` | `c162832ee95b96883cada58c791570832b1182e3c8f77a47bddd768a75d0d675` |
-| Account code | not uploaded | uploaded | `6281ecdb2805f07891e261190609dc3768660a9eda4c6d7cf5518d4545ef7646` |
+| ML-DSA verifier | `CA53SESKTNBJ67RVSGGSJNMOBY6NEC76UNGY24QTVDNTBBFCEN6ANNGW` | `CANJ3PIMAOBUEIJRQN7FZ2MHUISKQH7PDXHU4L5HLRMK6HSUSFTB6J43` | `041be009d865a6e1358c3b59d48e50348e6684d514b9e60aef4a544101c5249b` |
+| Recovery index | `CCX4GI3XCJK6MR75N7HD457WFAOYGQMCJRMB7UAAJAB4J43GEQ7DUMXV` | `CDCA74NISUZGOOJVJFCCPZKHYIJIBLEPCPR47L65TCVY7FP3IWPSPHTV` | `67a29563e56277be70d9ed7244854c6468f4cfe45758cc11a7732def010653ed` |
+| Deployer | `CDRZZ3Y5QBMIQ73FBYW6KDWDNDR2LHBGFHTGSEVH5LT4GG4EG4GFMRHS` | `CBHLYH5P7KHG5JON6ZH7GBYKAZADYYNXMRJTO4REZG52B2KQVFWQVH7F` | `29b5da8ca0c9c714551b87eb9999c1994581cccaa5cd93296c44bd72f751d849` |
+| ML-DSA passkey verifier | `CCO6JMCVONWS75KUR7YMPXR6E2FTJ6U3K6ZPYHSFTKO3YXWLNQTCEAHO` | `CAP46I65PW7MTSFCKQ2XEJ6OICNLNENVUT4MVYBK7PXAW3S7FYHVIKL5` | `92e0f73bbfbeda176b1761546bf7445d4db0074576007a8fd2f69adf33f94fe7` |
+| Key registry | `CAHBONSOCIRHQQIUNXOSBUEKDSF555ZJKYUHBVDA65XOBSJHXXSYACH7` | `CC4FRXNJVANG545E5PH7SACIT6R2EPLGH645GBBDC6X72YVEBLZ3UPIZ` | `c162832ee95b96883cada58c791570832b1182e3c8f77a47bddd768a75d0d675` |
+| Account code | uploaded | uploaded | `6281ecdb2805f07891e261190609dc3768660a9eda4c6d7cf5518d4545ef7646` |
 
 On mainnet the P-256 verifier is the instance OpenZeppelin deployed. On testnet it is our own copy of the same code: testnet is reset now and then, and a copy of our own comes back with the rest. That code was checked on 2026-12-06: three functions (`verify`, `canonicalize_key`, `batch_canonicalize_key`) and no way to upgrade it.
 
-The testnet contracts were deployed on 2026-12-07, paid by `GDUHSM6A…4RSN`, generation 1; the record is `contracts/deployments/testnet.json`. Building the contracts in this repository gives the Wasm hashes in the table above. Their addresses follow from that account and a fixed salt per contract (`contracts/scripts/deploy.sh`), so after a testnet reset the same command brings them back at the same addresses.
+The mainnet contracts were deployed on 2026-12-07, paid by `GAYXVRJR…GBHK`, generation 1; the record is `contracts/deployments/mainnet.json`. The testnet contracts were deployed on 2026-12-07, paid by `GDUHSM6A…4RSN`, generation 1; the record is `contracts/deployments/testnet.json`. Building the contracts in this repository gives the Wasm hashes in the table above. Their addresses follow from that account and a fixed salt per contract (`contracts/scripts/deploy.sh`), so after a testnet reset the same command brings them back at the same addresses.
 
 **Keeping them alive**
 
