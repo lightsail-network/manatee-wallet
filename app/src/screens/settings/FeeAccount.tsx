@@ -1,5 +1,5 @@
 import { Link } from 'react-router';
-import { Address, BackLink, Bed, CopyButton, Dive, NetworkProblem, Screen, Title } from '../../design/components';
+import { Address, BackLink, Bed, CopyButton, Dive, NetworkProblem, QrCode, Screen, Title } from '../../design/components';
 import { useFormatXlm, useMessages } from '../../i18n';
 import { useSession } from '../../wallet/context';
 import { PATHS } from '../../app/paths';
@@ -46,7 +46,8 @@ export function FeeAccount() {
               </Link>
             </div>
             <p className="note addr-label">{m.feeAccount.address}</p>
-            <Address className="under-label" value={session.feeAccount} />
+            <QrCode className="qr fee-qr" value={session.feeAccount} />
+            <Address value={session.feeAccount} />
             <div className="acts under-addr">
               <CopyButton text={session.feeAccount} label={m.common.copyAddress} />
             </div>
