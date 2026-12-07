@@ -1,0 +1,214 @@
+{
+  "format": "manatee-wallet-test-vectors",
+  "format_version": 1,
+  "spec": "spec/formats.md, draft v1",
+  "generator": "packages/core/scripts/generate-vectors.ts",
+  "conventions": "Byte strings are lower-case hex without 0x, in fields ending in _hex. Text fields are the exact strings (non-ASCII written as JSON \\u escapes). Addresses are Stellar strkeys. Section numbers refer to spec/formats.md.",
+  "description": "Sections 1 and 2: recovery code normalisation, seed64 and the three keys derived from it. problems is checked in this order: word-count, unknown-words, then checksum only if both passed. unknown_word_positions count from 1.",
+  "cases": [
+    {
+      "comment": "All-zero entropy: the standard BIP-39 test mnemonic abandon x23 + art.",
+      "input": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art",
+      "normalised": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art",
+      "entropy_hex": "0000000000000000000000000000000000000000000000000000000000000000",
+      "seed64_hex": "408b285c123836004f4b8842c89324c1f01382450c0d439af345ba7fc49acf705489c6fc77dbd4e3dc1dd8cc6bc9f043db8ada1e243c4a0eafb290d399480840",
+      "recovery_signing_key": {
+        "info": "manatee-wallet/recovery/ml-dsa-87/v1",
+        "seed_hex": "43b5508a5aef904f5e44981e1cf311bfbdf4d9c33b9eb503114e7c29930de5cf",
+        "algorithm": "ML-DSA-87",
+        "public_key_hex": "7c9a0c8d96e8fcdde056fa323040c8c4ae5b50a5c0490424e99ff066910d3395e2de8e669645f5556bec9b36aae7aaf0b965aae1e6077226f63eb018c5a0b629d8f53eb20b79aeaf2ea85b0445f216725609e56f4b8c398af8c30443fc698cba4a117ad6da95030887bcc362324076c8382f064b71be04beaa7a224c325b5033e7833c5d52000a18aaa079694dfd9fa8e4e40f3949faaf5c3411ed9e12b6d3788650c165283f43b6d04029e96f0fe6ae684155647aeed79b875d07aadaea4efdf904c7fe784f23af4bf61d7a00e557dce11a167c71732b125c11e08ecbc8de654a9a50bc432ccc78edcc36a57f1a8c7838adb90ebe92bf88366e54921fc6e3aebfd9cb864a7a17de351475cd48aeaaa24f0b0029e589de6ce4ab74856b114fec5f18daba9f97c41c7861e5881f37272d71ff854526f8442a97ecd860ce46a8887c40e80b3739b5ca25ef76177012632686c4c2a86744dfa444df8f0826abae09a8359371c5f787c2b8ea4b112a1f2bb04db6c5eb9282b0b5a5fcb9c06a3220e946bf07410bc16c97f4c21e6777ead4d5229a9d8e6e01aed0e5fc5b508d3e31e8c57f29aab8932514ff7248d72c1c7dc2aab0b0c76c51f108c9d1094d0dd2c7cc9c0bc5bfad04a917fe93acce3741b2a5636f0666de9c9dcc16f902f8e88a93ffbec55b8663e52d30efce2c229010165b28dc8d1381d68bc53ef5f1cbc23482b65c732a956e1a74d40e23e093ffdc20dceac2f03fdaddb678552e5637261e1c1e5df5ea2e39d54061808cbcdb41fef6456c9d1b103cfbb665e6139d1cbf386ffb656a5a900886af943cac0133b84952c9335b00d02277878916892642f726a9164eadc7e198c6487503cf3d51667845d68e783f9c0f8d5cf8b3d2a0ea6eb371e91d2c533ddb6d2b1c13aaf638a68e9e16de3ec81bb7ec999533cc14fc663a0b79f44abf72f24be43cdf6cfb78691f10d9f3e8f5e3d46a5c56ed317876736dbba9840b917ea06635e5a404addf64689a477a3597c3b999254e5a46a09c251019325fa3c8ea0a1484545ce5e695e237bb16f078c51d0bfa35ace2a9db55258cfb4c58e99b75b5c1c586c459a8a967601c43225aa27769fe526be94158026c87816f9b2c17d2b019f555d810601a905f923830a9d9edb06c1d1193f536ae5bb77f0508b66d49a0a06ec337b8f6c7560ffe0d07e330c71600a74423fac4a1477cf7fd67320d40fbeec8afb75c8dfe8be438825102b11e5448deefe4b9c999b71f0d07b1a442b6671794801f990317f1e04539efd8890a2381fa8b43f953e8d6fc3ccfdd3546d8c3b1d369ff8801711e2f01037e5b3fc03b44df918e71faf61c302fc25edab2eb655f88a5a129670d66ad17806eef391af4c240bc0b152f1bd08e41bb171bcc6039d603eb3250a81f5ab8958caa6abd3c174d9da6c2728e9d31c61deb82a9a0de3d0265841e1f131a8de4cd955e410514587ebfa81115045573c2fe0783128494fdc8206ae56ab5afd84f039bc4d39d7c08ea2d3d686a0549d1daf1d264ee40dd9d8fe54553a5b909006d5c6c148f0512a4bfd9b3f4e646fa60cf9b3284396bd9c49ceff1a42434c73be8e5658bdfac36f51a36ca5ef344bc8b8bc053c172e4c16b6704b466726c7f6828910a639e1b0db048749991c7679902a9b0907531b7106bf78e9caaa7305ac3a692a2f193daf73376dfc900e33a468c4bc03ecd9e795edf131239967db211aeba0963a7f2cf4d049ea225f12189b2582b364d7d388e21126d9273bad2a7e1c570f1aca27fd09f1a544ce06b84502aecbda8d5985cea9890bd20a1f15615e4b93384ff73d38052f804a388c8565257a981dc393fcb271f97dc069d81d807da4516089003d34a039d260fe700b3805d5965682c0cb57e08716248f963203cfe398804a26013a225fe940f826dcc2869a8ab5be534920e160b87ac2b4d4816d41025d7781679f288e7d74af08eb321b0ec4bd97f01cc0adc142059e330c3b09162ab101e5757a10a85ced6fe2824c09f5277f057ddb6140c21c708af0cae5fdff19dc37cbb03c0dd8b8ea0a7d4fa0facc769988726199a53537cff3c6807c3643ac2d024c0c2b47abe2f821b7714e5d7be538e8c32bd7e99d18edd4002037406fe107d026495ac8b0e10653579a39895884d853138f1552a00e93cef0081eb10f66c485cbfd1cfcbcd8637dd13710f672a1045ecec32b9faca8238b2d4cd60ab55d2e8166d845777fa89f14b15b3549a9e59233571cf15fc09eae0621dbf341abb6e8c34a47d39334441f8f343aa7b4b35835c10ad923859eb236e5e3cbee2cacd6fd6a3afb4529a4a093f71a99fb97aa7b5f8dfd033b62d3433e27e61eed9e6ebe98928673c36f092021f8f23e903619ccbb37f7fcfc32f0541d727a5d89d99e740e7ddd9f2556c00aa86d7d20a546b1e720737aa173282bfb20602df849b899bfc3eeb6564fd4e4cf39eb7e035ede94fca41ce8e0693b0e1e73ff23ba783c743dfdea1bf47cdd2950c5c658dcae6956903ebfe26f1e9f583b4a3682b27c1c27cf5d7609e638fb74c2dd6f3563b259f30e039a01b5b11f4d505ed7f84a9d2d517d8dbf0a09f1b19280555aa736cbb4dc3db40b01ef1e20e732e3c7968995179cfce03516693e745af8e5c5cae9c0eca082e36e532273d047e6c431f908497473ca3e10ce9a3e1014fe785b3fb85eba719aa093f6c7bb26003ddc209123098d2115af4089b27cd4e5e4fd65315d958642c3ddebcef03ab3b9335b80ebbdbb65084c691ce74338c98dc7c65e955cd3e9cb50012333dca9186a5e490ba62bb2689ca021c581129b0448d9ca6e0b3dd76d5b56ee4d68726a784201a52c29434096787d0d6ed391930a57bf9837eb5d6e374930c564a819d4ac4ba58b48f00ca9f60138b07114c6649a1097cc914c090fc4dd672109d4e7e308cf9e23c0d4c9c5e3f1cd0603d96127a1398cce985455d24962758e496c1b3f7397a261c6eb84a13081295eca81edf2fdd94642bb0c2338656cb73862c01012f90b72790556d2ae8cd4a5e050dede6dde6ce1b050edc27f2b8e5c3e43805c8582b4bcf27d2bd2b982449de5a30c2ca0cdeb2bd585fbed4205ef0221c7565f667f390682ef76458277af761af99cbc9e0a178b4275a67c6a83b8cf78d23a1976daca3a07e4d23a0afd1eda4600e1142f050ac6e949c20f1ccac8234fbd074b0ec639cd29349fda191d666a1d7b009217ea2268a6bba592583823ab66e5af6eb6c044f26d6706c4c69d766343b5c91cbfb91e5f9eb768d553147c6d6cd4e9cf23961009d201453382850148ce4f3335e52c71933b410a2b1ccaf456e8d01313dfd68fe24ba652a302b38a03cf0f0252ae8b1196f2f3aa2cfffc4728325c6e5cb2c3aed1dbe2f1c5ebef487a15b9a4481548481798ef7954d811346e4684936c04bef790b8cb9f9330e46af594d66a756db5d2783292a707bc86f1a2ae0104dc486fbe4c355943fa4fde21a9e60eddbd89030b24e5d65601dd499e51e7d95373a47fa1703b2076ac59241c73614fd3a10e2c522da042a8cef8837642542f46423cc721ebf1ad11fa6d2087333fd88760c569adc7c8c6191dd603febb7eadfe3cd5919b07f8aa6594988635179a0d8e407419bc36906a6b279aed8066f7f83",
+        "public_key_sha256_hex": "d5739422107443debff0801d190d6e10136f28f6edc0be564040a3e644b60b12",
+        "secret_key_sha256_hex": "1a568bebd4e01442d64339ead0e61abffe8e179931be227e8605eab0ad436ce3"
+      },
+      "lookup_key": {
+        "info": "manatee-wallet/recovery/index-ed25519/v1",
+        "seed_hex": "47838ce7f2205bd5c091e9f323de53a81484b41c58bb7f335e5687b2d79c201d",
+        "public_key_hex": "aaf119da9eeb007f260adfc6a3594f748e7389c0520bf276bf0d57c90a7a5fa1"
+      },
+      "backup_fee_signer": {
+        "info": "manatee-wallet/recovery/fee-signer-ed25519/v1",
+        "seed_hex": "235f12ec4f0f406bb766100ba0828cc1e9e9c139ff73ec58512dadf280cad733",
+        "public_key_hex": "6f95d39d34d62a44d23ffcfa5c5acc71114efc61a82a007f9a21aa69eb51d336",
+        "address": "GBXZLU45GTLCURGSH76PUXC2ZRYRCTX4MGUCUAD7TIQ2U2PLKHJTMXPB"
+      },
+      "recovery_key_data": {
+        "comment": "Section 5, raw ML-DSA key, role recovery. fee_account_public_key is an input (the fee key of passkey case 1).",
+        "fee_account_public_key_hex": "3eaa1bc330d91f15b336ac491ff3dd1b7bedc4996277e7307db4f3777998798f",
+        "key_data_hex": "d5739422107443debff0801d190d6e10136f28f6edc0be564040a3e644b60b120157016f95d39d34d62a44d23ffcfa5c5acc71114efc61a82a007f9a21aa69eb51d3363eaa1bc330d91f15b336ac491ff3dd1b7bedc4996277e7307db4f3777998798f"
+      }
+    },
+    {
+      "comment": "Entropy 7f x32 (standard BIP-39 vector). Mixed case, leading/trailing and repeated white space, tab, newline, U+3000 IDEOGRAPHIC SPACE, U+00A0 NO-BREAK SPACE.",
+      "input": "  Legal\u3000WINNER thank\tyear  wave\nSausage worth useful\u3000\u3000legal winner THANK year wave sausage\u00a0worth useful legal winner thank year wave sausage worth Title \n",
+      "normalised": "legal winner thank year wave sausage worth useful legal winner thank year wave sausage worth useful legal winner thank year wave sausage worth title",
+      "entropy_hex": "7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f",
+      "seed64_hex": "761914478ebf6fe16185749372e91549361af22b386de46322cf8b1ba7e92e80c4af05196f742be1e63aab603899842ddadf4e7248d8e43870a4b6ff9bf16324",
+      "recovery_signing_key": {
+        "info": "manatee-wallet/recovery/ml-dsa-87/v1",
+        "seed_hex": "ddb6a314f2334d203c335f7d368a99db787a9a9cb17a47554079b42a9e535b82",
+        "algorithm": "ML-DSA-87",
+        "public_key_hex": "95bcd12ffa3930e0ef7b146d30969cf63fe2ab58f4afcc5067959b1a2e2a093e5c25e97bacf7bf18f4a02631b9113a5aa34462f959ece4ba9ca952cb3f5db0f81be0f39f00695820ec4c9987cb86874516d579a4d061a0dddeac1fac28eebb352e7d30d56e27efeab5b11769f10771190b8b6b9b37a1de2d09f6cf5a2e3bedd5a0415566e4df0498499cd7c57fb89f3da0fa8ce4756e02dbb23dda5848e79c26be49e8d02e20958e2ad2e8298a3b87adc4773ddc7fd9aa28ad8fd616a87984d50295aab010825ab0fa5976e2e73fb121b809c4ae5d69467c1ff6b6bb743e7b8034972d2b0da62fce57eb2e978747fc291f4f7ea5a1c3b0954d5b2fbde512a457f28cdec8cc44408d884eaf75b66e2f03c31d95dc9b8e606030cc67dbb40be323c5577ccc0b9c0ecbc1f11a0596465d5083d1b5e7da29a207652253cf805e41517a5d0c997b3c30020c063d786ed2f7cf16b824b77a408b817887497e52b23ebdd933df6707e52958a735d4382afaee960867b4b045365ebe80bf1ba793d6eb33fc9b3c0857629285739ba0eb5e252194893a6c280bfb00283b45511b5eb343176838d73105225883cefd0c60a6a5221be9bc7bd96333c389f5718328ad3a955883b09c4d08dce003965ab7e4b3839e273f3005bbd4a4788f3e6abee896b1eaad1b11d9e6c24e88ed882ffeaa35f3d208865fc72904209c47cd59cb92b90af7f5a97ef4eba336d3e7e62ace7e10940d8b8e7d943fe942501f5fc8d2bb6e72ee7d4511aca5e7827a2d10f2b55c49e7e3421b9dc0a1c0f29ff444d25b0240c43cdb66addf3997ce9ec8d5dae74e33f450484b7f55dabda0e1cd35fd26da0e569349619bc51e37429fbde6be6f6935acca6ee487c8ef1b964d737a61d32c9ee223b5a218daa033ca60c0e388f9db96aba6abb86e5b9dd159ba42a5525163450e19391e763717063c7d90ce19ed4f4de1e445a3192e15b371748754e7f33a466b52c5a26cd393b7ecb76f0d66f4dd2c28911b217d6208c78420c0b34e2d5fd6ba8946fbd422930728924ecb0be9adb630ae0fb3bd3fa17ac089e4b717a178cd12aba1c568d01ec2010f968883f58efa32dc17fc6e3c511f039f21f8693011b64a0f3d2633661e5a064b086afb1fcd74663174a832ecdb588f04cddce6fe1f7758b26c40c4f559e6e72da13689a70dd7bebacee824d41776f584bdac053eecaf20b6d7be918d8a8902f936e123f4073ff13b653db82adaf53bdb427be252e797fabb07981d9a335f5719e149acaf55b44dd9e7fb3e16eeb0a6b85da17b0661e23b9f1f58124b3a75b3a3cbebc476b328b3e7562f2d35b9e0268815035fe61fd04cad4cc4c1be27503c653d6272d3519d54be5d1949b8ab5c1285d1bd47b2048f9e664f6e7754cf7f23ae15b2ac5e8a9450a1f1adbbdfd3c78dc1e2daf872d2149d6ae44138cf7cbf5e1ec499742f5a6cfbed06dda00ba40d4e8f7464c019fb2b1bf6b2c7b77518d1c27f21f50db9152f2c9b683c8dd8e084e7486fa80ec934dbf631375126508e219a997dbd6994aaa09009c17a81afffe70cea2cc2f840cc1b42435b95d42826c7e48d86bf93605619d65b284b8aa6449d6a1249cd9d8cf0f34567ff978f299f09e09b4f8c4c4d6b2fdc789a512467753d47b82ea06af1276630df5e68b35437d89bd4373550c6530f1a165eee479ae7e06d70a0292e13fe41fc40c262da14033fa0cf7908abe0c3972abe233184807e16db962f8a12d647f0704d3072e56512b9111a143bbd7891cd906d182f75425a1150d7ab3892f5de5c1865afaed5e3f48fd63e9e2662a06c9e289b0f1cbbbdb85e772c36e1f7b99d0e2c386c5ba1e76bf11f18c7bcb2c8b5e41284903eac12cd7e9619cccb867ca2fee37c968f9bfc833f91b3ccec236a02d6b20270603d12c97d2e05a42d84b3df6b8eddfd9aedda1dabd85f0d340e617f1cc71329844303c7e1edc4ccce165af62c44a9958102dd1c8f95731ef538c18171778408ff42e0a4b8a001b1ded304a5ff1e01ed0dc890b03d7764c02f6f079de1c7d353b93d0f2ea47c223e8ebd7793bc30b1b5dcd3681364fb0ab2a002bf1430148c85240640555b58f602c8f47a22058381228560b05261759464e6ace9654fd094bea22a25bca846bdfe59c75d3a785afd4365e49b2d79b7f3404dd4ed57568ad9223554c6dac768e24993510f247a16cd31ce95c84092a9ab92d60dbe5a0e0df2f3a1e64cda2ff1c6c75ba2aa7f7fc14bc30c1101501f34686f828b5e0912fb620a88d74ade8ad877f78f3bd61d7c88ccac313d26ceb1f632f449ac4b7d61986323057d090ca8f9a3e2809dbf986a34fa3038a89c2c94955619aee54c83682839941468e2fff77c27c3bf8efa0f5c564c7775194b1fccbc93e5ed4b3d4a089293a60911b712184030c1d6e237122bc7349a9d9730566c2e7f461a2bfd06a4087bc6b2124da9c18eb54a45645ded69e74535f8c9f7e8e966c8166463a4070633776c837305909b711502f699859872a5521636d0c0828ef7610df85c41065910a3fd8df0cfb19c8f05a857700909504daf0356737705120e9be1776934d92041f528ddcddc4ce66be0a0cbbfa31e2a241f5081e70fc9ea702e59ea6ea661d44db8bc13d6f3fdf762b13f7924b39cf8f1cd4b18305d214b41b6f88e9b048dd71e7898b5bad388002c2d673a7e0f5e209faf30789344a0f2c4f245f3bd1b003ff31d8e53fcdbde8d4331d1042b249b8565b002fcaf6dbd40a20cb101f5bf5c1cc206c92807756e74245d05aecc45bdd6ca175ed0bebeade64c081591abf37186dfbaf47b5600e15617e9410941a95851a4096fe5c2238f25bc3cb58cf9d073be9ab33d8f6afd5be73fa0e369caa93d73a105aed80d460ef883f54405066c2583e0948468665e971ff7c7066e0a2adfd93a3470e0c1b717ca5d4efabe88183b76b6dc634094bcd929ff1cb07df60e661f5c03b27ad91c3ad2de55f4e6b97bbd1966eaceeeaa72f56c8dbaf5c54ee3beec0c7ada9205e5c770860c26c499b94766e942fa184b084d7dba0b82ea3d470f07f1b62f7f306848a38f4c7bf5a22fbad7795c704852e89dd3907ba3d61a2310018af9d36f1c13b9e5d87fd3dfdd1664feb51889fa84d74b70b07cef4af809af3d1975a45bb6e940cc97a578ad577cb2c2becb78b47a41dba184103aebd34875f85d37e72585e3e0acc136bfbdb5346b549c66ee2a1236fed25b0f21b1e3a7dcaf3fe288e13f50cb6ceac41c543774baa22ce41a6903d6cf38f45dd5c50995c8b7473c1861fb904a511036fbbcbbfed4b4a831f091ea76c2b6223584b96790ac3d6ee67a0f12e39618b0345fc65e6b52ae6bf726bd4478a810c63601addaf1bd621075aac7419a2ea0586e03013373604b69bf027282632fa55fc8c6fd58231b250e68d96ce3370510659ccf8b74a3081ef85ed614562341f5677b93d735bc36611bca287d7ca018e16eb1347d923f0095df623377e2ab147d76b61b7558196e8a9f730fcbd8c3d84b530a27d3d899f0ddb33788f1184eecd22e502c2067366ca73678ce5e0b63bcf7aa4e65a7daa4cf63c7a4238ed43fb6bf18fd5649950c3153c92f9eb32c587c45fb392f44dd0e38a4d79e62a08ce607e931a9b78eb87380681fc018",
+        "public_key_sha256_hex": "25916608deb34262e17e2e6893b9200a4811009145701fa6a868499a7998459f",
+        "secret_key_sha256_hex": "0e715cb02adbff33ea2a100ccff69cd6867e3f2287a5a847f74e9fe8169b3b4d"
+      },
+      "lookup_key": {
+        "info": "manatee-wallet/recovery/index-ed25519/v1",
+        "seed_hex": "01171e06c1edea675331a7fb4b442743e3a882186b8a6275678a47e7c6ee3731",
+        "public_key_hex": "a7d0adf7a16c35948cea68d3234e21230b326ec120a6e4910123845b38093056"
+      },
+      "backup_fee_signer": {
+        "info": "manatee-wallet/recovery/fee-signer-ed25519/v1",
+        "seed_hex": "985470091fc84ec7b1f8a22cd2de93b5d0850c04bab5a5525f15fc694d550988",
+        "public_key_hex": "fd8ddfd6fd8e6f6dfcf83ffab4a8a7e0881e99dddf1f4148c8b6cd10c2538797",
+        "address": "GD6Y3X6W7WHG63P47A77VNFIU7QIQHUZ3XPR6QKIZC3M2EGCKODZP76C"
+      },
+      "recovery_key_data": {
+        "comment": "Section 5, raw ML-DSA key, role recovery. fee_account_public_key is an input (the fee key of passkey case 1).",
+        "fee_account_public_key_hex": "3eaa1bc330d91f15b336ac491ff3dd1b7bedc4996277e7307db4f3777998798f",
+        "key_data_hex": "25916608deb34262e17e2e6893b9200a4811009145701fa6a868499a7998459f015701fd8ddfd6fd8e6f6dfcf83ffab4a8a7e0881e99dddf1f4148c8b6cd10c25387973eaa1bc330d91f15b336ac491ff3dd1b7bedc4996277e7307db4f3777998798f"
+      }
+    },
+    {
+      "comment": "Entropy 80 x32 (standard BIP-39 vector). Full-width Latin letters (NFKD maps them to ASCII), U+3000 between words, U+0085 NEXT LINE (Unicode White_Space) and U+2003 EM SPACE.",
+      "input": "\uff2c\uff45\uff54\uff54\uff45\uff52\u3000advice cage absurd amount doctor acoustic avoid\u0085letter advice cage absurd amount doctor acoustic avoid letter\u2003advice cage absurd amount doctor acoustic \uff42\uff4c\uff45\uff53\uff53",
+      "normalised": "letter advice cage absurd amount doctor acoustic avoid letter advice cage absurd amount doctor acoustic avoid letter advice cage absurd amount doctor acoustic bless",
+      "entropy_hex": "8080808080808080808080808080808080808080808080808080808080808080",
+      "seed64_hex": "848bbe19cad445e46f35fd3d1a89463583ac2b60b5eb4cfcf955731775a5d9e17a81a71613fed83f1ae27b408478fdec2bbc75b5161d1937aa7cdf4ad686ef5f",
+      "recovery_signing_key": {
+        "info": "manatee-wallet/recovery/ml-dsa-87/v1",
+        "seed_hex": "ca5a3419ead7e4abd587d29db88ba5aff2863c465adab32bbed6e923cda8ae3d",
+        "algorithm": "ML-DSA-87",
+        "public_key_hex": "af8340c0e89fe4b3e93e61a4b622e319f1dc9ef10c546b987082879d3f313364f555c83810f7e9644efdc38da6773e28f133652642636ce3d9df6fc3d04a10bf14dd1d812255ef4d4f2138e29d13c5de8883afa641911e7ab5a0d24c33cbe56044ed2e010e7e46c59216f96aa186a457c360de1b5b148e3d036c6ba3cfa49f558b92b7dc91ea1336df7602409740f5c206e2bc759234932e7b8f1d2860555c681dd4a93c638bf5e71bda5f092c020f095b24ad39f6355a26d6ea88431be823062e20a3a281f85f6b17d63eb1b5ffeb8c3b62970a852642dabefac0048e97a87a68aed6c0f5c896b24ffb91269d7ea0efb4f02eda2a2eeca2192155b7c708fc8eeac619ff20bdb7bf61934037697de5a33a06ce4e864fa7cbba5ffd38173345c7927482ec79e0c1837c422a997f09a5fb8cc5c0405fc15aaab7c4e40d931a9e7eda1b5a8a8051b81db31b66cc6ac22741a6d75f8563261a72b2495acffbcd88d5e353c35d38259d3c2ee054853b95194b7216fee0089593ff31997e24426ea27c36f961a9b29940dee25847595141c659b6575143d8d28df0ba037ba3507f8a081cf9dc3d38296453c824f111c798c75623c342c06d938a48809ac81cd56f5490cb196eaad9011990888710f36514ee89894c732c1c234881a15e06a7b97f5ce4ab85eb1030fc678105dfdf096b3980a448e192cb7eea2a784a2f8101baac20af341d2942200bd2dd21c22b84915e96eceabdcc34a293dfd228e51b3822f785b8b40b2ff05a4af331b05638332093ddef9220c5baf7032eb4b2447cc22430f4f4aaef6a95c92869da4cdf46694180d7eaaf0fa0fbffa1504a84aca3979694cea7f1c742967f6dacd75cfa24828026f4301069ad32d74b728529e676523c7ac5da913ecde7c618daaf6feb44ca08900ba3c8645ee0c7075d6a712cc9f0a3b24d00bfd8edb699730466ee9ca28b6a4b03acf92f1ec9a2ac799a4016b8dd87a8a9c3a8a5140d802ff718ef903bf76563bc6b9168de83daa45d741b1636ac3885bb2dde9cc3d3dc8eb398e454f76596c8db78345ac7a3e51f552caa84120a93cc6bef4fcbb37e752179547621667c6800e7a52a4568bb6b85a584470e7fb9484014b92bc533fc969ebfda278b1ade0d92ab9cc9c3f1b471d6a4b09f91b65e820da9c564fde6df3901edd33bb47d073d692564bb9a4e309e7821632169516e88ea88ff86cf0bbde261ff704fa2a4a1247688278b0fbd59c60425c056c5350485aebcc7acf6f715170a63e4c34f03b7a8d8a7023f61d08d022bfd40162d397b898925ada9f0ff20fb87e2fab486e9470e22562b83a0823e56be632a0eb6bdf71e8249b704e0f572a1ce5106ac27e8f7aa20152369e2fe14ec5d336bbbec6f3031a5c3175ec805c17f6b7f451e7590333179b54d784196b46b381e44e69bcc9495d4a3e810ed2214832d111b6cc6b46b376001c5dbfc1ce6b9b3b9e52d2f849badcb0895a65c53aa36e1c3b8653423c250e1896a5970219dce54ad851c8ff5ff13576f902fc95d22c24ff98ea56ec7ae05b1dc9f74d1a5bb6e587dab69dda4c08d285e208c5b60114d30cc9d9340b598d696d851c8292dadb947fd3e42e2077bd02375cfdbafc4c47da6b129ac20fd2f9d8493f3084621563f793a9841adc4c873eab3950e2b1d8898dc07bd09ee25b811dfa2dc509f68906385c4f487bf061a9bbb4136a24a9678817311a363cf33f55182fddc5deb060ce51a93e58e0b6bb3f15399c0a4a0ca390de77be7dc30458dbe7011406dc60432783819a1ac3cb1d12bcae4d645e28cd5393b4fb58e75a7392d17e9e14928010d98d4f6e894fde67c24589178f530ade109e45fb26eacabb9c5e8d38b15ad22b89ab34c3383b83ef5fb03afde88a9c01bbee06ef21a306f0f23c60dd0138a67c62863e1930d55bd9f9f36ed2e800f71b250853344b4c48a485db2ee820d2f97ad44a5da7a0798216a96c8269d2a4436689c9179e4d9d35d5b74b9a9a9689bc461e76653db509469b249d9d95367565644a2e30f0fdbb7308db927955a9da06a527bccd28504efc15bfb5f5757d6036e66ba5068138e369b0dd9d1731be0347e15abc57fe08b9397b2a63227fb7cf6a8809b8ff506e6dec57dc4f4a19d84103ae337b3074fe17347da617bde24d2fdbb34996d62c279448b38239b148b767f2f330d445b9d0ea154cedf23550a951acae09a0df4f34f3c2e6ad9aca6c0e2e54ce4035b0babe0ccce1b9caf81c976694ac5a63230d1d18aec33564f307a6ecacd394e04d27492cef826ab0760ee67a696e9f681f464e4f44ddb5f406623c41a5739029f9e733d92e5913e980631bd2bd64fa0714c66a938c49ab95fa1adbd4f3cb6742d8253fddeedfa7d67cae82bd3315228c40329d6fff57ef0b51ec3ed38ef4eed152d5dc5ef596f10b658e49dbeb1a0094394e097fb42f817bfb9788e4dafed6efcb1d46297708c35b968d6e99ed263c9a52e90aaf519b40973168fdf15bd44584919f0c5fd06c7cc073ae1b8fa75e5310358c730f177217054b4884ea4ca814c69a1f9be29b8e0d124273bd2621b9f7cd9a1c10eb3cdfdaf0d92303dec8a3785f626db46aeb28f4743871cfe2e2377251df131318b38dae0f3dc0685c7dfb200b1276de90284597504e90426e8904fab31c54b6fb1a7ff85a94a83163f4b82982d33fbd8d8bf15c5d8847bd4424d53eb7a24392b807008f17e8dce49ff944fcb453d399bce3c7803b688a1fe09971d5b85b647fd2f59f02bab519d1e7508d5a0448a3a45abd61c44a3ed025b557d9094974eb744a706c8f4104b08291abdd3e02a5f4cb7947274d4370ade33c8ddef9f0e751b0e377a077bd257707d72ebca4da4bf3cf137d061b7c871f6da789aae0311aa2a849629daeea719e8c4ee9e44fa90b1c019ce5da8ac62362c0fbb490ce85e9e356df7b89f18e6951d56a41141812585b28a3128d8c3157d8b229b7787f9561478af07d4be52443261bd49370ff4f95309ec9fd84c134e5843c182681c2f307a9a6fdf7c5cf8d78cc98039f64bab9b0f5578e92a82df4e5f2da7b3691d8bc08c4ad074622b7d3d9369b22b558d844af828eff03e3c854363a115238516aaeb047c20b6aabe5b3bad6df8fa5b81271baea47619aa3f35d0e664273b3fc32ba4626951596de9a57e1a09fe74d66981c2b3d4ebab2cc13faff7cf1604e681f820e5034eb13a94e2cdc0d5d8a5ecfd78484337a06a466e2dbaf2becf184f5dc800235b24e4b6aa5a106c3d7ddf40a64b1554f98eb349fcfd84f10c31bbd78ccb9c46fef1965699b1473d460c9b49fec770c21306c45ff7e167a5d11af68aac24d14d248d9922c43d558fd1ea30a18c9e5caa1d4f97f42c2583fced8fb578876ab32c5fd63fc4e87f90ccfd8f123ffcd7400f3006831fb886824c64a29dbd8f30eed7b6219633b5d435eb03b9ff19d8f1560bf13b9e9edb72e7abb2fbcbe28df290a0c89a5598dc996364459ecf646148698ebe0eaed528b9faa37494933a51c39ebe8184b4df033a78ca2061b5bb776e028b5e8f459b0507def9bb3a5dbb1b1dcf0f1aa6541e4fa95719863e7a0957e19b7e706d727e62ac07233b4d08fb761cf2233bcda08c09efa8d70489d9ff5bdda420b26443905cab878729",
+        "public_key_sha256_hex": "ff305878fbf63f00df78465066048b54d065e31d225aa71c998c74af3b3d2be4",
+        "secret_key_sha256_hex": "b2082c1cf9dc15220f0670d42d5d3086b31229e48ec02548fc12259d2d5f9917"
+      },
+      "lookup_key": {
+        "info": "manatee-wallet/recovery/index-ed25519/v1",
+        "seed_hex": "2a449a9db3fcfd0d90c8b760cb579f8e2f047ae371e12d488adcea8685679c50",
+        "public_key_hex": "41ac731b1bc925a8cf1dcd89cce73cf1fec81b677779cb2680c419743da6c099"
+      },
+      "backup_fee_signer": {
+        "info": "manatee-wallet/recovery/fee-signer-ed25519/v1",
+        "seed_hex": "364fe8cf27264b8674c97cc6194b656e8a2cbc5e37fdd3cc657d4292cf6f8c0f",
+        "public_key_hex": "b950d9b1381cb81b98eb07e2690a0fcc358520c97b2cdcb55c09642e359c804f",
+        "address": "GC4VBWNRHAOLQG4Y5MD6E2IKB7GDLBJAZF5SZXFVLQEWILRVTSAE64GW"
+      },
+      "recovery_key_data": {
+        "comment": "Section 5, raw ML-DSA key, role recovery. fee_account_public_key is an input (the fee key of passkey case 1).",
+        "fee_account_public_key_hex": "3eaa1bc330d91f15b336ac491ff3dd1b7bedc4996277e7307db4f3777998798f",
+        "key_data_hex": "ff305878fbf63f00df78465066048b54d065e31d225aa71c998c74af3b3d2be4015701b950d9b1381cb81b98eb07e2690a0fcc358520c97b2cdcb55c09642e359c804f3eaa1bc330d91f15b336ac491ff3dd1b7bedc4996277e7307db4f3777998798f"
+      }
+    },
+    {
+      "comment": "Entropy 68a79eac\u2026 (standard BIP-39 vector), plain input.",
+      "input": "hamster diagram private dutch cause delay private meat slide toddler razor book happy fancy gospel tennis maple dilemma loan word shrug inflict delay length",
+      "normalised": "hamster diagram private dutch cause delay private meat slide toddler razor book happy fancy gospel tennis maple dilemma loan word shrug inflict delay length",
+      "entropy_hex": "68a79eaca2324873eacc50cb9c6eca8cc68ea5d936f98787c60c7ebc74e6ce7c",
+      "seed64_hex": "17e4b5661796eeff8904550f8572289317ece7c1cc1316469f8f4c986c1ffd7b9f4c3aeac3e1713ffc21fa33707d09d57a2ece358d72111ef7c7658e7b33f2d5",
+      "recovery_signing_key": {
+        "info": "manatee-wallet/recovery/ml-dsa-87/v1",
+        "seed_hex": "5779e605bcf4319546bb07b2e76cae9d755984d750f0851a68513a2d28041b1b",
+        "algorithm": "ML-DSA-87",
+        "public_key_hex": "7646b3a94fd4a058006f84d3725bafcc7588c5f87ca58f2b85fe684e1b7bcf808bc1a1d7472c3a5c38f7ec0593df04a1770ec232ec1b05a66073c7b86302916f8e33d93ff01fe6b2f7f877b4ab0377d67d971a5953c4f6cb021fdf8d5affc16b7ccffece607f5f8a85779789435cc7c3d18a39f94dbbe69e7ab04706c6718e404a1ac2f13e9f330c694c246089998b70bb127d59c9c3451b8132fa94201884be519a94be6adc979c9f63e6a633d624dc8285fbd1a32f81f537898d00d207e0ef53af6b02455221b46459f9002e72a09b80bca37292622dbea8c9b73bd5e967a64fb1f447ef4a598787a7ff46d4257b8520d46b623641ec429cd168ff0fa44d162fb1e89463bb13053b6249d0e1054dc6a88f5f80d56328e463de26cb40deb58850e2ddcb5291bf766a237ca6a9f677d946d2653412c0f7fc2619fcf291bdac6c9877ea42cfdb86893c8694d9c122a93cddd55576462a5ccda19faa85d180bfb7765a1a150c69832c76110b4111b18de821d218bc4c57f2f29179e9abeb8f0ba0af8bf7daec21036bba8e00b1ce452f830ab8ef78884f259f8827b08d2499f96b2979ddbb4767c82c4e2e3787825517ad37780d13db971f479603747248767fc4eaf08c801ed7729a5184712dbc6e52a6d7a7e8f98311752236084f5b68b315fe0b119f623ec1b8417bfe4ef41244bd1c637c0a0159da86e27e263517f803eef830dec0b1913d66eaa728086452f1630a6f410e0b07e84bc9d10ac5c8ef10fa9cf07247d0b945738db8fa3eb0e54b84d5fb8efa8a9b9777e698046d051f497bd20183a9167bbdbb9a0c2dbd675ee39bb1a30be4333240e2d6daef4e3ded459f8211423c99e5005688552152f374a522638a739897ea0d760d667394a64428dd093190cb8f7ae904cdbbba976acf2a033b5a4e2d89f14513b4fadf333f289eb3c87ae737dfcf7880ff4527887869f2aad13c905e0c3dc5225eb991fb6d3571dc40466992c9aa68cbafa5525adecafebdc79433632d14c1b715451945577faf59c2ad1805a47e362606f9e458778622a818a8b27783733b14278f4646f483f024225d04e52fa0121a8e4cfaba7c33fc328215a40e2419e5673fe1969068131a527d5074b60ab900e10f6a9ea791445998e4026499e929604a7f1908bb3fa10ebef5aecec9c0bad183ef3f31f97f668adb90c7afdd317d780cdf52a95b263bd62c12dd6f754e6d8d96ae8c28fb2d031100068b9421e1647b46dc6080e25179d513289c2612f96a8404be339581c91309557914bf05544f81d0e99b9f43b24e475b6e8c39fef376485ae54b5551aed5f951bdf84f9c9c6cd9dc4ec44a7f6d9ec85e750753aeb8c3a643b557b22b4ec7897a57c5777451af40f5797d4f6f8be4da1d147bb33b66a66a12ad2cbfa847170ded34d3ad3570727a5130eb7943d94010e99ae12f096a03cb7f376076667a1da7dfa76de9d93e51cc8ec739437a2e74f1b5dede6706735229e27ac4c290f9c45bcb9d0e532e5bbed01cfe2b572cd3c610311ebd43eeb40e38b75a30abf276dd45301ae55c9d69587450fe568583b8c6576c57fce71cc5815b277ba73fefb5a013854106943eed2847dab0e557c906bf29e7cf6d7b1ff74eec9fedb5f8ade47c8f785b977f42f8d3c19802ef731b62fc64f1e32fd844238f67ddc4eba7ae58d7e132cc1e056711346e1447375bde781093b0b390137f051e34c917604c08a78e4e395a7c99b726f019adc02f9e5303dd0f5ae0a10afa14f48855431acfb284d735f49cf405498cf6dae63be62e3605ab0e698ee50e3ca68fa3642011657cf0bfcb636e8741b3639d44ab1b227d49a544a205434b9bbe790973def4e62140d0390f5f77e909150b5b9e73560a9899e6220e388be573fcd16b1fbfb115a31bce2d8cd3c292da22df3e31e5f52a2b16d08620df2be420d00421a8dcf9f4ca85392bdbcbb4144fab2f66c319ae83994e2a065a0fa1a9aa920dc353681e87828566a4a5bd01d8c124fc83c048b253ea4aec342fd5f218fbb7f7edf9c628842d175ddae6092401e83d0212597c96f243b114fae6e9578dca8388d5ab3263f66f71e2ce0f26f592ae2c7d4d7fb02e9a1afebe07f94b0e989f6725cc179c97f23288f27f268c4dd6e8fbf24cbd532c78a9764fdfc667b00c431c9151edb19e82b3a2f1507efecdc751abde6fe19b93c5a68746937be4e71af6ccc721ba468d7113e477d09476c9acf19ddf2211f62c0e26a377bcbc27a6ff8d99d2c938ff62ca2e885b5f95acbbbf93a8bf4e42f916162f8111a8c86d1642a418ce0b0b335df994f157bc74ec174187ac847dcb91c0cd0a0724c7722f144412487a8ec56de5ec6d7335c09dbfe276689ecfb97f7c07922c46a4eb652aeca3dfca0efe870f18ea235f5c1a30edef410fa57832b3de24067a5277b6367fb3d79e0be53fdc48600d92f186b02c358c69ea138eb753bdd5090231668976e4dfd8781455eb1e0f7d2fdf3de5d99ad3f727fcc4f1c8ebd44ecbb7cf06104beafc3a5e5f328cfda39f2bad854a536c3494f55bcc7d9c3cd2cd8232b16cf46cae21a80f548fee77cc63527681164257ce077fadd00d105454eefe808cc3bffbefe88ebee0d1f9684840f0aab31ea60c20ab6b9336ecd1e1af7113499c0dc7699da31543d2e7069084d63d252e68397337bef76b2f170bbab37cd572e4cf5b2da117b40017703f075cf725549dc00ac209059e83bc9778182465d04a0502ffead703f2f534a6a61847c51d2fb61265686dee86141ac581bb5c7c0b185afc29f44a273ce6600ff00ca74ae8f1c0dd929affc4de7a24db4680917148f908d29df192cecd512bb3b968c13b3b51315f9a9d2e3ac725eb0dd2966b8bf4fdbe50c07800d21876259093c1944f12a41966169bd5d6a0d37261e21ebccc1d3ff5cbc64135ce58d222dfc34af55020b409eb1a70ddbc35707ef41502f472fbf28df9a1c018568ef954f6321e75cba7ea807da461992ac86e46a5dfc76b24c02d77931f7ac0756ba62478dddd2d91e7d299999d66a9d66eaa58ed253df3116e8e6a24f64c933231479ed18e182aac261720d0d8b42431ce5e908c11355fc36d7e0ed1b64d5b9682ecb5cd96cabd679b4adea3d1e0f10b2867f8904db560e836f1d8abc731286053197465f586e2e198b2003a5cda720b5fd414b497e13ff983d0b1c33e76cc1741ffe8aa68ce8c3409891e9a8719de2782ea7e1c488408cd6918c5c00380ec47953cb53e0b83845c59d82f98fb5c898c2d08aaa349eb230e9099867509dd949c3caab2ae82f38d15ca03586ecfeaeb05cb55ecf09d5dcef7d9e90ff3153902e83befb0affab436792db1bf385aeb6629613d745aa6d317f796e66a78cc048e9894ce034ac7b61a6a9ec83ede04d72da3aec0f8315df1ca75b2f59044494787bbe57cd1ec1d2c3ee0b8bf3da3520b9a90acf44ff44647412658ec7f34eab093dae1aab87622728eff39823c4ea2b99a54a42dfb7fc94c253c1e2d9de99a735b6c8483ecbce7c444c89aa56bdaeddf1d686820db638b09d633fe0806ee74f9074459dcbf8057ff789615d1d7130d9fc1705983c36d4f4672371e4a5bee4a759ba5c179eac5184c9b12ce462a5b02ed14197ed74dd23c84c6182b3fe3ac1ffabc88",
+        "public_key_sha256_hex": "f979630ea26ad84608d9e8e2e9979bbd56afe5aab3b1a1374ef2cc781475d752",
+        "secret_key_sha256_hex": "e5b23a6e46a8124a28abc573578ae8834dd94ee38a9efa825060653a953ebe7a"
+      },
+      "lookup_key": {
+        "info": "manatee-wallet/recovery/index-ed25519/v1",
+        "seed_hex": "5804184350ebbe846408d0944358a1d797f80270d0940a9931ed66d945716187",
+        "public_key_hex": "3a159fb8c1f9e03ac07348ec1a28cf2a4de7b514edefb93c93f1bcf3cd4de9a2"
+      },
+      "backup_fee_signer": {
+        "info": "manatee-wallet/recovery/fee-signer-ed25519/v1",
+        "seed_hex": "7875329ba6d5a050360af5f9f4757f1f0214d62360cac47b7bfbbea766487191",
+        "public_key_hex": "b7ee94cbdcfce02d2e11937153072e3183afc753195d874220b10efb0022f011",
+        "address": "GC365FGL3T6OALJOCGJXCUYHFYYYHL6HKMMV3B2CECYQ56YAELYBCR2D"
+      },
+      "recovery_key_data": {
+        "comment": "Section 5, raw ML-DSA key, role recovery. fee_account_public_key is an input (the fee key of passkey case 1).",
+        "fee_account_public_key_hex": "3eaa1bc330d91f15b336ac491ff3dd1b7bedc4996277e7307db4f3777998798f",
+        "key_data_hex": "f979630ea26ad84608d9e8e2e9979bbd56afe5aab3b1a1374ef2cc781475d752015701b7ee94cbdcfce02d2e11937153072e3183afc753195d874220b10efb0022f0113eaa1bc330d91f15b336ac491ff3dd1b7bedc4996277e7307db4f3777998798f"
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "comment": "24 known words, bad checksum.",
+      "input": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon",
+      "normalised": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon",
+      "word_count": 24,
+      "unknown_word_positions": [],
+      "problems": [
+        "checksum"
+      ]
+    },
+    {
+      "comment": "23 words.",
+      "input": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art",
+      "normalised": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art",
+      "word_count": 23,
+      "unknown_word_positions": [],
+      "problems": [
+        "word-count"
+      ]
+    },
+    {
+      "comment": "25 words.",
+      "input": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art art",
+      "normalised": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art art",
+      "word_count": 25,
+      "unknown_word_positions": [],
+      "problems": [
+        "word-count"
+      ]
+    },
+    {
+      "comment": "Unknown words at positions 5 and 12 (a typo and a non-word).",
+      "input": "abandon abandon abandon abandon abandonn abandon abandon abandon abandon abandon abandon xyz abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art",
+      "normalised": "abandon abandon abandon abandon abandonn abandon abandon abandon abandon abandon abandon xyz abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art",
+      "word_count": 24,
+      "unknown_word_positions": [
+        5,
+        12
+      ],
+      "problems": [
+        "unknown-words"
+      ]
+    },
+    {
+      "comment": "Words joined by U+200B ZERO WIDTH SPACE, which is not white space: one unknown word, wrong count.",
+      "input": "abandon\u200babandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art",
+      "normalised": "abandon\u200babandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art",
+      "word_count": 23,
+      "unknown_word_positions": [
+        1
+      ],
+      "problems": [
+        "word-count",
+        "unknown-words"
+      ]
+    },
+    {
+      "comment": "U+FEFF is not Unicode White_Space either: unknown word at position 1.",
+      "input": "\ufeffabandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art",
+      "normalised": "\ufeffabandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art",
+      "word_count": 24,
+      "unknown_word_positions": [
+        1
+      ],
+      "problems": [
+        "unknown-words"
+      ]
+    },
+    {
+      "comment": "Empty input.",
+      "input": "",
+      "normalised": "",
+      "word_count": 0,
+      "unknown_word_positions": [],
+      "problems": [
+        "word-count"
+      ]
+    }
+  ]
+}

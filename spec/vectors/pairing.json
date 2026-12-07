@@ -1,0 +1,163 @@
+{
+  "format": "manatee-wallet-test-vectors",
+  "format_version": 1,
+  "spec": "spec/formats.md, draft v1",
+  "generator": "packages/core/scripts/generate-vectors.ts",
+  "conventions": "Byte strings are lower-case hex without 0x, in fields ending in _hex. Text fields are the exact strings (non-ASCII written as JSON \\u escapes). Addresses are Stellar strkeys. Section numbers refer to spec/formats.md.",
+  "description": "Section 14: a pairing code and an add request made with the software authenticator (deterministic ECDSA, RFC 6979), and invalid requests that each fail exactly one check. Check every request against pairing.text with the origin and rp_id given. problems lists what the reference implementation reports (packages/core verifyAddRequest).",
+  "network_passphrase": "Test SDF Network ; September 2015",
+  "origin": "https://testnet.manateewallet.com",
+  "rp_id": "testnet.manateewallet.com",
+  "pairing": {
+    "account": "CAETZBNDAPGBUBOABMU5K4ZBZFNWID3FPN75VWB6PNH4IO3CNV4VTKXL",
+    "contract_id_hex": "093c85a303cc1a05c00b29d57321c95b640f657b7fdad83e7b4fc43b626d7959",
+    "nonce_hex": "505152535455565758595a5b5c5d5e5f",
+    "network_id_hex": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
+    "bytes_hex": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472093c85a303cc1a05c00b29d57321c95b640f657b7fdad83e7b4fc43b626d7959505152535455565758595a5b5c5d5e5f",
+    "text": "MANATEE-PAIR-1.zuAwLVmETTK9ypFcggPdRLM_u37cGQUeo3q-3yjs1HIJPIWjA8waBcALKdVzIclbZA9le3_a2D57T8Q7Ym15WVBRUlNUVVZXWFlaW1xdXl8"
+  },
+  "new_passkey": {
+    "p256_secret_scalar_hex": "0808080808080808080808080808080808080808080808080808080808080808",
+    "public_key_hex": "043adab15d66256bf15cd716035b3f041444e512fed1dd64d4ba75597d20e366f1546d2c90a83ebaba01595099e5f3ffbbd3384c7494de6759fdd5e65efae9cc67",
+    "prf_hex": "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+    "fee_public_key_hex": "462430d7eb66e8fe75c89e03d263e7147d2e73c460192cbd5e1f29f653068470",
+    "credential_id_hex": "d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2",
+    "flags": 29
+  },
+  "valid": {
+    "challenge_hex": "6a0a79d594628dd129285b11c2dfc78a3944bc55c44251a57bd7eee0679caeff",
+    "authenticator_data_hex": "447320790733b19c2a86960a3b80a28cc0ea31fee67880a5310c7f8f79123e6e1d00000000",
+    "client_data_json": "{\"type\":\"webauthn.get\",\"challenge\":\"agp51ZRijdEpKFsRwt_HijlEvFXEQlGle9fu4Gecrv8\",\"origin\":\"https://testnet.manateewallet.com\",\"crossOrigin\":false}",
+    "signature_hex": "29b10f4e991f2d7d281b37b7661f7e552a10d3a03e34bf01f566967e401d3f190a7deda002e2056454df053e65019472c67840de94aa925d5fe3273044c2d176",
+    "request_hex": "01043adab15d66256bf15cd716035b3f041444e512fed1dd64d4ba75597d20e366f1546d2c90a83ebaba01595099e5f3ffbbd3384c7494de6759fdd5e65efae9cc67462430d7eb66e8fe75c89e03d263e7147d2e73c460192cbd5e1f29f65306847010d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d20025447320790733b19c2a86960a3b80a28cc0ea31fee67880a5310c7f8f79123e6e1d0000000000927b2274797065223a22776562617574686e2e676574222c226368616c6c656e6765223a2261677035315a52696a6445704b46735277745f48696a6c4576465845516c476c6539667534476563727638222c226f726967696e223a2268747470733a2f2f746573746e65742e6d616e6174656577616c6c65742e636f6d222c2263726f73734f726967696e223a66616c73657d29b10f4e991f2d7d281b37b7661f7e552a10d3a03e34bf01f566967e401d3f190a7deda002e2056454df053e65019472c67840de94aa925d5fe3273044c2d176",
+    "request": "MANATEE-ADD-1.AQQ62rFdZiVr8VzXFgNbPwQUROUS_tHdZNS6dVl9IONm8VRtLJCoPrq6AVlQmeXz_7vTOEx0lN5nWf3V5l766cxnRiQw1-tm6P51yJ4D0mPnFH0uc8RgGSy9Xh8p9lMGhHAQ0tLS0tLS0tLS0tLS0tLS0gAlRHMgeQczsZwqhpYKO4CijMDqMf7meIClMQx_j3kSPm4dAAAAAACSeyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiYWdwNTFaUmlqZEVwS0ZzUnd0X0hpamxFdkZYRVFsR2xlOWZ1NEdlY3J2OCIsIm9yaWdpbiI6Imh0dHBzOi8vdGVzdG5ldC5tYW5hdGVld2FsbGV0LmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0psQ9OmR8tfSgbN7dmH35VKhDToD40vwH1ZpZ-QB0_GQp97aAC4gVkVN8FPmUBlHLGeEDelKqSXV_jJzBEwtF2"
+  },
+  "invalid": [
+    {
+      "comment": "Made for a pairing code with another nonce.",
+      "request": "MANATEE-ADD-1.AQQ62rFdZiVr8VzXFgNbPwQUROUS_tHdZNS6dVl9IONm8VRtLJCoPrq6AVlQmeXz_7vTOEx0lN5nWf3V5l766cxnRiQw1-tm6P51yJ4D0mPnFH0uc8RgGSy9Xh8p9lMGhHAQ0tLS0tLS0tLS0tLS0tLS0gAlRHMgeQczsZwqhpYKO4CijMDqMf7meIClMQx_j3kSPm4dAAAAAACSeyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiYWtQamtGdHR1WXl0ZjFWVWJwTWtvVDNsbUJXUzRSc25qSTl0a05xRGdnYyIsIm9yaWdpbiI6Imh0dHBzOi8vdGVzdG5ldC5tYW5hdGVld2FsbGV0LmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX2G9zzxaAyFT0h9qwDykTgnlxc-Ce0Sc1aXI7XHvd2MrAj69Lmcumz5EGzES3AYvd4Hd958Z745WibJxqNs2oZg",
+      "problems": [
+        "challenge"
+      ]
+    },
+    {
+      "comment": "Made for a pairing code of another network (mainnet).",
+      "request": "MANATEE-ADD-1.AQQ62rFdZiVr8VzXFgNbPwQUROUS_tHdZNS6dVl9IONm8VRtLJCoPrq6AVlQmeXz_7vTOEx0lN5nWf3V5l766cxnRiQw1-tm6P51yJ4D0mPnFH0uc8RgGSy9Xh8p9lMGhHAQ0tLS0tLS0tLS0tLS0tLS0gAlRHMgeQczsZwqhpYKO4CijMDqMf7meIClMQx_j3kSPm4dAAAAAACSeyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiaVFBYkpHY1VrcWNyNUNQS1lzQlpZeEVwNkxVdkZvZTdaWHEyWmdUUllFVSIsIm9yaWdpbiI6Imh0dHBzOi8vdGVzdG5ldC5tYW5hdGVld2FsbGV0LmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0gZqRcMb_5xwflweuUr1e4upE0JxJBauUYpQ0cOIcAYDV6mXp93b3PzP1QqLPsWGxt1D2aQH1zyDwAwajoXN5n",
+      "problems": [
+        "challenge"
+      ]
+    },
+    {
+      "comment": "Assertion made on another origin.",
+      "request": "MANATEE-ADD-1.AQQ62rFdZiVr8VzXFgNbPwQUROUS_tHdZNS6dVl9IONm8VRtLJCoPrq6AVlQmeXz_7vTOEx0lN5nWf3V5l766cxnRiQw1-tm6P51yJ4D0mPnFH0uc8RgGSy9Xh8p9lMGhHAQ0tLS0tLS0tLS0tLS0tLS0gAlRHMgeQczsZwqhpYKO4CijMDqMf7meIClMQx_j3kSPm4dAAAAAACIeyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiYWdwNTFaUmlqZEVwS0ZzUnd0X0hpamxFdkZYRVFsR2xlOWZ1NEdlY3J2OCIsIm9yaWdpbiI6Imh0dHBzOi8vbWFuYXRlZS5leGFtcGxlIiwiY3Jvc3NPcmlnaW4iOmZhbHNlfSe4Wrz8iu5XW1i423JpSXLZk_FuDZsrxCS8KsW1-ijHXBaKQu4rPHEnA2cxlJnjMI-EyUrjPAGTTu9d5tkJwe8",
+      "problems": [
+        "origin"
+      ]
+    },
+    {
+      "comment": "Passkey of another RP ID.",
+      "request": "MANATEE-ADD-1.AQQ62rFdZiVr8VzXFgNbPwQUROUS_tHdZNS6dVl9IONm8VRtLJCoPrq6AVlQmeXz_7vTOEx0lN5nWf3V5l766cxnRiQw1-tm6P51yJ4D0mPnFH0uc8RgGSy9Xh8p9lMGhHAQ0tLS0tLS0tLS0tLS0tLS0gAlpiGaGDowGjAHiq0085bhfKKA9PVobv8i_vpOoiOhuicdAAAAAACSeyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiYWdwNTFaUmlqZEVwS0ZzUnd0X0hpamxFdkZYRVFsR2xlOWZ1NEdlY3J2OCIsIm9yaWdpbiI6Imh0dHBzOi8vdGVzdG5ldC5tYW5hdGVld2FsbGV0LmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0GUqYqRLiZp3Uzs-jZjiCKUJ4QQckbVxbgbXtOg8sAVFPPqXawfz7aHIny_XpCF4iWakRHc2Js1-T-jOdh5avC",
+      "problems": [
+        "rp-id-hash"
+      ]
+    },
+    {
+      "comment": "User-verified flag missing (flags UP|BE|BS).",
+      "request": "MANATEE-ADD-1.AQQ62rFdZiVr8VzXFgNbPwQUROUS_tHdZNS6dVl9IONm8VRtLJCoPrq6AVlQmeXz_7vTOEx0lN5nWf3V5l766cxnRiQw1-tm6P51yJ4D0mPnFH0uc8RgGSy9Xh8p9lMGhHAQ0tLS0tLS0tLS0tLS0tLS0gAlRHMgeQczsZwqhpYKO4CijMDqMf7meIClMQx_j3kSPm4ZAAAAAACSeyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiYWdwNTFaUmlqZEVwS0ZzUnd0X0hpamxFdkZYRVFsR2xlOWZ1NEdlY3J2OCIsIm9yaWdpbiI6Imh0dHBzOi8vdGVzdG5ldC5tYW5hdGVld2FsbGV0LmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX3eSkyRFVQhDObq-wFsQ7iFAEfq04V72UscQYTp1m-F3Ce3leyrnOijrO5OFmnDnLP73fdiDj3z7D-TU46VuoGt",
+      "problems": [
+        "user-verified"
+      ]
+    },
+    {
+      "comment": "client_data type is webauthn.create.",
+      "request": "MANATEE-ADD-1.AQQ62rFdZiVr8VzXFgNbPwQUROUS_tHdZNS6dVl9IONm8VRtLJCoPrq6AVlQmeXz_7vTOEx0lN5nWf3V5l766cxnRiQw1-tm6P51yJ4D0mPnFH0uc8RgGSy9Xh8p9lMGhHAQ0tLS0tLS0tLS0tLS0tLS0gAlRHMgeQczsZwqhpYKO4CijMDqMf7meIClMQx_j3kSPm4dAAAAAACVeyJ0eXBlIjoid2ViYXV0aG4uY3JlYXRlIiwiY2hhbGxlbmdlIjoiYWdwNTFaUmlqZEVwS0ZzUnd0X0hpamxFdkZYRVFsR2xlOWZ1NEdlY3J2OCIsIm9yaWdpbiI6Imh0dHBzOi8vdGVzdG5ldC5tYW5hdGVld2FsbGV0LmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX2GrAhFi1SyvJeP7RAD8wdKAPCItB37K1O3ZPQgQtTbAhBx0dYiVuMpDlAlOuvYiK6IhpqHa4sdNcTZ84M3BqIp",
+      "problems": [
+        "type"
+      ]
+    },
+    {
+      "comment": "Fee key changed after signing (to the fee key with index 1).",
+      "request": "MANATEE-ADD-1.AQQ62rFdZiVr8VzXFgNbPwQUROUS_tHdZNS6dVl9IONm8VRtLJCoPrq6AVlQmeXz_7vTOEx0lN5nWf3V5l766cxnQcv_Fd4zgmQxxzh1CsHOW7dAfsqoajuwTp4Vf-MnwZEQ0tLS0tLS0tLS0tLS0tLS0gAlRHMgeQczsZwqhpYKO4CijMDqMf7meIClMQx_j3kSPm4dAAAAAACSeyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiYWdwNTFaUmlqZEVwS0ZzUnd0X0hpamxFdkZYRVFsR2xlOWZ1NEdlY3J2OCIsIm9yaWdpbiI6Imh0dHBzOi8vdGVzdG5ldC5tYW5hdGVld2FsbGV0LmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0psQ9OmR8tfSgbN7dmH35VKhDToD40vwH1ZpZ-QB0_GQp97aAC4gVkVN8FPmUBlHLGeEDelKqSXV_jJzBEwtF2",
+      "problems": [
+        "challenge"
+      ]
+    },
+    {
+      "comment": "Credential id changed after signing (last byte).",
+      "request": "MANATEE-ADD-1.AQQ62rFdZiVr8VzXFgNbPwQUROUS_tHdZNS6dVl9IONm8VRtLJCoPrq6AVlQmeXz_7vTOEx0lN5nWf3V5l766cxnRiQw1-tm6P51yJ4D0mPnFH0uc8RgGSy9Xh8p9lMGhHAQ0tLS0tLS0tLS0tLS0tLS0wAlRHMgeQczsZwqhpYKO4CijMDqMf7meIClMQx_j3kSPm4dAAAAAACSeyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiYWdwNTFaUmlqZEVwS0ZzUnd0X0hpamxFdkZYRVFsR2xlOWZ1NEdlY3J2OCIsIm9yaWdpbiI6Imh0dHBzOi8vdGVzdG5ldC5tYW5hdGVld2FsbGV0LmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0psQ9OmR8tfSgbN7dmH35VKhDToD40vwH1ZpZ-QB0_GQp97aAC4gVkVN8FPmUBlHLGeEDelKqSXV_jJzBEwtF2",
+      "problems": [
+        "challenge"
+      ]
+    },
+    {
+      "comment": "Signed by another key (P-256 scalar 09 x32) over the right challenge.",
+      "request": "MANATEE-ADD-1.AQQ62rFdZiVr8VzXFgNbPwQUROUS_tHdZNS6dVl9IONm8VRtLJCoPrq6AVlQmeXz_7vTOEx0lN5nWf3V5l766cxnRiQw1-tm6P51yJ4D0mPnFH0uc8RgGSy9Xh8p9lMGhHAQ0tLS0tLS0tLS0tLS0tLS0gAlRHMgeQczsZwqhpYKO4CijMDqMf7meIClMQx_j3kSPm4dAAAAAACSeyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiYWdwNTFaUmlqZEVwS0ZzUnd0X0hpamxFdkZYRVFsR2xlOWZ1NEdlY3J2OCIsIm9yaWdpbiI6Imh0dHBzOi8vdGVzdG5ldC5tYW5hdGVld2FsbGV0LmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX30KElI58pchNYapNatRgFsXJ7iaOo7UjDnryuFYZA_wmqnanmCBrG4-rmMaw4sgrpCsOaf80tCxptSJTOMb8dF",
+      "problems": [
+        "signature"
+      ]
+    },
+    {
+      "comment": "The same signature with s replaced by n - s (high s).",
+      "request": "MANATEE-ADD-1.AQQ62rFdZiVr8VzXFgNbPwQUROUS_tHdZNS6dVl9IONm8VRtLJCoPrq6AVlQmeXz_7vTOEx0lN5nWf3V5l766cxnRiQw1-tm6P51yJ4D0mPnFH0uc8RgGSy9Xh8p9lMGhHAQ0tLS0tLS0tLS0tLS0tLS0gAlRHMgeQczsZwqhpYKO4CijMDqMf7meIClMQx_j3kSPm4dAAAAAACSeyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiYWdwNTFaUmlqZEVwS0ZzUnd0X0hpamxFdkZYRVFsR2xlOWZ1NEdlY3J2OCIsIm9yaWdpbiI6Imh0dHBzOi8vdGVzdG5ldC5tYW5hdGVld2FsbGV0LmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0psQ9OmR8tfSgbN7dmH35VKhDToD40vwH1ZpZ-QB0_GfWCEl79HfqcqyD6wZr-a4z2brnPEm0MJ5PWo5K3oFPb",
+      "problems": [
+        "high-s"
+      ]
+    },
+    {
+      "comment": "One byte appended.",
+      "request": "MANATEE-ADD-1.AQQ62rFdZiVr8VzXFgNbPwQUROUS_tHdZNS6dVl9IONm8VRtLJCoPrq6AVlQmeXz_7vTOEx0lN5nWf3V5l766cxnRiQw1-tm6P51yJ4D0mPnFH0uc8RgGSy9Xh8p9lMGhHAQ0tLS0tLS0tLS0tLS0tLS0gAlRHMgeQczsZwqhpYKO4CijMDqMf7meIClMQx_j3kSPm4dAAAAAACSeyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiYWdwNTFaUmlqZEVwS0ZzUnd0X0hpamxFdkZYRVFsR2xlOWZ1NEdlY3J2OCIsIm9yaWdpbiI6Imh0dHBzOi8vdGVzdG5ldC5tYW5hdGVld2FsbGV0LmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0psQ9OmR8tfSgbN7dmH35VKhDToD40vwH1ZpZ-QB0_GQp97aAC4gVkVN8FPmUBlHLGeEDelKqSXV_jJzBEwtF2AA",
+      "problems": [
+        "trailing-bytes"
+      ]
+    },
+    {
+      "comment": "Layout version 0x02.",
+      "request": "MANATEE-ADD-1.AgQ62rFdZiVr8VzXFgNbPwQUROUS_tHdZNS6dVl9IONm8VRtLJCoPrq6AVlQmeXz_7vTOEx0lN5nWf3V5l766cxnRiQw1-tm6P51yJ4D0mPnFH0uc8RgGSy9Xh8p9lMGhHAQ0tLS0tLS0tLS0tLS0tLS0gAlRHMgeQczsZwqhpYKO4CijMDqMf7meIClMQx_j3kSPm4dAAAAAACSeyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiYWdwNTFaUmlqZEVwS0ZzUnd0X0hpamxFdkZYRVFsR2xlOWZ1NEdlY3J2OCIsIm9yaWdpbiI6Imh0dHBzOi8vdGVzdG5ldC5tYW5hdGVld2FsbGV0LmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0psQ9OmR8tfSgbN7dmH35VKhDToD40vwH1ZpZ-QB0_GQp97aAC4gVkVN8FPmUBlHLGeEDelKqSXV_jJzBEwtF2",
+      "problems": [
+        "version"
+      ]
+    },
+    {
+      "comment": "Last byte of the signature missing.",
+      "request": "MANATEE-ADD-1.AQQ62rFdZiVr8VzXFgNbPwQUROUS_tHdZNS6dVl9IONm8VRtLJCoPrq6AVlQmeXz_7vTOEx0lN5nWf3V5l766cxnRiQw1-tm6P51yJ4D0mPnFH0uc8RgGSy9Xh8p9lMGhHAQ0tLS0tLS0tLS0tLS0tLS0gAlRHMgeQczsZwqhpYKO4CijMDqMf7meIClMQx_j3kSPm4dAAAAAACSeyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiYWdwNTFaUmlqZEVwS0ZzUnd0X0hpamxFdkZYRVFsR2xlOWZ1NEdlY3J2OCIsIm9yaWdpbiI6Imh0dHBzOi8vdGVzdG5ldC5tYW5hdGVld2FsbGV0LmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0psQ9OmR8tfSgbN7dmH35VKhDToD40vwH1ZpZ-QB0_GQp97aAC4gVkVN8FPmUBlHLGeEDelKqSXV_jJzBEwtE",
+      "problems": [
+        "truncated"
+      ]
+    },
+    {
+      "comment": "Empty credential id (length byte 0, the id removed).",
+      "request": "MANATEE-ADD-1.AQQ62rFdZiVr8VzXFgNbPwQUROUS_tHdZNS6dVl9IONm8VRtLJCoPrq6AVlQmeXz_7vTOEx0lN5nWf3V5l766cxnRiQw1-tm6P51yJ4D0mPnFH0uc8RgGSy9Xh8p9lMGhHAAACVEcyB5BzOxnCqGlgo7gKKMwOox_uZ4gKUxDH-PeRI-bh0AAAAAAJJ7InR5cGUiOiJ3ZWJhdXRobi5nZXQiLCJjaGFsbGVuZ2UiOiJhZ3A1MVpSaWpkRXBLRnNSd3RfSGlqbEV2RlhFUWxHbGU5ZnU0R2VjcnY4Iiwib3JpZ2luIjoiaHR0cHM6Ly90ZXN0bmV0Lm1hbmF0ZWV3YWxsZXQuY29tIiwiY3Jvc3NPcmlnaW4iOmZhbHNlfSmxD06ZHy19KBs3t2YfflUqENOgPjS_AfVmln5AHT8ZCn3toALiBWRU3wU-ZQGUcsZ4QN6UqpJdX-MnMETC0XY",
+      "problems": [
+        "credential-id-length"
+      ]
+    },
+    {
+      "comment": "Public key not on the curve (last byte of y changed).",
+      "request": "MANATEE-ADD-1.AQQ62rFdZiVr8VzXFgNbPwQUROUS_tHdZNS6dVl9IONm8VRtLJCoPrq6AVlQmeXz_7vTOEx0lN5nWf3V5l766cxmRiQw1-tm6P51yJ4D0mPnFH0uc8RgGSy9Xh8p9lMGhHAQ0tLS0tLS0tLS0tLS0tLS0gAlRHMgeQczsZwqhpYKO4CijMDqMf7meIClMQx_j3kSPm4dAAAAAACSeyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiYWdwNTFaUmlqZEVwS0ZzUnd0X0hpamxFdkZYRVFsR2xlOWZ1NEdlY3J2OCIsIm9yaWdpbiI6Imh0dHBzOi8vdGVzdG5ldC5tYW5hdGVld2FsbGV0LmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0psQ9OmR8tfSgbN7dmH35VKhDToD40vwH1ZpZ-QB0_GQp97aAC4gVkVN8FPmUBlHLGeEDelKqSXV_jJzBEwtF2",
+      "problems": [
+        "public-key"
+      ]
+    },
+    {
+      "comment": "Fee key not an Ed25519 public key (y = 2 has no point).",
+      "request": "MANATEE-ADD-1.AQQ62rFdZiVr8VzXFgNbPwQUROUS_tHdZNS6dVl9IONm8VRtLJCoPrq6AVlQmeXz_7vTOEx0lN5nWf3V5l766cxnAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQ0tLS0tLS0tLS0tLS0tLS0gAlRHMgeQczsZwqhpYKO4CijMDqMf7meIClMQx_j3kSPm4dAAAAAACSeyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiYWdwNTFaUmlqZEVwS0ZzUnd0X0hpamxFdkZYRVFsR2xlOWZ1NEdlY3J2OCIsIm9yaWdpbiI6Imh0dHBzOi8vdGVzdG5ldC5tYW5hdGVld2FsbGV0LmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0psQ9OmR8tfSgbN7dmH35VKhDToD40vwH1ZpZ-QB0_GQp97aAC4gVkVN8FPmUBlHLGeEDelKqSXV_jJzBEwtF2",
+      "problems": [
+        "fee-key"
+      ]
+    },
+    {
+      "comment": "Wrong prefix.",
+      "request": "MANATEE-ADD-3.AQQ62rFdZiVr8VzXFgNbPwQUROUS_tHdZNS6dVl9IONm8VRtLJCoPrq6AVlQmeXz_7vTOEx0lN5nWf3V5l766cxnRiQw1-tm6P51yJ4D0mPnFH0uc8RgGSy9Xh8p9lMGhHAQ0tLS0tLS0tLS0tLS0tLS0gAlRHMgeQczsZwqhpYKO4CijMDqMf7meIClMQx_j3kSPm4dAAAAAACSeyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiYWdwNTFaUmlqZEVwS0ZzUnd0X0hpamxFdkZYRVFsR2xlOWZ1NEdlY3J2OCIsIm9yaWdpbiI6Imh0dHBzOi8vdGVzdG5ldC5tYW5hdGVld2FsbGV0LmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0psQ9OmR8tfSgbN7dmH35VKhDToD40vwH1ZpZ-QB0_GQp97aAC4gVkVN8FPmUBlHLGeEDelKqSXV_jJzBEwtF2",
+      "problems": [
+        "format"
+      ]
+    },
+    {
+      "comment": "A version 1 request under the version 2 prefix (ML-DSA passkeys).",
+      "request": "MANATEE-ADD-2.AQQ62rFdZiVr8VzXFgNbPwQUROUS_tHdZNS6dVl9IONm8VRtLJCoPrq6AVlQmeXz_7vTOEx0lN5nWf3V5l766cxnRiQw1-tm6P51yJ4D0mPnFH0uc8RgGSy9Xh8p9lMGhHAQ0tLS0tLS0tLS0tLS0tLS0gAlRHMgeQczsZwqhpYKO4CijMDqMf7meIClMQx_j3kSPm4dAAAAAACSeyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiYWdwNTFaUmlqZEVwS0ZzUnd0X0hpamxFdkZYRVFsR2xlOWZ1NEdlY3J2OCIsIm9yaWdpbiI6Imh0dHBzOi8vdGVzdG5ldC5tYW5hdGVld2FsbGV0LmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0psQ9OmR8tfSgbN7dmH35VKhDToD40vwH1ZpZ-QB0_GQp97aAC4gVkVN8FPmUBlHLGeEDelKqSXV_jJzBEwtF2",
+      "problems": [
+        "version"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,112 @@
+{
+  "format": "manatee-wallet-test-vectors",
+  "format_version": 1,
+  "spec": "spec/formats.md, draft v1",
+  "generator": "packages/core/scripts/generate-vectors.ts",
+  "conventions": "Byte strings are lower-case hex without 0x, in fields ending in _hex. Text fields are the exact strings (non-ASCII written as JSON \\u escapes). Addresses are Stellar strkeys. Section numbers refer to spec/formats.md.",
+  "description": "Sections 4 and 5: passkey user.id and signer key_data. Each invalid entry must be rejected by a parser; reason names the check that fails.",
+  "user_id": {
+    "valid": [
+      {
+        "contract_id_hex": "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "random_hex": "0102030405060708",
+        "user_id_hex": "01202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f0102030405060708"
+      }
+    ],
+    "invalid": [
+      {
+        "reason": "length 40",
+        "user_id_hex": "01202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f01020304050607"
+      },
+      {
+        "reason": "length 42",
+        "user_id_hex": "01202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f010203040506070800"
+      },
+      {
+        "reason": "unknown layout version 0x02",
+        "user_id_hex": "02202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f0102030405060708"
+      },
+      {
+        "reason": "unknown layout version 0x00",
+        "user_id_hex": "00202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f0102030405060708"
+      }
+    ]
+  },
+  "p256_key_data": {
+    "comment": "public_key is P-256 with secret scalar 07 x32 (uncompressed SEC1); fee_public_key is the fee key of passkey case 1.",
+    "valid": [
+      {
+        "comment": "Shortest credential id (1 byte).",
+        "public_key_hex": "041e18532fd4754c02f3041d9c75ceb33b83ffd81ac7ce4fe882ccb1c98bc5896ea46c311c4e2ff40dd96a3653e6e45445d32dfe486eced75c7a90c6a18881c0a3",
+        "fee_public_key_hex": "3eaa1bc330d91f15b336ac491ff3dd1b7bedc4996277e7307db4f3777998798f",
+        "credential_id_hex": "ab",
+        "key_data_hex": "041e18532fd4754c02f3041d9c75ceb33b83ffd81ac7ce4fe882ccb1c98bc5896ea46c311c4e2ff40dd96a3653e6e45445d32dfe486eced75c7a90c6a18881c0a33eaa1bc330d91f15b336ac491ff3dd1b7bedc4996277e7307db4f3777998798fab"
+      },
+      {
+        "comment": "Typical 16-byte credential id.",
+        "public_key_hex": "041e18532fd4754c02f3041d9c75ceb33b83ffd81ac7ce4fe882ccb1c98bc5896ea46c311c4e2ff40dd96a3653e6e45445d32dfe486eced75c7a90c6a18881c0a3",
+        "fee_public_key_hex": "3eaa1bc330d91f15b336ac491ff3dd1b7bedc4996277e7307db4f3777998798f",
+        "credential_id_hex": "c0c1c2c3c4c5c6c7c8c9cacbcccdcecf",
+        "key_data_hex": "041e18532fd4754c02f3041d9c75ceb33b83ffd81ac7ce4fe882ccb1c98bc5896ea46c311c4e2ff40dd96a3653e6e45445d32dfe486eced75c7a90c6a18881c0a33eaa1bc330d91f15b336ac491ff3dd1b7bedc4996277e7307db4f3777998798fc0c1c2c3c4c5c6c7c8c9cacbcccdcecf"
+      },
+      {
+        "comment": "Longest credential id (159 bytes): key_data is exactly 256 bytes.",
+        "public_key_hex": "041e18532fd4754c02f3041d9c75ceb33b83ffd81ac7ce4fe882ccb1c98bc5896ea46c311c4e2ff40dd96a3653e6e45445d32dfe486eced75c7a90c6a18881c0a3",
+        "fee_public_key_hex": "3eaa1bc330d91f15b336ac491ff3dd1b7bedc4996277e7307db4f3777998798f",
+        "credential_id_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e",
+        "key_data_hex": "041e18532fd4754c02f3041d9c75ceb33b83ffd81ac7ce4fe882ccb1c98bc5896ea46c311c4e2ff40dd96a3653e6e45445d32dfe486eced75c7a90c6a18881c0a33eaa1bc330d91f15b336ac491ff3dd1b7bedc4996277e7307db4f3777998798f000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e"
+      }
+    ],
+    "invalid": [
+      {
+        "reason": "credential id 160 bytes (key_data 257 bytes)",
+        "key_data_hex": "041e18532fd4754c02f3041d9c75ceb33b83ffd81ac7ce4fe882ccb1c98bc5896ea46c311c4e2ff40dd96a3653e6e45445d32dfe486eced75c7a90c6a18881c0a33eaa1bc330d91f15b336ac491ff3dd1b7bedc4996277e7307db4f3777998798f000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f"
+      },
+      {
+        "reason": "empty credential id (key_data 97 bytes)",
+        "key_data_hex": "041e18532fd4754c02f3041d9c75ceb33b83ffd81ac7ce4fe882ccb1c98bc5896ea46c311c4e2ff40dd96a3653e6e45445d32dfe486eced75c7a90c6a18881c0a33eaa1bc330d91f15b336ac491ff3dd1b7bedc4996277e7307db4f3777998798f"
+      },
+      {
+        "reason": "public key not uncompressed (prefix 0x02)",
+        "key_data_hex": "021e18532fd4754c02f3041d9c75ceb33b83ffd81ac7ce4fe882ccb1c98bc5896ea46c311c4e2ff40dd96a3653e6e45445d32dfe486eced75c7a90c6a18881c0a33eaa1bc330d91f15b336ac491ff3dd1b7bedc4996277e7307db4f3777998798fab"
+      },
+      {
+        "reason": "public key not on the curve (last byte of y changed)",
+        "key_data_hex": "041e18532fd4754c02f3041d9c75ceb33b83ffd81ac7ce4fe882ccb1c98bc5896ea46c311c4e2ff40dd96a3653e6e45445d32dfe486eced75c7a90c6a18881c0a23eaa1bc330d91f15b336ac491ff3dd1b7bedc4996277e7307db4f3777998798fab"
+      }
+    ]
+  },
+  "ml_dsa_key_data": {
+    "comment": "Valid examples are in recovery-code.json (recovery_key_data) and passkey.json (hardening_key.key_data_hex). param bytes: 0x2c ML-DSA-44, 0x41 ML-DSA-65, 0x57 ML-DSA-87. role bytes: 0x01 recovery, 0x02 hardening.",
+    "invalid": [
+      {
+        "reason": "unknown layout version 0x02",
+        "key_data_hex": "cf9235bc178326ba948571484664b03df38d09d47689a7d9b31452424bb74657025702"
+      },
+      {
+        "reason": "unknown param byte 0x58",
+        "key_data_hex": "cf9235bc178326ba948571484664b03df38d09d47689a7d9b31452424bb74657015802"
+      },
+      {
+        "reason": "unknown role byte 0x03",
+        "key_data_hex": "cf9235bc178326ba948571484664b03df38d09d47689a7d9b31452424bb74657015703"
+      },
+      {
+        "reason": "hardening with extra bytes (36 bytes)",
+        "key_data_hex": "cf9235bc178326ba948571484664b03df38d09d47689a7d9b31452424bb7465701570200"
+      },
+      {
+        "reason": "recovery without extra (35 bytes)",
+        "key_data_hex": "cf9235bc178326ba948571484664b03df38d09d47689a7d9b31452424bb74657015701"
+      },
+      {
+        "reason": "recovery with short extra (98 bytes)",
+        "key_data_hex": "d5739422107443debff0801d190d6e10136f28f6edc0be564040a3e644b60b120157016f95d39d34d62a44d23ffcfa5c5acc71114efc61a82a007f9a21aa69eb51d3363eaa1bc330d91f15b336ac491ff3dd1b7bedc4996277e7307db4f377799879"
+      },
+      {
+        "reason": "shorter than the header (34 bytes)",
+        "key_data_hex": "cf9235bc178326ba948571484664b03df38d09d47689a7d9b31452424bb746570157"
+      }
+    ]
+  }
+}
