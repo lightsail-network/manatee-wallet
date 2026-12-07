@@ -10,7 +10,7 @@ A passkey-only smart-account wallet for the Stellar network.
 
 ## Status
 
-Early development. The contracts are on testnet ([addresses](contracts/deployments/testnet.json)); nothing is on mainnet. Do not use it with real funds.
+Beta. The contracts are on mainnet and testnet ([mainnet](contracts/deployments/mainnet.json), [testnet](contracts/deployments/testnet.json)). They have not been audited by an outside firm yet: keep amounts small.
 
 Everything below runs today on a local network and on testnet: creating a wallet, paying, adding and removing passkeys, adding a passkey from another device, native ML-DSA passkeys, post-quantum protection, replacing the recovery code, and recovering from the 24 words alone.
 
