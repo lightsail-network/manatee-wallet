@@ -1,0 +1,186 @@
+# @manatee/chain API
+
+Every export of `src/index.ts`, grouped by task. `test/unit/api.test.ts` fails if this list and the exports differ. Addresses are strkeys; amounts are `bigint` stroops; contract values are `@manatee/core` `ScVal`s. Everything that writes returns a `TxRecord` (or a `PreparedCall` holding one): store it, then `submitRecord`.
+
+## Network access
+
+- `RpcClient(options: { url; timeoutMs?; fetch? })` — JSON-RPC over `fetch`: `getLatestLedger`, `getNetwork`, `getLedgerEntries`, `simulateTransaction`, `sendTransaction`, `getTransaction`, `getFeeStats`, `call`. Ledger numbers in answers are checked; `getTransaction` must give `oldestLedger` too.
+- `NetworkError` — could not reach the network or it did not answer sensibly; offer a retry.
+- `RpcError` — the server answered with an error `{ code, data }`.
+- `ChainConfig` — `{ rpc, networkPassphrase, nativeToken, contracts, accountWasmHash, knownAccountWasmHashes, baseFee?, feeLimits? }`. `baseFee` is now the lowest inclusion fee, not the fee used. `contracts` has optional `mlDsaPasskeyVerifier` and `keyRegistry` (new).
+- `configFromNetworkFile(file: NetworkFile, rpc?: Partial<RpcOptions>): ChainConfig` — from `app/local-network.json`; carries the two new contracts when the file has them.
+- `supportsMlDsaPasskeys(cfg): boolean` — the network has both the ML-DSA passkey verifier and the key registry.
+- `offeredPasskeyAlgorithms(cfg): readonly number[]` — `pubKeyCredParams` order: [-50, -49, -48, -7] when `supportsMlDsaPasskeys`, else [-7]. Refuse a new passkey whose algorithm is not in it.
+- `nativeTokenAddress(networkPassphrase): string` — XLM's token contract on a network.
+- `walletContracts(cfg): WalletContracts` — verifiers, index, and (when there) the ML-DSA passkey verifier and key registry, for core's batch builders.
+- `knownVerifiers(cfg): KnownVerifiers` — for core's classifier; with `mlDsaPasskey` when the network has it.
+- `FetchLike`, `RpcOptions`, `NetworkFile`, `LatestLedger`, `LedgerEntryResult`, `GetLedgerEntriesResult`, `SimulateResult`, `SendResult`, `GetTransactionResult`, `FeeStats`, `FeeDistribution` — types.
+
+## What transactions may cost
+
+- `FeeLimits` — `{ call; creation; inclusion }`, stroops: the most a transaction's total fee, the creation's, and the inclusion part may be.
+- `DEFAULT_FEE_LIMITS` — 1 XLM, 2 XLM (the 5 XLM activation less what the fee account keeps), 0.1 XLM.
+- `feeLimits(cfg): FeeLimits` — the defaults with `cfg.feeLimits` over them.
+- `FeeTooHighError` — a transaction would cost more than its limit: `fee`, `limit` (stroops). Nothing was signed by the fee payer. Show the amount; only an explicit yes passes it back as `maxFee`.
+- `inclusionFee(cfg, { soroban; operations }): Promise<bigint>` — the 90th percentile of recent inclusion fees, between `minimumInclusionFee` and `maximumInclusionFee`; the minimum when the RPC cannot say.
+- `minimumInclusionFee(cfg)`, `maximumInclusionFee(cfg, operations)` — 100 stroops (or `baseFee`), and 0.1 XLM shared by the operations.
+
+## Reading
+
+- `readWalletAccount(cfg, account): Promise<EntryState<WalletAccount>>` — code hash, known or not, rules, core's account view.
+- `readContract(cfg, address): Promise<EntryState<ContractInstance>>` — whether a contract exists, and its Wasm hash.
+- `isKnownAccountCode(cfg, wasmHash): boolean` — for the "unknown code" warning.
+- `readRules(cfg, account): Promise<ContextRule[]>` — `get_context_rules`, page by page: 32 rules a page, halved down to 1 when a page goes over a network limit (many large custom rules).
+- `readTokenBalance(cfg, token, holder): Promise<bigint>` — any token contract; XLM is `cfg.nativeToken`.
+- `readClassicAccount(cfg, address): Promise<EntryState<ClassicAccount>>` — balance, sequence, signers, thresholds, locked, spendable, `sponsoring?`, `sponsored?`. The entry must be this account's; a negative balance or liability is refused, and the reserves counted are never below zero.
+- `signsAlone(account, publicKey): boolean` — the key (or the master key) has weight for every threshold of the account, the high one included.
+- `lookupRecoveryIndex(cfg, lookupPublicKey): Promise<string | null>` — the account for a lookup key.
+- `readRegisteredKey(cfg, hash): Promise<EntryState<Uint8Array>>` — an ML-DSA passkey's key from the key registry by its SHA-256, with `getLedgerEntries` (archived entries come back as `archived`); the bytes must be an ML-DSA key hashing to `hash`, else `RegistryKeyMismatchError`. `missing` when not registered or without a registry.
+- `registryKeyLedgerKey(registry, hash): string` — the base64 `LedgerKey` of a registry entry (persistent `["Key", Bytes(hash)]`).
+- `RegistryKeyMismatchError` — the registry (or the RPC) returned bytes that are not the key: do not trust it.
+- `nonceState(cfg, { account; nonce; expirationLedger }): Promise<'used' | 'unused' | 'expired'>` — whether a signed authorisation was used, from its nonce entry: `used` (it took effect, never again), `unused` (not yet; it still could until the ledger), `expired` (it no longer can; whether it did is known only from the transaction).
+- `nonceLedgerKey(address, nonce): string` — the base64 `LedgerKey` of that nonce entry.
+- `simulateRead(cfg, contract, fn, args): Promise<ScVal>` — any read-only call.
+- `simulateReadDetailed(cfg, contract, fn, args): Promise<ReadResult>` — the value and the archived entries the call read (it still reads them).
+- `archivedEntriesOf(transactionData?: string): string[]` — the archived entries a simulation lists (`archivedSorobanEntries`), as base64 `LedgerKey`s. Indices outside the footprint are refused.
+- `isContractCodeKey(key): boolean` — whether a base64 `LedgerKey` is contract code.
+- `ContractCallError` — a call refused in simulation: `detail`, `events`, `errors`, `contractErrorCode` (the innermost contract error).
+- `eventErrors(events: string[]): EventError[]` — the errors in diagnostic events, innermost first.
+- `accountLedgerKey(address): string`, `contractInstanceLedgerKey(contract): string` — base64 `LedgerKey`s.
+- `BASE_RESERVE`, `STROOPS_PER_XLM` — 0.5 XLM and 1 XLM in stroops.
+- `EntryState<T>` — `missing`, `live` or `archived`. RPC 30 returns an archived entry with its value and `liveUntilLedgerSeq` 0.
+- `WalletAccount`, `ReadResult`, `ContractInstance`, `ClassicAccount`, `ClassicSigner`, `EventError` — types.
+
+## Fee payers and records
+
+- `softwareFeePayer(address, secretKey): FeePayer` — a fee key or the backup signer signs for the fee account. Uses the key where it is (no copy): wiping it ends the payer.
+- `externalFeePayer(address): FeePayer` — leaves the envelope unsigned, for export.
+- `buildSignedRecord(cfg, params: BuildParams, payer): Promise<TxRecord>` — any transaction; throws `FeeTooHighError` over `params.maxFee` (default `feeLimits(cfg).call`). Records now carry `firstLedger`, `maxFee` and, after a fee raise, `supersedes` (all optional, so stored records still load).
+- `rebuildRecord(cfg, record, sequence, payer, options?: { inclusionFee? }): Promise<TxRecord>` — same operations and authorisation, new sequence number or inclusion fee, same fee limit. Every earlier hash stays in `supersedes` (changed: also across sequence numbers).
+- `nextSequence(cfg, address): Promise<bigint>` — throws `FeeAccountMissingError`.
+- `recordFee(record): bigint` — the most a record's envelope pays (inclusion fee for each operation and resource fee).
+- `submitRecord(cfg, record, options?: SubmitOptions): Promise<{ outcome: Outcome; record }>` — idempotent. With a fee payer that signs: a taken sequence number (`txBadSeq`) rebuilds only a call carrying the account's signed authorisation (its nonce), and only while that nonce is unused on the ledger (a used one means an envelope of this record was applied: it waits for it); anything else is watched, never resent, and answers `no-answer` (error `txBadSeq…`) so the caller checks again later and prepares anew once it is `expired`. A fee too low (`txInsufficientFee`) is raised with the same sequence number, within the limits. Network trouble while waiting is retried until the deadline.
+- `checkRecord(cfg, record): Promise<Outcome | { status: 'pending' }>` — after a reload. Looks up every hash (the envelope and `supersedes`): a confirmed one wins; a failed one stays `pending`, within the bounds, while an earlier envelope of an authorised call is not seen, and once they are past it is `no-answer` unless the RPC still keeps every ledger that envelope could be in; the bounds use the most cautious of the answers. `expired` only once the ledger bounds exclude every next ledger and the RPC still keeps the ledgers it could have been in; otherwise `no-answer`.
+- `FeeAccountMissingError` — the fee account does not exist yet.
+- `FeePayer`, `TxRecord`, `BuildParams`, `SubmitOptions`, `Outcome` — types; an outcome is confirmed, failed, expired or no-answer.
+
+## Classic operations on the fee account
+
+- `prepareClassic(cfg, { feePayer; operations; label; validForLedgers?; maxFee? }): Promise<TxRecord>` — a fee account transaction.
+- `signerChangeOps(change: SignerChange, account?): xdr.Operation[]` — removals first, then additions, then the master weight. Given the account, its own key goes by the master weight (the network refuses it as a signer).
+- `MAX_ACCOUNT_SIGNERS` — 20.
+- `paymentOp(destination, stroops)`, `createAccountOp(destination, stroops)`, `mergeOp(destination)` — operations.
+- `stroopsToAmount(stroops): string` — the SDK's 7-decimal amount.
+- `SignerChange` — `{ remove?; add?; masterWeight? }`.
+
+## Contract calls authorised by the wallet
+
+- `prepareContractCall(cfg, options: PrepareCallOptions): Promise<PreparedCall>` — simulate, check (entries, fee limit, shared code: before anyone signs; a simulation without a resource fee is refused) and sign the account's entry with a nonce of the wallet's own (random, not the RPC's), simulate again (authorisation enforced), assemble, sign the envelope; `maxFee?` raises the limit when the person agreed to an amount.
+- `recordAuthorization(cfg, { source; call }): Promise<AuthEntry[]>` — the entries a call needs, unsigned.
+- `signEntries(cfg, entries, signatureExpirationLedger, authorization, expected: ExpectedAuthorization): Promise<AuthEntry[]>` — checks the entries against the call (`checkAuthorizationEntries`), then signs the account's entry, keeps source-account ones. `expected` is new and required.
+- `checkAuthorizationEntries(entries, expected, account?)` — every entry's root invocation is the call (compared as XDR) with exactly the expected sub-invocations (none by default), and with `account` exactly one entry is the account's (changed: none is refused too, `count`); throws before anything is signed.
+- `simulateSignedCall(cfg, { source; call; entries }): Promise<ScVal | null>` — checks pre-signed entries without submitting (authorisation enforced).
+- `recordContractCall(cfg, { source; call; account; ruleId; validForLedgers?; expectedSubInvocations?; maxFee? }): Promise<UnsignedCall>` — the first half: simulate and prepare the account's entry, with a nonce of the wallet's own; its `digest` is what the passkey signs. Authorisation valid 120 ledgers by default. The fee limit and archived shared code are checked here already, before the tap (`FeeTooHighError`, `SharedCodeArchivedError`); the result carries the first simulation's `resourceFee` and `archivedEntries` for an estimate (the final fee is somewhat higher: it runs the verifiers).
+- `completeContractCall(cfg, unsigned, signatures, { feePayer; label; maxFee? }): Promise<PreparedCall>` — the second half, after the signers: simulate again, assemble, sign the envelope.
+- `batchCall(account, ops, keeperRuleId): ContractCall` — a `batch` call.
+- `prepareUploadWasm(cfg, { feePayer; wasm; maxFee? }): Promise<TxRecord>` — installs contract code (tools and test networks); at most 50 XLM by default.
+- `estimateRestoreFee(cfg, source, keys): Promise<bigint | null>` — what restoring entries alone would cost, for display.
+- `ArchivedEntriesError` — an RPC prescribed a separate restore (`restorePreamble`). Now refused, never restored behind the caller's back: offer another RPC. (`onRestore` is ignored.)
+- `SharedCodeArchivedError` — the call would restore archived contract code (`keys`), which all wallets share: refused; whoever runs the wallet renews it.
+- `ForeignAuthorizationError` — the call needs another address's authorisation.
+- `signedAuthorizationOf(error): SignedAuthorization | null` — after a failure of `prepareContractCall` or `completeContractCall` once the account had signed: `{ account; nonce; expirationLedger }`. Until that ledger the signed entry could still be applied; refuse an identical retry, or settle it with `nonceState`.
+- `SignedAuthorization` — type.
+- `AuthorizationMismatchError` — an entry is not for the call asked for: `reason` is `root`, `sub-invocations` or `count`. Thrown by `prepareContractCall`, `recordContractCall` and the recovery tasks before any signer is asked; treat it like a network that cannot be trusted (offer another RPC).
+- `AuthorizationExpiredError` — the authorisation (or the envelope) is past its last ledger: `ledger`. Record and sign again.
+- `ContractCall`, `AuthorizationRequest`, `AccountSigner`, `AccountAuthorization`, `PreparedCall`, `RestoreInfo`, `PrepareCallOptions`, `UnsignedCall`, `ExpectedAuthorization` — types. `PrepareCallOptions` and `recordContractCall` take `expectedSubInvocations?` (default none); pre-signed entries are checked too, and without `validForLedgers` the envelope lasts as long as they do.
+
+## Signers
+
+- `passkeyAccountSigner(params: PasskeySignerParams): AccountSigner` — one WebAuthn assertion (by the caller's `assert`), plus the hardening key when given the PRF output. For an ML-DSA passkey pass `publicKey` (required: it goes into every signature); `hardening` with an ML-DSA key throws.
+- `recoveryCodeAccountSigner(signer, keyPair, options?): AccountSigner` — the recovery code in software.
+- `combinedAccountSigner(...signers): AccountSigner` — several keys of one rule.
+- `passkeySignature(signer, assertion, publicKey?): SignerSignature` — checks the assertion locally first. P-256 from `key_data`; ML-DSA needs `publicKey`, which must hash to the `key_data` and be of its parameter set; `sig_data` by algorithm.
+- `mlDsaSignature(signer, keyPair, digest, options?): SignerSignature` — checks the key matches `key_data`.
+- `SignerMismatchError` — the key or assertion is not the signer's.
+- `PasskeySignerParams` — `{ signer; publicKey?; assert; hardening?: { signer; contractId; prf } }`.
+
+## Creating a wallet
+
+- `creationAddress(cfg, ephemeralSecretKey): string` — the address before anything exists.
+- `planWalletCreation(cfg, keys: CreationKeys, options?): Promise<CreationPlan>` — creation request and the passkey's 30-day pre-signed check; no secret inside. `keys.passkey.publicKey` is a core `PasskeyPublicKey`; with an ML-DSA one the constructor registers its key before rule 0 (throws without the two contracts), and `signPasskeyCheck` is a `passkeyAccountSigner` given `publicKey` (its key is public anyway). The passkey's check may come already signed. The recovery code signs no check any more (its signature would carry its ML-DSA public key to the RPC): `keys.signRecoveryCheck` is optional and ignored, and `plan.checks.recovery` is absent (older stored plans may still have one). Check the code's keys with core's `selfCheckRecoveryCode` while the words are in memory.
+- `presignCheck(cfg, { account; ruleId; expiresAt; sign }): Promise<PresignedCheck>` — signs one check, for an account that need not exist yet. Passkeys only: never with the recovery code, whose public key must not reach the RPC before a real transaction.
+- `creationFunding(cfg, plan): Promise<FundingState>` — `missing`, `short` or `funded` (5 XLM).
+- `prepareDeployment(cfg, plan, feePayer): Promise<PreparedCall>` — the `deploy` call, at most `feeLimits(cfg).creation`.
+- `verifyCreation(cfg, plan): Promise<CreationState>` — `missing`, `different` (`reason`: `code`, `rule n`, `index`, `registry`: an ML-DSA passkey's key not read back byte for byte from the registry) or `created`; success whoever submitted. The code hash is checked before anything of the contract runs in simulation, and the recovery index must name the account.
+- `runPresignedChecks(cfg, plan)` — simulates the passkey's check: `{ passkey: CheckResult; recovery: CheckResult }`, where `recovery` is always `{ ok: true, notSimulated: true }` (a stored recovery check is not simulated; `verifyCreation` compares the recovery signer's whole `key_data` instead).
+- `prepareAddBackupSigner(cfg, plan, feePayer): Promise<TxRecord | null>` — the recovery code's backup signer.
+- `emptyBatchEntry(account, keeper, expiration): AuthEntry` — an unsigned `batch([], keeper)` entry.
+- `planOps(plan): Op[]` — the constructor's operations.
+- `PRESIGNED_CHECK_LEDGERS` — 30 days of ledgers.
+- `CreationPlan`, `CreationKeys`, `PresignedCheck`, `FundingState`, `CreationState`, `CheckResult` — types.
+
+## Money rules
+
+- `feeAccountStatus(account: ClassicAccount): FeeAccountStatus` — keep, excess, spendable, whether to move or top up.
+- `prepareMoveExcess(cfg, { feePayer; wallet; token? }): Promise<PreparedCall | null>` — leaves at least `keep` after its own fee: sized from a pass nobody signs, and sized again if the fee comes out higher. Null when what is left to move is not above 0.1 XLM.
+- `prepareTopUp(cfg, { feePayer; authorization; amount?; token?; validForLedgers? }): Promise<PreparedCall | null>` — from the wallet, back to 1.5 XLM spendable. Without `amount`, at most `FEE_RULES.topUpMost`; more throws before anything is signed.
+- `transferCall(token, from, to, amount): ContractCall` — a token `transfer`.
+- `FEE_RULES` — keep 1.5 XLM, move above 0.1 XLM, top up below 1 XLM, a top-up of its own amount at most 10 XLM (new, `topUpMost`), activation 5 XLM.
+- `FeeAccountStatus` — type.
+
+## Sending
+
+- `prepareSend(cfg, { feePayer; authorization; to; amount; token?; validForLedgers? }): Promise<SendPreparation>` — checks first; nothing is signed when a check fails.
+- `checkSend(cfg, { from; to; amount; token? }): Promise<SendCheck>` — destination kind, balance, new-account minimum; for `C…`/`W…`, `contractExists` (new): false means nothing is there and a send is lost, so ask for a confirmation that says so.
+- `NEW_ACCOUNT_MINIMUM` — 1 XLM.
+- `SendProblem`, `SendCheck`, `SendPreparation` — types.
+
+## Account changes
+
+- `prepareBatch(cfg, { feePayer; authorization; ops; label; validForLedgers? }): Promise<PreparedCall>` — any `batch` through the keeper.
+- `prepareFeeSignerChange(cfg, { feePayer; change; label? }): Promise<TxRecord | null>` — the fee account's signers, as they stand now: present keys not added again, absent ones not removed, the account's own key by its master weight. Throws `TooManySignersError` past 20.
+- `TooManySignersError` — the fee account would have more than 20 signers.
+- `prepareAddPasskey(cfg, { …BatchParams; name; passkey; hardeningPublicKey? })` — step 2, after its fee signer. An ML-DSA passkey: its key's registration then its rule, one batch; verify its assertion with that key before (core `verifyPasskeyAssertion` or `verifyAddRequest`), and `checkPasskeyRule` after. `hardeningPublicKey` with an ML-DSA passkey throws.
+- `checkPasskeyRule(cfg, { account; passkey: PasskeyPublicKeys }): Promise<PasskeyRuleCheck>` — after adding a passkey: its rule is `Default`, no expiry, no policy, one signer, exactly the computed signer; for ML-DSA also the registry entry read back (`different`, `registry`). `ok` with `ruleId`, `missing` or `different`.
+- `passkeyRuleCheck(rules, contracts, passkey): PasskeyRuleCheck` — the rule part on rules already read.
+- `PasskeyRuleCheck` — type.
+- `prepareRemoveRule(cfg, { …BatchParams; ruleId })` — step 1, then the fee signer.
+- `prepareRename(cfg, { …BatchParams; ruleId; name })` — rename.
+- `prepareRemoveBackupSigner(cfg, { feePayer; feeAccount; backupSignerPublicKey }): Promise<TxRecord | null>` — replacing the recovery code, first: the old code's backup signer off the fee account (fee key only); null when it is not a signer. The fee payer must be the fee account, and its key cannot be the one removed.
+- `prepareReplaceRecovery(cfg, { …BatchParams; oldRuleId; recovery; lookupSecretKey })` — add, register, remove in one batch; then the new backup signer on, any stale one off (`feeSignerHousekeeping`).
+- `prepareProtectionOn(cfg, { …BatchParams; name; passkey; hardeningPublicKey })`, `prepareProtectionOnFinish(cfg, { …BatchParams; plainRuleId })` — protection on. P-256 passkeys only: throws for an ML-DSA one (post-quantum already, no hardening).
+- `prepareProtectionOff(cfg, { …BatchParams; name; passkey })`, `prepareProtectionOffFinish(cfg, { …BatchParams; hardenedRuleId })` — protection off. P-256 only, likewise.
+- `prepareUndoProtectionStep(cfg, { …BatchParams; addedRuleId })` — undo a first step.
+- `checkRecoveryRule(cfg, { account; recovery: RecoveryPublicKeys }): Promise<RecoveryRuleCheck>` — after a creation or replacement confirmed: the code's rule is `Default`, without expiry or policy, with one signer on the known ML-DSA verifier whose `key_data` is byte for byte what the wallet computed. `ok` with `ruleId`, `missing`, or `different` (`key-data`, `context`, `expiry`, `policies`, `signers`). Reads the rules only; the code signs nothing.
+- `recoveryRuleCheck(rules, contracts, recovery): RecoveryRuleCheck` — the same on rules already read.
+- `RecoveryRuleCheck` — type.
+- `feeSignerSteps(view, feeAccount, signer?): SignerChange[]` — the changes that put the fee account's signers right, one transaction each: removals first, additions (within 20 signers), the signing key's own removal last; additions first only when the removals would leave no key that can sign. With custom rules on the account nothing is removed, only added.
+- `feeSignerHousekeeping(view, feeAccount, signer?): SignerChange | null` — the next of those steps (changed: removals and additions no longer come together; apply it and ask again).
+- `BatchParams` — `{ feePayer; authorization; validForLedgers? }`.
+
+## Signing in
+
+- `signInData(cfg, { contractId; credentialId; feePublicKey? }): Promise<SignInData>` — the credential's rules, its `publicKey` (new: P-256 from `key_data`, ML-DSA from the key registry, checked against the rule's hash; null with no rule), the fee account, whether this fee key signs, pending signer changes, excess, top-up. New state `key-unavailable` (`reason`: `not-registered` or `different-key`) when an ML-DSA rule's key cannot be read: the passkey is still on the account, never report it as removed.
+- `passkeyKeyOf(cfg, rules: PasskeyRule[])` — the key of a credential's rules, as `signInData` reads it: `{ state: 'ok'; publicKey }`, `not-registered` or `different-key`.
+- `ruleIdsOf(rules: PasskeyRule[]): number[]` — rule ids of a credential.
+- `SignInData` — `no-account`, `key-unavailable` or `ready`.
+
+## Recovery tool
+
+- `findWalletByRecoveryCode(cfg, words, account?): Promise<RecoveryLookup>` — `not-registered`, `no-account`, `archived`, `revoked`, `unsupported` or `found`.
+- `recoveryAuthorization(found): AccountAuthorization` — the recovery code signing through its rule.
+- `recoveryFeeSources(cfg, found)` — `{ walletFeeAccount; ownAccount }`, each `FeeSource` with `usable` (the key signs alone and it holds `RECOVERY_MIN_SPENDABLE`) and `signs` (new).
+- `RECOVERY_MIN_SPENDABLE` — 0.05 XLM.
+- `prepareRecoveryTransfer(cfg, { found; feePayer; to; amount; token?; validForLedgers? }): Promise<PreparedCall>` — move assets out.
+- `exportRecoveryCall(cfg, { found; source; call; validForLedgers?; label? }): Promise<PreparedCall>` — unsigned envelope, authorisation valid an hour.
+- `withSignedEnvelope(record, signedEnvelope): TxRecord` — put back an envelope signed elsewhere: it must be the same transaction, signed; another fee or a fee bump changes the hash, and the old one is kept in `supersedes`.
+- `prepareSweepFeeAccount(cfg, { feePayer; destination }): Promise<TxRecord>` — merges the fee account into an existing account (not itself); `SweepBlockedError` when it holds more than signers, sponsors reserves, or the key cannot sign alone.
+- `SweepBlockedError` — the fee account cannot be merged as it is.
+- `spendableOf(account: ClassicAccount): bigint` — what the fee balance shows.
+- `EXPORT_VALID_LEDGERS` — one hour of ledgers.
+- `RecoveryCodeKeys`, `RecoveryLookup`, `FeeSource` — types.
+
+## With `@stellar/stellar-sdk`
+
+- `toSdkScVal(v: ScVal): xdr.ScVal`, `fromSdkScVal(v: xdr.ScVal): ScVal` — through XDR bytes.
+- `toSdkAuthEntry(e: AuthEntry): xdr.SorobanAuthorizationEntry`, `fromSdkAuthEntry(e): AuthEntry` — through XDR bytes.

@@ -1,0 +1,122 @@
+/**
+ * What a transaction may cost, whatever the RPC says: a hard limit on the
+ * total fee (1 XLM for a call, 2 XLM for creation), no contract code
+ * restored, no separate restore, the inclusion fee from recent fees within
+ * 100 stroops and 0.1 XLM, and a fee too low raised within the same limits.
+ */
+import { describe, expect, it } from 'vitest';
+import { Address, Keypair, xdr } from '@stellar/stellar-sdk/base';
+import {
+  ArchivedEntriesError,
+  type CreationPlan,
+  FeeTooHighError,
+  SharedCodeArchivedError,
+  prepareContractCall,
+  prepareDeployment,
+  softwareFeePayer,
+  submitRecord,
+} from '../../src/index.ts';
+import { fakeChain, randomContract, refusal, simResult } from './fake-chain.ts';
+
+const XLM = 10_000_000n;
+
+function setup() {
+  const chain = fakeChain();
+  const fee = Keypair.random();
+  chain.accounts.set(fee.publicKey(), { balance: 100n * XLM, sequence: 10n });
+  const feePayer = softwareFeePayer(fee.publicKey(), new Uint8Array(fee.rawSecretKey()));
+  const call = { contract: randomContract(), fn: 'f', args: [] };
+  return { chain, feePayer, call };
+}
+
+const codeKey = (contract: string) =>
+  xdr.LedgerKey.contractCode(new xdr.LedgerKeyContractCode({ hash: Buffer.from(Address.fromString(contract).toBuffer()) })).toXDR('base64');
+
+describe('fee limits', () => {
+  it('refuses a call that would cost more than 1 XLM, with the amount', async () => {
+    const { chain, feePayer, call } = setup();
+    chain.simulate = () => simResult({ resourceFee: 5n * XLM });
+    const e = await prepareContractCall(chain.cfg, { feePayer, call, label: 't' }).catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(FeeTooHighError);
+    expect((e as FeeTooHighError).fee).toBe(5n * XLM + 100n);
+    expect((e as FeeTooHighError).limit).toBe(XLM);
+  });
+
+  it('takes a higher limit the person agreed to', async () => {
+    const { chain, feePayer, call } = setup();
+    chain.simulate = () => simResult({ resourceFee: 5n * XLM });
+    const prepared = await prepareContractCall(chain.cfg, { feePayer, call, label: 't', maxFee: 6n * XLM });
+    expect(prepared.record.maxFee).toBe(String(6n * XLM));
+  });
+
+  it('follows the configured limits', async () => {
+    const { chain, feePayer, call } = setup();
+    const cfg = { ...chain.cfg, feeLimits: { call: XLM / 1000n } };
+    await expect(prepareContractCall(cfg, { feePayer, call, label: 't' })).rejects.toBeInstanceOf(FeeTooHighError);
+  });
+
+  it('lets creation cost up to 2 XLM and no more', async () => {
+    const { chain, feePayer } = setup();
+    const plan = { deployArgs: [], account: randomContract() } as unknown as CreationPlan;
+    chain.simulate = () => simResult({ resourceFee: 15n * XLM / 10n });
+    await prepareDeployment(chain.cfg, plan, feePayer);
+    chain.simulate = () => simResult({ resourceFee: 25n * XLM / 10n });
+    await expect(prepareDeployment(chain.cfg, plan, feePayer)).rejects.toBeInstanceOf(FeeTooHighError);
+  });
+
+  it('never restores contract code', async () => {
+    const { chain, feePayer, call } = setup();
+    chain.simulate = () => simResult({ readWrite: [codeKey(randomContract())], archived: [0] });
+    await expect(prepareContractCall(chain.cfg, { feePayer, call, label: 't' })).rejects.toBeInstanceOf(SharedCodeArchivedError);
+  });
+
+  it('refuses a separate restore and submits nothing', async () => {
+    const { chain, feePayer, call } = setup();
+    chain.simulate = () => ({ latestLedger: 1000, restorePreamble: { minResourceFee: '1000', transactionData: simResult({}).transactionData } });
+    await expect(prepareContractCall(chain.cfg, { feePayer, call, label: 't' })).rejects.toBeInstanceOf(ArchivedEntriesError);
+    expect(chain.calls).not.toContain('sendTransaction');
+  });
+
+  it('runs the second simulation with authorisation enforced', async () => {
+    const { chain, feePayer, call } = setup();
+    await prepareContractCall(chain.cfg, { feePayer, call, label: 't' });
+    expect(chain.authModes).toEqual([undefined, 'enforce']);
+  });
+});
+
+describe('inclusion fee', () => {
+  const stats = (p90: string) => ({
+    sorobanInclusionFee: { p50: '100', p70: '100', p90, max: p90 },
+    inclusionFee: { p50: '100', p70: '100', p90, max: p90 },
+    latestLedger: 1000,
+  });
+
+  it('offers what recent transactions paid, between 100 stroops and 0.1 XLM', async () => {
+    const { chain, feePayer, call } = setup();
+    chain.feeStats = () => stats('5000');
+    expect((await prepareContractCall(chain.cfg, { feePayer, call, label: 't' })).record.inclusionFee).toBe('5000');
+    chain.feeStats = () => stats('900000000');
+    expect((await prepareContractCall(chain.cfg, { feePayer, call, label: 't' })).record.inclusionFee).toBe('1000000');
+    chain.feeStats = () => stats('7');
+    expect((await prepareContractCall(chain.cfg, { feePayer, call, label: 't' })).record.inclusionFee).toBe('100');
+    chain.feeStats = () => ({ nonsense: true });
+    expect((await prepareContractCall(chain.cfg, { feePayer, call, label: 't' })).record.inclusionFee).toBe('100');
+  });
+
+  it('raises a fee too low with the same sequence number, keeps both hashes, and stops at the limit', async () => {
+    const { chain, feePayer, call } = setup();
+    const prepared = await prepareContractCall(chain.cfg, { feePayer, call, label: 't' });
+    chain.send = () => ({ status: 'ERROR', hash: '00', latestLedger: chain.latest, errorResultXdr: refusal('txInsufficientFee') });
+    const rebuilt: string[] = [];
+    const { outcome, record } = await submitRecord(chain.cfg, prepared.record, {
+      feePayer,
+      pollIntervalMs: 1,
+      onRecord: (r) => void rebuilt.push(r.inclusionFee),
+    });
+    expect(outcome.status).toBe('failed');
+    expect(rebuilt).toEqual(['200', '400', '800']);
+    expect(record.sequence).toBe(prepared.record.sequence);
+    expect(record.supersedes).toHaveLength(3);
+    expect(record.supersedes?.[0]).toBe(prepared.record.hash);
+  });
+});
