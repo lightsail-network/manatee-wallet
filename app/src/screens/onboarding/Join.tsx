@@ -5,7 +5,7 @@ import { requestFitsQr } from '../../lib/addRequest';
 import { Address, BackLink, Bed, CopyButton, Dive, DoneMark, NetworkProblem, PasskeyPanel, QrCode, Screen, Title, WaitingPanel } from '../../design/components';
 import { useMessages } from '../../i18n';
 import { useWalletService, useWalletState } from '../../wallet/context';
-import { useScanner } from '../../device/scanner';
+import { useAutoScan, useScanner } from '../../device/scanner';
 import type { JoinResult, NewPasskeyType, PairingInfo } from '../../wallet/types';
 import { PATHS } from '../../app/paths';
 import { usePage } from '../../app/usePage';
@@ -48,8 +48,8 @@ export function Join() {
     return null;
   }
 
-  async function scan(): Promise<PairingInfo | null> {
-    const text = await scanner.scan('pairing-code');
+  async function scan(auto = false): Promise<PairingInfo | null> {
+    const text = await scanner.scan('pairing-code', { auto });
     if (!text) return null;
     setCode(text);
     return read(text);
@@ -72,6 +72,9 @@ export function Join() {
       });
     }
   });
+
+  // Scanning is this step's main action: the camera comes up on entry, not after a failed scan.
+  useAutoScan(phase.kind === 'scan' && phase.error === null, () => void scan(true));
 
   async function createPasskey(pairing: PairingInfo, as: NewPasskeyType = type) {
     setPhase({ kind: 'creating', pairing });

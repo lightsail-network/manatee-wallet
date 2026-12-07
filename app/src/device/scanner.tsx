@@ -1,4 +1,4 @@
-import { createContext, useContext, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
 import { useMessages } from '../i18n';
 
 /** What a scan is for, so a scanner can tell the person what to point at. */
@@ -20,8 +20,11 @@ export interface ScanSession {
  * wallet: CameraScanner in the browser, MockScanner in development.
  */
 export interface QrScanner {
-  /** The text in the code, or null when nothing was read (cancelled, no camera). */
-  scan(purpose: ScanPurpose): Promise<string | null>;
+  /**
+   * The text in the code, or null when nothing was read (cancelled, no
+   * camera). `auto`: started by the page, not by a tap (see useAutoScan).
+   */
+  scan(purpose: ScanPurpose, options?: { auto?: boolean }): Promise<string | null>;
   /** A scanner that shows the camera: its session, for the overlay. */
   session?(): ScanSession | null;
   subscribe?(listener: () => void): () => void;
@@ -42,6 +45,32 @@ export function useScanner(): QrScanner {
   const scanner = useContext(ScannerContext);
   if (!scanner) throw new Error('useScanner outside ScannerProvider');
   return scanner;
+}
+
+/**
+ * Starts a scan by itself on each entry into a step whose main action is
+ * scanning (`active` turning on), and stops the camera when the step or the
+ * screen is left. Once per entry: a cancelled scan does not start again.
+ * Started a moment later, so React's development double run starts one.
+ */
+export function useAutoScan(active: boolean, start: () => void): void {
+  const scanner = useScanner();
+  const startRef = useRef(start);
+  useEffect(() => {
+    startRef.current = start;
+  });
+  useEffect(() => {
+    if (!active) return;
+    let started = false;
+    const timer = setTimeout(() => {
+      started = true;
+      startRef.current();
+    }, 0);
+    return () => {
+      clearTimeout(timer);
+      if (started) scanner.session?.()?.cancel();
+    };
+  }, [active, scanner]);
 }
 
 const NO_SESSION = () => () => undefined;

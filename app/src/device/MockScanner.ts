@@ -1,4 +1,13 @@
-import type { QrScanner, ScanPurpose } from './scanner';
+import type { QrScanner, ScanPurpose, ScanSession } from './scanner';
+
+export interface MockScannerOptions {
+  /**
+   * A scan the page starts by itself: 'wait' opens the overlay until it is
+   * cancelled or a tap scans instead (tests); 'skip' reads nothing and opens
+   * nothing (the development screen picker, whose states stay as they are).
+   */
+  autoStart?: 'wait' | 'skip';
+}
 
 /**
  * Stands in for the camera: returns a sample for each purpose. The samples
@@ -6,9 +15,50 @@ import type { QrScanner, ScanPurpose } from './scanner';
  * request matches the mock world.
  */
 export class MockScanner implements QrScanner {
-  constructor(private readonly sample: (purpose: ScanPurpose) => string | Promise<string>) {}
+  /** Every scan asked for, for tests. */
+  readonly started: { purpose: ScanPurpose; auto: boolean }[] = [];
+  private current: ScanSession | null = null;
+  private ids = 0;
+  private readonly listeners = new Set<() => void>();
 
-  async scan(purpose: ScanPurpose): Promise<string | null> {
-    return this.sample(purpose);
+  constructor(
+    private readonly sample: (purpose: ScanPurpose) => string | Promise<string>,
+    private readonly options: MockScannerOptions = {},
+  ) {}
+
+  session(): ScanSession | null {
+    return this.current;
+  }
+
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  async scan(purpose: ScanPurpose, options: { auto?: boolean } = {}): Promise<string | null> {
+    this.current?.cancel();
+    const auto = options.auto === true;
+    this.started.push({ purpose, auto });
+    if (!auto) return this.sample(purpose);
+    if (this.options.autoStart === 'skip') return null;
+    // The camera overlay, open until cancelled.
+    return new Promise((resolve) => {
+      const id = ++this.ids;
+      this.set({
+        id,
+        purpose,
+        problem: null,
+        attach: () => undefined,
+        cancel: () => {
+          if (this.current?.id === id) this.set(null);
+          resolve(null);
+        },
+      });
+    });
+  }
+
+  private set(session: ScanSession | null): void {
+    this.current = session;
+    for (const listener of this.listeners) listener();
   }
 }

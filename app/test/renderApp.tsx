@@ -20,7 +20,7 @@ export function renderApp(path: string, setup: MockSetup = {}, locale: Locale | 
       </MemoryRouter>
     </AppProviders>,
   );
-  return { service, ...view };
+  return { service, scanner, ...view };
 }
 
 /** The browser's own history buttons, for tests: back() is the back button. */

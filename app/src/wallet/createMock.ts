@@ -8,6 +8,6 @@ import type { WalletService } from './WalletService';
 
 export function createWallet(network: NetworkConfig): { wallet: WalletService; scanner: QrScanner } {
   const wallet = new MockWalletService({ network });
-  // It reads codes that match the mock world.
-  return { wallet, scanner: new MockScanner((purpose) => wallet.sampleQr(purpose)) };
+  // It reads codes that match the mock world; it opens no camera by itself, so the picker's states stay put.
+  return { wallet, scanner: new MockScanner((purpose) => wallet.sampleQr(purpose), { autoStart: 'skip' }) };
 }

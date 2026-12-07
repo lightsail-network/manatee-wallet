@@ -5,7 +5,7 @@ import { checkPasskeyName } from '../../lib/names';
 import { BackLink, Bed, Checklist, CopyButton, Dive, DoneMark, NetworkProblem, PasskeyPanel, QrCode, Screen, stepStates, Title } from '../../design/components';
 import { useMessages, type Messages } from '../../i18n';
 import { useWalletService } from '../../wallet/context';
-import { useScanner } from '../../device/scanner';
+import { useAutoScan, useScanner } from '../../device/scanner';
 import type { AddRequestCheck, AddStep, RequestCheckItem } from '../../wallet/types';
 import { PATHS } from '../../app/paths';
 import { isNetworkUnavailable } from '../../wallet/errors';
@@ -97,13 +97,16 @@ export function PairDevice() {
     return null;
   }
 
-  async function scan(thenConfirm = false) {
-    const text = await scanner.scan('add-request');
+  async function scan(thenConfirm = false, auto = false) {
+    const text = await scanner.scan('add-request', { auto });
     if (!text) return;
     setRequest(text);
     const result = await check(text);
     if (thenConfirm && result) devConfirm.current = true;
   }
+
+  // Scanning is this step's main action: the camera comes up on entry, not after a request that did not check out.
+  useAutoScan(phase.kind === 'scan' && !phase.error, () => void scan(false, true));
 
   // Prepared while the checks and the name show; the tap starts the passkey prompt at once.
   const typed = checkPasskeyName(name);
