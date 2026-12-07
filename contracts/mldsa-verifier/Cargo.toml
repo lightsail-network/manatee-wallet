@@ -1,0 +1,19 @@
+[package]
+name = "manatee-mldsa-verifier"
+description = "Stateless ML-DSA signature verifier for Manatee Wallet smart accounts"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = "=30.0.0"
+
+[dev-dependencies]
+soroban-sdk = { version = "=30.0.0", features = ["testutils"] }
+ml-dsa = "=0.1.2"
