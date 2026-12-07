@@ -20,6 +20,11 @@ on_network() {
   cli "$@" --rpc-url "$RPC" --network-passphrase "$PASSPHRASE"
 }
 
+# The most each transaction may pay for inclusion: 0.1 XLM, so that a busy
+# network does not refuse it as too cheap (TxInsufficientFee). The CLI's own
+# default is 100 stroops. STELLAR_INCLUSION_FEE, in stroops, overrides it.
+export STELLAR_INCLUSION_FEE="${STELLAR_INCLUSION_FEE:-1000000}"
+
 # Sets RPC and PASSPHRASE for a network known by name. A custom network
 # brings its own. Returns 1 for a name it does not know.
 known_network() {
