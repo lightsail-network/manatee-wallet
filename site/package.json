@@ -8,7 +8,7 @@
   "scripts": {
     "build": "node build.mjs && node check-headers.mjs",
     "check": "node check-headers.mjs",
-    "test": "node --test test/",
+    "test": "node --test 'test/*.test.mjs'",
     "og": "node scripts/make-og.mjs",
     "promo": "node scripts/make-promo.mjs"
   }
