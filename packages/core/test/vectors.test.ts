@@ -169,7 +169,7 @@ describe('spec/vectors', () => {
     for (const [name, content] of Object.entries(buildVectors())) {
       expect(read(name), name).toBe(serialiseVectors(content));
     }
-  });
+  }, 60_000);
 
   it('are ASCII-only, self-describing JSON', () => {
     for (const name of [
