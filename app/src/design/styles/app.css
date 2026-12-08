@@ -80,6 +80,30 @@ a[target="_blank"] { text-underline-offset: 4px; }
   :where(.ui-onboarding) .two .fee-addr .addr .cells, :where(.ui-wallet) .wallet-card .addr .cells { justify-content: start; }
 }
 
+/* The scanner box: a square with corner marks, the camera inside it, in the page (joining, pairing, Send's address). */
+.scanner { position: relative; width: 100%; max-width: 280px; aspect-ratio: 1; margin: 22px auto 0; border-radius: 28px; background: #1d5a43; display: grid; place-items: center; overflow: hidden; }
+.scanner::before { content: ""; position: absolute; inset: 34px; background: var(--sun);
+  /* Four viewfinder corners: a 4px stroke round the corner's curve, rounded ends (the mask shows the sun colour through them) */
+  -webkit-mask:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Cpath d='M2 34V18A16 16 0 0 1 18 2H34' fill='none' stroke='%23000' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") top left / 36px 36px no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Cpath d='M2 2H18A16 16 0 0 1 34 18V34' fill='none' stroke='%23000' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") top right / 36px 36px no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Cpath d='M34 2V18A16 16 0 0 1 18 34H2' fill='none' stroke='%23000' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") bottom right / 36px 36px no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Cpath d='M34 34H18A16 16 0 0 1 2 18V2' fill='none' stroke='%23000' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") bottom left / 36px 36px no-repeat;
+  mask:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Cpath d='M2 34V18A16 16 0 0 1 18 2H34' fill='none' stroke='%23000' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") top left / 36px 36px no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Cpath d='M2 2H18A16 16 0 0 1 34 18V34' fill='none' stroke='%23000' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") top right / 36px 36px no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Cpath d='M34 2V18A16 16 0 0 1 18 34H2' fill='none' stroke='%23000' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") bottom right / 36px 36px no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Cpath d='M34 34H18A16 16 0 0 1 2 18V2' fill='none' stroke='%23000' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") bottom left / 36px 36px no-repeat; }
+.scanner p { position: relative; max-width: 150px; text-align: center; font-size: 14px; color: var(--on-bed-soft); }
+/* The camera inside the box, under the corner marks; the hint and "Stop camera" just under it */
+.scanner::before { z-index: 1; }
+.scanner video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; background: #000; }
+.scanner.live { cursor: default; }
+.scan-live { display: grid; justify-items: center; gap: 6px; margin-top: 12px; text-align: center; }
+.scan-live p { font-size: 14px; color: var(--ink-soft); }
+.bed .scan-live p { color: var(--on-bed-soft); }
+.scan-live .link { font-size: 15px; }
+
 /* The camera while a QR code is scanned: over the page, the code in the middle. */
 .scan-overlay { position: fixed; inset: 0; z-index: 50; display: grid; grid-template-rows: auto 1fr auto; gap: 16px; padding: 24px var(--side, 22px) 32px; background: var(--floor, #174634); color: var(--on-bed, #f1fbf4); }
 .scan-overlay h2 { font-size: 20px; font-weight: 800; }
