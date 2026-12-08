@@ -30,7 +30,7 @@ for (const locale of ['en-US', 'zh-CN'] as const) {
       await page.getByRole('button', { name: zh ? '继续' : 'Continue' }).click();
       await expect(page.locator('.addr')).toHaveText(wallet.account);
       await shot('3-wallet');
-      await page.getByRole('button', { name: zh ? '转出 XLM' : 'Move XLM' }).click();
+      await page.getByRole('button', { name: zh ? '转出资产' : 'Move assets' }).click();
       await page.getByLabel(zh ? '转到' : 'To').fill(wallet.plan.feeAccount);
       await page.getByLabel(zh ? '金额' : 'Amount').fill('1');
       await page.getByRole('button', { name: zh ? '继续' : 'Continue' }).click();

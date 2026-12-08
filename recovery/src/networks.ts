@@ -6,7 +6,7 @@
  * instead of failing. Nothing here is fetched; the tool must work after our
  * site is gone.
  */
-import { type ChainConfig, RpcClient, nativeTokenAddress } from '@manatee/chain';
+import { type ChainConfig, type ListedAsset, MAINNET_ASSETS, RpcClient, TESTNET_ASSETS, listedAssetsFromJson, nativeTokenAddress } from '@manatee/chain';
 import { NETWORK_PASSPHRASE, P256_VERIFIER, WALLET_SITE, decodeContractAddress, hexToBytes } from '@manatee/core';
 
 export type NetworkChoice = 'mainnet' | 'testnet' | 'custom';
@@ -25,6 +25,8 @@ export interface NetworkSettings {
   /** The wallet site, for checking an add request. */
   readonly rpId: string | null;
   readonly origin: string | null;
+  /** The assets the wallet lists besides XLM: what moving everything out takes along. */
+  readonly assets: readonly ListedAsset[];
 }
 
 type Known = Omit<NetworkSettings, 'rpcUrl'>;
@@ -41,6 +43,7 @@ export const KNOWN_NETWORKS: Readonly<Record<'mainnet' | 'testnet', Known>> = {
     accountWasmHashes: ['6281ecdb2805f07891e261190609dc3768660a9eda4c6d7cf5518d4545ef7646'],
     rpId: WALLET_SITE.mainnet.rpId,
     origin: WALLET_SITE.mainnet.origin,
+    assets: MAINNET_ASSETS,
   },
   // contracts/deployments/testnet.json: generation 1 of 2026-12-07, at fixed addresses (the deployer is not needed here).
   testnet: {
@@ -53,6 +56,7 @@ export const KNOWN_NETWORKS: Readonly<Record<'mainnet' | 'testnet', Known>> = {
     accountWasmHashes: ['6281ecdb2805f07891e261190609dc3768660a9eda4c6d7cf5518d4545ef7646'],
     rpId: WALLET_SITE.testnet.rpId,
     origin: WALLET_SITE.testnet.origin,
+    assets: TESTNET_ASSETS,
   },
 };
 
@@ -99,7 +103,8 @@ const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() !=
 
 /**
  * Settings from a network file (the shape of `app/local-network.json`), for
- * testing on a local network. Unknown fields are ignored.
+ * testing on a local network. Unknown fields are ignored; listed assets are
+ * checked (each contract must be its asset's own).
  */
 export function settingsFromNetworkFile(text: string): NetworkSettings {
   const j: unknown = JSON.parse(text);
@@ -111,6 +116,12 @@ export function settingsFromNetworkFile(text: string): NetworkSettings {
   const passphrase = str(o['networkPassphrase']);
   if (rpcUrl === null || passphrase === null) throw new Error('not a network file');
   const hash = str(c['accountWasmHash']);
+  let assets: ListedAsset[];
+  try {
+    assets = listedAssetsFromJson(o['assets'], passphrase);
+  } catch {
+    throw new Error('not a network file');
+  }
   return {
     rpcUrl,
     passphrase,
@@ -122,6 +133,7 @@ export function settingsFromNetworkFile(text: string): NetworkSettings {
     accountWasmHashes: hash === null ? [] : [hash],
     rpId: str(site['rpId']),
     origin: str(site['origin']),
+    assets,
   };
 }
 

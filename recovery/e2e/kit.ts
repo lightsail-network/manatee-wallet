@@ -117,3 +117,16 @@ export async function createWallet(ex: Exchange, walletXlm: bigint, options: { r
   await confirm(fund.record, ex.payer);
   return { account, words, plan, keys, feePayer: payer, backupAddress: encodeAccountAddress(keys.backupFeeSigner.publicKey) };
 }
+
+/** The local network's test asset (TEST), and its issuer: a transfer from the issuer mints. */
+const file = network as unknown as { assets?: { code: string; issuer: string; contract: string }[]; fixtures?: { testAssetIssuerSecret?: string } };
+export const testAsset = file.assets?.[0] ?? null;
+
+export async function mintTestAsset(to: string, amount: bigint): Promise<void> {
+  const secret = file.fixtures?.testAssetIssuerSecret;
+  if (testAsset === null || secret === undefined) throw new Error('the network file has no test asset: run contracts/scripts/local-network.sh deploy');
+  const issuer = Keypair.fromSecret(secret);
+  const payer = softwareFeePayer(issuer.publicKey(), new Uint8Array(issuer.rawSecretKey()));
+  const prepared = await prepareContractCall(cfg, { feePayer: payer, call: transferCall(testAsset.contract, issuer.publicKey(), to, amount), label: 'mint' });
+  await confirm(prepared.record, payer);
+}

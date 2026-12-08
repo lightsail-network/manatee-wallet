@@ -5,6 +5,13 @@
 import {
   type ChainConfig,
   type ContractCall,
+  type ListedAsset,
+  byOrder,
+  NEW_ACCOUNT_MINIMUM,
+  canReceiveAsset,
+  readContract,
+  prepareRecoveryTransfers,
+  readBalances,
   type FeePayer,
   type FeeSource,
   type Outcome,
@@ -20,7 +27,6 @@ import {
   prepareRemoveRule,
   prepareSweepFeeAccount,
   readClassicAccount,
-  readTokenBalance,
   readWalletAccount,
   recordFee,
   externalFeePayer,
@@ -35,6 +41,7 @@ import {
   type ClassicAccount,
 } from '@manatee/chain';
 import {
+  classifyDestination,
   type NewPasskey,
   type RecoveryPublicKeys,
   addRecoveryRuleOp,
@@ -51,11 +58,24 @@ export interface Session {
   /** Changed only while a task runs with a fee limit the person agreed to. */
   cfg: ChainConfig;
   found: Found;
+  /** The assets the network lists besides XLM. */
+  assets: readonly ListedAsset[];
+}
+
+/** A token the wallet holds: XLM (`asset` null) or a listed asset. */
+export interface Holding {
+  readonly token: string;
+  readonly code: string;
+  readonly asset: ListedAsset | null;
+  readonly amount: bigint;
 }
 
 export interface WalletInfo {
   readonly wallet: WalletAccount;
+  /** XLM. */
   readonly balance: bigint;
+  /** What it holds above zero: XLM first, then the listed assets in order. */
+  readonly holdings: readonly Holding[];
   readonly feeAccount: ClassicAccount | null;
   readonly sources: { readonly walletFeeAccount: FeeSource; readonly ownAccount: FeeSource };
 }
@@ -70,15 +90,21 @@ export function feeAccountPayer(s: Session): FeePayer {
 }
 
 export async function loadWallet(s: Session): Promise<WalletInfo> {
-  const [wallet, balance, feeAccount, sources] = await Promise.all([
+  const [wallet, read, sources] = await Promise.all([
     readWalletAccount(s.cfg, s.found.account),
-    readTokenBalance(s.cfg, s.cfg.nativeToken, s.found.account),
-    readClassicAccount(s.cfg, s.found.feeAccount),
+    // XLM, every listed asset and the fee account, in one request.
+    readBalances(s.cfg, { holder: s.found.account, tokens: [s.cfg.nativeToken, ...s.assets.map((a) => a.contract)], account: s.found.feeAccount }),
     recoveryFeeSources(s.cfg, s.found),
   ]);
   // An archived wallet is read in full; the first transaction restores what is archived.
   if (wallet.state === 'missing') throw new Error('the wallet is not readable');
-  return { wallet: wallet.value, balance, feeAccount: feeAccount.state === 'live' ? feeAccount.value : null, sources };
+  const amount = (token: string) => read.tokens.get(token)?.amount ?? 0n;
+  const holdings: Holding[] = [
+    { token: s.cfg.nativeToken, code: 'XLM', asset: null, amount: amount(s.cfg.nativeToken) },
+    ...byOrder(s.assets).map((a) => ({ token: a.contract, code: a.code, asset: a, amount: amount(a.contract) })),
+  ].filter((h) => h.amount > 0n);
+  const feeAccount = read.account?.state === 'live' ? read.account.value : null;
+  return { wallet: wallet.value, balance: amount(s.cfg.nativeToken), holdings, feeAccount, sources };
 }
 
 export type StepName =
@@ -134,6 +160,70 @@ export function moveTask(s: Session, params: { to: string; amount: bigint; token
       },
     ],
     exportCall: transferCall(params.token, s.found.account, params.to, params.amount),
+  };
+}
+
+export interface MovePlan {
+  /** What goes, in the order held. */
+  readonly moving: readonly Holding[];
+  /** What the destination cannot receive: another asset to an account without its trustline, or under 1 XLM to an account that does not exist. */
+  readonly staying: readonly Holding[];
+  /** For a `C…`/`W…` destination: whether a contract is there (null for accounts). */
+  readonly contractExists: boolean | null;
+}
+
+/**
+ * What moving everything to `to` would take along, checked before anything
+ * is signed. To a `G…`/`M…` account: XLM needs the account to exist or at
+ * least 1 XLM to create it, another asset an authorised trustline with room
+ * (`canReceiveAsset`). To a contract nothing more is asked.
+ */
+export async function planMoveAll(s: Session, to: string, holdings: readonly Holding[]): Promise<MovePlan> {
+  const d = classifyDestination(to);
+  if (d.kind === 'invalid') throw new Error('not a destination');
+  const base = d.kind === 'M' || d.kind === 'W' ? d.base : d.address;
+  if (base === s.found.account) throw new Error('the wallet itself');
+  if (d.kind === 'C' || d.kind === 'W') {
+    return { moving: holdings, staying: [], contractExists: (await readContract(s.cfg, base)).state !== 'missing' };
+  }
+  const account = await readClassicAccount(s.cfg, base);
+  const can = await Promise.all(
+    holdings.map((h) =>
+      h.asset === null ? account.state !== 'missing' || h.amount >= NEW_ACCOUNT_MINIMUM : account.state !== 'missing' && canReceiveAsset(s.cfg, { account: base, asset: h.asset, amount: h.amount }),
+    ),
+  );
+  return { moving: holdings.filter((_, i) => can[i]), staying: holdings.filter((_, i) => !can[i]), contractExists: null };
+}
+
+/**
+ * Moves everything of the given tokens out, in as few transactions as the
+ * network's limits allow: each round reads what is left of them (one
+ * request) and moves as many as fit in one transaction, until nothing is
+ * left. What arrived in the meantime goes too.
+ */
+export function moveAllTask(s: Session, params: { to: string; holdings: readonly Holding[] }): Task {
+  const [only] = params.holdings;
+  let rounds = 0;
+  return {
+    steps: [
+      {
+        name: 'move',
+        payer: 'chosen',
+        repeat: params.holdings.length,
+        prepare: async (payer) => {
+          const first = rounds++ === 0;
+          const read = await readBalances(s.cfg, { holder: s.found.account, tokens: params.holdings.map((h) => h.token) });
+          const transfers = params.holdings.map((h) => ({ token: h.token, amount: read.tokens.get(h.token)?.amount ?? 0n })).filter((t) => t.amount > 0n);
+          if (transfers.length === 0) {
+            if (first) throw new NothingToMoveError();
+            return null;
+          }
+          return (await prepareRecoveryTransfers(s.cfg, { found: s.found, feePayer: payer, to: params.to, transfers })).prepared.record;
+        },
+      },
+    ],
+    // Exported, it is one call: only for a single asset.
+    ...(params.holdings.length === 1 && only ? { exportCall: transferCall(only.token, s.found.account, params.to, only.amount) } : {}),
   };
 }
 

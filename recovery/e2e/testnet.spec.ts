@@ -46,7 +46,7 @@ test('recovers a testnet wallet with the built-in Testnet entry', async ({ page 
   const found = Date.now();
 
   const to = Keypair.random().publicKey();
-  await page.getByRole('button', { name: 'Move XLM' }).click();
+  await page.getByRole('button', { name: 'Move assets' }).click();
   await page.getByLabel('To').fill(to);
   await page.getByLabel('Amount').fill('5');
   await page.getByRole('button', { name: 'Continue' }).click();

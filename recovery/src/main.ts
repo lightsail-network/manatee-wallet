@@ -6,6 +6,7 @@
 import {
   type ChainConfig,
   type FeePayer,
+  type ListedAsset,
   type Outcome,
   ArchivedEntriesError,
   AuthorizationMismatchError,
@@ -54,6 +55,8 @@ import {
   type Task,
   type WalletInfo,
   NothingToMoveError,
+  moveAllTask,
+  planMoveAll,
   addPasskeyTask,
   feeSignersTask,
   feeAccountPayer,
@@ -214,6 +217,8 @@ function screenNetwork(): void {
       rpId: input({ value: choice === 'custom' ? (settings?.rpId ?? '') : '' }),
       origin: input({ value: choice === 'custom' ? (settings?.origin ?? '') : '' }),
     };
+    // The assets a loaded network file lists; typed settings have none.
+    let fileAssets: readonly ListedAsset[] = choice === 'custom' ? (settings?.assets ?? []) : [];
     const file = h('input', { type: 'file', accept: '.json,application/json', class: 'file', id: 'network-file' });
     file.addEventListener('change', () => {
       const f = file.files?.[0];
@@ -231,6 +236,7 @@ function screenNetwork(): void {
           custom.hashes.value = s.accountWasmHashes.join(' ');
           custom.rpId.value = s.rpId ?? '';
           custom.origin.value = s.origin ?? '';
+          fileAssets = s.assets;
           err.textContent = '';
         } catch {
           err.textContent = t.badFile;
@@ -285,6 +291,7 @@ function screenNetwork(): void {
               accountWasmHashes: custom.hashes.value.split(/[\s,]+/).filter((x) => /^[0-9a-f]{64}$/i.test(x)),
               rpId: custom.rpId.value.trim() || null,
               origin: custom.origin.value.trim() || null,
+              assets: fileAssets,
             }
           : knownSettings(choice, url);
       if (missingContracts(s).length > 0) {
@@ -347,7 +354,7 @@ async function find(words: string, address?: string): Promise<void> {
   const result = await busy(t.looking, () => findWalletByRecoveryCode(c, words, address), screenWords);
   if (result === undefined) return;
   if (result.state === 'found') {
-    session = { cfg: c, found: result };
+    session = { cfg: c, found: result, assets: settings?.assets ?? [] };
     await openWallet();
     return;
   }
@@ -415,7 +422,7 @@ function screenWallet(): void {
       h('p', { class: 'label' }, t.walletAddress),
       addr(s.found.account),
       kv([
-        [t.balance, `${formatAmount(i.balance, XLM_DECIMALS)} XLM`],
+        [t.balance, balanceLines(i)],
         [t.feeAccount, shorten(s.found.feeAccount)],
         [t.feeBalance, i.feeAccount === null ? t.none : `${formatAmount(i.feeAccount.spendable, XLM_DECIMALS)} XLM`],
       ]),
@@ -423,7 +430,7 @@ function screenWallet(): void {
       h(
         'div',
         { class: 'stack' },
-        btn(t.moveXlm, () => screenMove()),
+        btn(t.moveAssets, () => screenMove()),
         btn(t.takeBack, () => screenTakeBack(), 'btn quiet'),
         btn(t.removePasskey, () => screenRemove(), 'btn quiet'),
         btn(t.replaceCode, () => screenReplace(), 'btn quiet'),
@@ -488,8 +495,16 @@ function screenMove(withToken = false): void {
   void i;
 }
 
+/** XLM, then each listed asset held, one line each. */
+function balanceLines(i: WalletInfo): Node {
+  const lines = i.holdings.length === 0 ? [`0 XLM`] : i.holdings.map((x) => `${formatAmount(x.amount, XLM_DECIMALS)} ${x.code}`);
+  return h('span', { class: 'lines' }, ...lines.map((line) => h('span', { class: 'line' }, line)));
+}
+
 function screenMoveForm(dest: string, token: string, facts: { decimals: number; balance: bigint }, all: boolean, amountText: string): void {
   const s = session as Session;
+  // Everything: XLM and every listed asset held, not only XLM.
+  if (all && token === s.cfg.nativeToken) return void screenMoveAll(dest);
   const amount = all ? facts.balance : parseAmount(amountText, facts.decimals);
   const back = () => screenMove(token !== s.cfg.nativeToken);
   const fail = (message: string) =>
@@ -507,6 +522,36 @@ function screenMoveForm(dest: string, token: string, facts: { decimals: number; 
       [t.to, shorten(dest)],
     ], check.contractExists === false ? t.contractMissing : check.contractDestination ? t.contractWarning : null);
   })();
+}
+
+/**
+ * Moving everything out: what is held, checked against the destination (an
+ * account must be able to hold each asset), then one summary, in as few
+ * transactions as the network's limits allow.
+ */
+async function screenMoveAll(dest: string): Promise<void> {
+  const s = session as Session;
+  const fail = (message: string) =>
+    show(() => [title(t.moveTitle), h('p', { class: 'error', role: 'alert' }, message), h('div', { class: 'stack' }, btn(t.back, () => screenMove(), 'btn quiet'))]);
+  const d = classifyDestination(dest);
+  if (d.kind === 'invalid' || (d.kind === 'M' || d.kind === 'W' ? d.base : d.address) === s.found.account) return fail(t.badDestination);
+  // Read again: what is held now.
+  const fresh = await busy(t.working, () => loadWallet(s), () => screenMove());
+  if (fresh === undefined) return;
+  info = fresh;
+  if (fresh.holdings.length === 0) return fail(t.nothingHeld);
+  const plan = await busy(t.working, () => planMoveAll(s, dest, fresh.holdings), () => screenMove());
+  if (plan === undefined) return;
+  if (plan.moving.length === 0) return fail(plan.staying.some((x) => x.asset === null) && plan.staying.length === 1 ? t.newAccountMinimum : t.nothingCanGo);
+  const warnings = [
+    plan.staying.length > 0 ? fill(t.staysBehind, { codes: plan.staying.map((x) => x.code).join(lang === 'zh' ? '、' : ', ') }) : null,
+    plan.contractExists === false ? t.contractMissing : plan.contractExists === true ? t.contractWarning : null,
+  ].filter((w): w is string => w !== null);
+  choosePayment(
+    moveAllTask(s, { to: dest, holdings: plan.moving }),
+    [[t.what, t.everythingWhat], ...plan.moving.map((x): [string, string] => [x.code, formatAmount(x.amount, XLM_DECIMALS)]), [t.to, shorten(dest)]],
+    warnings.length > 0 ? warnings.join(' ') : null,
+  );
 }
 
 function screenTakeBack(): void {

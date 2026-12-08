@@ -4,6 +4,7 @@
  * comparison passed. The chain calls are stubbed; nothing goes to a network.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { MAINNET_ASSETS } from '@manatee/chain';
 import { deriveRecoveryKeys, ed25519KeyPairFromSeed, encodeAccountAddress, encodeContractAddress, generateRecoveryCode, recoveryCodeToSeed64, secureRandomBytes } from '@manatee/core';
 
 const chain = vi.hoisted(() => ({
@@ -14,6 +15,12 @@ const chain = vi.hoisted(() => ({
   prepareContractCall: vi.fn(),
   readClassicAccount: vi.fn(),
   recordFee: vi.fn((r: { fee: bigint }) => r.fee),
+  readBalances: vi.fn(),
+  prepareRecoveryTransfers: vi.fn(),
+  canReceiveAsset: vi.fn(),
+  readContract: vi.fn(),
+  readWalletAccount: vi.fn(),
+  recoveryFeeSources: vi.fn(),
 }));
 
 vi.mock('@manatee/chain', async (original) => ({
@@ -22,7 +29,7 @@ vi.mock('@manatee/chain', async (original) => ({
   recoveryAuthorization: () => ({ account: 'stub', ruleId: 0, sign: async () => new Uint8Array() }),
 }));
 
-const { replaceCodeTask, feeAccountPayer, takeBackTask } = await import('../src/tasks.ts');
+const { replaceCodeTask, feeAccountPayer, takeBackTask, moveAllTask, planMoveAll, loadWallet, NothingToMoveError } = await import('../src/tasks.ts');
 type Session = Parameters<typeof replaceCodeTask>[0];
 
 const contract = () => encodeContractAddress(secureRandomBytes(32));
@@ -147,5 +154,108 @@ describe('taking back the fee account into a contract', () => {
     const r = (await step.prepare(signer, [])) as unknown as { amount: bigint };
     expect(payers[0]).toBeUndefined();
     expect(r.amount).toBe(10_000n - 150n);
+  });
+});
+
+// ------------------------------------------------------------------ moving every listed asset
+
+const USDC = MAINNET_ASSETS.find((a) => a.code === 'USDC')!;
+const EURC = MAINNET_ASSETS.find((a) => a.code === 'EURC')!;
+const BTC = MAINNET_ASSETS.find((a) => a.code === 'BTC')!;
+const XLM_TOKEN = contract();
+const withAssets = () => {
+  const s = session();
+  (s as unknown as { cfg: { nativeToken: string } }).cfg.nativeToken = XLM_TOKEN;
+  (s as unknown as { assets: unknown }).assets = MAINNET_ASSETS;
+  (s.found as unknown as { feeAccount: string }).feeAccount = encodeAccountAddress(secureRandomBytes(32));
+  return s;
+};
+const balances = (amounts: Record<string, bigint>) => ({ tokens: new Map(Object.entries(amounts).map(([k, v]) => [k, { amount: v, archived: false }])), account: null, latestLedger: 1 });
+
+describe('reading the wallet', () => {
+  it('reads XLM, every listed asset and the fee account in one request, and lists what is held in our order', async () => {
+    vi.clearAllMocks();
+    const s = withAssets();
+    chain.readWalletAccount.mockResolvedValue({ state: 'live', value: {} });
+    chain.recoveryFeeSources.mockResolvedValue({});
+    chain.readBalances.mockResolvedValue(balances({ [XLM_TOKEN]: 5n, [EURC.contract]: 7n, [USDC.contract]: 3n, [BTC.contract]: 0n }));
+    const info = await loadWallet(s);
+    expect(chain.readBalances).toHaveBeenCalledTimes(1);
+    const [, params] = chain.readBalances.mock.calls[0] as [unknown, { tokens: string[]; account: string }];
+    expect(params.tokens).toEqual([XLM_TOKEN, ...MAINNET_ASSETS.map((a) => a.contract)]);
+    expect(params.account).toBe(s.found.feeAccount);
+    expect(info.holdings.map((h) => [h.code, h.amount])).toEqual([['XLM', 5n], ['USDC', 3n], ['EURC', 7n]]);
+    expect(info.balance).toBe(5n);
+  });
+});
+
+describe('moving everything out', () => {
+  const holdings = [
+    { token: XLM_TOKEN, code: 'XLM', asset: null, amount: 30n },
+    { token: USDC.contract, code: 'USDC', asset: USDC, amount: 20n },
+    { token: EURC.contract, code: 'EURC', asset: EURC, amount: 10n },
+  ];
+
+  it('moves every asset held, as many in each transaction as the limits allow, until nothing is left', async () => {
+    vi.clearAllMocks();
+    const s = withAssets();
+    const dest = contract();
+    const task = moveAllTask(s, { to: dest, holdings });
+    const [step] = task.steps;
+    expect(step?.repeat).toBe(3);
+    // Round 1: all three held; two fit in one transaction.
+    chain.readBalances.mockResolvedValueOnce(balances({ [XLM_TOKEN]: 30n, [USDC.contract]: 20n, [EURC.contract]: 10n }));
+    chain.prepareRecoveryTransfers.mockResolvedValueOnce({ prepared: { record: 'r1' }, count: 2 });
+    expect(await step?.prepare(payer, [])).toBe('r1');
+    expect(chain.prepareRecoveryTransfers.mock.calls[0]?.[1].transfers).toEqual([
+      { token: XLM_TOKEN, amount: 30n },
+      { token: USDC.contract, amount: 20n },
+      { token: EURC.contract, amount: 10n },
+    ]);
+    // Round 2: the rest.
+    chain.readBalances.mockResolvedValueOnce(balances({ [XLM_TOKEN]: 0n, [USDC.contract]: 0n, [EURC.contract]: 10n }));
+    chain.prepareRecoveryTransfers.mockResolvedValueOnce({ prepared: { record: 'r2' }, count: 1 });
+    expect(await step?.prepare(payer, [])).toBe('r2');
+    expect(chain.prepareRecoveryTransfers.mock.calls[1]?.[1].transfers).toEqual([{ token: EURC.contract, amount: 10n }]);
+    // Round 3: nothing left.
+    chain.readBalances.mockResolvedValueOnce(balances({ [XLM_TOKEN]: 0n, [USDC.contract]: 0n, [EURC.contract]: 0n }));
+    expect(await step?.prepare(payer, [])).toBeNull();
+    expect(chain.prepareRecoveryTransfers).toHaveBeenCalledTimes(2);
+    // Several assets are not one call: nothing to export.
+    expect(task.exportCall).toBeUndefined();
+    expect(moveAllTask(s, { to: dest, holdings: holdings.slice(0, 1) }).exportCall?.fn).toBe('transfer');
+  });
+
+  it('says so when there is nothing to move at all', async () => {
+    vi.clearAllMocks();
+    const [step] = moveAllTask(withAssets(), { to: contract(), holdings }).steps;
+    chain.readBalances.mockResolvedValueOnce(balances({}));
+    await expect(step?.prepare(payer, [])).rejects.toBeInstanceOf(NothingToMoveError);
+  });
+
+  it('leaves behind, before anything is signed, what a G account cannot receive', async () => {
+    vi.clearAllMocks();
+    const s = withAssets();
+    const to = encodeAccountAddress(secureRandomBytes(32));
+    chain.readClassicAccount.mockResolvedValue({ state: 'live', value: {} });
+    chain.canReceiveAsset.mockImplementation(async (_cfg: unknown, p: { asset: { code: string } }) => p.asset.code === 'USDC');
+    const plan = await planMoveAll(s, to, holdings);
+    expect(plan.moving.map((h) => h.code)).toEqual(['XLM', 'USDC']);
+    expect(plan.staying.map((h) => h.code)).toEqual(['EURC']);
+    // An account that does not exist yet: only XLM, and only 1 XLM or more.
+    chain.readClassicAccount.mockResolvedValue({ state: 'missing' });
+    expect((await planMoveAll(s, to, holdings)).moving).toEqual([]);
+    expect((await planMoveAll(s, to, [{ ...holdings[0]!, amount: 10_000_000n }, holdings[1]!])).moving.map((h) => h.code)).toEqual(['XLM']);
+    expect(chain.prepareRecoveryTransfers).not.toHaveBeenCalled();
+  });
+
+  it('takes everything to a contract, saying whether one is there', async () => {
+    vi.clearAllMocks();
+    chain.readContract.mockResolvedValue({ state: 'missing' });
+    const plan = await planMoveAll(withAssets(), contract(), holdings);
+    expect(plan.moving).toEqual(holdings);
+    expect(plan.contractExists).toBe(false);
+    expect(chain.canReceiveAsset).not.toHaveBeenCalled();
+    await expect(planMoveAll(withAssets(), account, holdings)).rejects.toThrow('the wallet itself');
   });
 });

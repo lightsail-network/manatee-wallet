@@ -52,7 +52,7 @@ async function openWallet(page: Page, w: Wallet) {
 }
 
 async function moveEverything(page: Page, to: string) {
-  await page.getByRole('button', { name: 'Move XLM' }).click();
+  await page.getByRole('button', { name: 'Move assets' }).click();
   await page.getByLabel('To').fill(to);
   await page.getByRole('button', { name: 'Everything' }).click();
   await page.getByRole('button', { name: 'Continue' }).click();

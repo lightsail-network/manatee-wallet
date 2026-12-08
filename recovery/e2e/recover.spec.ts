@@ -45,7 +45,7 @@ test('recovers a wallet from 24 words, from a page opened from disk', async ({ p
   await expect(page.locator('.keys')).toContainText('Recovery code');
 
   const moveXlm = async (to: string, amount: string) => {
-    await page.getByRole('button', { name: 'Move XLM' }).click();
+    await page.getByRole('button', { name: 'Move assets' }).click();
     await page.getByLabel('To').fill(to);
     await page.getByLabel('Amount').fill(amount);
     await page.getByRole('button', { name: 'Continue' }).click();

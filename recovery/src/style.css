@@ -69,6 +69,7 @@ textarea.input { resize: vertical; min-height: 96px; }
 .kv { display: grid; grid-template-columns: auto 1fr; gap: 10px 16px; margin-top: 18px; }
 .kv dt { color: var(--ink-soft); }
 .kv dd { text-align: right; font-weight: 700; overflow-wrap: anywhere; }
+.kv .line { display: block; }
 
 .list { list-style: none; padding: 0; }
 .list .item { display: flex; align-items: baseline; gap: 12px; padding: 12px 0; border-top: 1.5px dashed rgba(15,76,92,.22); }
