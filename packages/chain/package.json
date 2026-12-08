@@ -20,7 +20,8 @@
     "test": "vitest run --dir test/unit",
     "test:e2e": "vitest run --dir test/e2e --testTimeout=180000 --hookTimeout=180000 --fileParallelism=false",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.node.json",
-    "test:archive": "MANATEE_NETWORK_FILE=${MANATEE_NETWORK_FILE:-${TMPDIR:-/tmp}/manatee-archive/network.json} vitest run --dir test/archive --testTimeout=600000 --hookTimeout=600000 --fileParallelism=false"
+    "test:archive": "MANATEE_NETWORK_FILE=${MANATEE_NETWORK_FILE:-${TMPDIR:-/tmp}/manatee-archive/network.json} vitest run --dir test/archive --testTimeout=600000 --hookTimeout=600000 --fileParallelism=false",
+    "refresh-assets": "node scripts/refresh-assets.ts"
   },
   "dependencies": {
     "@manatee/core": "file:../core",
