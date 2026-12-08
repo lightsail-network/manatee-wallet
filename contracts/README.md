@@ -13,15 +13,15 @@ The on-chain part of Manatee Wallet. Interfaces and data formats are in [spec/fo
 | `fixtures/threshold-policy` | none | Test fixture: OpenZeppelin's threshold policy. Not deployed by the wallet |
 | `integration` | none | Tests that run the built Wasm files together |
 
-P-256 passkey signatures are checked by the verifier OpenZeppelin deployed. Its code is kept in `integration/fixtures` and the tests run that exact file.
+P-256 passkey signatures are checked by OpenZeppelin's verifier: on mainnet the one OpenZeppelin deployed, on testnet our deployment of the same code. That code is kept in `integration/fixtures`; the tests run that exact file, and the deploy script checks the deployed code matches it.
 
 None of the contracts has an administrator, and only the account can be upgraded: it can replace its own code, with its owner's signature.
 
 ## Status
 
-- **Testnet**: deployed, see `deployments/testnet.json`, whose `commit` names the revision.
-- **Mainnet**: not deployed.
-- **Audit**: not yet audited by an outside firm.
+- **Mainnet**: deployed, see `deployments/mainnet.json`, whose `commit` names the revision.
+- **Testnet**: deployed, see `deployments/testnet.json`, likewise.
+- **Audit**: not yet audited by an outside firm. Beta: keep amounts small.
 
 ## Build and test
 
