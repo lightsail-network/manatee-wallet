@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { p256 } from '@noble/curves/nist.js';
-import { Address, StrKey, hash, nativeToScVal, xdr } from '@stellar/stellar-base';
+import { Address, Asset, Keypair, StrKey, hash, nativeToScVal, xdr } from '@stellar/stellar-base';
 import {
+  stellarAssetContractId,
+  classicAssetXdr,
   ManateeError,
   NETWORK_PASSPHRASE,
   buildMlDsaKeyData,
@@ -362,5 +364,30 @@ describe('muxed addresses', () => {
       id: 5n,
       contractId: key,
     });
+  });
+});
+
+describe('Stellar Asset Contract ids', () => {
+  it('match @stellar/stellar-base for 4- and 12-character codes on every network', () => {
+    const issuer = Keypair.random().publicKey();
+    for (const passphrase of Object.values(NETWORK_PASSPHRASE)) {
+      for (const code of ['X', 'USDC', 'yUSDC', 'ABCDEFGHIJKL']) {
+        const asset = new Asset(code, issuer);
+        expect(classicAssetXdr(code, issuer)).toEqual(u8(asset.toXDRObject().toXDR()));
+        expect(encodeContractAddress(stellarAssetContractId(passphrase, code, issuer))).toBe(asset.contractId(passphrase));
+      }
+    }
+  });
+
+  it('gives the mainnet addresses of USDC and EURC', () => {
+    const id = (code: string, issuer: string) => encodeContractAddress(stellarAssetContractId(NETWORK_PASSPHRASE.mainnet, code, issuer));
+    expect(id('USDC', 'GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN')).toBe('CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75');
+    expect(id('EURC', 'GDHU6WRG4IEQXM5NZ4BMPKOXHW76MZM4Y2IEMFDVXBSDP6SJY4ITNPP2')).toBe('CDTKPWPLOURQA2SGTKTUQOWRCBZEORB4BWBOMJ3D3ZTQQSGE5F6JBQLV');
+  });
+
+  it('refuses a code that is not 1 to 12 letters or digits, and an issuer that is not a G account', () => {
+    const issuer = Keypair.random().publicKey();
+    for (const code of ['', 'ABCDEFGHIJKLM', 'US-D', 'ÜSD']) expectCode(() => classicAssetXdr(code, issuer), 'invalid-field');
+    expect(() => classicAssetXdr('USDC', encodeContractAddress(bytes(32)))).toThrow();
   });
 });

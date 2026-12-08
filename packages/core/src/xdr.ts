@@ -24,6 +24,10 @@ export const PUBLIC_KEY_TYPE_ED25519 = 0;
 export const ENVELOPE_TYPE_CONTRACT_ID = 8;
 /** `ContractIDPreimageType`. */
 export const CONTRACT_ID_PREIMAGE_FROM_ADDRESS = 0;
+export const CONTRACT_ID_PREIMAGE_FROM_ASSET = 1;
+/** `AssetType` of a classic asset with a code of 1–4 or 5–12 characters. */
+export const ASSET_TYPE_CREDIT_ALPHANUM4 = 1;
+export const ASSET_TYPE_CREDIT_ALPHANUM12 = 2;
 
 /** XDR of the `SCAddress` of a `G…` or `C…` address. */
 export function scAddressXdr(address: string): Uint8Array {
@@ -78,4 +82,27 @@ export function contractIdFromDeployer(
       salt,
     ),
   );
+}
+
+/**
+ * XDR of a classic `Asset`: `CREDIT_ALPHANUM4` for a code of 1 to 4
+ * characters, `CREDIT_ALPHANUM12` for 5 to 12, the code padded with zeros,
+ * then the issuer's `AccountID`. Codes are letters and digits only.
+ */
+export function classicAssetXdr(code: string, issuer: string): Uint8Array {
+  if (!/^[A-Za-z0-9]{1,12}$/.test(code)) throw new ManateeError('invalid-field', 'an asset code is 1 to 12 letters or digits');
+  const decoded = decodeAddress(issuer);
+  if (decoded.type !== 'account') throw new ManateeError('invalid-field', 'an asset issuer is a G… account');
+  const four = code.length <= 4;
+  const padded = new Uint8Array(four ? 4 : 12);
+  padded.set(utf8ToBytes(code));
+  return concatBytes(u32be(four ? ASSET_TYPE_CREDIT_ALPHANUM4 : ASSET_TYPE_CREDIT_ALPHANUM12), padded, u32be(PUBLIC_KEY_TYPE_ED25519), decoded.publicKey);
+}
+
+/**
+ * The id of a classic asset's Stellar Asset Contract:
+ * `SHA-256(XDR(HashIDPreimage::ContractID { networkID, FROM_ASSET { asset } }))`.
+ */
+export function stellarAssetContractId(networkPassphrase: string, code: string, issuer: string): Uint8Array {
+  return sha256(concatBytes(u32be(ENVELOPE_TYPE_CONTRACT_ID), networkId(networkPassphrase), u32be(CONTRACT_ID_PREIMAGE_FROM_ASSET), classicAssetXdr(code, issuer)));
 }

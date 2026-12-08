@@ -193,6 +193,8 @@ Every export of `src/index.ts`, grouped by task. `test/api.test.ts` fails if thi
 - `scAddressToStrKey(address: ScAddress): string` — any kind.
 - `networkId(networkPassphrase: string): Uint8Array` — `SHA-256(passphrase)`.
 - `contractIdFromDeployer(networkPassphrase: string, deployer: string, salt: Uint8Array): Uint8Array` — id of a contract made by a contract.
+- `stellarAssetContractId(networkPassphrase: string, code: string, issuer: string): Uint8Array` — id of a classic asset's Stellar Asset Contract.
+- `classicAssetXdr(code: string, issuer: string): Uint8Array` — XDR of a classic `Asset` (alphanum 4 or 12).
 - `NETWORK_PASSPHRASE` — mainnet and testnet.
 - `P256_VERIFIER` — the deployed OpenZeppelin verifier per network.
 
@@ -218,7 +220,7 @@ Every export of `src/index.ts`, grouped by task. `test/api.test.ts` fails if thi
 - `scAddressXdr(address: string): Uint8Array` — `SCAddress` of `G…`/`C…`.
 - `scValAddressXdr(address: string): Uint8Array` — `XDR(Address(x))`.
 - `scValVecXdr(elementsXdr: Uint8Array[]): Uint8Array` — `XDR(Vec(...))` from element XDR.
-- `SCV_VEC`, `SCV_ADDRESS`, `SC_ADDRESS_TYPE_ACCOUNT`, `SC_ADDRESS_TYPE_CONTRACT`, `PUBLIC_KEY_TYPE_ED25519`, `ENVELOPE_TYPE_CONTRACT_ID`, `CONTRACT_ID_PREIMAGE_FROM_ADDRESS` — XDR discriminants.
+- `SCV_VEC`, `SCV_ADDRESS`, `SC_ADDRESS_TYPE_ACCOUNT`, `SC_ADDRESS_TYPE_CONTRACT`, `PUBLIC_KEY_TYPE_ED25519`, `ENVELOPE_TYPE_CONTRACT_ID`, `CONTRACT_ID_PREIMAGE_FROM_ADDRESS`, `CONTRACT_ID_PREIMAGE_FROM_ASSET`, `ASSET_TYPE_CREDIT_ALPHANUM4`, `ASSET_TYPE_CREDIT_ALPHANUM12` — XDR discriminants.
 
 ## Constants and errors
 
