@@ -11,7 +11,7 @@ export function FeeAccount() {
   const m = useMessages();
   const fmt = useFormatXlm();
   const session = useSession();
-  const { read, value: balances, retry } = useBalances();
+  const { read, value: balances, retry } = useBalances({ live: true });
   usePage(m.feeAccount.title);
   return (
     <Screen group="settings">

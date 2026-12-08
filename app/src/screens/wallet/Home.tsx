@@ -20,7 +20,7 @@ export function Home() {
   const fmt = useFormatXlm();
   const session = useSession();
   const activity = explorerContract(network, session.address);
-  const { read, value: balances, retry } = useBalances();
+  const { read, value: balances, retry } = useBalances({ live: true });
   const balanceText = balances ? fmt(balances.wallet, { maxDecimals: 2 }) : '';
   const flow = useSendFlow();
   const pendingSend = usePendingSend();
