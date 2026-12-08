@@ -6,6 +6,7 @@ import { useWalletService, useWalletState } from '../../wallet/context';
 import { PATHS } from '../../app/paths';
 import { usePage } from '../../app/usePage';
 import { useDevState } from '../../app/devState';
+import { usePrintNothing } from '../../app/printCard';
 
 /** Step 2 of 4, continued: type three asked words back. No pasting the whole code: that would pass without anything written down. */
 export function RecoveryVerify() {
@@ -20,6 +21,8 @@ export function RecoveryVerify() {
   const [error, setError] = useState('');
   const inputs = useRef(new Map<number, HTMLInputElement>());
   usePage(m.verify.title);
+  // Three words typed back: printing gives a blank page.
+  usePrintNothing();
 
   useEffect(() => {
     void service.getRecoveryCheckPositions().then(setPositions);

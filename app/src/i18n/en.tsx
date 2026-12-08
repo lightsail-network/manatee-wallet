@@ -111,6 +111,17 @@ export const en = {
     copyWords: 'Copy words',
     saved: 'I have saved it',
     listLabel: 'Your 24-word recovery code',
+    printCard: 'Print a blank card',
+  },
+
+  /** The printed recovery card: blank lines for the words, filled in by hand. */
+  card: {
+    title: 'Manatee Wallet recovery card',
+    code: 'Recovery code',
+    date: 'Date',
+    address: 'Wallet address',
+    tool: 'Recovery tool',
+    keep: 'Do not show this card to anyone.',
   },
 
   verify: {
@@ -501,7 +512,6 @@ export const en = {
     show: 'Show new recovery code',
     wordsTitle: 'Write these 24 words down',
     wordsLead: 'In this order, on paper. They are shown only once.',
-    addressHeading: 'Write your wallet address next to them',
     verifyTitle: 'Type three words back',
     wordsWrong: (positions: number[]) =>
       positions.length > 1

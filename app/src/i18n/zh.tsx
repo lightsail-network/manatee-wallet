@@ -108,6 +108,16 @@ export const zh: Messages = {
     copyWords: '复制单词',
     saved: '我已保存',
     listLabel: '24 个单词的恢复码',
+    printCard: '打印空白恢复卡',
+  },
+
+  card: {
+    title: '海牛钱包恢复卡',
+    code: '恢复码',
+    date: '日期',
+    address: '钱包地址',
+    tool: '恢复工具',
+    keep: '不要给任何人看这张卡。',
   },
 
   verify: {
@@ -496,7 +506,6 @@ export const zh: Messages = {
     show: '显示新的恢复码',
     wordsTitle: '把这 24 个单词抄下来',
     wordsLead: '按顺序写在纸上。只显示这一次。',
-    addressHeading: '把钱包地址也写在旁边',
     verifyTitle: '填回三个单词',
     wordsWrong: (positions: number[]) =>
       `第 ${positions.join('、')} 个单词不对。请对照纸上的记录，或再看一次单词。`,

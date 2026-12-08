@@ -13,6 +13,8 @@ import { useOperation } from './useOperation';
 import { StoppedActions } from './StoppedActions';
 import { PreparationProblem } from '../../app/PreparationProblem';
 import { usePrepared } from '../../app/usePrepared';
+import { PrintCardButton } from '../../app/PrintCardButton';
+import { usePrintNothing } from '../../app/printCard';
 
 type Phase = 'intro' | 'words' | 'verify' | 'confirm' | 'wait' | 'progress' | 'done';
 const STEPS: readonly ReplaceStep[] = ['old-backup', 'replace', 'fee-account'];
@@ -41,6 +43,8 @@ export function ReplaceRecovery() {
     done: m.replace.doneTitle,
   };
   usePage(titles[phase], `${phase}${stopped ? '-stopped' : ''}`);
+  // The new words on screen, or three of them typed back: printing gives a blank page.
+  usePrintNothing(phase === 'words' || phase === 'verify');
 
   // Leaving the screen: new words not yet approved leave the wallet's memory too.
   useEffect(() => () => service.forgetNewRecoveryCode(), [service]);
@@ -139,12 +143,14 @@ export function ReplaceRecovery() {
             <Title>{m.replace.wordsTitle}</Title>
             <p className="lead">{m.replace.wordsLead}</p>
             <Words words={words} label={m.recovery.listLabel} />
-            <div className="stack tight">
-              <CopyButton className="link center" text={words.join(' ')} label={m.recovery.copyWords} />
+            <div className="wordbar">
+              <CopyButton text={words.join(' ')} label={m.recovery.copyWords} />
+              <PrintCardButton address={session.address} />
             </div>
-            <div className="section">
-              <h2>{m.replace.addressHeading}</h2>
+            <div className="section keep-addr">
+              <h2>{m.ready.writeItDown}</h2>
               <Address value={session.address} />
+              <CopyButton text={session.address} label={m.common.copyWalletAddress} />
             </div>
             <div className="stack">
               <button className="btn" type="button" onClick={() => setPhase('verify')}>

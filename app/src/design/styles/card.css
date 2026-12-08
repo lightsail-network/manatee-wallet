@@ -1,0 +1,77 @@
+/* The blank recovery card (RecoveryCard.tsx), and what prints on the screens
+   that show recovery words.
+
+   Never the words on paper: a screen that shows or takes them marks <html>
+   with .print-nothing, and then prints a blank page. The card is printed from
+   its own document in a hidden iframe (html.card-doc) on desktop browsers,
+   and on phones from a host beside #root that only print shows
+   (html.print-card); see app/printCard.tsx.
+
+   Black on white only, sized in mm. One layout for A4 and Letter: the page
+   box is A4's width by Letter's height less a 12 mm margin, at most
+   186 x 255 mm, and the card stays under that. No @page size, so the paper
+   picked in the print dialog decides. */
+
+@page { margin: 12mm; }
+
+.rc {
+  --rule: .3mm solid #000;
+  display: flex; flex-direction: column;
+  border: .5mm solid #000; border-radius: 4mm; break-inside: avoid;
+  color: #000; background: #fff;
+  font: 500 10.5pt/1.4 var(--font);
+  -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+.rc > * { padding: 0 8mm; }
+.rc h1, .rc h2, .rc p, .rc ol { margin: 0; }
+
+.rc-head { display: flex; align-items: center; justify-content: space-between; gap: 6mm; padding-top: 6mm; padding-bottom: 5mm; border-bottom: var(--rule); }
+.rc-head h1 { font-size: 17pt; font-weight: 800; line-height: 1.2; }
+/* Off mainnet only, filled, so a test card is never taken for the real one. */
+.rc-net { flex: none; padding: 1.2mm 4.5mm; border: .45mm solid #000; border-radius: 99mm; background: #000; color: #fff; font-size: 11pt; font-weight: 800; line-height: 1.2; white-space: nowrap; }
+
+.rc h2 { font-size: 10pt; font-weight: 700; }
+
+/* 24 write-in lines, two per row in the order the phone shows the words, and
+   a date line beside the heading: after a replacement, it tells which card is current. */
+.rc-code { padding-top: 3mm; padding-bottom: 6mm; border-bottom: var(--rule); }
+.rc-code-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 8mm; height: 9mm; }
+.rc-code-head h2 { line-height: 1; }
+.rc-date { display: flex; align-items: flex-end; gap: 2.5mm; font-size: 10pt; font-weight: 700; line-height: 1; }
+.rc-date::after { content: ""; width: 48mm; border-bottom: .3mm solid #000; }
+.rc-lines { list-style: none; padding: 0; margin-top: 1mm; display: grid; grid-template-columns: 1fr 1fr; column-gap: 12mm; counter-reset: line; }
+.rc-lines li { counter-increment: line; display: flex; align-items: flex-end; gap: 2.5mm; height: 12mm; }
+.rc-lines li::before { content: counter(line); flex: none; width: 7mm; padding-bottom: .6mm; text-align: right; font-size: 11pt; font-weight: 800; line-height: 1; }
+.rc-lines li::after { content: ""; flex: 1; border-bottom: .3mm solid #000; }
+
+/* The address in groups of four, every character in a cell of one width, and its QR code. */
+.rc-where { display: flex; align-items: center; gap: 8mm; padding-top: 5mm; padding-bottom: 5mm; border-bottom: var(--rule); }
+.rc-who { flex: 1; min-width: 0; }
+.rc-addr { margin-top: 2mm; font-size: 12.5pt; font-weight: 700; line-height: 1.55; --cell: .8em; }
+.rc-row { display: block; white-space: nowrap; }
+.rc-group { display: inline-block; margin-right: .75em; }
+.rc-group span { display: inline-block; width: var(--cell); text-align: center; }
+.rc-qr { flex: none; display: block; width: 32mm; height: 32mm; }
+
+.rc-foot { display: grid; gap: 2.5mm; padding-top: 4.5mm; padding-bottom: 5.5mm; }
+.rc-tool { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 3mm; }
+.rc-tool b { font-size: 12.5pt; font-weight: 800; }
+.rc-keep { display: flex; align-items: center; gap: 2.5mm; font-size: 11pt; font-weight: 800; }
+.rc-keep svg { flex: none; width: 5mm; height: 5mm; }
+
+.rc:lang(zh) .rc-head h1 { letter-spacing: .04em; }
+
+/* The card's own document, in the hidden iframe: white, nothing else. */
+html.card-doc, html.card-doc body { margin: 0; background: #fff; }
+
+/* The host the card is printed from on phones: never on screen. */
+.card-host { display: none; }
+
+@media print {
+  html.print-nothing #root, html.print-card #root { display: none !important; }
+  html.print-nothing, html.print-card { background: #fff; }
+  html.print-card .card-host { display: block; }
+}
+
+/* The hidden iframe the card prints from on desktop browsers. */
+.card-frame { position: fixed; left: 0; top: 0; width: 0; height: 0; border: 0; visibility: hidden; }

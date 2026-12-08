@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { Brand, CopyButton, Screen, Sea, Shore, Title, Trail, Words } from '../../design/components';
+import { Address, Brand, CopyButton, Screen, Sea, Shore, Title, Trail, Words } from '../../design/components';
 import { useMessages } from '../../i18n';
 import { useWalletService } from '../../wallet/context';
 import { PATHS } from '../../app/paths';
 import { usePage } from '../../app/usePage';
 import { useDevState } from '../../app/devState';
+import { PrintCardButton } from '../../app/PrintCardButton';
+import { usePrintNothing } from '../../app/printCard';
 
 /** What the cover blurs before "Show": shapes of words, none of the code. */
 const COVERED: readonly string[] = Array.from({ length: 24 }, (_, i) => '•'.repeat(4 + ((i * 5) % 4)));
@@ -20,7 +22,13 @@ export function RecoveryCode() {
   const [words, setWords] = useState<readonly string[]>([]);
   const comingBack = (location.state as { shown?: boolean } | null)?.shown === true;
   const [shown, setShown] = useState(comingBack || dev === 'shown');
+  const [address, setAddress] = useState<string | null>(null);
   usePage(m.recovery.title);
+  usePrintNothing();
+
+  useEffect(() => {
+    void service.getCreationAddress().then(setAddress);
+  }, [service]);
 
   // The words reach the page only once "Show" is tapped: until then the cover hides placeholders, not the code.
   useEffect(() => {
@@ -48,10 +56,17 @@ export function RecoveryCode() {
             </div>
           )}
         </div>
-        {shown && (
-          <div className="wordbar">
-            <CopyButton text={words.join(' ')} label={m.recovery.copyWords} />
-          </div>
+        <div className="wordbar">
+          {shown && <CopyButton text={words.join(' ')} label={m.recovery.copyWords} />}
+          {address && <PrintCardButton address={address} />}
+        </div>
+
+        {address && (
+          <section className="section keep-addr">
+            <h2>{m.ready.writeItDown}</h2>
+            <Address value={address} />
+            <CopyButton text={address} label={m.common.copyWalletAddress} />
+          </section>
         )}
 
         <div className="stack">
