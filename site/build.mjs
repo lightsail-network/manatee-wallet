@@ -55,7 +55,7 @@ function manatee(label) {
       </svg>`;
 }
 
-function head(t, { title, description, path, noindex = false, languageRedirect = false }) {
+function head(t, { title, description, path, noindex = false, languageRedirect = false, script = null }) {
   const url = LINKS.site + path;
   const alternates = noindex
     ? ''
@@ -73,7 +73,7 @@ function head(t, { title, description, path, noindex = false, languageRedirect =
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#f7eedc">
 <title>${esc(title)}</title>
-<meta name="description" content="${esc(description)}">${noindex ? '\n<meta name="robots" content="noindex">' : ''}${alternates}${languageRedirect ? '\n<script src="/lang.js"></script>' : ''}
+<meta name="description" content="${esc(description)}">${noindex ? '\n<meta name="robots" content="noindex">' : ''}${alternates}${languageRedirect ? '\n<script src="/lang.js"></script>' : ''}${script ? `\n<script src="${script}"></script>` : ''}
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="${esc(t.brand)}">
 <meta property="og:title" content="${esc(title)}">
@@ -243,34 +243,51 @@ export function page(t) {
 `;
 }
 
-/** One 404 page for both languages: it cannot know which one the visitor reads. */
+/**
+ * One 404 page for every path, so it cannot know the visitor's language from
+ * the address. It holds both; lost.js, in <head>, shows the browser's first
+ * language before anything is drawn. Without scripts it stays English.
+ */
 function notFound() {
   const { en, zh } = COPY;
-  return `${head(en, { title: `${en.notFoundTitle} · ${zh.notFoundTitle}`, description: en.description, path: '/404', noindex: true })}
+  const lost = (t, cls, home) => `<section class="${cls}" lang="${t.lang}">
+      <h1 class="hero-title">${esc(t.notFoundTitle)}</h1>
+      <p class="hero-lead">${esc(t.notFoundLead)}</p>
+      <p class="lost-home"><a class="btn" href="${home}">${esc(t.notFoundHome)}</a></p>
+    </section>`;
+  return `${head(en, { title: en.notFoundTitle, description: en.description, path: '/404', noindex: true, script: '/lost.js' })}
 <body class="site">
 
 <header class="beach short">
-  ${topBar(en)}
+  <div class="only-en">${topBar(en)}</div>
+  <div class="only-zh" lang="${zh.lang}">${topBar(zh)}</div>
 </header>
 
 <main class="water lost">
   <div class="surf" aria-hidden="true"></div>
   <div class="wrap lost-body">
     ${manatee(en.manatee)}
-    <section>
-      <h1 class="hero-title">${esc(en.notFoundTitle)}</h1>
-      <p class="hero-lead">${esc(en.notFoundLead)}</p>
-      <p class="lost-home"><a class="btn" href="/">${esc(en.notFoundHome)}</a></p>
-    </section>
-    <section lang="${zh.lang}">
-      <h2 class="lost-zh">${esc(zh.notFoundTitle)}</h2>
-      <p class="hero-lead">${esc(zh.notFoundLead)}</p>
-      <p class="lost-home"><a class="btn quiet" href="/zh/">${esc(zh.notFoundHome)}</a></p>
-    </section>
+    ${lost(en, 'only-en', '/')}
+    ${lost(zh, 'only-zh', '/zh/')}
   </div>
 </main>
 </body>
 </html>
+`;
+}
+
+/** lost.js: the 404 page's switch to Chinese for a browser that reads Chinese first. */
+function lostScript() {
+  const { zh } = COPY;
+  return `// The 404 page: a browser whose first language is Chinese sees its Chinese half.
+// Loaded in <head>, before anything is drawn. Built by build.mjs.
+(() => {
+  const first = (navigator.languages && navigator.languages[0]) || navigator.language || '';
+  if (!first.toLowerCase().startsWith('zh')) return;
+  document.documentElement.classList.add('zh');
+  document.documentElement.lang = ${JSON.stringify(zh.lang)};
+  document.title = ${JSON.stringify(zh.notFoundTitle)};
+})();
 `;
 }
 
@@ -296,6 +313,7 @@ function build() {
   writeFileSync(join(DIST, 'index.html'), page(COPY.en));
   writeFileSync(join(DIST, 'zh', 'index.html'), page(COPY.zh));
   writeFileSync(join(DIST, '404.html'), notFound());
+  writeFileSync(join(DIST, 'lost.js'), lostScript());
   writeFileSync(join(DIST, 'sitemap.xml'), sitemap());
   for (const dir of ['css', 'fonts', 'icons', 'og']) cpSync(join(SRC, dir), join(DIST, dir), { recursive: true });
   cpSync(join(SRC, 'icons', 'favicon.ico'), join(DIST, 'favicon.ico'));

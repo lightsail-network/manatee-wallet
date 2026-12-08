@@ -175,7 +175,8 @@
 .beach.short { padding-bottom: 36px; }
 .lost-body { display: grid; gap: 28px; }
 .lost .manatee { display: block; width: 260px; max-width: 80%; margin: 0 0 0 auto; }
-.lost-zh { font-size: 28px; font-weight: 800; line-height: 1.2; }
+/* The 404 page holds both languages; lost.js marks <html> for Chinese. */
+html:not(.zh) .only-zh, html.zh .only-en { display: none !important; }
 .lost-home { margin-top: 22px; }
 .lost-home .btn { display: inline-block; width: auto; padding: 14px 32px; }
 
