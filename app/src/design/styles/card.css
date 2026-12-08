@@ -71,6 +71,12 @@ html.card-doc, html.card-doc body { margin: 0; background: #fff; }
   html.print-nothing #root, html.print-card #root { display: none !important; }
   html.print-nothing, html.print-card { background: #fff; }
   html.print-card .card-host { display: block; }
+  /* Phones: nothing but the card on paper, and room to spare. iOS Safari may
+     not honour @page margins and keeps its own, larger ones, which left the
+     full-size card a few mm too tall for one page. */
+  html.print-card body > :not(.card-host) { display: none !important; }
+  html.print-card, html.print-card body { height: auto !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; }
+  html.print-card .card-host .rc { zoom: .88; }
 }
 
 /* The hidden iframe the card prints from on desktop browsers. */
