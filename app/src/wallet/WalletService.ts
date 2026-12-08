@@ -93,6 +93,8 @@ export interface WalletService {
   createPasskey(): Promise<CeremonyOutcome>;
   /** Passkey. Confirms the new passkey once more and checks PRF. */
   confirmNewPasskey(): Promise<CeremonyOutcome>;
+  /** The address of the wallet being created, known from the first passkey on; null without a creation. */
+  getCreationAddress(): Promise<string | null>;
   /** The 24 words being set up. Generated once per creation. */
   getRecoveryCode(): Promise<readonly string[]>;
   /** Positions the person types back, 1-based. */

@@ -440,6 +440,11 @@ export class MockWalletService implements WalletService {
     return { ok: true };
   }
 
+  /** The mock's wallet gets WALLET_ADDRESS once set up. */
+  async getCreationAddress(): Promise<string | null> {
+    return this.creation ? WALLET_ADDRESS : null;
+  }
+
   async getRecoveryCode(): Promise<readonly string[]> {
     return this.creation?.words ?? [];
   }

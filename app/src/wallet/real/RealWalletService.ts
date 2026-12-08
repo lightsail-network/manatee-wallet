@@ -593,6 +593,10 @@ export class RealWalletService implements WalletService {
     return { ok: true };
   }
 
+  async getCreationAddress(): Promise<string | null> {
+    return this.draft?.account ?? null;
+  }
+
   async getRecoveryCode(): Promise<readonly string[]> {
     return this.draft?.words ?? [];
   }
