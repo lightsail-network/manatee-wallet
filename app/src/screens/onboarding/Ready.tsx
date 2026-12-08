@@ -36,8 +36,6 @@ export function Ready() {
           <CopyButton className="btn quiet copy-under" text={session.address} label={m.common.copyWalletAddress} />
         </section>
 
-        <p className="notice">{m.ready.writeItDown}</p>
-
         <div className="stack">
           <Link className="btn" to={PATHS.home}>
             {m.common.openMyWallet}
