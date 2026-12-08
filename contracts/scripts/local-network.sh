@@ -28,6 +28,9 @@ RPC="http://localhost:$PORT/rpc"
 FRIENDBOT="http://localhost:$PORT/friendbot"
 PASSPHRASE="Standalone Network ; February 2017"
 ADMIN="manatee-local-admin"
+# Issues the test asset (TEST), which the wallet lists on this network.
+ISSUER="manatee-local-issuer"
+TEST_CODE="TEST"
 
 STELLAR_EXTRA_ARGS="--config-dir $CONFIG"
 # shellcheck source=common.sh
@@ -103,9 +106,17 @@ deploy() {
   # XLM as a contract. A fresh network does not have it yet.
   on_network contract asset deploy --asset native --source-account "$ADMIN" >/dev/null 2>&1 || true
   native="$(on_network contract id asset --asset native 2>/dev/null | tail -1)"
+  # A classic test asset and its token contract, for the wallet's asset list.
+  cli keys generate "$ISSUER" --overwrite >/dev/null 2>&1
+  local issuer issuer_secret test_asset
+  issuer="$(cli keys address "$ISSUER")"
+  issuer_secret="$(cli keys secret "$ISSUER")"
+  fund "$issuer"
+  on_network contract asset deploy --asset "$TEST_CODE:$issuer" --source-account "$ISSUER" >/dev/null 2>&1 || true
+  test_asset="$(on_network contract id asset --asset "$TEST_CODE:$issuer" 2>/dev/null | tail -1)"
 
   for value in "$account_code" "$deployer" "$index" "$mldsa" "$p256" "$native" "$policy" \
-    "$passkey_mldsa" "$registry"; do
+    "$passkey_mldsa" "$registry" "$issuer" "$test_asset"; do
     if [ -z "$value" ]; then
       echo "A deployment failed. Run the stellar commands in this script by hand to see why." >&2
       exit 1
@@ -118,7 +129,7 @@ deploy() {
   target="$(longest_lifetime)"
   keep_alive code "$account_code" "$target" "$ADMIN" >/dev/null
   for contract in "$deployer" "$index" "$mldsa" "$p256" "$policy" "$native" "$passkey_mldsa" \
-    "$registry"; do
+    "$registry" "$test_asset"; do
     keep_alive instance "$contract" "$target" "$ADMIN" >/dev/null
   done
   for file in "$WASM/manatee_deployer.wasm" "$WASM/manatee_recovery_index.wasm" \
@@ -134,6 +145,9 @@ deploy() {
   "networkPassphrase": "$PASSPHRASE",
   "friendbotUrl": "$FRIENDBOT",
   "nativeToken": "$native",
+  "assets": [
+    { "code": "$TEST_CODE", "issuer": "$issuer", "domain": "localhost", "order": 1, "contract": "$test_asset", "icon": null }
+  ],
   "contracts": {
     "deployer": "$deployer",
     "recoveryIndex": "$index",
@@ -144,7 +158,8 @@ deploy() {
     "accountWasmHash": "$account_code"
   },
   "fixtures": {
-    "thresholdPolicy": "$policy"
+    "thresholdPolicy": "$policy",
+    "testAssetIssuerSecret": "$issuer_secret"
   }
 }
 JSON
