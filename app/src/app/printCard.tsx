@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useLayoutEffect } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
 import { RecoveryCard, type CardInput } from '../design/components/RecoveryCard';
@@ -149,7 +149,9 @@ export function usePrintCard(): void {
 
 /** For a screen that shows or takes recovery words: printing it gives a blank page. */
 export function usePrintNothing(on = true): void {
-  useEffect(() => {
+  // A layout effect: marked as the screen commits, before it is ever drawn, so
+  // there is no moment in which printing could take the words.
+  useLayoutEffect(() => {
     if (!on) return;
     document.documentElement.classList.add('print-nothing');
     return () => document.documentElement.classList.remove('print-nothing');
