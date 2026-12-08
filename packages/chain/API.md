@@ -46,9 +46,34 @@ Every export of `src/index.ts`, grouped by task. `test/unit/api.test.ts` fails i
 - `ContractCallError` — a call refused in simulation: `detail`, `events`, `errors`, `contractErrorCode` (the innermost contract error).
 - `eventErrors(events: string[]): EventError[]` — the errors in diagnostic events, innermost first.
 - `accountLedgerKey(address): string`, `contractInstanceLedgerKey(contract): string` — base64 `LedgerKey`s.
+- `entryFor(entries, key): LedgerEntryResult | null` — of the entries an RPC returned, the one for exactly `key` (compared as XDR).
+- `classicAccountFromEntry(address, entryXdr): ClassicAccount` — a classic account from its `LedgerEntryData`, checked as `readClassicAccount` does.
+- `isOverNetworkLimit(error): boolean` — a simulation refused for a network limit (entries, footprint, budget), not by the contract.
 - `BASE_RESERVE`, `STROOPS_PER_XLM` — 0.5 XLM and 1 XLM in stroops.
 - `EntryState<T>` — `missing`, `live` or `archived`. RPC 30 returns an archived entry with its value and `liveUntilLedgerSeq` 0.
 - `WalletAccount`, `ReadResult`, `ContractInstance`, `ClassicAccount`, `ClassicSigner`, `EventError` — types.
+
+## Listed assets and balances
+
+- `ListedAsset` — `{ code; issuer; domain; order; contract; icon }`: an asset the wallet lists; `contract` is its Stellar Asset Contract, `icon` a bundled file name or null.
+- `ClassicAsset` — `{ code; issuer }`.
+- `MAINNET_ASSETS`, `TESTNET_ASSETS` — the reviewed lists (mainnet: 18 assets in our own order, by importance; testnet: Circle's USDC and EURC). XLM always comes first, outside the lists.
+- `stellarAssetContract(asset, networkPassphrase): string` — the asset's token contract address.
+- `byOrder(assets): T[]` — by `order`, 1 first, ties in list order.
+- `listedAssetsFromJson(value, networkPassphrase): ListedAsset[]` — from a network file's `assets`, each checked; the contract must be the asset's own; `order` places it (missing: after the rest).
+- `readBalances(cfg, { holder; tokens; account? }): Promise<BalanceRead>` — a contract's balances in Stellar Asset Contracts (persistent `["Balance", holder]` entries), and a classic account, in one `getLedgerEntries` request of at most `MAX_LEDGER_KEYS`. A missing entry is 0; an archived one still counts (`archived: true`).
+- `tokenBalanceLedgerKey(token, holder): string`, `trustlineLedgerKey(account, asset): string` — base64 `LedgerKey`s.
+- `canReceiveAsset(cfg, { account; asset; amount }): Promise<boolean>` — a `G…` account exists and has a trustline for the asset, authorised by the issuer, with room for the amount (the issuer itself needs none). One request.
+- `MAX_LEDGER_KEYS` — 200.
+- `BalanceRead`, `TokenBalance` — types.
+
+The script scripts/refresh-assets.ts (run by hand: npm run refresh-assets) refreshes domains and icons from the issuers' stellar.toml for review. It keeps our order; StellarExpert's current rank is printed beside each asset as information only.
+
+## Network limits
+
+- `readTransactionLimits(cfg): Promise<TransactionLimits>` — one transaction's limits from the network's configuration entries, in one request.
+- `withinLimits(record, limits): boolean` — a prepared transaction's size, instructions, disk reads, writes and footprint stay within them.
+- `TransactionLimits` — type.
 
 ## Fee payers and records
 
@@ -69,6 +94,7 @@ Every export of `src/index.ts`, grouped by task. `test/unit/api.test.ts` fails i
 - `signerChangeOps(change: SignerChange, account?): xdr.Operation[]` — removals first, then additions, then the master weight. Given the account, its own key goes by the master weight (the network refuses it as a signer).
 - `MAX_ACCOUNT_SIGNERS` — 20.
 - `paymentOp(destination, stroops)`, `createAccountOp(destination, stroops)`, `mergeOp(destination)` — operations.
+- `changeTrustOp(asset, limitStroops?)` — a trustline for a classic asset on the source account (limit 0 removes it); for tests and tools.
 - `stroopsToAmount(stroops): string` — the SDK's 7-decimal amount.
 - `SignerChange` — `{ remove?; add?; masterWeight? }`.
 
@@ -129,8 +155,8 @@ Every export of `src/index.ts`, grouped by task. `test/unit/api.test.ts` fails i
 
 ## Sending
 
-- `prepareSend(cfg, { feePayer; authorization; to; amount; token?; validForLedgers? }): Promise<SendPreparation>` — checks first; nothing is signed when a check fails.
-- `checkSend(cfg, { from; to; amount; token? }): Promise<SendCheck>` — destination kind, balance, new-account minimum; for `C…`/`W…`, `contractExists` (new): false means nothing is there and a send is lost, so ask for a confirmation that says so.
+- `prepareSend(cfg, { feePayer; authorization; to; amount; token?; asset?; validForLedgers? }): Promise<SendPreparation>` — checks first; nothing is signed when a check fails.
+- `checkSend(cfg, { from; to; amount; token?; asset? }): Promise<SendCheck>` — destination kind, balance, new-account minimum; for `C…`/`W…`, `contractExists`: false means nothing is there and a send is lost, so ask for a confirmation that says so. With `asset` (a classic asset, whose contract must be `token` when both are given), a send to `G…`/`M…` is checked with `canReceiveAsset`: `destinationCanReceive`, and the problem `cannot-receive`.
 - `NEW_ACCOUNT_MINIMUM` — 1 XLM.
 - `SendProblem`, `SendCheck`, `SendPreparation` — types.
 
@@ -171,6 +197,9 @@ Every export of `src/index.ts`, grouped by task. `test/unit/api.test.ts` fails i
 - `recoveryFeeSources(cfg, found)` — `{ walletFeeAccount; ownAccount }`, each `FeeSource` with `usable` (the key signs alone and it holds `RECOVERY_MIN_SPENDABLE`) and `signs` (new).
 - `RECOVERY_MIN_SPENDABLE` — 0.05 XLM.
 - `prepareRecoveryTransfer(cfg, { found; feePayer; to; amount; token?; validForLedgers? }): Promise<PreparedCall>` — move assets out.
+- `prepareRecoveryTransfers(cfg, { found; feePayer; to; transfers; validForLedgers? }): Promise<{ prepared; count }>` — several tokens in one transaction: the first `count` transfers, as many as the network's limits allow (one alone is a plain `transfer`, more a batch of `Call`s). Call again with the rest. `TooLargeError` when not even one fits.
+- `TooLargeError` — a single transfer does not fit within the limits.
+- `TokenTransfer` — `{ token; amount }`.
 - `exportRecoveryCall(cfg, { found; source; call; validForLedgers?; label? }): Promise<PreparedCall>` — unsigned envelope, authorisation valid an hour.
 - `withSignedEnvelope(record, signedEnvelope): TxRecord` — put back an envelope signed elsewhere: it must be the same transaction, signed; another fee or a fee bump changes the hash, and the old one is kept in `supersedes`.
 - `prepareSweepFeeAccount(cfg, { feePayer; destination }): Promise<TxRecord>` — merges the fee account into an existing account (not itself); `SweepBlockedError` when it holds more than signers, sponsors reserves, or the key cannot sign alone.

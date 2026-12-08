@@ -129,16 +129,21 @@ export function contractInstanceLedgerKey(contract: string): string {
 /** The entry for exactly `key` (compared as XDR, not as text), or null. Entries for other keys are ignored. */
 async function readEntry(cfg: ChainConfig, key: string): Promise<{ entry: LedgerEntryResult | null; latestLedger: number }> {
   const r = await cfg.rpc.getLedgerEntries([key]);
+  return { entry: entryFor(r.entries ?? [], key), latestLedger: r.latestLedger };
+}
+
+/** Of the entries an RPC returned, the one for exactly `key` (compared as XDR, not as text), or null. */
+export function entryFor(entries: readonly LedgerEntryResult[], key: string): LedgerEntryResult | null {
   const want = base64ToBytes(key);
-  const entry =
-    (r.entries ?? []).find((e) => {
+  return (
+    entries.find((e) => {
       try {
         return typeof e.key === 'string' && typeof e.xdr === 'string' && equalBytes(base64ToBytes(e.key), want);
       } catch {
         return false;
       }
-    }) ?? null;
-  return { entry, latestLedger: r.latestLedger };
+    }) ?? null
+  );
 }
 
 const base64ToBytes = (b64: string): Uint8Array => xdr.LedgerKey.fromXDR(b64, 'base64').toXDR() as unknown as Uint8Array;
@@ -343,7 +348,7 @@ const SMALL_PAGES_BEFORE_GROWING = 4;
  * transaction's footprint may hold"), or the host's budget (instructions,
  * memory: "Error(Budget, ExceededLimit)").
  */
-function overLimit(error: unknown): boolean {
+export function isOverNetworkLimit(error: unknown): boolean {
   return error instanceof ContractCallError && /ledger entries|footprint|ExceededLimit|exceed/i.test(error.detail);
 }
 
@@ -358,7 +363,7 @@ async function readRulesDetailed(cfg: ChainConfig, account: string): Promise<{ r
     try {
       r = await simulateReadDetailed(cfg, account, 'get_context_rules', [scvU32(start), scvU32(limit)]);
     } catch (e) {
-      if (!overLimit(e) || limit === 1) throw e;
+      if (!isOverNetworkLimit(e) || limit === 1) throw e;
       limit = Math.max(1, Math.floor(limit / 2));
       smallPages = 0;
       continue;
@@ -465,7 +470,12 @@ export interface ClassicAccount {
 export async function readClassicAccount(cfg: ChainConfig, address: string): Promise<EntryState<ClassicAccount>> {
   const { entry } = await readEntry(cfg, accountLedgerKey(address));
   if (entry === null) return { state: 'missing' };
-  const data = xdr.LedgerEntryData.fromXDR(entry.xdr, 'base64').toXdrObject();
+  return { state: 'live', liveUntilLedger: null, value: classicAccountFromEntry(address, entry.xdr) };
+}
+
+/** A classic account from its base64 `LedgerEntryData`, checked to be the entry of `address`. */
+export function classicAccountFromEntry(address: string, entryXdr: string): ClassicAccount {
+  const data = xdr.LedgerEntryData.fromXDR(entryXdr, 'base64').toXdrObject();
   if (data.type !== 0) throw new ManateeError('invalid-value', 'not an account entry');
   const a = data.account;
   if (a.accountId.type !== 0 || !equalBytes(new Uint8Array(a.accountId.ed25519), decodeAccountAddress(address))) {
@@ -493,23 +503,19 @@ export async function readClassicAccount(cfg: ChainConfig, address: string): Pro
   const reserves = Math.max(0, 2 + a.numSubEntries + sponsoring - sponsored);
   const locked = BigInt(reserves) * BASE_RESERVE + selling;
   return {
-    state: 'live',
-    liveUntilLedger: null,
-    value: {
-      address,
-      balance: a.balance,
-      sequence: a.seqNum,
-      numSubEntries: a.numSubEntries,
-      masterWeight: t[0] ?? 0,
-      thresholds: { low: t[1] ?? 0, medium: t[2] ?? 0, high: t[3] ?? 0 },
-      signers,
-      otherSignerCount: other,
-      sellingLiabilities: selling,
-      sponsoring,
-      sponsored,
-      locked,
-      spendable: a.balance > locked ? a.balance - locked : 0n,
-    },
+    address,
+    balance: a.balance,
+    sequence: a.seqNum,
+    numSubEntries: a.numSubEntries,
+    masterWeight: t[0] ?? 0,
+    thresholds: { low: t[1] ?? 0, medium: t[2] ?? 0, high: t[3] ?? 0 },
+    signers,
+    otherSignerCount: other,
+    sellingLiabilities: selling,
+    sponsoring,
+    sponsored,
+    locked,
+    spendable: a.balance > locked ? a.balance - locked : 0n,
   };
 }
 

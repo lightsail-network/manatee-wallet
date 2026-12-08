@@ -10,6 +10,7 @@
  *    submitted elsewhere (`externalFeePayer`, valid for about an hour).
  */
 import {
+  type Op,
   type Ed25519KeyPair,
   type MlDsaKeyPair,
   type RecoveryRule,
@@ -25,8 +26,9 @@ import {
 import { FeeBumpTransaction, TransactionBuilder, xdr } from '@stellar/stellar-sdk/base';
 import { mergeOp, prepareClassic } from '../classic.ts';
 import type { ChainConfig } from '../config.ts';
-import { type AccountAuthorization, type ContractCall, type PreparedCall, prepareContractCall } from '../invoke.ts';
-import { type ClassicAccount, type WalletAccount, lookupRecoveryIndex, readClassicAccount, readWalletAccount, signsAlone } from '../read.ts';
+import { type AccountAuthorization, type ContractCall, type PreparedCall, batchCall, prepareContractCall } from '../invoke.ts';
+import { readTransactionLimits, withinLimits } from '../limits.ts';
+import { type ClassicAccount, type WalletAccount, isOverNetworkLimit, lookupRecoveryIndex, readClassicAccount, readWalletAccount, signsAlone } from '../read.ts';
 import { recoveryCodeAccountSigner } from '../signers.ts';
 import { type FeePayer, type TxRecord, externalFeePayer, softwareFeePayer } from '../tx.ts';
 import { feeAccountStatus, transferCall } from './money.ts';
@@ -226,6 +228,67 @@ export function prepareRecoveryTransfer(
     validForLedgers: params.validForLedgers ?? EXPORT_VALID_LEDGERS,
     label: 'recovery-transfer',
   });
+}
+
+export interface TokenTransfer {
+  readonly token: string;
+  readonly amount: bigint;
+}
+
+/** Not even one transfer fits in a transaction within the network's limits. */
+export class TooLargeError extends Error {
+  constructor() {
+    super('the transfer does not fit in a transaction within the network\'s limits');
+    this.name = 'TooLargeError';
+  }
+}
+
+/**
+ * Moves several tokens out of the wallet in one transaction, signed by the
+ * recovery code: the first `count` transfers, as many as fit within the
+ * network's limits (one transfer alone is a plain `transfer`; more are `Call`s
+ * in one batch of the account). Whatever did not fit goes in a later
+ * transaction: call again with the rest.
+ */
+export async function prepareRecoveryTransfers(
+  cfg: ChainConfig,
+  params: {
+    readonly found: Extract<RecoveryLookup, { state: 'found' }>;
+    readonly feePayer: FeePayer;
+    readonly to: string;
+    readonly transfers: readonly TokenTransfer[];
+    readonly validForLedgers?: number;
+  },
+): Promise<{ readonly prepared: PreparedCall; readonly count: number }> {
+  if (params.transfers.length === 0) throw new Error('nothing to move');
+  const limits = await readTransactionLimits(cfg);
+  const account = params.found.account;
+  let count = params.transfers.length;
+  for (;;) {
+    const chunk = params.transfers.slice(0, count);
+    let prepared: PreparedCall | null = null;
+    try {
+      prepared =
+        count === 1
+          ? await prepareRecoveryTransfer(cfg, { ...params, token: chunk[0]!.token, amount: chunk[0]!.amount })
+          : await prepareContractCall(cfg, {
+              feePayer: params.feePayer,
+              call: batchCall(
+                account,
+                chunk.map((t): Op => ({ op: 'Call', ...transferCall(t.token, account, params.to, t.amount) })),
+                params.found.rule.rule.id,
+              ),
+              authorization: recoveryAuthorization(params.found),
+              validForLedgers: params.validForLedgers ?? EXPORT_VALID_LEDGERS,
+              label: 'recovery-transfers',
+            });
+    } catch (e) {
+      if (!isOverNetworkLimit(e) || count === 1) throw e;
+    }
+    if (prepared !== null && withinLimits(prepared.record, limits)) return { prepared, count };
+    if (count === 1) throw new TooLargeError();
+    count = Math.ceil(count / 2);
+  }
 }
 
 /** The fee account cannot be merged as it is: it holds more than signers, or sponsors reserves. */

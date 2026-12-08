@@ -49,6 +49,11 @@ export function createAccountOp(destination: string, stroops: bigint): xdr.Opera
   return Operation.createAccount({ destination, startingBalance: stroopsToAmount(stroops) });
 }
 
+/** Adds (or, with limit 0, removes) the source account's trustline for a classic asset. Default limit: the most there is. */
+export function changeTrustOp(asset: { readonly code: string; readonly issuer: string }, limitStroops?: bigint): xdr.Operation {
+  return Operation.changeTrust({ asset: new Asset(asset.code, asset.issuer), ...(limitStroops === undefined ? {} : { limit: stroopsToAmount(limitStroops) }) });
+}
+
 /** Merges the source account into `destination` (a classic `G…` account), closing it. */
 export function mergeOp(destination: string): xdr.Operation {
   return Operation.accountMerge({ destination });

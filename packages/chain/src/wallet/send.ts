@@ -3,10 +3,14 @@
  *
  * The cases the network would refuse are told apart before anything is
  * signed where that is possible: an invalid destination, a non-positive
- * amount, too little balance, and XLM to a `G…` (or `M…`) account that does
- * not exist yet with less than 1 XLM (the minimum to create it).
+ * amount, too little balance, XLM to a `G…` (or `M…`) account that does
+ * not exist yet with less than 1 XLM (the minimum to create it), and another
+ * asset to a `G…` (or `M…`) account that cannot hold it: no such account, no
+ * trustline for the asset, a trustline its issuer has not authorised, or one
+ * without room for the amount.
  */
 import { type Destination, classifyDestination } from '@manatee/core';
+import { type ClassicAsset, canReceiveAsset, stellarAssetContract } from '../assets.ts';
 import type { ChainConfig } from '../config.ts';
 import { type AccountAuthorization, type PreparedCall, prepareContractCall } from '../invoke.ts';
 import { readClassicAccount, readContract, readTokenBalance } from '../read.ts';
@@ -22,12 +26,20 @@ export type SendProblem =
   | 'to-self'
   | 'insufficient-balance'
   /** XLM to a `G…`/`M…` account that does not exist, less than 1 XLM. */
-  | 'new-account-minimum';
+  | 'new-account-minimum'
+  /** Another asset to a `G…`/`M…` account that cannot hold it (no account, no authorised trustline, or no room under its limit). */
+  | 'cannot-receive';
 
 export interface SendCheck {
   readonly destination: Destination;
   /** Whether the destination's classic account exists (null for contracts and non-native tokens). */
   readonly destinationExists: boolean | null;
+  /**
+   * For another asset than XLM to a `G…`/`M…` destination: whether that
+   * account can receive it (see `canReceiveAsset`). Null for contracts, for
+   * XLM, and for a token whose classic asset was not given.
+   */
+  readonly destinationCanReceive: boolean | null;
   readonly balance: bigint;
   readonly problems: readonly SendProblem[];
   /** For `C…`/`W…` destinations: ask the user to confirm that contract can handle the asset. */
@@ -40,12 +52,18 @@ export interface SendCheck {
   readonly contractExists: boolean | null;
 }
 
-/** Everything that can be checked before signing. */
+/**
+ * Everything that can be checked before signing. `asset`: the classic asset
+ * of a token that is not XLM (its Stellar Asset Contract is the token, or it
+ * throws), so that a send to a `G…`/`M…` account can be checked against its
+ * trustline. Without it, a token's own contract is given as `token` and that
+ * check is not made.
+ */
 export async function checkSend(
   cfg: ChainConfig,
-  params: { readonly from: string; readonly to: string; readonly amount: bigint; readonly token?: string },
+  params: { readonly from: string; readonly to: string; readonly amount: bigint; readonly token?: string; readonly asset?: ClassicAsset },
 ): Promise<SendCheck> {
-  const token = params.token ?? cfg.nativeToken;
+  const token = tokenOf(cfg, params);
   const destination = classifyDestination(params.to);
   const problems: SendProblem[] = [];
   if (destination.kind === 'invalid') problems.push('invalid-destination');
@@ -62,6 +80,12 @@ export async function checkSend(
     destinationExists = (await readClassicAccount(cfg, base)).state !== 'missing';
     if (!destinationExists && params.amount < NEW_ACCOUNT_MINIMUM) problems.push('new-account-minimum');
   }
+  let destinationCanReceive: boolean | null = null;
+  if ((destination.kind === 'G' || destination.kind === 'M') && token !== cfg.nativeToken && params.asset !== undefined) {
+    const base = destination.kind === 'M' ? destination.base : destination.address;
+    destinationCanReceive = await canReceiveAsset(cfg, { account: base, asset: params.asset, amount: params.amount > 0n ? params.amount : 0n });
+    if (!destinationCanReceive) problems.push('cannot-receive');
+  }
   let contractExists: boolean | null = null;
   if (destination.kind === 'C' || destination.kind === 'W') {
     const base = destination.kind === 'W' ? destination.base : destination.address;
@@ -70,6 +94,7 @@ export async function checkSend(
   return {
     destination,
     destinationExists,
+    destinationCanReceive,
     balance,
     problems,
     contractDestination: destination.kind === 'C' || destination.kind === 'W',
@@ -90,11 +115,18 @@ export async function prepareSend(
     readonly to: string;
     readonly amount: bigint;
     readonly token?: string;
+    readonly asset?: ClassicAsset;
     readonly validForLedgers?: number;
   },
 ): Promise<SendPreparation> {
-  const token = params.token ?? cfg.nativeToken;
-  const check = await checkSend(cfg, { from: params.authorization.account, to: params.to, amount: params.amount, token });
+  const token = tokenOf(cfg, params);
+  const check = await checkSend(cfg, {
+    from: params.authorization.account,
+    to: params.to,
+    amount: params.amount,
+    token,
+    ...(params.asset === undefined ? {} : { asset: params.asset }),
+  });
   if (check.problems.length > 0) return { ok: false, check };
   const prepared = await prepareContractCall(cfg, {
     feePayer: params.feePayer,
@@ -104,4 +136,13 @@ export async function prepareSend(
     label: 'send',
   });
   return { ok: true, check, prepared };
+}
+
+/** The token a send moves: `token`, else the asset's contract, else XLM. A token and an asset that disagree are refused. */
+function tokenOf(cfg: ChainConfig, params: { readonly token?: string; readonly asset?: ClassicAsset }): string {
+  const fromAsset = params.asset === undefined ? undefined : stellarAssetContract(params.asset, cfg.networkPassphrase);
+  if (params.token !== undefined && fromAsset !== undefined && params.token !== fromAsset) {
+    throw new Error(`the token ${params.token} is not the contract of ${params.asset?.code}`);
+  }
+  return params.token ?? fromAsset ?? cfg.nativeToken;
 }
