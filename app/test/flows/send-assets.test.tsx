@@ -28,7 +28,7 @@ describe('choosing what to send', () => {
     fireEvent.click(field);
     const sheet = await screen.findByRole('dialog', { name: 'Asset' });
     const rows = within(sheet).getAllByRole('button').filter((b) => b.classList.contains('pick'));
-    expect(rows.map((r) => r.textContent)).toEqual(['XLMStellar1,284.50', 'USDCcircle.com250.00', 'BTCultracapital.xyz0.004125', 'XXRFreflector.network2,000.00']); // X: the letter of an asset without an icon
+    expect(rows.map((r) => r.textContent)).toEqual(['XLMStellar1,284.50', 'USDCcircle.com250.00', 'BTCultracapital.xyz0.004125', 'XRFreflector.network2,000.00']);
     // No radio circles: the current one is tinted (aria-current).
     expect(within(sheet).queryAllByRole('radio')).toHaveLength(0);
     expect(rows[0]?.getAttribute('aria-current')).toBe('true');

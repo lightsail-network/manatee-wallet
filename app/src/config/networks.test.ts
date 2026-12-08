@@ -123,11 +123,11 @@ describe('the listed assets', () => {
     }
   });
 
-  it('have their icons bundled in public/coins, and only XRF goes without one', () => {
+  it('have their icons bundled in public/coins, every one of them', () => {
     const coins = new Set(Object.keys(import.meta.glob('../../public/coins/*')).map((path) => path.split('/').pop()));
     expect(coins.has('XLM.png')).toBe(true);
     for (const a of [...MAINNET.assets, ...TESTNET.assets]) if (a.icon !== null) expect(coins.has(a.icon), a.code).toBe(true);
-    expect(MAINNET.assets.filter((a) => a.icon === null).map((a) => a.code)).toEqual(['XRF']);
+    expect(MAINNET.assets.filter((a) => a.icon === null).map((a) => a.code)).toEqual([]);
   });
 
   it('come from the local network file, each checked', () => {

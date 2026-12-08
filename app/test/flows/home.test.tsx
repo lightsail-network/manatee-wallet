@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { Coin } from '../../src/design/components';
 import { fallbackColour } from '../../src/lib/assets';
 import { heading, renderApp } from '../renderApp';
 
@@ -60,14 +61,13 @@ describe('other assets on home', () => {
     expect(toggle.textContent).toContain('3 more');
   });
 
-  it('draws the first letter, in a colour from the code, for an asset without an icon', async () => {
-    renderApp('/home', { signedIn: true, assets: { XRF: 20_000_000_000n } });
-    await heading('Balance');
-    const row = await screen.findByRole('link', { name: /XRF/ });
-    const coin = row.querySelector('.coin') as HTMLElement;
-    expect(coin.textContent).toBe('X');
+  it('draws the first letter, in a colour from the code, for an asset without an icon', () => {
+    // Every mainnet asset has an icon; a network file's asset (the local TEST) may not.
+    const { container } = render(<Coin asset={{ code: 'TEST', icon: null }} />);
+    const coin = container.querySelector('.coin') as HTMLElement;
+    expect(coin.textContent).toBe('T');
     expect(coin.querySelector('img')).toBeNull();
-    expect(coin.style.getPropertyValue('--c')).toBe(fallbackColour('XRF'));
+    expect(coin.style.getPropertyValue('--c')).toBe(fallbackColour('TEST'));
   });
 
   it('falls back to the letter when an icon file does not load', async () => {
