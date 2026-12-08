@@ -1,0 +1,4 @@
+# The address printed on recovery cards. For now it sends people to the
+# project on GitHub; 302 so it can change.
+/recovery   https://github.com/lightsail-network/manatee-wallet/   302
+/recovery/  https://github.com/lightsail-network/manatee-wallet/   302

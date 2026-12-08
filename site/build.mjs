@@ -299,7 +299,7 @@ function build() {
   writeFileSync(join(DIST, 'sitemap.xml'), sitemap());
   for (const dir of ['css', 'fonts', 'icons', 'og']) cpSync(join(SRC, dir), join(DIST, dir), { recursive: true });
   cpSync(join(SRC, 'icons', 'favicon.ico'), join(DIST, 'favicon.ico'));
-  for (const file of ['demo.js', 'lang.js', 'robots.txt', '_headers']) cpSync(join(SRC, file), join(DIST, file));
+  for (const file of ['demo.js', 'lang.js', 'robots.txt', '_headers', '_redirects']) cpSync(join(SRC, file), join(DIST, file));
   console.log(`built ${readFileSync(join(DIST, 'index.html')).length} + ${readFileSync(join(DIST, 'zh', 'index.html')).length} bytes of HTML into dist/`);
 }
 
