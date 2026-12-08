@@ -44,6 +44,7 @@ import {
   KNOWN_NETWORKS,
   type NetworkChoice,
   type NetworkSettings,
+  DEFAULT_RPC_URL,
   isAllowedRpcUrl,
   knownSettings,
   missingContracts,
@@ -205,7 +206,8 @@ function renderHeader(): void {
 function screenNetwork(): void {
   show(() => {
     const err = errorLine();
-    const rpc = input({ type: 'url', inputmode: 'url', placeholder: 'https://', value: settings?.rpcUrl ?? '' });
+    const defaultRpc = (c: NetworkChoice): string => (c === 'custom' ? '' : DEFAULT_RPC_URL[c]);
+    const rpc = input({ type: 'url', inputmode: 'url', placeholder: 'https://', value: settings?.rpcUrl ?? defaultRpc(choice) });
     const custom = {
       passphrase: input({ value: choice === 'custom' ? (settings?.passphrase ?? '') : '' }),
       recoveryIndex: input({ value: choice === 'custom' ? (settings?.recoveryIndex ?? '') : '' }),
@@ -264,6 +266,9 @@ function screenNetwork(): void {
         class: 'seg',
         'aria-checked': c === choice ? 'true' : 'false',
         onclick: () => {
+          // A default RPC follows the network; one the person typed stays.
+          const typed = rpc.value.trim();
+          if (typed === '' || Object.values(DEFAULT_RPC_URL).includes(typed)) rpc.value = defaultRpc(c);
           choice = c;
           for (const b of seg.children) b.setAttribute('aria-checked', b === options[(['mainnet', 'testnet', 'custom'] as const).indexOf(c)] ? 'true' : 'false');
           customBox.hidden = c !== 'custom';

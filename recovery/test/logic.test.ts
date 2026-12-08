@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { checkRecoveryCode, normaliseRecoveryCode, generateRecoveryCode, P256_VERIFIER } from '@manatee/core';
 import { defaultLang, formatAmount, nextPasskeyName, parseAmount, sameWords, shorten, wordsProblem } from '../src/logic.ts';
-import { KNOWN_NETWORKS, isAllowedRpcUrl, knownSettings, missingContracts, settingsFromNetworkFile, toChainConfig } from '../src/networks.ts';
+import { DEFAULT_RPC_URL, KNOWN_NETWORKS, isAllowedRpcUrl, knownSettings, missingContracts, settingsFromNetworkFile, toChainConfig } from '../src/networks.ts';
 import { TEXT, fill } from '../src/i18n.ts';
 
 describe('amounts', () => {
@@ -96,6 +96,11 @@ describe('networks', () => {
       keyRegistry: 'CAHBONSOCIRHQQIUNXOSBUEKDSF555ZJKYUHBVDA65XOBSJHXXSYACH7',
       accountWasmHashes: ['6281ecdb2805f07891e261190609dc3768660a9eda4c6d7cf5518d4545ef7646'],
     });
+  });
+
+  it('starts each known network with an allowed default RPC, the same ones the wallet uses', () => {
+    expect(DEFAULT_RPC_URL).toEqual({ mainnet: 'https://rpc.lightsail.network', testnet: 'https://soroban-testnet.stellar.org' });
+    for (const url of Object.values(DEFAULT_RPC_URL)) expect(isAllowedRpcUrl(url)).toBe(true);
   });
 
   it('allows https anywhere and http to this machine only', () => {

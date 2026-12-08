@@ -60,6 +60,12 @@ export const KNOWN_NETWORKS: Readonly<Record<'mainnet' | 'testnet', Known>> = {
   },
 };
 
+/** The RPC the field starts with for each known network: the same ones the wallet uses. Anyone can type another. */
+export const DEFAULT_RPC_URL: Readonly<Record<'mainnet' | 'testnet', string>> = {
+  mainnet: 'https://rpc.lightsail.network',
+  testnet: 'https://soroban-testnet.stellar.org',
+};
+
 export function knownSettings(network: 'mainnet' | 'testnet', rpcUrl: string): NetworkSettings {
   return { ...KNOWN_NETWORKS[network], rpcUrl };
 }
