@@ -6,18 +6,15 @@ export type ScanPurpose = 'address' | 'pairing-code' | 'add-request';
 
 export interface ScanOptions {
   auto?: boolean;
-  inline?: boolean;
 }
 
-/** A scan under way, for the overlay that shows the camera. */
+/** A scan under way, for the page's ScanBox that shows the camera. */
 export interface ScanSession {
   id: number;
   purpose: ScanPurpose;
   /** 'camera': no camera, or no permission to use it. */
   problem: 'camera' | null;
-  /** Shown inside the page's scanner box (ScanBox), not over the page. */
-  inline?: boolean;
-  /** The overlay's video element, once it is there (null when it goes). */
+  /** The box's video element, once it is there (null when it goes). */
   attach(video: HTMLVideoElement | null): void;
   cancel(): void;
 }
@@ -30,10 +27,10 @@ export interface QrScanner {
   /**
    * The text in the code, or null when nothing was read (cancelled, no
    * camera). `auto`: started by the page, not by a tap (see useAutoScan).
-   * `inline`: the camera shows in the page's ScanBox instead of the overlay.
+   * The camera shows in the page's ScanBox for the same purpose.
    */
   scan(purpose: ScanPurpose, options?: ScanOptions): Promise<string | null>;
-  /** A scanner that shows the camera: its session, for the overlay. */
+  /** A scanner that shows the camera: its session, for the ScanBox. */
   session?(): ScanSession | null;
   subscribe?(listener: () => void): () => void;
 }
@@ -42,10 +39,7 @@ const ScannerContext = createContext<QrScanner | null>(null);
 
 export function ScannerProvider({ scanner, children }: { scanner: QrScanner; children: ReactNode }) {
   return (
-    <ScannerContext.Provider value={scanner}>
-      {children}
-      <ScanOverlay scanner={scanner} />
-    </ScannerContext.Provider>
+    <ScannerContext.Provider value={scanner}>{children}</ScannerContext.Provider>
   );
 }
 
@@ -91,25 +85,27 @@ function useScanSession(scanner: QrScanner): ScanSession | null {
 }
 
 /**
- * The scanner box of a step whose main action is scanning: the camera runs
- * inside it, under the corner marks. A tap starts it (`onStart` scans with
- * `inline`); "Stop camera" stops it; without a camera the box says so.
- * Leaving the step stops it.
+ * The scanner box: the camera runs inside it, under the corner marks, in the
+ * page. A tap starts it (`onStart` scans); "Stop camera" stops it; without a
+ * camera the box says so. Leaving the page stops it. `whileScanning`: the box
+ * is there only while a scan runs (a form with a scan button), with a way to
+ * close it when there is no camera; otherwise it stays, the step's main action.
  */
-export function ScanBox({ purpose, hint, onStart }: { purpose: ScanPurpose; hint: string; onStart: () => void }) {
+export function ScanBox({ purpose, hint, onStart, whileScanning = false }: { purpose: ScanPurpose; hint: string; onStart: () => void; whileScanning?: boolean }) {
   const m = useMessages();
   const scanner = useScanner();
   const session = useScanSession(scanner);
-  const mine = session?.inline && session.purpose === purpose ? session : null;
+  const mine = session?.purpose === purpose ? session : null;
   const live = mine !== null && !mine.problem;
   const attach = useCallback((video: HTMLVideoElement | null) => scanner.session?.()?.attach(video), [scanner, mine?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(
     () => () => {
       const current = scanner.session?.();
-      if (current?.inline && current.purpose === purpose) current.cancel();
+      if (current?.purpose === purpose) current.cancel();
     },
     [scanner, purpose],
   );
+  if (whileScanning && !mine) return null;
   return (
     <>
       <button className={live ? 'scanner live' : 'scanner'} type="button" aria-label={hint} onClick={live ? undefined : onStart}>
@@ -124,24 +120,13 @@ export function ScanBox({ purpose, hint, onStart }: { purpose: ScanPurpose; hint
           </button>
         </div>
       )}
+      {whileScanning && mine?.problem && (
+        <div className="scan-live">
+          <button className="link" type="button" onClick={() => mine.cancel()}>
+            {m.common.close}
+          </button>
+        </div>
+      )}
     </>
-  );
-}
-
-/** The camera, over the page, while a scan runs (not one shown in a ScanBox). */
-function ScanOverlay({ scanner }: { scanner: QrScanner }) {
-  const m = useMessages();
-  const session = useScanSession(scanner);
-  if (!session || session.inline) return null;
-  return (
-    <div className="scan-overlay" role="dialog" aria-modal="true" aria-labelledby="scan-title">
-      <h2 id="scan-title">{session.problem ? m.scan.noCamera : m.scan.title}</h2>
-      {!session.problem && <video ref={(el) => session.attach(el)} aria-hidden="true" muted playsInline />}
-      <div className="stack">
-        <button className="btn ghost" type="button" autoFocus onClick={() => session.cancel()}>
-          {session.problem ? m.common.close : m.common.cancel}
-        </button>
-      </div>
-    </div>
   );
 }

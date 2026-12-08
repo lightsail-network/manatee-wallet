@@ -49,7 +49,7 @@ export function Join() {
   }
 
   async function scan(auto = false): Promise<PairingInfo | null> {
-    const text = await scanner.scan('pairing-code', { auto, inline: true });
+    const text = await scanner.scan('pairing-code', { auto });
     if (!text) return null;
     setCode(text);
     return read(text);

@@ -7,7 +7,7 @@ import { readText } from '../../lib/clipboard';
 import { AssetName, BackLink, ChevronDown, Coin, cx, NetworkProblem, PasteIcon, ScanIcon, Screen, Sea, Sheet, Shore, SmallTick, Title } from '../../design/components';
 import { useFormatXlm, useMessages, type Messages } from '../../i18n';
 import { useSession, useWalletService } from '../../wallet/context';
-import { useScanner } from '../../device/scanner';
+import { ScanBox, useScanner } from '../../device/scanner';
 import type { SendDraft, SendFieldError } from '../../wallet/types';
 import { isNetworkUnavailable } from '../../wallet/errors';
 import { PATHS } from '../../app/paths';
@@ -54,6 +54,13 @@ export function Send() {
   const [prepareError, setPrepareError] = useState('');
   // The destination cannot hold the asset: said under the address until either changes.
   const [refused, setRefused] = useState<{ to: string; asset: string } | null>(null);
+
+  // The camera shows in the form, under the address; a code read fills the address.
+  function scan() {
+    void scanner.scan('address').then((text) => {
+      if (text) setTo(normalizeAddress(text));
+    });
+  }
 
   const toRef = useRef<HTMLTextAreaElement>(null);
   const memoRef = useRef<HTMLInputElement>(null);
@@ -205,11 +212,7 @@ export function Send() {
               <button
                 className="chip"
                 type="button"
-                onClick={() => {
-                  void scanner.scan('address').then((text) => {
-                    if (text) setTo(normalizeAddress(text));
-                  });
-                }}
+                onClick={scan}
               >
                 <ScanIcon />
                 {m.send.scan}
@@ -218,6 +221,7 @@ export function Send() {
             <div id="to-msg" aria-live="polite">
               {toMessage && <FieldMessage kind={toMessage.kind}>{toMessage.text}</FieldMessage>}
             </div>
+            <ScanBox purpose="address" hint={m.scan.title} onStart={scan} whileScanning />
           </div>
 
           {memoAllowed && !memoOpen && (

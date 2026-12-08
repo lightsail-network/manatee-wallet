@@ -4,20 +4,22 @@ import { AppProviders, AppRoutes } from '../src/app/App';
 import { MockWalletService, type MockSetup } from '../src/wallet/mock/MockWalletService';
 import type { Locale } from '../src/i18n';
 import { MockScanner, type MockScannerOptions } from '../src/device/MockScanner';
+import type { QrScanner } from '../src/device/scanner';
 import { networkConfig, type NetworkId } from '../src/config/networks';
 
 /**
  * The whole app at one path, against a mock wallet with no waits. The camera
  * a page starts by itself stays off unless `scannerOptions` asks for it; a tap
- * on a scanner box reads the mock's sample at once.
+ * on a scanner box reads the mock's sample at once. `camera`: a scanner to use
+ * instead of the mock (a CameraScanner with a fake camera).
  */
-export function renderApp(path: string, setup: MockSetup = {}, locale: Locale | undefined = 'en', existing?: MockWalletService, network: NetworkId = 'mainnet', scannerOptions: MockScannerOptions = { autoStart: 'skip' }) {
+export function renderApp(path: string, setup: MockSetup = {}, locale: Locale | undefined = 'en', existing?: MockWalletService, network: NetworkId = 'mainnet', scannerOptions: MockScannerOptions = { autoStart: 'skip' }, camera?: QrScanner) {
   // Passing the service of an earlier render stands for a reload: what the
   // real wallet keeps in local storage is still there, the page state is not.
   const service = existing ?? new MockWalletService({ speed: 0, setup, network: networkConfig(network) });
   const scanner = new MockScanner((purpose) => service.sampleQr(purpose), scannerOptions);
   const view = render(
-    <AppProviders service={service} scanner={scanner} timing={{ pollMs: 1 }} locale={locale} network={network}>
+    <AppProviders service={service} scanner={camera ?? scanner} timing={{ pollMs: 1 }} locale={locale} network={network}>
       <MemoryRouter initialEntries={[path]}>
         <AppRoutes />
         <History />

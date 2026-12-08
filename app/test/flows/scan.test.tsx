@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, screen, waitFor } from '@testing-library/react';
+import { CameraScanner } from '../../src/device/CameraScanner';
+import { SAMPLE_ACCOUNT } from '../../src/wallet/mock/fixtures';
 import { click, heading, renderApp } from '../renderApp';
 
 /** The camera runs inside the page's scanner box: a video there and "Stop camera" under it, nothing over the page. */
@@ -53,5 +55,78 @@ describe('the camera on steps whose main action is scanning', () => {
     await click('Show the pairing code again');
     await heading('Show this to your new device');
     expect(scanner.session()).toBeNull();
+  });
+});
+
+/** The camera scanner with a fake camera: `code` is what it sees, `track` stops when the camera does. */
+function fakeCamera(open = true) {
+  const track = { stop: vi.fn() };
+  const stream = { getTracks: () => [track] } as unknown as MediaStream;
+  const camera = { code: null as string | null, track, scanner: null as unknown as CameraScanner };
+  camera.scanner = new CameraScanner({
+    getUserMedia: () => (open ? Promise.resolve(stream) : Promise.reject(new DOMException('denied', 'NotAllowedError'))),
+    decoder: async () => async () => camera.code,
+    intervalMs: 1,
+  });
+  return camera;
+}
+
+describe("the camera for Send's address", () => {
+  // jsdom plays no video.
+  beforeEach(() => {
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(() => Promise.resolve());
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  async function openSend(camera: ReturnType<typeof fakeCamera>) {
+    renderApp('/send', { signedIn: true }, 'en', undefined, 'mainnet', undefined, camera.scanner);
+    await heading('Send XLM');
+    expect(document.querySelector('.scanner')).toBeNull();
+    await click('Scan QR code');
+  }
+
+  it('shows the camera in the form, under the address, and fills the address from the code', async () => {
+    const camera = fakeCamera();
+    await openSend(camera);
+    await cameraInBox();
+    expect(screen.getByLabelText('To').closest('.field')?.querySelector('.scanner.live')).toBeTruthy();
+    expect(screen.getByText('Point the camera at the QR code', { selector: '.scan-live p' })).toBeTruthy();
+    camera.code = ` ${SAMPLE_ACCOUNT.toLowerCase()} `;
+    await waitFor(() => expect((screen.getByLabelText('To') as HTMLTextAreaElement).value).toBe(SAMPLE_ACCOUNT));
+    expect(document.querySelector('.scanner')).toBeNull();
+    expect(camera.track.stop).toHaveBeenCalled();
+  });
+
+  it('stops with Stop camera, the address left as it was', async () => {
+    const camera = fakeCamera();
+    await openSend(camera);
+    await cameraInBox();
+    await click('Stop camera');
+    await waitFor(() => expect(document.querySelector('.scanner')).toBeNull());
+    expect(camera.track.stop).toHaveBeenCalled();
+    expect((screen.getByLabelText('To') as HTMLTextAreaElement).value).toBe('');
+  });
+
+  it('says so in the box when there is no camera, and closes', async () => {
+    const camera = fakeCamera(false);
+    await openSend(camera);
+    expect(await screen.findByText('Could not open the camera', { selector: '.scanner p' })).toBeTruthy();
+    expect(document.querySelector('.scanner video')).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await click('Close');
+    await waitFor(() => expect(document.querySelector('.scanner')).toBeNull());
+    expect(camera.scanner.session()).toBeNull();
+  });
+
+  it('stops the camera when the screen is left', async () => {
+    const camera = fakeCamera();
+    await openSend(camera);
+    await cameraInBox();
+    await click('Home', 'link');
+    await heading('Balance');
+    expect(camera.scanner.session()).toBeNull();
+    expect(camera.track.stop).toHaveBeenCalled();
   });
 });

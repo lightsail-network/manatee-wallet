@@ -104,12 +104,6 @@ a[target="_blank"] { text-underline-offset: 4px; }
 .bed .scan-live p { color: var(--on-bed-soft); }
 .scan-live .link { font-size: 15px; }
 
-/* The camera while a QR code is scanned: over the page, the code in the middle. */
-.scan-overlay { position: fixed; inset: 0; z-index: 50; display: grid; grid-template-rows: auto 1fr auto; gap: 16px; padding: 24px var(--side, 22px) 32px; background: var(--floor, #174634); color: var(--on-bed, #f1fbf4); }
-.scan-overlay h2 { font-size: 20px; font-weight: 800; }
-.scan-overlay video { width: 100%; height: 100%; min-height: 0; object-fit: cover; border-radius: 24px; background: #000; }
-.scan-overlay .btn.ghost { color: inherit; box-shadow: inset 0 0 0 2px currentColor; }
-
 /* A checkbox line inside a notice: the explicit yes to a loss it warns about. */
 .notice .check-line { display: flex; align-items: center; gap: 10px; margin-top: 10px; font-weight: 700; }
 .notice .check-line input { width: 20px; height: 20px; accent-color: var(--ink); }

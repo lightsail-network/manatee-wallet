@@ -98,7 +98,7 @@ export function PairDevice() {
   }
 
   async function scan(thenConfirm = false, auto = false) {
-    const text = await scanner.scan('add-request', { auto, inline: true });
+    const text = await scanner.scan('add-request', { auto });
     if (!text) return;
     setRequest(text);
     const result = await check(text);

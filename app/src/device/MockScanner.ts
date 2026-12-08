@@ -3,7 +3,7 @@ import type { QrScanner, ScanOptions, ScanPurpose, ScanSession } from './scanner
 export interface MockScannerOptions {
   /**
    * A scan the page starts by itself: 'wait' shows the camera (in the page's
-   * box or the overlay) until it is cancelled or a tap scans instead (tests);
+   * box) until it is cancelled or a tap scans instead (tests);
    * 'skip' reads nothing and shows nothing (the development screen picker,
    * whose states stay as they are). A tapped scan reads the sample at once.
    */
@@ -49,7 +49,6 @@ export class MockScanner implements QrScanner {
         id,
         purpose,
         problem: null,
-        inline: options.inline === true,
         attach: () => undefined,
         cancel: () => {
           if (this.current?.id === id) this.set(null);
