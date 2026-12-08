@@ -9,6 +9,8 @@
 import { ML_DSA_REQUEST_PREFIX } from '../../lib/addRequest';
 import { checkDestination, isAccountAddress } from '../../lib/address';
 import { xlm, type Stroops } from '../../lib/amount';
+import { NATIVE, XLM_ASSET, assetInfo, heldAssets, type AssetInfo } from '../../lib/assets';
+import { MAINNET_ASSETS, byOrder } from '@manatee/chain';
 import { checkPasskeyName, nextPasskeyName } from '../../lib/names';
 import { checkAskedWords, type WordEntry } from '../../lib/recovery';
 import { checkRpcUrl } from '../../lib/rpc';
@@ -162,6 +164,8 @@ export interface MockFlags {
   preparationFeeShortOnce: boolean;
   /** The fee account needs more than the wallet can top it up with: XLM has to come from outside. */
   feeNeedsOutsideXlm: boolean;
+  /** No G or M address can receive an asset other than XLM (no trustline). */
+  noTrustline: boolean;
 }
 
 const DEFAULT_FLAGS: MockFlags = {
@@ -195,6 +199,7 @@ const DEFAULT_FLAGS: MockFlags = {
   preparationUnavailableOnce: false,
   preparationFeeShortOnce: false,
   feeNeedsOutsideXlm: false,
+  noTrustline: false,
 };
 
 /** A starting point for the mock, used by the dev page and the tests. */
@@ -205,6 +210,8 @@ export interface MockSetup {
   incoming?: boolean;
   /** The wallet's balance, in place of the established 1,284.50 XLM. */
   balance?: Stroops;
+  /** Other assets held, by code (from the mainnet list, which the mock world uses on every network). */
+  assets?: Readonly<Record<string, Stroops>>;
   /** The account's code hash is not in the known list. */
   unknownCode?: boolean;
   creation?: { stage: CreationStage; received?: Stroops } | null;
@@ -234,6 +241,8 @@ interface MockWallet {
   address: string;
   feeAccount: string;
   balance: Stroops;
+  /** Other assets, by token contract. */
+  assets: Map<string, Stroops>;
   fee: Stroops;
   passkeys: MockPasskey[];
   custom: { id: string; name: string }[];
@@ -264,6 +273,9 @@ interface StoredSubmission {
 }
 
 const SETUP_STEPS: readonly SetupStep[] = ['account', 'check', 'fee-account', 'move'];
+
+/** The assets the mock world lists: mainnet's on every network, so that every state can be shown. */
+const LISTED = MAINNET_ASSETS;
 
 export class MockWalletService implements WalletService {
   readonly passkeyPrompt: TapPrompt;
@@ -307,6 +319,11 @@ export class MockWalletService implements WalletService {
     this.wallet = this.establishedWallet(setup.wallet ?? 'established');
     this.wallet.unknownCode = setup.unknownCode ?? false;
     if (setup.balance !== undefined) this.wallet.balance = setup.balance;
+    for (const [code, amount] of Object.entries(setup.assets ?? {})) {
+      const listed = LISTED.find((a) => a.code === code);
+      if (!listed) throw new Error(`the mock lists no ${code}`);
+      this.wallet.assets.set(listed.contract, amount);
+    }
     if (setup.fee === 'low') this.wallet.fee = xlm(0, 8_200_000);
     if (setup.fee === 'empty') this.wallet.fee = 0n;
     if (setup.incoming) {
@@ -337,6 +354,11 @@ export class MockWalletService implements WalletService {
   /** Ends the session but keeps stored work, as a real reload does. */
   endSessionForTest(): void {
     this.sessionPasskeyId = null;
+  }
+
+  /** Tests: the trustlines go (or come back) while a send is under way. */
+  setTrustlines(present: boolean): void {
+    this.flags.noTrustline = !present;
   }
 
   setNetworkDown(down: boolean): void {
@@ -487,6 +509,7 @@ export class MockWalletService implements WalletService {
       address: WALLET_ADDRESS,
       feeAccount: FEE_ACCOUNT,
       balance: this.intoWallet(creation.received),
+      assets: new Map(),
       fee: this.feeTarget(),
       passkeys: [passkey],
       custom: [],
@@ -601,6 +624,7 @@ export class MockWalletService implements WalletService {
     }
     return {
       wallet: w.balance,
+      assets: heldAssets(LISTED, (c) => w.assets.get(c) ?? 0n),
       fee: w.fee,
       feeLocked: this.feeLocked(),
       feeTarget: this.feeTarget(),
@@ -609,15 +633,34 @@ export class MockWalletService implements WalletService {
     };
   }
 
+  listedAssets(): AssetInfo[] {
+    return [XLM_ASSET, ...byOrder(LISTED).map(assetInfo)];
+  }
+
   async prepareSend(draft: SendDraft): Promise<SendPreparation> {
-    return prepareSendDraft(draft, { own: { wallet: this.wallet.address, feeAccount: this.wallet.feeAccount }, balance: this.wallet.balance, feeEstimate: NETWORK_FEE });
+    const listed = draft.asset === undefined || draft.asset === NATIVE ? null : LISTED.find((a) => a.contract === draft.asset);
+    if (listed === undefined) return { ok: false, errors: [{ field: 'asset', reason: 'not-listed' }] };
+    const asset = listed === null ? XLM_ASSET : assetInfo(listed);
+    const balance = listed === null ? this.wallet.balance : (this.wallet.assets.get(listed.contract) ?? 0n);
+    const prepared = prepareSendDraft(draft, { own: { wallet: this.wallet.address, feeAccount: this.wallet.feeAccount }, asset, balance, feeEstimate: NETWORK_FEE });
+    if (prepared.ok && this.cannotReceive(prepared.review)) {
+      await this.read('quick');
+      return { ok: false, errors: [{ field: 'to', reason: 'cannot-receive' }] };
+    }
+    return prepared;
+  }
+
+  /** With noTrustline on, another asset than XLM to a G or M address. */
+  private cannotReceive(review: SendReview): boolean {
+    return this.flags.noTrustline && review.asset.id !== NATIVE && (review.type === 'G' || review.type === 'M');
   }
 
   async checkSend(review: SendReview): Promise<SendCheck> {
     await this.read('quick');
+    if (this.cannotReceive(review)) return { ok: false, reason: 'cannot-receive' };
     // Every plain G account is new in the mock world, so under 1 XLM fails
     // the trial run, as it would for an account that does not exist yet.
-    if (review.type === 'G' && review.memoId === null && review.amount < NEW_ACCOUNT_MINIMUM) {
+    if (review.type === 'G' && review.memoId === null && review.asset.id === NATIVE && review.amount < NEW_ACCOUNT_MINIMUM) {
       return { ok: false, reason: 'new-account-minimum' };
     }
     if (this.flags.sendNoContract && (review.type === 'C' || review.type === 'W')) return { ok: true, noContract: true };
@@ -628,10 +671,19 @@ export class MockWalletService implements WalletService {
     if ((await this.passkeyPrompt.wait()) === 'cancelled') return { ok: false, reason: 'cancelled' };
     if (this.takeFlag('actionNetworkOnce')) return { ok: false, reason: 'network' };
     const ticket = this.store(
-      { kind: 'send', hash: this.hash(), authExpiresAtLedger: this.ledger + AUTH_LEDGERS, to: review.to, memoId: review.memoId, amount: review.amount.toString() },
+      {
+        kind: 'send',
+        hash: this.hash(),
+        authExpiresAtLedger: this.ledger + AUTH_LEDGERS,
+        to: review.to,
+        memoId: review.memoId,
+        amount: review.amount.toString(),
+        ...(review.asset.id === NATIVE ? {} : { asset: { id: review.asset.id, code: review.asset.code } }),
+      },
       NETWORK_FEE,
       () => {
-        this.wallet.balance -= review.amount;
+        if (review.asset.id === NATIVE) this.wallet.balance -= review.amount;
+        else this.wallet.assets.set(review.asset.id, (this.wallet.assets.get(review.asset.id) ?? 0n) - review.amount);
         this.wallet.fee -= NETWORK_FEE;
       },
     );
@@ -897,6 +949,7 @@ export class MockWalletService implements WalletService {
       address: WALLET_ADDRESS,
       feeAccount: FEE_ACCOUNT,
       balance: ESTABLISHED_BALANCE,
+      assets: new Map(),
       fee: this.feeTarget(),
       passkeys: [
         { id: 'pk-1', name: 'manatee#01', protection: kind === 'all-pq' ? 'post-quantum' : 'standard' },
@@ -1024,10 +1077,16 @@ export class MockWalletService implements WalletService {
     if (status === 'confirmed') stored.apply();
     const settled: SubmissionOutcome =
       status === 'confirmed'
-        ? { status, hash: stored.ticket.hash, fee: stored.fee, walletAfter: this.wallet.balance, feeBalanceAfter: this.wallet.fee }
+        ? { status, hash: stored.ticket.hash, fee: stored.fee, walletAfter: this.balanceAfter(stored.ticket), feeBalanceAfter: this.wallet.fee }
         : { status };
     stored.settled = settled;
     return settled;
+  }
+
+  /** The wallet's balance of what a ticket moved: XLM, or the asset sent. */
+  private balanceAfter(ticket: SubmissionTicket): Stroops {
+    if (ticket.kind === 'send' && ticket.asset !== undefined) return this.wallet.assets.get(ticket.asset.id) ?? 0n;
+    return this.wallet.balance;
   }
 
   private takeFlag(

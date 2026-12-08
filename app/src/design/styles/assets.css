@@ -1,0 +1,88 @@
+/* The parts multi-asset support adds to the wallet screens: an asset's mark
+   and name, the held assets on home, the asset field and its sheet on Send,
+   the asset under the amount on review, and the supported list on Receive.
+   Scoped to .ui-wallet like wallet.css. */
+
+/* ---------- Asset mark ----------
+   The issuer's icon, round-cropped. An asset without one gets a circle with
+   the code's first letter, its colour derived from the code (lib/assets). */
+:where(.ui-wallet) .coin { flex: none; position: relative; width: 38px; height: 38px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: var(--c, var(--foam)); color: var(--foam); font-size: 17px; font-weight: 800; line-height: 1; }
+:where(.ui-wallet) .coin img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+/* A hairline so a white icon (XLM) keeps its edge on a light card */
+:where(.ui-wallet) .coin::after { content: ""; position: absolute; inset: 0; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(15,76,92,.12); pointer-events: none; }
+:where(.ui-wallet) .coin.small { width: 30px; height: 30px; font-size: 14px; }
+:where(.ui-wallet) .coin.big { width: 44px; height: 44px; font-size: 19px; }
+
+/* Code over issuer domain */
+:where(.ui-wallet) .asset-name { flex: 1; min-width: 0; }
+:where(.ui-wallet) .asset-name b { display: block; font-size: 17px; font-weight: 700; line-height: 1.25; }
+:where(.ui-wallet) .asset-name span { display: block; font-size: 13px; color: var(--ink-soft); overflow-wrap: anywhere; }
+
+/* ---------- Held assets (home) ----------
+   At most three rows; the rest fold behind a quiet toggle row. Each row opens
+   Send with that asset. The fold opens by animating grid rows 0fr → 1fr;
+   folded rows are hidden from focus and screen readers once closed. */
+:where(.ui-wallet) .holdings-card { margin-top: 26px; padding: 4px 18px; border-radius: 24px; background: rgba(255,255,255,.5); }
+:where(.ui-wallet) .holdings { list-style: none; margin: 0; padding: 0; }
+:where(.ui-wallet) .holding { display: flex; align-items: center; gap: 14px; padding: 12px 0; border-top: 1.5px dashed rgba(15,76,92,.22); color: var(--ink); text-decoration: none; -webkit-tap-highlight-color: transparent; }
+:where(.ui-wallet) .holdings > li:first-child > .holding { border-top: 0; }
+:where(.ui-wallet) .holding .bal { flex: none; font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+:where(.ui-wallet) .holding:focus-visible { border-radius: 14px; outline-offset: 0; }
+@media (hover: hover) {
+  :where(.ui-wallet) .holding:hover .asset-name b { text-decoration: underline; text-underline-offset: 3px; }
+}
+
+:where(.ui-wallet) .fold { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .32s cubic-bezier(.3,.7,.3,1); }
+:where(.ui-wallet) .fold > div { min-height: 0; overflow: hidden; visibility: hidden; transition: visibility 0s .32s; }
+:where(.ui-wallet) .fold.open { grid-template-rows: 1fr; }
+:where(.ui-wallet) .fold.open > div { visibility: visible; transition-delay: 0s; }
+:where(.ui-wallet) .fold .holdings > li:first-child > .holding { border-top: 1.5px dashed rgba(15,76,92,.22); }
+
+:where(.ui-wallet) .fold-toggle { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 50px; padding: 10px 2px 12px 0; border: 0; border-top: 1.5px dashed rgba(15,76,92,.22); background: none; color: var(--ink); font: 700 15px/1.3 var(--font); text-align: left; cursor: pointer; }
+:where(.ui-wallet) .fold-toggle .label { flex: 1; }
+:where(.ui-wallet) .fold-toggle .down { flex: none; width: 14px; height: 8px; transition: transform .32s; }
+:where(.ui-wallet) .fold-toggle[aria-expanded="true"] .down { transform: rotate(180deg); }
+:where(.ui-wallet) .fold-toggle[aria-expanded="true"] .peek { display: none; }
+:where(.ui-wallet) .fold-toggle:focus-visible { border-radius: 12px; }
+/* The folded assets' icons, overlapping, lined up under the icons above */
+:where(.ui-wallet) .peek { display: flex; flex: none; margin-right: -4px; }
+:where(.ui-wallet) .peek .coin { width: 22px; height: 22px; font-size: 11px; box-shadow: 0 0 0 2px #e6f5f2; }
+:where(.ui-wallet) .peek .coin + .coin { margin-left: -11px; }
+@media (prefers-reduced-motion: reduce) {
+  :where(.ui-wallet) .fold, :where(.ui-wallet) .fold > div, :where(.ui-wallet) .fold-toggle .down { transition: none; }
+}
+
+/* ---------- Send: the asset field and its sheet ---------- */
+:where(.ui-wallet) .asset-field { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 18px 10px 10px; border: 0; border-radius: 22px; background: rgba(255,255,255,.78); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+:where(.ui-wallet) .asset-field .bal { flex: none; font-size: 15px; font-weight: 500; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+:where(.ui-wallet) .asset-field .down { flex: none; width: 14px; height: 8px; }
+:where(.ui-wallet) .asset-field:focus-visible { outline: 3px solid var(--sun); outline-offset: 2px; border-radius: 22px; }
+
+:where(.ui-wallet) .sheet .picks { list-style: none; margin: 12px -12px 0; padding: 0; display: grid; gap: 2px; }
+/* One row, one tap: choosing closes the sheet. The current asset is tinted, not a control. */
+:where(.ui-wallet) .pick { display: flex; align-items: center; gap: 14px; width: 100%; padding: 10px 12px; border: 0; border-radius: 18px; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+:where(.ui-wallet) .pick:hover { background: rgba(15,76,92,.05); }
+:where(.ui-wallet) .pick[aria-current="true"] { background: rgba(15,76,92,.09); }
+:where(.ui-wallet) .pick:active { background: rgba(15,76,92,.13); }
+:where(.ui-wallet) .pick:focus-visible { border-radius: 18px; outline-offset: 0; }
+:where(.ui-wallet) .pick .bal { flex: none; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+:where(.ui-wallet) .sheet .close { display: block; width: fit-content; margin: 16px auto 0; }
+
+/* Review: the asset named under the amount */
+:where(.ui-wallet) .review-asset { display: flex; align-items: center; gap: 10px; margin-top: 10px; font-size: 15px; font-weight: 700; }
+:where(.ui-wallet) .review-asset .dom { font-weight: 500; color: var(--ink-soft); }
+
+/* ---------- Receive: the supported list ---------- */
+:where(.ui-wallet) .foot .link { padding: 0; font-size: inherit; color: var(--ink); }
+:where(.ui-wallet) .sheet.tall { display: flex; flex-direction: column; max-height: min(86vh, 720px); }
+:where(.ui-wallet) .sheet.tall .supported { flex: 1; min-height: 0; overflow-y: auto; margin: 12px -22px 0; padding: 0 22px; }
+/* A long list of held assets scrolls inside the sheet. */
+:where(.ui-wallet) .sheet.tall .picks { flex: 1; min-height: 0; overflow-y: auto; }
+:where(.ui-wallet) .supported { list-style: none; }
+:where(.ui-wallet) .supported li { display: flex; align-items: center; gap: 14px; padding: 10px 0; border-top: 1.5px dashed rgba(15,76,92,.22); }
+:where(.ui-wallet) .supported li:first-child { border-top: 0; }
+:where(.ui-wallet) .supported .asset-name b { font-size: 16px; }
+
+@media (min-width: 900px) {
+  :where(.ui-wallet) .sheet.tall .supported { margin: 12px -32px 0; padding: 0 32px; }
+}

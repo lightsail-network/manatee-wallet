@@ -30,7 +30,7 @@ function focusFromKeyboard(el: HTMLElement): void {
  * Modal: the page behind is inert, Tab stays inside, Escape and a tap on the
  * backdrop close it, and focus goes back where it was.
  */
-export function Sheet({ open, onClose, labelledBy, children }: { open: boolean; onClose: () => void; labelledBy: string; children: ReactNode }) {
+export function Sheet({ open, onClose, labelledBy, className, children }: { open: boolean; onClose: () => void; labelledBy: string; className?: string; children: ReactNode }) {
   const group = useContext(GroupContext);
   const sheet = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
@@ -91,7 +91,7 @@ export function Sheet({ open, onClose, labelledBy, children }: { open: boolean; 
           if (event.target === event.currentTarget) onClose();
         }}
       >
-        <div ref={sheet} className="sheet" role="dialog" aria-modal="true" aria-labelledby={labelledBy}>
+        <div ref={sheet} className={className ? `sheet ${className}` : 'sheet'} role="dialog" aria-modal="true" aria-labelledby={labelledBy}>
           {children}
         </div>
       </div>

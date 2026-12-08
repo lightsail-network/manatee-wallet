@@ -3,6 +3,7 @@
 // the passkey RP ID and origin, and the wallet's money rules. Which network
 // a build uses is chosen at build time with VITE_NETWORK (see selected()).
 
+import { MAINNET_ASSETS, TESTNET_ASSETS, type ListedAsset } from '@manatee/chain';
 import { xlm, type Stroops } from '../lib/amount';
 import { parseLocalNetwork, type LocalNetworkFile } from './localNetwork';
 // app/local-network.json where it may be used (development, tests); null in other builds, so it never ships.
@@ -45,6 +46,8 @@ export interface NetworkConfig {
   friendbotUrl: string | null;
   /** Contracts deployed only for tests; local network only. */
   fixtures: { thresholdPolicy: string | null };
+  /** The assets the wallet lists besides XLM, with their token contracts and bundled icons (public/coins). */
+  assets: readonly ListedAsset[];
   amounts: {
     /** XLM needed at the fee account to activate a wallet. */
     activationMinimum: Stroops;
@@ -84,6 +87,7 @@ export const MAINNET: NetworkConfig = {
   origin: 'https://app.manateewallet.com',
   friendbotUrl: null,
   fixtures: { thresholdPolicy: null },
+  assets: MAINNET_ASSETS,
   amounts: AMOUNTS,
 };
 
@@ -109,6 +113,7 @@ export const TESTNET: NetworkConfig = {
   origin: 'https://testnet.manateewallet.com',
   friendbotUrl: 'https://friendbot.stellar.org',
   fixtures: { thresholdPolicy: null },
+  assets: TESTNET_ASSETS,
   amounts: AMOUNTS,
 };
 
@@ -125,6 +130,7 @@ export function localNetwork(file: LocalNetworkFile | null): NetworkConfig {
     rpcUrl: file?.rpcUrl ?? 'http://localhost:8121/rpc',
     friendbotUrl: file?.friendbotUrl ?? null,
     fixtures: { thresholdPolicy: file?.fixtures.thresholdPolicy ?? null },
+    assets: file?.assets ?? [],
     contracts: {
       nativeToken: file?.nativeToken ?? null,
       deployer: file?.contracts.deployer ?? null,

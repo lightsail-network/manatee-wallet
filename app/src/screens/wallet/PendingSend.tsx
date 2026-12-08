@@ -35,7 +35,7 @@ export function PendingSendNotice({ ticket }: { ticket: PendingSendTicket }) {
   return (
     <div className="notice warn" role="status">
       <b>{m.status.notConfirmed}</b>
-      {m.status.what(fmt(BigInt(ticket.amount)), shortAddress(ticket.to))}
+      {m.status.what(fmt(BigInt(ticket.amount)), ticket.asset?.code ?? m.common.xlm, shortAddress(ticket.to))}
       <br />
       <Link className="btn small" to={PATHS.status}>
         {m.common.tryAgain}

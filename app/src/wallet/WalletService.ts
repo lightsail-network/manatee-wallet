@@ -1,5 +1,6 @@
 import type {
   AccountRule,
+  AssetInfo,
   ActivationStatus,
   AddRequestCheck,
   AddStep,
@@ -142,6 +143,8 @@ export interface WalletService {
   // ---------- Everyday ----------
 
   getBalances(): Promise<Balances>;
+  /** What the wallet receives on this network: XLM, then the listed assets in order. */
+  listedAssets(): AssetInfo[];
   /** Validates a send and works out what the review screen shows. */
   prepareSend(draft: SendDraft): Promise<SendPreparation>;
   /** Tries the send out, before any passkey. */

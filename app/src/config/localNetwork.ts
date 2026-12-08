@@ -1,3 +1,5 @@
+import { listedAssetsFromJson, type ListedAsset } from '@manatee/chain';
+
 /** The shape of app/local-network.json, written by the local network script. */
 export interface LocalNetworkFile {
   rpcUrl: string;
@@ -6,6 +8,8 @@ export interface LocalNetworkFile {
   friendbotUrl: string | null;
   /** The native XLM token contract on the local network. */
   nativeToken: string | null;
+  /** The test asset the script issues; none in files written before it did. */
+  assets: readonly ListedAsset[];
   contracts: {
     deployer: string;
     recoveryIndex: string;
@@ -36,8 +40,9 @@ function optionalString(value: unknown): string | null | undefined {
 
 /**
  * The file's contents when they have the expected shape, else null. The
- * required fields must be strings; friendbotUrl, nativeToken and fixtures
- * may be missing, but not of another type.
+ * required fields must be strings; friendbotUrl, nativeToken, assets and
+ * fixtures may be missing, but not of another type. Every asset is checked
+ * (its contract must be its own).
  */
 export function parseLocalNetwork(value: unknown): LocalNetworkFile | null {
   if (!isRecord(value) || typeof value.rpcUrl !== 'string' || typeof value.networkPassphrase !== 'string') return null;
@@ -61,11 +66,18 @@ export function parseLocalNetwork(value: unknown): LocalNetworkFile | null {
   if (friendbotUrl === undefined || nativeToken === undefined || !isRecord(fixtures)) return null;
   const thresholdPolicy = optionalString(fixtures.thresholdPolicy);
   if (thresholdPolicy === undefined) return null;
+  let assets: ListedAsset[];
+  try {
+    assets = listedAssetsFromJson(value.assets, value.networkPassphrase);
+  } catch {
+    return null;
+  }
   return {
     rpcUrl: value.rpcUrl,
     networkPassphrase: value.networkPassphrase,
     friendbotUrl,
     nativeToken,
+    assets,
     contracts: out as LocalNetworkFile['contracts'],
     fixtures: { thresholdPolicy },
   };

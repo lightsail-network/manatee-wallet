@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { FeeShort } from '../../app/FeeShort';
 import { Link, Navigate, useNavigate } from 'react-router';
-import { Address, BackLink, PasskeyPanel, Screen, Sea, Shore, Title } from '../../design/components';
+import { Address, BackLink, Coin, PasskeyPanel, Screen, Sea, Shore, Title } from '../../design/components';
 import { useFormatXlm, useMessages, type Messages } from '../../i18n';
 import { useWalletService } from '../../wallet/context';
 import type { SendCheck, SendReview as Review } from '../../wallet/types';
@@ -55,6 +55,7 @@ export function SendReview() {
   // The tap's handler starts the passkey prompt before anything else.
   function confirm(r: Review) {
     if (!ready || checked === null) return;
+    if (!checked.ok && checked.reason === 'cannot-receive') return;
     if (!checked.ok) {
       flow.setResult({ kind: 'new-account-minimum' });
       return void navigate(PATHS.status, { replace: true });
@@ -95,7 +96,13 @@ export function SendReview() {
         <Title>{m.review.title}</Title>
         <p className="review-amount">
           {fmt(review.amount)}
-          <small>{m.common.xlm}</small>
+          <small>{review.asset.code}</small>
+        </p>
+        <p className="review-asset">
+          <Coin asset={review.asset} size="small" />
+          <span>
+            {review.asset.code} <span className="dom">· {review.asset.domain}</span>
+          </span>
         </p>
 
         <section className="to" aria-labelledby="to-h">
@@ -114,22 +121,32 @@ export function SendReview() {
           <dt>{m.review.networkFee}</dt>
           <dd>{m.review.about(fmt(review.feeEstimate))}</dd>
           <dt>{m.review.walletAfter}</dt>
-          <dd>{m.common.amountXlm(fmt(review.walletAfter))}</dd>
+          <dd>{m.common.amountOf(fmt(review.walletAfter), review.asset.code)}</dd>
         </dl>
 
         {noContract ? (
           <div className="notice warn">
-            <p>{m.review.noContract}</p>
+            <p>{m.review.noContract(review.asset.code)}</p>
             <label className="check-line">
               <input type="checkbox" checked={lossAccepted} onChange={(e) => setLossAccepted(e.target.checked)} /> {m.review.sendAnyway}
             </label>
           </div>
         ) : (
-          (review.type === 'C' || review.type === 'W') && <p className="notice warn">{m.review.smartNote}</p>
+          (review.type === 'C' || review.type === 'W') && <p className="notice warn">{m.review.smartNote(review.asset.code)}</p>
         )}
         {(review.type === 'M' || (review.type === 'G' && review.memoId !== null)) && <p className="notice">{m.review.exchangeNote}</p>}
 
-        {prepared.state === 'fee-short' ? (
+        {checked?.ok === false && checked.reason === 'cannot-receive' ? (
+          // Nothing is signed: the account cannot hold this asset (no trustline, or not authorised).
+          <div>
+            <p className="error" role="alert">
+              {m.send.cannotReceive(review.asset.code, review.asset.domain)}
+            </p>
+            <Link className="link cancel" to={PATHS.send}>
+              {m.common.back}
+            </Link>
+          </div>
+        ) : prepared.state === 'fee-short' ? (
           <FeeShort />
         ) : unavailable || prepared.state === 'refused' ? (
           <PreparationProblem problem={prepared.problem} refused={!unavailable} onRetry={retry} />

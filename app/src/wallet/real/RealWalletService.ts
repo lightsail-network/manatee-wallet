@@ -60,9 +60,13 @@ import {
   prepareClassic,
   paymentOp,
   presignCheck,
+  readBalances,
   readClassicAccount,
   readTokenBalance,
   readWalletAccount,
+  byOrder,
+  canReceiveAsset,
+  type ListedAsset,
   runPresignedChecks,
   checkPasskeyRule,
   supportsMlDsaPasskeys,
@@ -89,6 +93,7 @@ import {
   buildAddRequest,
   buildUserId,
   bytesToHex,
+  classifyDestination,
   decodeAccountAddress,
   decodeAuthEntry,
   decodeContractAddress,
@@ -130,6 +135,7 @@ import {
 } from '@manatee/core';
 import { checkDestination, isAccountAddress, normalizeAddress, shortAddress } from '../../lib/address';
 import type { Stroops } from '../../lib/amount';
+import { NATIVE, XLM_ASSET, assetInfo, heldAssets, type AssetInfo } from '../../lib/assets';
 import { fromBase64Url, toBase64Url } from '../../lib/base64url';
 import { checkPasskeyName, nextPasskeyName } from '../../lib/names';
 import { checkAskedWords, type WordEntry } from '../../lib/recovery';
@@ -973,13 +979,18 @@ export class RealWalletService implements WalletService {
   async getBalances(): Promise<Balances> {
     const cfg = this.requireChain();
     const s = this.requireSession();
-    const [wallet, fee] = await reading(() => Promise.all([readTokenBalance(cfg, cfg.nativeToken, s.account), readClassicAccount(cfg, s.feeAccount)]));
+    // XLM, every listed asset and the fee account, in one request.
+    const read = await reading(() => readBalances(cfg, { holder: s.account, tokens: [cfg.nativeToken, ...this.network.assets.map((a) => a.contract)], account: s.feeAccount }));
+    const balanceOf = (token: string) => read.tokens.get(token)?.amount ?? 0n;
+    const wallet = balanceOf(cfg.nativeToken);
+    const fee = read.account ?? { state: 'missing' as const };
     const status = fee.state === 'live' ? feeAccountStatus(fee.value) : null;
     const spendable = status?.spendable ?? 0n;
     // What the fee account holds above what it keeps moves into the wallet, without asking.
     if (status?.shouldMoveExcess) this.moveExcess();
     return {
       wallet,
+      assets: heldAssets(this.network.assets, balanceOf),
       fee: spendable,
       feeLocked: status?.locked ?? 0n,
       feeTarget: FEE_RULES.keepSpendable,
@@ -988,17 +999,38 @@ export class RealWalletService implements WalletService {
     };
   }
 
+  listedAssets(): AssetInfo[] {
+    return [XLM_ASSET, ...byOrder(this.network.assets).map(assetInfo)];
+  }
+
   async prepareSend(draft: SendDraft): Promise<SendPreparation> {
     const cfg = this.requireChain();
     const s = this.requireSession();
-    const balance = await reading(() => readTokenBalance(cfg, cfg.nativeToken, s.account));
-    return prepareSendDraft(draft, { own: { wallet: s.account, feeAccount: s.feeAccount }, balance, feeEstimate: SEND_FEE_ESTIMATE });
+    const listed = draft.asset === undefined || draft.asset === NATIVE ? null : this.listedAsset(draft.asset);
+    if (listed === undefined) return { ok: false, errors: [{ field: 'asset', reason: 'not-listed' }] };
+    const token = listed === null ? cfg.nativeToken : listed.contract;
+    const read = await reading(() => readBalances(cfg, { holder: s.account, tokens: [token] }));
+    const balance = read.tokens.get(token)?.amount ?? 0n;
+    const asset = listed === null ? XLM_ASSET : assetInfo(listed);
+    const prepared = prepareSendDraft(draft, { own: { wallet: s.account, feeAccount: s.feeAccount }, asset, balance, feeEstimate: SEND_FEE_ESTIMATE });
+    // Another asset to a G or M address: the account must be able to hold it, or nothing is sent.
+    if (prepared.ok && listed !== null && (prepared.review.type === 'G' || prepared.review.type === 'M')) {
+      const destination = classifyDestination(prepared.review.payTo);
+      const account = destination.kind === 'M' ? destination.base : prepared.review.to;
+      const can = await reading(() => canReceiveAsset(cfg, { account, asset: listed, amount: prepared.review.amount }));
+      if (!can) return { ok: false, errors: [{ field: 'to', reason: 'cannot-receive' }] };
+    }
+    return prepared;
   }
 
   async checkSend(review: SendReview): Promise<SendCheck> {
     const cfg = this.requireChain();
     const s = this.requireSession();
-    const check = await reading(() => chainCheckSend(cfg, { from: s.account, to: review.payTo, amount: review.amount }));
+    const listed = this.sendAsset(review);
+    const check = await reading(() =>
+      chainCheckSend(cfg, { from: s.account, to: review.payTo, amount: review.amount, ...(listed === null ? {} : { token: listed.contract, asset: listed }) }),
+    );
+    if (check.problems.includes('cannot-receive')) return { ok: false, reason: 'cannot-receive' };
     if (check.problems.includes('new-account-minimum')) return { ok: false, reason: 'new-account-minimum' };
     // A C or W address with nothing there: the send would be lost, so the person confirms it knowing that.
     return check.contractExists === false ? { ok: true, noContract: true } : { ok: true };
@@ -1010,7 +1042,16 @@ export class RealWalletService implements WalletService {
     const signed = await this.confirmPrepared({ kind: 'send', review });
     if (!signed.ok) return { ok: false, reason: signed.reason === 'network' ? 'network' : 'cancelled' };
     const record = signed.prepared.record;
-    const ticket: SubmissionTicket = { kind: 'send', hash: record.hash, authExpiresAtLedger: authExpiry(record), to: review.to, memoId: review.memoId, amount: review.amount.toString() };
+    const listed = this.sendAsset(review);
+    const ticket: SubmissionTicket = {
+      kind: 'send',
+      hash: record.hash,
+      authExpiresAtLedger: authExpiry(record),
+      to: review.to,
+      memoId: review.memoId,
+      amount: review.amount.toString(),
+      ...(listed === null ? {} : { asset: { id: listed.contract, code: listed.code } }),
+    };
     await this.saveSubmission({ ticket, record, submittedAt: Date.now() });
     return { ok: true, value: ticket };
   }
@@ -1048,16 +1089,25 @@ export class RealWalletService implements WalletService {
     let settled: SubmissionOutcome;
     if (outcome.status === 'confirmed') {
       const s = this.requireSession();
-      let balances: [bigint, Awaited<ReturnType<typeof readClassicAccount>>];
+      // The wallet's balance of what was sent (XLM for a top-up), and the fee account, in one request.
+      const listed = ticket.kind === 'send' && ticket.asset !== undefined ? this.listedAsset(ticket.asset.id) : null;
+      const token = listed ? listed.contract : cfg.nativeToken;
+      let read: Awaited<ReturnType<typeof readBalances>>;
       try {
-        balances = await Promise.all([readTokenBalance(cfg, cfg.nativeToken, s.account), readClassicAccount(cfg, s.feeAccount)]);
+        read = await readBalances(cfg, { holder: s.account, tokens: [token], account: s.feeAccount });
       } catch (error) {
         // Landed, but the balances after it cannot be read yet: asking again finds it landed.
         if (isNetworkFailure(error)) return { status: 'no-answer' };
         throw error;
       }
-      const [wallet, fee] = balances;
-      settled = { status: 'confirmed', hash: outcome.hash, fee: outcome.feeCharged, walletAfter: wallet, feeBalanceAfter: fee.state === 'live' ? feeAccountStatus(fee.value).spendable : 0n };
+      const fee = read.account;
+      settled = {
+        status: 'confirmed',
+        hash: outcome.hash,
+        fee: outcome.feeCharged,
+        walletAfter: read.tokens.get(token)?.amount ?? 0n,
+        feeBalanceAfter: fee?.state === 'live' ? feeAccountStatus(fee.value).spendable : 0n,
+      };
     } else {
       // Expired, or refused by the network: either way nothing was sent.
       settled = { status: outcome.status === 'failed' ? 'failed' : 'expired' };
@@ -1832,8 +1882,11 @@ export class RealWalletService implements WalletService {
     };
     const batch = (rule: PasskeyRule, ops: Op[], label: string, checkPrf?: (prf: Uint8Array) => void) => record(rule, batchCall(s.account, ops, rule.rule.id), label, checkPrf);
     switch (action.kind) {
-      case 'send':
-        return record(keeper(), transferCall(cfg.nativeToken, s.account, action.review.payTo, action.review.amount), 'send');
+      case 'send': {
+        // The token from this network's list, never from what the screen passed in.
+        const listed = this.sendAsset(action.review);
+        return record(keeper(), transferCall(listed === null ? cfg.nativeToken : listed.contract, s.account, action.review.payTo, action.review.amount), 'send');
+      }
       case 'top-up':
         if (action.quote.move <= 0n) throw new Error('nothing to top up');
         return record(keeper(), transferCall(cfg.nativeToken, s.account, s.feeAccount, action.quote.move), 'top-up');
@@ -2349,6 +2402,19 @@ export class RealWalletService implements WalletService {
       key: keyLabel(s.passkeyKey.algorithm),
       inUse: true,
     };
+  }
+
+  /** A listed asset of this network by its token contract; undefined when it is not listed. */
+  private listedAsset(contract: string): ListedAsset | undefined {
+    return this.network.assets.find((a) => a.contract === contract);
+  }
+
+  /** What a send moves: null for XLM, else the listed asset. Throws for an asset this network does not list. */
+  private sendAsset(review: SendReview): ListedAsset | null {
+    if (review.asset.id === NATIVE) return null;
+    const listed = this.listedAsset(review.asset.id);
+    if (!listed) throw new Error('the asset is not listed on this network');
+    return listed;
   }
 
   private requireSession(): Session {

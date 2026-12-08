@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { MAINNET_ASSETS, stellarAssetContract } from '@manatee/chain';
 import { xlm } from '../lib/amount';
 import { isContractAddress } from '../lib/address';
 import { localNetwork, MAINNET, networkConfig, selectedNetwork, TESTNET, onDevelopmentHost } from './networks';
@@ -88,7 +89,7 @@ describe('network configuration', () => {
       fixtures: { thresholdPolicy: 'C5' },
     };
     const parsed = parseLocalNetwork(file);
-    expect(parsed).toEqual(file);
+    expect(parsed).toEqual({ ...file, assets: [] });
     const local = localNetwork(parsed);
     expect(local.contracts.deployer).toBe('C1');
     expect(local.contracts.nativeToken).toBe('C0');
@@ -99,11 +100,49 @@ describe('network configuration', () => {
     expect(local.rpId).toBe('localhost');
     expect(local.origin).toBe(location.hostname === 'localhost' ? location.origin : 'http://localhost:5173');
     const { friendbotUrl: _f, nativeToken: _n, fixtures: _x, ...older } = file;
-    expect(parseLocalNetwork(older)).toEqual({ ...older, friendbotUrl: null, nativeToken: null, fixtures: { thresholdPolicy: null } });
+    expect(parseLocalNetwork(older)).toEqual({ ...older, friendbotUrl: null, nativeToken: null, assets: [], fixtures: { thresholdPolicy: null } });
     expect(parseLocalNetwork({ ...file, nativeToken: 7 })).toBeNull();
     expect(parseLocalNetwork({ ...file, contracts: { ...file.contracts, deployer: 5 } })).toBeNull();
     expect(parseLocalNetwork(null)).toBeNull();
     expect(localNetwork(null).contracts.deployer).toBeNull();
+  });
+});
+
+describe('the listed assets', () => {
+  it('are the reviewed list on mainnet and Circle\'s USDC and EURC on testnet', () => {
+    expect(MAINNET.assets).toBe(MAINNET_ASSETS);
+    expect(MAINNET.assets.map((a) => a.code)).toEqual(['USDC', 'EURC', 'PYUSD', 'AQUA', 'yXLM', 'yUSDC', 'BTC', 'ETH', 'XRP', 'BLND', 'XRF', 'USDGLO', 'USDY', 'CETES', 'USTRY', 'ARST', 'AUDD', 'NGNC']);
+    expect(MAINNET.assets.map((a) => a.order)).toEqual(MAINNET.assets.map((_, i) => i + 1));
+    expect(TESTNET.assets.map((a) => a.order)).toEqual([1, 2]);
+    expect(TESTNET.assets.map((a) => [a.code, a.contract])).toEqual([
+      ['USDC', 'CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA'],
+      ['EURC', 'CCUUDM434BMZMYWYDITHFXHDMIVTGGD6T2I5UKNX5BSLXLW7HVR4MCGZ'],
+    ]);
+    for (const network of [MAINNET, TESTNET]) {
+      for (const a of network.assets) expect(a.contract, a.code).toBe(stellarAssetContract(a, network.networkPassphrase));
+    }
+  });
+
+  it('have their icons bundled in public/coins, and only XRF goes without one', () => {
+    const coins = new Set(Object.keys(import.meta.glob('../../public/coins/*')).map((path) => path.split('/').pop()));
+    expect(coins.has('XLM.png')).toBe(true);
+    for (const a of [...MAINNET.assets, ...TESTNET.assets]) if (a.icon !== null) expect(coins.has(a.icon), a.code).toBe(true);
+    expect(MAINNET.assets.filter((a) => a.icon === null).map((a) => a.code)).toEqual(['XRF']);
+  });
+
+  it('come from the local network file, each checked', () => {
+    const passphrase = 'Standalone Network ; February 2017';
+    const issuer = 'GB2WOLZT6UAUNAHJVFWLIW57YLCXM7OQ3Y3NX34UNOUH45CGQIHJF3T7';
+    const contract = stellarAssetContract({ code: 'TEST', issuer }, passphrase);
+    const file = {
+      rpcUrl: 'http://localhost:8121/rpc',
+      networkPassphrase: passphrase,
+      contracts: { deployer: 'C1', recoveryIndex: 'C2', mlDsaVerifier: 'C3', p256Verifier: 'C4', accountWasmHash: 'ab' },
+      assets: [{ code: 'TEST', issuer, domain: 'localhost', order: 1, contract, icon: null }],
+    };
+    expect(localNetwork(parseLocalNetwork(file)).assets).toEqual(file.assets);
+    expect(parseLocalNetwork({ ...file, assets: [{ ...file.assets[0], contract: 'CNOPE' }] })).toBeNull();
+    expect(localNetwork(null).assets).toEqual([]);
   });
 });
 

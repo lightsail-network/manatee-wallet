@@ -5,9 +5,11 @@
 // authenticator (resident keys, user verification, PRF).
 
 import { encodeAccountAddress, ed25519KeyPairFromSeed } from '@manatee/core';
+import type { NetworkFile } from '@manatee/chain';
 import { expect, test, type Page } from '@playwright/test';
+import { mintTestAsset, type TestAssetFile } from './testAsset';
 
-interface LocalNetwork {
+interface LocalNetwork extends NetworkFile, TestAssetFile {
   rpcUrl: string;
   friendbotUrl: string;
 }
@@ -167,6 +169,35 @@ test('create, activate, send, reload and sign in again', async ({ page }) => {
   await tapWhenReady(page, 'Confirm with passkey');
   await heading(page, 'Sent').waitFor({ timeout: 90_000 });
 
+  // A listed asset (TEST on the local network): received, shown on home, refused for an account
+  // without a trustline for it, sent to a contract. Not on testnet, which has no test asset of ours.
+  const withAsset = local.assets?.[0] !== undefined && local.fixtures?.testAssetIssuerSecret !== undefined;
+  if (withAsset) {
+    await page.getByRole('link', { name: 'Back to home' }).click();
+    await page.getByRole('link', { name: 'Receive' }).click();
+    const wallet = ((await page.locator('.wallet-card .addr-text').textContent()) ?? '').replace(/\s+/g, '');
+    expect(wallet).toMatch(/^C[A-Z2-7]{55}$/);
+    await mintTestAsset(local, wallet, 400_000_000n);
+    await page.getByRole('link', { name: 'Home' }).click();
+    const row = page.getByRole('link', { name: /^TEST/ });
+    await expect(row).toContainText('localhost', { timeout: 30_000 });
+    await expect(row).toContainText('40.00');
+    await row.click();
+    await heading(page, 'Send TEST').waitFor();
+    // The XLM recipient has no trustline for TEST.
+    await page.getByLabel('To').fill(to);
+    await page.getByLabel('Amount').fill('10');
+    await page.getByRole('button', { name: 'Review' }).click();
+    await page.getByText('This account can’t receive TEST · localhost yet.').waitFor();
+    await page.getByLabel('To').fill(local.contracts.recoveryIndex);
+    await page.getByRole('button', { name: 'Review' }).click();
+    await heading(page, 'You are sending').waitFor();
+    await expect(page.locator('.review-asset > span:not(.coin)')).toHaveText('TEST · localhost');
+    await tapWhenReady(page, 'Confirm with passkey');
+    await heading(page, 'Sent').waitFor({ timeout: 90_000 });
+    await expect(page.locator('.what')).toHaveText(/^10\.00 TEST to C/);
+  }
+
   // Rename the passkey: a sheet whose Save is prepared as the name is typed.
   await page.getByRole('link', { name: 'Back to home' }).click();
   await page.getByRole('link', { name: 'Manage passkeys and recovery code' }).click();
@@ -194,8 +225,8 @@ test('create, activate, send, reload and sign in again', async ({ page }) => {
   });
   // The one prompt allowed to start by itself: the confirmation right after creating the passkey.
   expect(watched.violations.filter((v) => v !== 'credentials.get outside a tap (/create)')).toEqual([]);
-  // Creating, confirming once more (the panel's tap), sending, renaming (a form submit), protection steps 1 and 2.
-  expect(watched.calls).toEqual(['create /create', 'get /create', 'get /send/review', 'get /settings', 'get /settings/protection', 'get /settings/protection']);
+  // Creating, confirming once more (the panel's tap), sending (XLM, then TEST), renaming (a form submit), protection steps 1 and 2.
+  expect(watched.calls).toEqual(['create /create', 'get /create', 'get /send/review', ...(withAsset ? ['get /send/review'] : []), 'get /settings', 'get /settings/protection', 'get /settings/protection']);
 
   await page.reload();
   await heading(page, 'A Stellar wallet you open with a passkey').waitFor();

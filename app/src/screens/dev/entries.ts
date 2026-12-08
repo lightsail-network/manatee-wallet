@@ -11,8 +11,8 @@ export interface DevEntry {
   path: string;
   /** Ceremonies the mock confirms without a tap, to land past them. */
   autoConfirm?: number;
-  /** Send screens start from this form (and its review, on the review path). */
-  send?: { to: string; amount: string; memoId?: string };
+  /** Send screens start from this form (and its review, on the review path). `asset`: a listed asset's code. */
+  send?: { to: string; amount: string; memoId?: string; asset?: string };
   /** Overrides the speed of the mock's waits: 0 lands on a result at once, 3 holds a progress step. */
   speed?: number;
 }
@@ -23,6 +23,12 @@ export interface DevScreen {
 }
 
 const SIGNED_IN: MockSetup = { signedIn: true };
+/** Other assets held: three fit on home; nine fold behind "6 more". */
+const FEW_ASSETS: MockSetup = { signedIn: true, assets: { USDC: xlm(250), AQUA: xlm(18_400), BTC: 41_250n } };
+const MANY_ASSETS: MockSetup = {
+  signedIn: true,
+  assets: { yXLM: xlm(500), USDC: xlm(250), AQUA: xlm(18_400), BTC: 41_250n, EURC: xlm(120), CETES: xlm(1520), PYUSD: xlm(75), XRF: xlm(2000), BLND: xlm(312, 5_500_000) },
+};
 const ACCOUNT = 'GDXKUJZDEGXDNCF32EPF3DHODZDOCIS2ILERNJFDBP4CAZQOIUCMT2LM';
 const CONTRACT = 'CDLZPFT7V4SEH2KVJ72CEUVW75EFR6ED2LMRUL7JZTEKGR4KXPLH4XWA';
 const SECRET = 'SADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQP54X';
@@ -146,6 +152,9 @@ export const DEV_GROUPS: { title: string; screens: DevScreen[] }[] = [
           { label: 'Balance with seven decimals', setup: { ...SIGNED_IN, balance: 99_968_034_848n }, path: PATHS.home },
           { label: 'Very large balance', setup: { ...SIGNED_IN, balance: 123_456_789_012_345_678n }, path: PATHS.home },
           { label: 'Unknown account code', setup: { ...SIGNED_IN, unknownCode: true }, path: PATHS.home },
+          { label: 'Three other assets', setup: FEW_ASSETS, path: PATHS.home },
+          { label: 'Nine other assets, folded', setup: MANY_ASSETS, path: PATHS.home },
+          { label: 'Nine other assets, open', setup: MANY_ASSETS, path: at(PATHS.home, 'open') },
           { label: 'Network unavailable (5 s)', setup: { ...SIGNED_IN, networkDownForMs: 5000 }, path: PATHS.home },
         ],
       },
@@ -160,6 +169,10 @@ export const DEV_GROUPS: { title: string; screens: DevScreen[] }[] = [
           { label: 'Errors', setup: SIGNED_IN, path: PATHS.send, send: { to: ACCOUNT.slice(0, 47), amount: '1500' } },
           { label: 'Text memo', setup: SIGNED_IN, path: PATHS.send, send: { to: ACCOUNT, amount: '150', memoId: 'ANNA-7731' } },
           { label: 'Secret key pasted', setup: SIGNED_IN, path: PATHS.send, send: { to: SECRET, amount: '10' } },
+          { label: 'Other assets held', setup: FEW_ASSETS, path: PATHS.send },
+          { label: 'Choosing the asset', setup: MANY_ASSETS, path: at(PATHS.send, 'pick') },
+          { label: 'USDC to an account', setup: FEW_ASSETS, path: PATHS.send, send: { to: ACCOUNT, amount: '100', asset: 'USDC' } },
+          { label: "Account can't receive USDC", setup: { ...FEW_ASSETS, flags: { noTrustline: true } }, path: at(PATHS.send, 'submit'), send: { to: ACCOUNT, amount: '100', asset: 'USDC' } },
         ],
       },
       {
@@ -172,6 +185,8 @@ export const DEV_GROUPS: { title: string; screens: DevScreen[] }[] = [
           { label: 'Waiting for passkey', setup: SIGNED_IN, path: at(PATHS.review, 'waiting'), send: { to: ACCOUNT, amount: '40' } },
           { label: 'Network unavailable while preparing', setup: { ...SIGNED_IN, flags: { preparationUnavailableOnce: true } }, path: PATHS.review, send: { to: ACCOUNT, amount: '40' } },
           { label: 'Fee account too low (idle wallet)', setup: { ...SIGNED_IN, flags: { preparationFeeShortOnce: true } }, path: PATHS.review, send: { to: ACCOUNT, amount: '40' } },
+          { label: 'USDC to an account', setup: FEW_ASSETS, path: PATHS.review, send: { to: ACCOUNT, amount: '100', asset: 'USDC' } },
+          { label: 'XRF to a smart wallet', setup: MANY_ASSETS, path: PATHS.review, send: { to: CONTRACT, amount: '20', asset: 'XRF' } },
         ],
       },
       {
@@ -179,13 +194,20 @@ export const DEV_GROUPS: { title: string; screens: DevScreen[] }[] = [
         states: [
           { label: 'Sending, then sent', setup: SIGNED_IN, path: at(PATHS.review, 'waiting'), send: { to: ACCOUNT, amount: '40' }, autoConfirm: 1 },
           { label: 'Sent', setup: SIGNED_IN, path: at(PATHS.review, 'waiting'), send: { to: ACCOUNT, amount: '40' }, autoConfirm: 1, speed: 0 },
+          { label: 'Sent USDC', setup: FEW_ASSETS, path: at(PATHS.review, 'waiting'), send: { to: ACCOUNT, amount: '100', asset: 'USDC' }, autoConfirm: 1, speed: 0 },
           { label: 'Failed: new account under 1 XLM', setup: SIGNED_IN, path: at(PATHS.review, 'waiting'), send: { to: ACCOUNT, amount: '0.5' } },
           { label: 'Failed: network did not answer', setup: { ...SIGNED_IN, flags: { sendNoAnswerOnce: true } }, path: at(PATHS.review, 'waiting'), send: { to: ACCOUNT, amount: '40' }, autoConfirm: 1, speed: 0 },
           { label: 'Failed: refused by the network', setup: { ...SIGNED_IN, flags: { submissionRefusedOnce: true } }, path: at(PATHS.review, 'waiting'), send: { to: ACCOUNT, amount: '40' }, autoConfirm: 1, speed: 0 },
           { label: 'Expired (tap Try again)', setup: { ...SIGNED_IN, flags: { submissionExpiresOnce: true } }, path: at(PATHS.review, 'waiting'), send: { to: ACCOUNT, amount: '40' }, autoConfirm: 1, speed: 0 },
         ],
       },
-      { name: 'Receive', states: [{ label: 'Receive', setup: SIGNED_IN, path: PATHS.receive }] },
+      {
+        name: 'Receive',
+        states: [
+          { label: 'Receive', setup: SIGNED_IN, path: PATHS.receive },
+          { label: 'Supported assets', setup: SIGNED_IN, path: at(PATHS.receive, 'list') },
+        ],
+      },
       {
         name: 'Top up fee balance',
         states: [

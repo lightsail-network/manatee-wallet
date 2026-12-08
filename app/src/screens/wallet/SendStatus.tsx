@@ -11,6 +11,7 @@ import { useNetworkId } from '../../app/network';
 import { usePage } from '../../app/usePage';
 import { useOnce } from '../../app/useOnce';
 import { useSendFlow } from './sendFlow';
+import { NATIVE } from '../../lib/assets';
 
 type Phase =
   | { kind: 'loading' }
@@ -96,14 +97,17 @@ export function SendStatus() {
   const to = ticket?.kind === 'send' ? ticket.to : (flow.review?.to ?? '');
   const amount = ticket?.kind === 'send' ? BigInt(ticket.amount) : (flow.review?.amount ?? 0n);
   const memoId = ticket?.kind === 'send' ? ticket.memoId : (flow.review?.memoId ?? null);
-  const what = m.status.what(fmt(amount), shortAddress(to));
+  // Tickets of XLM sends carry no asset.
+  const asset = ticket?.kind === 'send' ? (ticket.asset ?? null) : flow.review && flow.review.asset.id !== NATIVE ? flow.review.asset : null;
+  const code = asset?.code ?? m.common.xlm;
+  const what = m.status.what(fmt(amount), code, shortAddress(to));
   const tryAgain = () => {
     setPhase({ kind: 'sending' });
     setAttempt((n) => n + 1);
   };
   // Changing the amount starts from the same form, also after a reload.
   const changeDraft = () => {
-    if (!flow.draft && to) flow.setDraft({ to, amount: fmt(amount, { group: '' }), ...(memoId ? { memoId } : {}) });
+    if (!flow.draft && to) flow.setDraft({ to, amount: fmt(amount, { group: '' }), ...(memoId ? { memoId } : {}), ...(asset ? { asset: asset.id } : {}) });
   };
 
   return (
@@ -138,7 +142,7 @@ export function SendStatus() {
                 <dt>{m.review.networkFee}</dt>
                 <dd>{m.common.amountXlm(fmt(phase.outcome.fee))}</dd>
                 <dt>{m.status.walletBalance}</dt>
-                <dd>{m.common.amountXlm(fmt(phase.outcome.walletAfter))}</dd>
+                <dd>{m.common.amountOf(fmt(phase.outcome.walletAfter), code)}</dd>
               </dl>
               {explorerTx(network, phase.outcome.hash) !== null && (
                 <a className="explorer" href={explorerTx(network, phase.outcome.hash) ?? undefined} target="_blank" rel="noopener noreferrer">

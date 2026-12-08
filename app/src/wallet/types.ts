@@ -4,8 +4,9 @@
 
 import type { Stroops } from '../lib/amount';
 import type { DestinationType } from '../lib/address';
+import type { AssetInfo, HeldAsset } from '../lib/assets';
 
-export type { Stroops };
+export type { AssetInfo, HeldAsset, Stroops };
 
 /** A C… smart account address. */
 export type WalletAddress = string;
@@ -269,7 +270,10 @@ export interface JoinResult {
 export type FeeState = 'ok' | 'low' | 'empty';
 
 export interface Balances {
+  /** XLM in the wallet. */
   wallet: Stroops;
+  /** The network's other listed assets the wallet holds (above zero), in order. */
+  assets: HeldAsset[];
   /** Spendable fee balance: the part not locked by the network. */
   fee: Stroops;
   /** Locked by the network as the fee account's minimum balance. */
@@ -286,10 +290,16 @@ export interface SendDraft {
   /** Digits only; undefined when no memo ID was added. */
   memoId?: string;
   amount: string;
+  /** A listed asset's id (its token contract); undefined for XLM. */
+  asset?: string;
 }
 
 export type SendFieldError =
   | { field: 'to'; reason: 'empty' | 'secret-key' | 'federation' | 'other-chain' | 'wrong-start' | 'bad-characters' | 'own-wallet' | 'own-fee-account' }
+  /** A G or M address whose account cannot hold the asset: no account, no trustline, or one not authorised. */
+  | { field: 'to'; reason: 'cannot-receive' }
+  /** The asset is not one this network lists. */
+  | { field: 'asset'; reason: 'not-listed' }
   | { field: 'to'; reason: 'too-short' | 'too-long'; length: number; expected: number }
   | { field: 'memo'; reason: 'empty' | 'not-a-number' | 'too-large' }
   | { field: 'amount'; reason: 'empty' | 'not-a-number' | 'comma' | 'too-many-decimals' | 'zero' | 'too-large' }
@@ -301,16 +311,21 @@ export interface SendReview {
   memoId: string | null;
   /** The address the payment really goes to: M… or W… when a memo ID was added. */
   payTo: string;
+  asset: AssetInfo;
   amount: Stroops;
   feeEstimate: Stroops;
+  /** Of the asset sent. */
   walletAfter: Stroops;
 }
 
 export type SendPreparation = { ok: true; review: SendReview } | { ok: false; errors: SendFieldError[] };
 
 /** The send is tried out before the passkey is asked for. */
-/** `noContract`: a C or W address where no contract is: XLM sent there cannot be recovered. */
-export type SendCheck = { ok: true; noContract?: boolean } | { ok: false; reason: 'new-account-minimum' };
+/**
+ * `noContract`: a C or W address where no contract is: what is sent there cannot be recovered.
+ * `cannot-receive`: another asset than XLM to a G or M account without an authorised trustline for it.
+ */
+export type SendCheck = { ok: true; noContract?: boolean } | { ok: false; reason: 'new-account-minimum' | 'cannot-receive' };
 
 /**
  * A signed transaction, stored by the service before it is submitted so a
@@ -319,7 +334,8 @@ export type SendCheck = { ok: true; noContract?: boolean } | { ok: false; reason
  * signed transaction is ever resubmitted; after it, nothing more is sent.
  */
 export type SubmissionTicket =
-  | { kind: 'send'; hash: string; authExpiresAtLedger: number; to: string; memoId: string | null; amount: string }
+  /** `asset`: another asset than XLM (absent in tickets stored before assets, all XLM). */
+  | { kind: 'send'; hash: string; authExpiresAtLedger: number; to: string; memoId: string | null; amount: string; asset?: { id: string; code: string } }
   | { kind: 'top-up'; hash: string; authExpiresAtLedger: number; amount: string }
   | { kind: 'account-change'; hash: string; authExpiresAtLedger: number; change: AccountChange };
 
@@ -337,6 +353,7 @@ export type NoAnswer = { ok: false; reason: 'no-answer'; ticket: SubmissionTicke
 export type Refused = { ok: false; reason: 'failed' };
 
 export type SubmissionOutcome =
+  /** `walletAfter`: of the asset sent (XLM for a top-up). */
   | { status: 'confirmed'; hash: string; fee: Stroops; walletAfter: Stroops; feeBalanceAfter: Stroops }
   /** The network did not answer in time. Resubmitting is safe. */
   | { status: 'no-answer' }

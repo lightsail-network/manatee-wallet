@@ -13,6 +13,7 @@ import {
 } from '@manatee/core';
 import { checkDestination, checkMemoId, withMemoId, type OwnAddresses } from '../lib/address';
 import { parseXlm, type Stroops } from '../lib/amount';
+import type { AssetInfo } from '../lib/assets';
 import { checkAskedWords } from '../lib/recovery';
 import type { PairingCodeCheck, RecoveryCheck, RecoveryInput, RequestCheckItem, SendFieldError, SendPreparation } from './types';
 
@@ -27,7 +28,7 @@ export function checkRecoveryInput(code: readonly string[], asked: readonly numb
 /** Validates a send and works out the review. */
 export function prepareSendDraft(
   draft: { to: string; memoId?: string; amount: string },
-  context: { own: OwnAddresses; balance: Stroops; feeEstimate: Stroops },
+  context: { own: OwnAddresses; asset: AssetInfo; balance: Stroops; feeEstimate: Stroops },
 ): SendPreparation {
   const errors: SendFieldError[] = [];
   const destination = checkDestination(draft.to, context.own);
@@ -60,6 +61,7 @@ export function prepareSendDraft(
       type: destination.type,
       memoId: memoId === null ? null : memoId.toString(),
       payTo,
+      asset: context.asset,
       amount: amount.stroops,
       feeEstimate: context.feeEstimate,
       walletAfter: context.balance - amount.stroops,

@@ -1,7 +1,8 @@
-import type { CSSProperties } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { Link } from 'react-router';
 import { shortAddress } from '../../lib/address';
-import { Bed, Brand, Bubbles, CopyButton, Manatee, MoreLink, NetworkProblem, Screen, Sea, Shore } from '../../design/components';
+import { foldAssets, type HeldAsset } from '../../lib/assets';
+import { AssetName, Bed, Brand, Bubbles, ChevronDown, Coin, CopyButton, cx, Manatee, MoreLink, NetworkProblem, Screen, Sea, Shore } from '../../design/components';
 import { useFormatXlm, useMessages } from '../../i18n';
 import { useSession } from '../../wallet/context';
 import { explorerContract, PATHS } from '../../app/paths';
@@ -10,6 +11,7 @@ import { usePage } from '../../app/usePage';
 import { useBalances } from './useBalances';
 import { useSendFlow } from './sendFlow';
 import { useOnce } from '../../app/useOnce';
+import { useDevState } from '../../app/devState';
 import { PendingSendNotice, usePendingSend } from './PendingSend';
 
 export function Home() {
@@ -75,6 +77,8 @@ export function Home() {
               </Link>
             </div>
 
+            {balances && balances.assets.length > 0 && <Holdings assets={balances.assets} />}
+
             {pendingSend && <PendingSendNotice ticket={pendingSend} />}
 
             {session.unknownCode && <p className="notice warn">{m.home.unknownCode}</p>}
@@ -123,6 +127,54 @@ export function Home() {
         <MoreLink to={PATHS.settings}>{m.home.manage}</MoreLink>
       </Bed>
     </Screen>
+  );
+}
+
+/**
+ * The other assets held: three rows, the rest folded behind a toggle row that
+ * shows their icons and how many there are. A row opens Send with its asset.
+ */
+function Holdings({ assets }: { assets: HeldAsset[] }) {
+  const m = useMessages();
+  const fmt = useFormatXlm();
+  // Development: ?state=open shows the fold open.
+  const [open, setOpen] = useState(useDevState() === 'open');
+  const { shown, folded } = foldAssets(assets);
+  const row = (a: HeldAsset) => (
+    <li key={a.id}>
+      <Link className="holding" to={PATHS.send} state={{ asset: a.id }}>
+        <Coin asset={a} />
+        <AssetName asset={a} />
+        <span className="bal">{fmt(a.balance)}</span>
+      </Link>
+    </li>
+  );
+  return (
+    <section className="holdings-card" aria-labelledby="holdings-h">
+      <h2 className="vh" id="holdings-h">
+        {m.home.otherAssets}
+      </h2>
+      <ul className="holdings">{shown.map(row)}</ul>
+      {folded.length > 0 && (
+        <>
+          {/* Closed, the folded rows are out of the tab order and the accessibility tree. */}
+          <div className={cx('fold', open && 'open')} id="holdings-more" inert={!open}>
+            <div>
+              <ul className="holdings">{folded.map(row)}</ul>
+            </div>
+          </div>
+          <button className="fold-toggle" type="button" aria-expanded={open} aria-controls="holdings-more" onClick={() => setOpen(!open)}>
+            <span className="peek" aria-hidden="true">
+              {folded.slice(0, 3).map((a) => (
+                <Coin key={a.id} asset={a} />
+              ))}
+            </span>
+            <span className="label">{open ? m.home.showLess : m.home.more(folded.length)}</span>
+            <ChevronDown />
+          </button>
+        </>
+      )}
+    </section>
   );
 }
 
