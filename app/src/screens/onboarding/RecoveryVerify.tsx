@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { BackLink, Screen, Sea, Shore, Title, Trail } from '../../design/components';
 import { useMessages } from '../../i18n';
 import { useWalletService, useWalletState } from '../../wallet/context';
@@ -7,6 +7,8 @@ import { PATHS } from '../../app/paths';
 import { usePage } from '../../app/usePage';
 import { useDevState } from '../../app/devState';
 import { usePrintNothing } from '../../app/printCard';
+import { canSkipRecoveryWords } from '../../app/devSkip';
+import { useNetworkId } from '../../app/network';
 
 /** Step 2 of 4, continued: type three asked words back. No pasting the whole code: that would pass without anything written down. */
 export function RecoveryVerify() {
@@ -15,6 +17,8 @@ export function RecoveryVerify() {
   const { refresh } = useWalletState();
   const navigate = useNavigate();
   const dev = useDevState();
+  const location = useLocation();
+  const fillWords = canSkipRecoveryWords(useNetworkId()) && (location.state as { fillWords?: boolean } | null)?.fillWords === true;
   const [positions, setPositions] = useState<readonly number[]>([]);
   const [values, setValues] = useState<Record<number, string>>({});
   const [invalid, setInvalid] = useState<number[]>([]);
@@ -39,6 +43,16 @@ export function RecoveryVerify() {
       });
     }
   }, [dev, positions, service]); // submitWords is stable enough for a dev-only effect
+
+  // Development, skipping the words: type the asked ones in and check them, through the same path as typing.
+  useEffect(() => {
+    if (!fillWords || !positions.length) return;
+    void service.getRecoveryCode().then((words) => {
+      const typed = Object.fromEntries(positions.map((p) => [p, words[p - 1] ?? '']));
+      setValues(typed);
+      void submitWords(typed, false);
+    });
+  }, [fillWords, positions, service]); // submitWords is stable enough for a dev-only effect
 
   async function done() {
     await refresh(() => navigate(PATHS.activate));

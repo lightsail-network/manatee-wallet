@@ -8,6 +8,8 @@ import { usePage } from '../../app/usePage';
 import { useDevState } from '../../app/devState';
 import { PrintCardButton } from '../../app/PrintCardButton';
 import { usePrintNothing } from '../../app/printCard';
+import { canSkipRecoveryWords, SKIP_LABEL } from '../../app/devSkip';
+import { useNetworkId } from '../../app/network';
 
 /** What the cover blurs before "Show": shapes of words, none of the code. */
 const COVERED: readonly string[] = Array.from({ length: 24 }, (_, i) => '•'.repeat(4 + ((i * 5) % 4)));
@@ -19,6 +21,7 @@ export function RecoveryCode() {
   const navigate = useNavigate();
   const location = useLocation();
   const dev = useDevState();
+  const skippable = canSkipRecoveryWords(useNetworkId());
   const [words, setWords] = useState<readonly string[]>([]);
   const comingBack = (location.state as { shown?: boolean } | null)?.shown === true;
   const [shown, setShown] = useState(comingBack || dev === 'shown');
@@ -80,6 +83,11 @@ export function RecoveryCode() {
           >
             {m.recovery.saved}
           </button>
+          {skippable && (
+            <button className="btn quiet" type="button" onClick={() => navigate(PATHS.verify, { state: { fillWords: true } })}>
+              {SKIP_LABEL}
+            </button>
+          )}
         </div>
       </Sea>
     </Screen>
