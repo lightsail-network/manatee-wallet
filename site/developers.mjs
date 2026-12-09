@@ -264,7 +264,7 @@ export function developersPage({ walletOrigin = TESTNET_WALLET } = {}) {
             <tr class="new"><td>−5</td><td>This wallet doesn’t do that <span class="tag strong">Proposed</span></td><td>Take another path</td></tr>
           </tbody>
         </table>
-        <p class="soft added"><code>−5</code> and <code>reason</code> are not in SEP-43 yet. We are proposing both; until then, other wallets won’t have them.</p>
+        <p class="soft added"><code>−5</code> is not in SEP-43 yet: we are proposing it. <code>reason</code> is Manatee’s own addition. Other wallets won’t have either.</p>
       </div>
       <div class="cell">
 <pre>${code('errors')}</pre>
@@ -294,7 +294,7 @@ export function developersPage({ walletOrigin = TESTNET_WALLET } = {}) {
           <tr><td>signAuthEntry</td><td>Takes the entry’s preimage: the network, the nonce, the expiry and the whole call. Returns a 64-byte signature</td><td>The same input. Returns the signature value a contract account needs</td></tr>
           <tr><td>getNetwork</td><td colspan="2">The same</td></tr>
           <tr><td>signMessage</td><td>Signs a message</td><td>Not yet: <code>−5</code></td></tr>
-          <tr><td>error</td><td><code>−1</code> to <code>−4</code>, with a message</td><td>Adds <code>−5</code> for what a wallet doesn’t do, and <code>reason</code>, a fixed word a program can check</td></tr>
+          <tr><td>error</td><td><code>−1</code> to <code>−4</code>, with a message</td><td>Adds <code>−5</code> for what a wallet doesn’t do (proposed), and its own <code>reason</code>, a fixed word a program can check</td></tr>
         </tbody>
       </table>
     </section>

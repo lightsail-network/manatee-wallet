@@ -89,7 +89,7 @@ test('the page is the drawing: English, the three calls, the errors with -5 prop
   assert.match(html, /npm install @lightsail-network\/manatee-wallet-sdk/);
   for (const id of ['connect-title', 'call-title', 'entry-title', 'errors-title', 'sep-title']) assert.match(html, new RegExp(`id="${id}"`));
   assert.match(html, /<tr class="new"><td>−5<\/td><td>This wallet doesn’t do that <span class="tag strong">Proposed<\/span>/);
-  assert.match(html, /are not in SEP-43 yet/);
+  assert.match(html, /is not in SEP-43 yet: we are proposing it\. <code>reason<\/code> is Manatee’s own addition/);
   for (const method of ['getAddress', 'signTransaction', 'signAuthEntry', 'getNetwork', 'signMessage']) assert.match(html, new RegExp(`<tr><td>${method}</td>`));
   assert.match(html, /<td>The same input\. Returns the signature value a contract account needs<\/td>/);
   assert.match(html, /<td>Keeps your contract call exactly as it is\. Fills in the rest itself: sequence number, fee, resources, and the wallet’s signature\. With <code>submit<\/code>, answers once it’s on the ledger, with its hash<\/td>/);

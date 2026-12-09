@@ -262,7 +262,7 @@ if (error) {
 | `-4` | The person said no | Stop; don't retry on your own |
 | `-5` | This wallet doesn't do that **(proposed)** | Take another path |
 
-**`-5` and `reason` are proposed additions: they are not in SEP-43 yet.** Other wallets won't send them until they are. SEP-43's `message` and `ext` are written for people and may be translated, so don't branch on them; branch on `code` and `reason`.
+**`-5` is a proposed addition to SEP-43, and `reason` is Manatee's own: neither is in SEP-43.** Other wallets won't send them. SEP-43's `message` and `ext` are written for people and may be translated, so don't branch on them; branch on `code` and `reason`.
 
 | `reason` | code | When | What to do |
 |---|---|---|---|

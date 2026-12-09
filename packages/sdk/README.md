@@ -119,7 +119,7 @@ if (error) {
 | `-4` | The person said no | Stop |
 | `-5` | This wallet doesn't do that | Take another path |
 
-`code` says what kind of problem it was and `reason` says which one, in a fixed word a program can check. `message` is for people and may be translated, so don't branch on it. `-5` and `reason` are not in SEP-43 yet; we are proposing both.
+`code` says what kind of problem it was and `reason` says which one, in a fixed word a program can check. `message` is for people and may be translated, so don't branch on it. `-5` is not in SEP-43 yet: we are proposing it. `reason` is Manatee's own addition. Other wallets won't send either.
 
 The reasons most sites handle:
 
