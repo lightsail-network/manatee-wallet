@@ -6,13 +6,14 @@ A passkey-only smart-account wallet for the Stellar network.
 - Post-quantum by default: native ML-DSA passkeys where the password manager supports them (1Password today), otherwise P-256 passkeys with ML-DSA-87 post-quantum protection added. The recovery code is ML-DSA-87.
 - No second wallet to connect. A small built-in fee account pays the network fees.
 - A 24-word recovery code that works without the website, through an open-source recovery tool.
+- Sites ask it for an address or a signature through a small SDK with the SEP-43 methods. Each request opens the wallet's own window, where it is shown and confirmed with a passkey.
 - Static front end, no backend.
 
 ## Status
 
 Beta. The contracts are on mainnet and testnet ([mainnet](contracts/deployments/mainnet.json), [testnet](contracts/deployments/testnet.json)). They have not been audited by an outside firm yet: keep amounts small.
 
-Everything below runs today on a local network and on testnet: creating a wallet, paying, adding and removing passkeys, adding a passkey from another device, native ML-DSA passkeys, post-quantum protection, replacing the recovery code, and recovering from the 24 words alone.
+Everything below runs today on a local network and on testnet: creating a wallet, paying, adding and removing passkeys, adding a passkey from another device, native ML-DSA passkeys, post-quantum protection, replacing the recovery code, recovering from the 24 words alone, and signing a site's contract call through the SDK.
 
 | Directory | What is there |
 |---|---|
@@ -20,9 +21,10 @@ Everything below runs today on a local network and on testnet: creating a wallet
 | [contracts](contracts) | The smart account and the five small contracts around it, with scripts to deploy them, keep them alive and run a local network |
 | [packages/core](packages/core) | What the wallet and the recovery tool share and that needs no network: derivation, encodings, signing |
 | [packages/chain](packages/chain) | What they share that talks to the network: RPC, transactions, the fee account |
-| [app](app) | The wallet's web app, in English and Chinese |
+| [packages/sdk](packages/sdk) | What a site uses to ask the wallet for an address or a signature: the SEP-43 methods over a popup window, published as `@lightsail-network/manatee-wallet-sdk` |
+| [app](app) | The wallet's web app, in English and Chinese, and the page a site's request opens (`/connect`) |
 | [recovery](recovery) | The recovery tool: one HTML file that works from disk |
-| [site](site) | The landing page |
+| [site](site) | The landing page, and the developers page where each SDK call can be tried |
 
 ## Run it locally
 
@@ -37,6 +39,7 @@ make local
 # The packages
 (cd packages/core && npm install && npm test)
 (cd packages/chain && npm install && npm test && npm run test:e2e)
+(cd packages/sdk && npm install && npm test)
 
 # The wallet, with a mock wallet behind the screens
 cd app && npm install && npm run dev
@@ -54,6 +57,8 @@ contracts/scripts/local-network.sh fund G...
 To use testnet instead of the local network, run `VITE_WALLET=real VITE_NETWORK=testnet npm run dev` and fund the fee account from `https://friendbot.stellar.org?addr=G...`. A wallet made this way keeps its passkey under `localhost` and opens only on that machine.
 
 The recovery tool is built with `npm run build` in `recovery/`, which writes `dist/manatee-recovery.html` and its SHA-256.
+
+The developers page talks to the testnet wallet. To try it against a wallet on this machine instead, build the site with `MANATEE_WALLET_URL=http://localhost:5173 npm run build` in `site/` and serve `site/dist`.
 
 ## Deploy the contracts
 
@@ -117,14 +122,16 @@ npx wrangler deploy --config app/wrangler.mainnet.jsonc
 
 The wallet script installs, runs the unit tests and builds into `app/dist`, with its `_headers` and `_redirects`.
 
-**Landing page.** Worker `manatee-wallet-site`, custom domain `manateewallet.com` (and `www.manateewallet.com` if wanted), deployed on every push to `main`.
+**Landing page and developers page.** Worker `manatee-wallet-site`, custom domain `manateewallet.com` (and `www.manateewallet.com` if wanted), deployed on every push to `main`.
 
 ```
 bash site/scripts/build-for-cloudflare.sh
 npx wrangler deploy --config site/wrangler.jsonc
 ```
 
-The site script runs the site's tests and builds into `site/dist`; the site has no npm dependencies. A missing path gets `404.html` with status 404.
+The site script installs the site's build tools, runs its tests and builds into `site/dist`. The developers page bundles the SDK from `packages/sdk`, so the build needs the whole repository, not `site/` alone. A missing path gets `404.html` with status 404.
+
+**SDK.** Published to npm by hand: `npm run release` in `packages/sdk`, which type-checks, tests and builds it, then publishes. Not a bare `npm publish`: the package's `.npmrc` turns install and publish scripts off, so nothing would build it first. The developers page does not wait for a release: it is built from the SDK's source.
 
 ## License
 
