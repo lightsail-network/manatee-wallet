@@ -2,8 +2,8 @@
 
 A passkey-only smart-account wallet for the Stellar network.
 
-- Your XLM lives in a Soroban smart account (a `C...` address). Every payment is confirmed with a passkey.
-- P-256 passkeys, or native ML-DSA passkeys where the password manager supports them (1Password today). Post-quantum protection with ML-DSA can be added to a P-256 passkey.
+- Your XLM and the wallet's listed assets live in a Soroban smart account (a `C...` address). Every payment is confirmed with a passkey.
+- Post-quantum by default: native ML-DSA passkeys where the password manager supports them (1Password today), otherwise P-256 passkeys with ML-DSA-87 post-quantum protection added. The recovery code is ML-DSA-87.
 - No second wallet to connect. A small built-in fee account pays the network fees.
 - A 24-word recovery code that works without the website, through an open-source recovery tool.
 - Static front end, no backend.
