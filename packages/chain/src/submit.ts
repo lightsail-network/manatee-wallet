@@ -280,3 +280,84 @@ export async function submitRecord(
   }
   return done({ status: 'no-answer', hash: current.hash, error: lastError });
 }
+
+/** What `sendRecord` ends with: the network took the envelope, refused it, or did not answer clearly. */
+export type SendOutcome =
+  /** `PENDING` or `DUPLICATE`: the network has it. Whether it succeeds is learnt from its hash. */
+  | { readonly status: 'accepted'; readonly record: TxRecord }
+  /** Refused: never applied. `codes` are the result codes, outermost first. */
+  | { readonly status: 'refused'; readonly record: TxRecord; readonly codes: readonly string[] }
+  /** No clear answer before the deadline: it may or may not have been taken. */
+  | { readonly status: 'no-answer'; readonly record: TxRecord; readonly error: string };
+
+/**
+ * Sends a record built a moment ago and never sent before, and returns as
+ * soon as the network takes it, without waiting for a ledger. A taken
+ * sequence number (`txBadSeq`) or a fee too low (`txInsufficientFee`) is
+ * rebuilt and sent again, `onRecord` being called with each new record
+ * before it is sent, but only while no earlier envelope of the record can
+ * have been taken: after a send without a clear answer, any refusal ends it
+ * as `no-answer`. A rebuild keeps the operations, so a signed authorisation
+ * inside them still takes effect once at most.
+ */
+export async function sendRecord(
+  cfg: ChainConfig,
+  record: TxRecord,
+  options: { readonly feePayer: FeePayer; readonly onRecord?: (record: TxRecord) => void | Promise<void>; readonly pollIntervalMs?: number; readonly maxWaitMs?: number },
+): Promise<SendOutcome> {
+  const poll = options.pollIntervalMs ?? 1000;
+  const deadline = Date.now() + (options.maxWaitMs ?? 30_000);
+  let current = record;
+  let unclear: string | null = null;
+  let rebuilds = 0;
+  let feeRaises = 0;
+  while (Date.now() < deadline) {
+    let sent: Awaited<ReturnType<ChainConfig['rpc']['sendTransaction']>>;
+    try {
+      sent = await cfg.rpc.sendTransaction(current.envelope);
+    } catch (e) {
+      if (!(e instanceof NetworkError)) throw e;
+      unclear = e.message;
+      await sleep(poll);
+      continue;
+    }
+    if (sent.status === 'PENDING' || sent.status === 'DUPLICATE') return { status: 'accepted', record: current };
+    if (sent.status === 'TRY_AGAIN_LATER') {
+      await sleep(poll);
+      continue;
+    }
+    const codes = sent.errorResultXdr ? resultCodes(sent.errorResultXdr).codes : ['unknown'];
+    const code = codes[0];
+    // After a send without a clear answer, that envelope may have been applied: no refusal is final.
+    if (unclear !== null) {
+      return { status: 'no-answer', record: current, error: `${code ?? 'refused'} after a send without a clear answer (${unclear})` };
+    }
+    if (code === 'txBadSeq' && rebuilds < 3) {
+      const next = await nextSequence(cfg, current.source);
+      if (next <= BigInt(current.sequence)) {
+        await sleep(poll);
+        continue;
+      }
+      rebuilds++;
+      current = await rebuildRecord(cfg, current, next, options.feePayer);
+      await options.onRecord?.(current);
+      continue;
+    }
+    if (code === 'txInsufficientFee' && feeRaises < 3) {
+      const operations = current.operations.length;
+      const was = BigInt(current.inclusionFee);
+      const offered = await inclusionFee(cfg, { soroban: current.sorobanData !== null, operations });
+      const most = maximumInclusionFee(cfg, operations);
+      const raised = offered > was * 2n ? offered : was * 2n;
+      const fee = raised > most ? most : raised;
+      if (fee > was) {
+        feeRaises++;
+        current = await rebuildRecord(cfg, current, BigInt(current.sequence), options.feePayer, { inclusionFee: fee });
+        await options.onRecord?.(current);
+        continue;
+      }
+    }
+    return { status: 'refused', record: current, codes };
+  }
+  return { status: 'no-answer', record: current, error: unclear ?? 'the network asked to try again later until the deadline' };
+}

@@ -307,6 +307,10 @@ export interface PrepareCallOptions {
   readonly maxFee?: bigint;
   /** No longer used: a separate restore is refused (`ArchivedEntriesError`). */
   readonly onRestore?: (record: TxRecord) => void | Promise<void>;
+  /** Time bounds to keep on the envelope, unix seconds (maxTime 0: none): a site's, for a call it asked for. Default none. */
+  readonly timeBounds?: { readonly minTime: bigint; readonly maxTime: bigint };
+  /** Ledger bounds to keep within (maxLedger 0: no upper end of its own): a site's. The envelope's last ledger is never later than `maxLedger`. */
+  readonly ledgerBounds?: { readonly minLedger: number; readonly maxLedger: number };
 }
 
 /** The first simulation alone: the authorisation entries a call needs, unsigned, as the RPC returns them. */
@@ -464,8 +468,10 @@ async function assemble(
 ): Promise<PreparedCall> {
   const { source, sequence, expiration, entries } = params;
   const latest = { sequence: params.latest };
+  const siteMax = options.ledgerBounds !== undefined && options.ledgerBounds.maxLedger > 0 ? [options.ledgerBounds.maxLedger] : [];
   const maxLedger = Math.min(
     expiration,
+    ...siteMax,
     ...entries.flatMap((e) => (e.credentials.type === 'sourceAccount' ? [] : [e.credentials.signatureExpirationLedger])),
   );
   // The envelope can be in ledger L only while L < maxLedger; the next ledger is latest + 1.
@@ -495,6 +501,8 @@ async function assemble(
       authExpirationLedger: entries.some((e) => e.credentials.type !== 'sourceAccount') ? maxLedger : null,
       restoredEntries: archived.length,
       label: options.label,
+      ...(options.timeBounds === undefined ? {} : { timeBounds: options.timeBounds }),
+      ...(options.ledgerBounds === undefined || options.ledgerBounds.minLedger === 0 ? {} : { minLedger: options.ledgerBounds.minLedger }),
     },
     options.feePayer,
   );
@@ -617,7 +625,13 @@ export function completeContractCall(
   cfg: ChainConfig,
   unsigned: UnsignedCall,
   signatures: readonly SignerSignature[],
-  options: { readonly feePayer: FeePayer; readonly label: string; readonly maxFee?: bigint },
+  options: {
+    readonly feePayer: FeePayer;
+    readonly label: string;
+    readonly maxFee?: bigint;
+    readonly timeBounds?: PrepareCallOptions['timeBounds'];
+    readonly ledgerBounds?: PrepareCallOptions['ledgerBounds'];
+  },
 ): Promise<PreparedCall> {
   const entries = unsigned.entries.map((e) => ('digest' in e ? completeAuthEntry(e, [...signatures]) : e));
   return prepareContractCall(cfg, {
@@ -627,6 +641,8 @@ export function completeContractCall(
     expectedSubInvocations: unsigned.expectedSubInvocations ?? [],
     // No validForLedgers: the envelope stays valid as long as the authorisation inside it.
     label: options.label,
+    ...(options.timeBounds === undefined ? {} : { timeBounds: options.timeBounds }),
+    ...(options.ledgerBounds === undefined ? {} : { ledgerBounds: options.ledgerBounds }),
     ...(options.maxFee !== undefined ? { maxFee: options.maxFee } : unsigned.maxFee !== undefined ? { maxFee: unsigned.maxFee } : {}),
   });
 }
@@ -668,3 +684,118 @@ export async function prepareUploadWasm(
 
 /** Installing code is for tools and test networks; 50 XLM covers a large contract. */
 const UPLOAD_MAX_FEE = 500_000_000n;
+
+// ------------------------------------------------------------------ calls a site asks for
+
+/**
+ * A call a site asked the wallet to pay for, recorded: what the network says
+ * it needs authorised, before anyone signs. Unlike `recordContractCall`, the
+ * account's entry carries whatever sub-invocations the call makes (they are
+ * shown to the person, not expected in advance), and a call that needs
+ * nothing from the account is allowed: the fee account only pays.
+ */
+export interface OpenCall {
+  readonly call: ContractCall;
+  /** The fee account the simulation ran from. */
+  readonly source: string;
+  readonly account: string;
+  /** The account's one entry, unsigned, with a nonce of the wallet's own; null when the call needs nothing from the account. */
+  readonly entry: AuthEntry | null;
+  /** The recording simulation's resource fee, stroops: an estimate before the tap. */
+  readonly resourceFee: bigint;
+  /** Base64 `LedgerKey`s of archived entries the call restores (and pays for). */
+  readonly archivedEntries: readonly string[];
+  /** The fee limit the call was checked against, and is completed under. */
+  readonly maxFee: bigint;
+}
+
+/**
+ * Records a call a site asked for. Refused before anyone signs: an entry with
+ * source-account credentials (the fee account's signature on the envelope
+ * would authorise it: `ForeignAuthorizationError` with the source), an entry
+ * for any address but `account` (`ForeignAuthorizationError`), more than one
+ * entry for the account or one whose root is not the call
+ * (`AuthorizationMismatchError`), a fee over the limit, archived shared code.
+ * Recording runs in the default mode: authorisation that is not at the root
+ * of the call fails the simulation (`ContractCallError`).
+ */
+export async function recordOpenCall(
+  cfg: ChainConfig,
+  params: { readonly source: string; readonly call: ContractCall; readonly account: string; readonly maxFee?: bigint },
+): Promise<OpenCall> {
+  const sequence = await nextSequence(cfg, params.source);
+  const sim = await simulate(cfg, params.source, sequence, invokeOp(params.call, []), params.call.fn);
+  const recorded = (sim.results?.[0]?.auth ?? []).map((a) => decodeAuthEntry(base64Decode(a)));
+  const root = encodeInvocation(invocationOf(params.call, []));
+  let entry: AuthEntry | null = null;
+  for (const e of recorded) {
+    const c = e.credentials;
+    if (c.type === 'sourceAccount') throw new ForeignAuthorizationError(params.source);
+    const address = scAddressToStrKey(c.address);
+    if (address !== params.account) throw new ForeignAuthorizationError(address);
+    if (entry !== null) throw new AuthorizationMismatchError('count');
+    if (!equalBytes(encodeInvocation({ function: e.rootInvocation.function, subInvocations: [] }), root)) throw new AuthorizationMismatchError('root');
+    entry = withOwnNonce(e);
+  }
+  const maxFee = params.maxFee ?? feeLimits(cfg).call;
+  const look = await firstLook(cfg, sim, maxFee);
+  return { call: params.call, source: params.source, account: params.account, entry, resourceFee: look.resourceFee, archivedEntries: look.archivedEntries, maxFee };
+}
+
+/**
+ * An open call ready for the account's signers: its entry prepared for
+ * `ruleId`, valid until `expiresAt`. Local, no network: it can be done again
+ * with another rule (the passkey chosen) or a later expiry, keeping the nonce.
+ */
+export function openCallToSign(cfg: ChainConfig, open: OpenCall, ruleId: number, expiresAt: number): UnsignedCall {
+  if (open.entry === null) throw new Error('the call needs no authorisation from the account');
+  const prepared = prepareAuthEntry(open.entry, {
+    networkPassphrase: cfg.networkPassphrase,
+    account: open.account,
+    signatureExpirationLedger: expiresAt,
+    contextRuleIds: sameRuleForEveryInvocation(open.entry.rootInvocation, ruleId),
+    expectedInvocation: open.entry.rootInvocation,
+  });
+  return {
+    call: open.call,
+    source: open.source,
+    account: open.account,
+    ruleId,
+    expiresAt,
+    digest: prepared.digest,
+    entries: [prepared],
+    expectedSubInvocations: open.entry.rootInvocation.subInvocations,
+    resourceFee: open.resourceFee,
+    archivedEntries: open.archivedEntries,
+    maxFee: open.maxFee,
+  };
+}
+
+/**
+ * An open call that needs nothing from the account, assembled: simulated
+ * again (authorisation enforced, so a call that now needs some fails) and
+ * signed by the fee payer. Valid for `validForLedgers` (default 60).
+ */
+export function completeFeeOnlyCall(
+  cfg: ChainConfig,
+  open: OpenCall,
+  options: {
+    readonly feePayer: FeePayer;
+    readonly label: string;
+    readonly validForLedgers?: number;
+    readonly timeBounds?: PrepareCallOptions['timeBounds'];
+    readonly ledgerBounds?: PrepareCallOptions['ledgerBounds'];
+  },
+): Promise<PreparedCall> {
+  if (open.entry !== null) throw new Error('the call needs the account’s authorisation');
+  return prepareContractCall(cfg, {
+    feePayer: options.feePayer,
+    call: open.call,
+    presignedEntries: [],
+    validForLedgers: options.validForLedgers ?? 60,
+    label: options.label,
+    maxFee: open.maxFee,
+    ...(options.timeBounds === undefined ? {} : { timeBounds: options.timeBounds }),
+    ...(options.ledgerBounds === undefined ? {} : { ledgerBounds: options.ledgerBounds }),
+  });
+}

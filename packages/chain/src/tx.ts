@@ -71,6 +71,10 @@ export interface TxRecord {
   readonly supersedes?: readonly string[];
   /** For a contract call: the ledger the signed authorisation expires at. */
   readonly authExpirationLedger: number | null;
+  /** Time bounds kept from a transaction a site asked for, unix seconds, decimal (0: none). Absent: none. */
+  readonly timeBounds?: { readonly minTime: string; readonly maxTime: string };
+  /** The ledger bounds' lower end kept from a transaction a site asked for. Absent: 0. */
+  readonly minLedger?: number;
   /** Hex transaction hash. */
   readonly hash: string;
   /** Base64 signed `TransactionEnvelope`. */
@@ -97,7 +101,14 @@ export interface BuildParams {
   /** Default `feeLimits(cfg).call`. */
   readonly maxFee?: bigint;
   readonly supersedes?: readonly string[];
+  /** Time bounds, unix seconds (maxTime 0: none). Default: none. */
+  readonly timeBounds?: { readonly minTime: bigint; readonly maxTime: bigint };
+  /** The ledger bounds' lower end. Default 0. */
+  readonly minLedger?: number;
 }
+
+/** Time bounds are kept as JavaScript numbers by the builder. */
+const MAX_SAFE = BigInt(Number.MAX_SAFE_INTEGER);
 
 function build(cfg: ChainConfig, p: BuildParams) {
   // TransactionBuilder increments the account's sequence number, so start one lower.
@@ -106,7 +117,9 @@ function build(cfg: ChainConfig, p: BuildParams) {
     networkPassphrase: cfg.networkPassphrase,
   });
   for (const op of p.operations) builder.addOperation(op);
-  builder.setTimeout(0).setLedgerbounds(0, p.maxLedger);
+  if (p.timeBounds === undefined) builder.setTimeout(0);
+  else builder.setTimebounds(Number(p.timeBounds.minTime), Number(p.timeBounds.maxTime));
+  builder.setLedgerbounds(p.minLedger ?? 0, p.maxLedger);
   if (p.sorobanData) builder.setSorobanData(p.sorobanData);
   // The builder sets fee = inclusion fee × operations + the resource fee of `sorobanData`.
   return builder.build();
@@ -117,6 +130,11 @@ export async function buildSignedRecord(cfg: ChainConfig, p: BuildParams, payer:
   if (payer.address !== p.source) throw new Error('the fee payer must be the source');
   // A maximum of 0 would mean no bound at all.
   if (!Number.isInteger(p.maxLedger) || p.maxLedger <= 0) throw new RangeError('maxLedger must be a ledger number');
+  if (p.minLedger !== undefined && (!Number.isInteger(p.minLedger) || p.minLedger < 0 || p.minLedger >= p.maxLedger)) throw new RangeError('minLedger must be below maxLedger');
+  if (p.timeBounds !== undefined) {
+    const { minTime, maxTime } = p.timeBounds;
+    if (minTime < 0n || maxTime < 0n || minTime > MAX_SAFE || maxTime > MAX_SAFE || (maxTime !== 0n && maxTime < minTime)) throw new RangeError('invalid time bounds');
+  }
   const tx = build(cfg, p);
   const maxFee = p.maxFee ?? feeLimits(cfg).call;
   const fee = BigInt(tx.fee);
@@ -139,6 +157,8 @@ export async function buildSignedRecord(cfg: ChainConfig, p: BuildParams, payer:
     maxFee: maxFee.toString(),
     ...(p.supersedes === undefined || p.supersedes.length === 0 ? {} : { supersedes: [...p.supersedes] }),
     authExpirationLedger: p.authExpirationLedger ?? null,
+    ...(p.timeBounds === undefined ? {} : { timeBounds: { minTime: p.timeBounds.minTime.toString(), maxTime: p.timeBounds.maxTime.toString() } }),
+    ...(p.minLedger === undefined || p.minLedger === 0 ? {} : { minLedger: p.minLedger }),
     hash: bytesToHex(hash),
     envelope: tx.toEnvelope().toXDR('base64'),
     label: p.label,
@@ -175,6 +195,8 @@ export async function rebuildRecord(
       ...(record.firstLedger === undefined ? {} : { firstLedger: record.firstLedger }),
       ...(record.maxFee === undefined ? {} : { maxFee: BigInt(record.maxFee) }),
       supersedes: [...(record.supersedes ?? []), record.hash],
+      ...(record.timeBounds === undefined ? {} : { timeBounds: { minTime: BigInt(record.timeBounds.minTime), maxTime: BigInt(record.timeBounds.maxTime) } }),
+      ...(record.minLedger === undefined ? {} : { minLedger: record.minLedger }),
     },
     payer,
   );

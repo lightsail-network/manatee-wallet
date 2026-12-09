@@ -85,8 +85,9 @@ The script scripts/refresh-assets.ts (run by hand: npm run refresh-assets) refre
 - `recordFee(record): bigint` — the most a record's envelope pays (inclusion fee for each operation and resource fee).
 - `submitRecord(cfg, record, options?: SubmitOptions): Promise<{ outcome: Outcome; record }>` — idempotent. With a fee payer that signs: a taken sequence number (`txBadSeq`) rebuilds only a call carrying the account's signed authorisation (its nonce), and only while that nonce is unused on the ledger (a used one means an envelope of this record was applied: it waits for it); anything else is watched, never resent, and answers `no-answer` (error `txBadSeq…`) so the caller checks again later and prepares anew once it is `expired`. A fee too low (`txInsufficientFee`) is raised with the same sequence number, within the limits. Network trouble while waiting is retried until the deadline.
 - `checkRecord(cfg, record): Promise<Outcome | { status: 'pending' }>` — after a reload. Looks up every hash (the envelope and `supersedes`): a confirmed one wins; a failed one stays `pending`, within the bounds, while an earlier envelope of an authorised call is not seen, and once they are past it is `no-answer` unless the RPC still keeps every ledger that envelope could be in; the bounds use the most cautious of the answers. `expired` only once the ledger bounds exclude every next ledger and the RPC still keeps the ledgers it could have been in; otherwise `no-answer`.
+- `sendRecord(cfg, record, { feePayer; onRecord?; pollIntervalMs?; maxWaitMs? }): Promise<SendOutcome>` — for a record built a moment ago and never sent: returns as soon as the network takes it (`accepted`), without waiting for a ledger; `refused` with the result codes; `no-answer` when unclear, and for any refusal after a send without a clear answer (that send may have been applied). A taken sequence number or a fee too low is rebuilt (`onRecord` first) only while no earlier envelope can have been taken.
 - `FeeAccountMissingError` — the fee account does not exist yet.
-- `FeePayer`, `TxRecord`, `BuildParams`, `SubmitOptions`, `Outcome` — types; an outcome is confirmed, failed, expired or no-answer.
+- `FeePayer`, `TxRecord`, `BuildParams`, `SubmitOptions`, `Outcome`, `SendOutcome` — types; an outcome is confirmed, failed, expired or no-answer. `BuildParams` and `TxRecord` take optional `timeBounds` and `minLedger` (a site's, kept through a rebuild).
 
 ## Classic operations on the fee account
 
@@ -117,7 +118,27 @@ The script scripts/refresh-assets.ts (run by hand: npm run refresh-assets) refre
 - `SignedAuthorization` — type.
 - `AuthorizationMismatchError` — an entry is not for the call asked for: `reason` is `root`, `sub-invocations` or `count`. Thrown by `prepareContractCall`, `recordContractCall` and the recovery tasks before any signer is asked; treat it like a network that cannot be trusted (offer another RPC).
 - `AuthorizationExpiredError` — the authorisation (or the envelope) is past its last ledger: `ledger`. Record and sign again.
-- `ContractCall`, `AuthorizationRequest`, `AccountSigner`, `AccountAuthorization`, `PreparedCall`, `RestoreInfo`, `PrepareCallOptions`, `UnsignedCall`, `ExpectedAuthorization` — types. `PrepareCallOptions` and `recordContractCall` take `expectedSubInvocations?` (default none); pre-signed entries are checked too, and without `validForLedgers` the envelope lasts as long as they do.
+- `recordOpenCall(cfg, { source; call; account; maxFee? }): Promise<OpenCall>` — a call a site asked for: the account's one entry with whatever sub-invocations the call makes, a nonce of the wallet's own, or none (the fee account only pays). Source-account credentials and entries for any other address are `ForeignAuthorizationError`; two entries for the account, or one for another call, `AuthorizationMismatchError`; the fee limit and shared code as for `recordContractCall`.
+- `openCallToSign(cfg, open, ruleId, expiresAt): UnsignedCall` — local: the entry prepared for a rule and an expiry, for `completeContractCall`. Again with another rule or expiry, same nonce.
+- `completeFeeOnlyCall(cfg, open, { feePayer; label; validForLedgers?; timeBounds?; ledgerBounds? }): Promise<PreparedCall>` — an open call without the account's entry: simulated again (enforced), assembled, signed by the fee payer; 60 ledgers by default.
+- `ContractCall`, `AuthorizationRequest`, `AccountSigner`, `AccountAuthorization`, `PreparedCall`, `RestoreInfo`, `PrepareCallOptions`, `UnsignedCall`, `ExpectedAuthorization`, `OpenCall` — types. `PrepareCallOptions` and `completeContractCall` take `timeBounds?` and `ledgerBounds?`: a site's, kept on the envelope, whose last ledger is then no later than the site's. `PrepareCallOptions` and `recordContractCall` take `expectedSubInvocations?` (default none); pre-signed entries are checked too, and without `validForLedgers` the envelope lasts as long as they do.
+
+## Requests from a site
+
+What the wallet's authorisation page takes from a site, and checks, before anything is shown.
+
+- `readSiteTransaction(envelope, feeAccount): SiteTransaction` — a transaction with the fee account as source, bare or fully prepared: one `InvokeHostFunction` calling a contract, unsigned, no memo, no operation source, only time and ledger bounds; entries already signed by anyone are refused. Keeps the call, the host function's bytes and the bounds; ignores sequence number, fee, resources and unsigned entries.
+- `checkSiteBounds(tx, now: { seconds; ledger }, margin?)` — `expired` when the bounds passed or nearly; `invalid-transaction` when they open later, close before they open, or lie beyond `SITE_TIME_LIMIT`.
+- `readSitePreimage(text, { networkPassphrase; account; latestLedger; marginLedgers? }): SitePreimage` — SEP-43's `signAuthEntry` input: a `HashIdPreimage` of a Soroban authorisation (with or without the address). Anything else, a whole entry included, is `invalid-xdr`; another network `network-mismatch`; another address in it `address-mismatch`; the site's expiry past or nearly `expired`, beyond `SITE_ENTRY_MAX_LEDGERS` `expiry-too-long`. `signaturePayload` is SHA-256 of the bytes, what `__check_auth` receives.
+- `forbiddenContracts(cfg, account, view): Set<string>` — the account, its rules' verifiers and policies, the wallet's public contracts.
+- `checkInvocations(call, roots, forbidden)` — every node a contract function on a contract not forbidden, the call too: else `forbidden-invocation`.
+- `innerInvocations(root): AuthorizedInvocation[]` — the tree after its root, in order.
+- `checkSignedSiteTransaction(record, sent, feeAccount, account)` — before a signed transaction goes back: same host function bytes, fee account source, one operation, no memo, only the account's entries, bounds within the site's. Throws otherwise.
+- `buildSiteTransaction(networkPassphrase, { source; call; sequence?; timeoutSeconds?; auth? }): string` — for tests and tools: a transaction as a site sends it, bare unless given more.
+- `sitePreimageOf(networkPassphrase, entry): string` — for tests and tools: the preimage of an entry with address credentials, as a site sends it to `signAuthEntry`.
+- `SiteRequestError` — a request refused: `reason` is a `SiteRefusal`.
+- `SITE_XDR_LIMIT`, `SITE_ENTRY_MAX_LEDGERS`, `SITE_TIME_LIMIT` — 200 000 base64 characters; 720 ledgers; the latest time bound a transaction can be built with (8.64e12 s, a JavaScript date's limit).
+- `SiteTransaction`, `SitePreimage`, `SiteRefusal` — types.
 
 ## Signers
 
