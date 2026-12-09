@@ -69,10 +69,18 @@ export default defineConfig(({ mode, command }) => {
     const problem = productionChoice(env);
     if (problem) throw new Error(problem);
   }
-  return config(release, env['VITE_WALLET']);
+  return config(release, env['VITE_WALLET'], devHosts(loadEnv(mode, '.', 'MANATEE_DEV_')['MANATEE_DEV_HOSTS']));
 });
 
-function config(release: boolean, wallet: string | undefined): ViteUserConfig {
+/** Extra hosts the dev server answers to: MANATEE_DEV_HOSTS, comma-separated, from the environment or `.env.local`. */
+function devHosts(listed: string | undefined): string[] {
+  return (listed ?? '')
+    .split(',')
+    .map((host) => host.trim())
+    .filter((host) => host !== '');
+}
+
+function config(release: boolean, wallet: string | undefined, extraHosts: string[]): ViteUserConfig {
   return {
     plugins: [cspPlugin(!release), ...manateePlugins({ wallet, localNetwork: !release })],
     oxc: { jsx: { runtime: 'automatic' } },
@@ -86,7 +94,9 @@ function config(release: boolean, wallet: string | undefined): ViteUserConfig {
     // @manatee/core is a file: dependency in ../packages/core (TypeScript
     // sources); the dev server may serve it.
     // `.ts.net`: the dev server reached from a phone through `tailscale serve` (https, inside the tailnet only).
-    server: { port: 5173, strictPort: false, allowedHosts: ['.ts.net'], fs: { allow: ['.', '../packages/core', '../packages/chain'] } },
+    // MANATEE_DEV_HOSTS: more hosts, comma-separated, for a tunnel of your own (e.g. `dev.example.com`);
+    // kept out of the repository. The wallet keeps its passkeys under whichever https host serves it.
+    server: { port: 5173, strictPort: false, allowedHosts: ['.ts.net', ...extraHosts], fs: { allow: ['.', '../packages/core', '../packages/chain'] } },
     test: {
       environment: 'jsdom',
       include: ['src/**/*.test.ts', 'src/**/*.test.tsx', 'test/**/*.test.tsx', 'test/**/*.test.ts'],
