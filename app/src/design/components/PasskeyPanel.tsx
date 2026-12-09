@@ -1,6 +1,7 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { useMessages } from '../../i18n';
-import { useWalletService } from '../../wallet/context';
+import { useOptionalWalletService } from '../../wallet/context';
+import type { PasskeyPromptControl } from '../../wallet/types';
 import { Bubbles } from './Icons';
 
 /**
@@ -8,9 +9,12 @@ import { Bubbles } from './Icons';
  * ceremony runs. Never an imitation of the system dialog. With the mock
  * wallet, tapping it stands in for the passkey.
  */
-export function PasskeyPanel({ autoFocus = true }: { autoFocus?: boolean }) {
+export function PasskeyPanel({ autoFocus = true, control }: { autoFocus?: boolean; control?: PasskeyPromptControl }) {
   const m = useMessages();
-  const { passkeyPrompt } = useWalletService();
+  const service = useOptionalWalletService();
+  // The authorisation page has no wallet service of the app's: it passes its own prompt.
+  const passkeyPrompt = control ?? service?.passkeyPrompt;
+  if (!passkeyPrompt) throw new Error('PasskeyPanel needs a prompt');
   const prompt = useSyncExternalStore(
     (listener) => passkeyPrompt.subscribe(listener),
     () => passkeyPrompt.state(),

@@ -4,6 +4,8 @@
 // - virtual:manatee-wallet: src/wallet/createReal.ts for VITE_WALLET=real,
 //   src/wallet/createMock.ts otherwise. A production build is always real
 //   (vite.config.ts refuses anything else), so the mock is never in it.
+// - virtual:manatee-connect: the same choice for the authorisation page
+//   (src/connect/createReal.ts or createMock.ts).
 // - virtual:manatee-local-network: app/local-network.json, only where a local
 //   network may be used (development builds and tests); null in every other
 //   build, so its addresses never ship.
@@ -14,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 
 const APP = join(dirname(fileURLToPath(import.meta.url)), '..');
 const WALLET = 'virtual:manatee-wallet';
+const CONNECT = 'virtual:manatee-connect';
 const LOCAL = 'virtual:manatee-local-network';
 
 /**
@@ -27,6 +30,13 @@ export function manateePlugins(choice) {
       resolveId(id) {
         if (id !== WALLET) return null;
         return join(APP, 'src', 'wallet', choice.wallet === 'real' ? 'createReal.ts' : 'createMock.ts');
+      },
+    },
+    {
+      name: 'manatee-connect',
+      resolveId(id) {
+        if (id !== CONNECT) return null;
+        return join(APP, 'src', 'connect', choice.wallet === 'real' ? 'createReal.ts' : 'createMock.ts');
       },
     },
     {

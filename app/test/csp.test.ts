@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { contentSecurityPolicy } from '../vite.config';
-import { compare, headerPolicy } from '../scripts/csp-compare.ts';
+import { compare, headerPolicy, openerProblems } from '../scripts/csp-compare.ts';
 import headers from '../public/_headers?raw';
 
 describe('Content-Security-Policy', () => {
@@ -29,6 +29,17 @@ describe('public/_headers', () => {
     expect(headers).toMatch(/publickey-credentials-create=\(self\)/);
     expect(headers).toMatch(/camera=\(self\)/);
     expect(headers).toMatch(/microphone=\(\)/);
+  });
+});
+
+describe('Cross-Origin-Opener-Policy', () => {
+  it('is same-origin everywhere but /connect, which only swaps it for unsafe-none', () => {
+    expect(openerProblems(headers)).toEqual([]);
+    expect(openerProblems(headers.replace('Cross-Origin-Opener-Policy: unsafe-none', 'Cross-Origin-Opener-Policy: same-origin-allow-popups'))).not.toEqual([]);
+    expect(openerProblems(headers.replace('/connect\n', '/connect*\n'))).not.toEqual([]);
+    expect(openerProblems(`${headers}\n/settings\n  ! Cross-Origin-Opener-Policy\n`)).toEqual(['/settings changes Cross-Origin-Opener-Policy']);
+    expect(openerProblems(headers.replace('  Cross-Origin-Opener-Policy: same-origin\n', ''))).toContain('/* lacks Cross-Origin-Opener-Policy: same-origin');
+    expect(openerProblems(headers.replace('Cross-Origin-Opener-Policy: unsafe-none', 'Cross-Origin-Opener-Policy: unsafe-none\n  Access-Control-Allow-Origin: *'))).not.toEqual([]);
   });
 });
 

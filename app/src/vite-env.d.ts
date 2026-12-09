@@ -21,6 +21,13 @@ declare module 'virtual:manatee-wallet' {
   export function createWallet(network: NetworkConfig): { wallet: WalletService; scanner: QrScanner };
 }
 
+/** The authorisation page's wallet, chosen the same way: never the mock in a production build. */
+declare module 'virtual:manatee-connect' {
+  import type { NetworkConfig } from './config/networks';
+  import type { ConnectSetup } from './connect/setup';
+  export function createConnect(network: NetworkConfig, state?: string | null): ConnectSetup;
+}
+
 /** app/local-network.json in development builds and tests; null in every other build. */
 declare module 'virtual:manatee-local-network' {
   const file: unknown;

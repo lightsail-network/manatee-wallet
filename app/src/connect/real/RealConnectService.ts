@@ -1,0 +1,553 @@
+// The authorisation page's wallet on a real network. It reads, it signs what
+// the site asked for, and it sends only that: never another transaction of
+// the fee account (no moving the excess, no finishing a setup), so the
+// sequence number it hands back stays good until the site sends it.
+//
+// Which passkey signs: the digest depends on the passkey's rule, so it is
+// chosen before the passkey is asked. The one this device used last, when it
+// is the requested wallet's and still has a rule; otherwise two steps: any
+// passkey of this site first (to learn which), then that one on the digest.
+
+import {
+  type ChainConfig,
+  type ClassicAccount,
+  type OpenCall,
+  type SitePreimage,
+  type SiteTransaction,
+  type TxRecord,
+  ArchivedEntriesError,
+  SignerMismatchError,
+  checkInvocations,
+  checkSignedSiteTransaction,
+  checkSiteBounds,
+  completeContractCall,
+  completeFeeOnlyCall,
+  forbiddenContracts,
+  inclusionFee,
+  innerInvocations,
+  mlDsaSignature,
+  openCallToSign,
+  passkeyKeyOf,
+  passkeySignature,
+  readClassicAccount,
+  readSitePreimage,
+  readSiteTransaction,
+  readWalletAccount,
+  recordOpenCall,
+  sendRecord,
+  signsAlone,
+  submitRecord,
+} from '@manatee/chain';
+import {
+  type AccountView,
+  type PasskeyPublicKey,
+  type PasskeyRule,
+  type Signer,
+  type SignerSignature,
+  authDigest,
+  authPayload,
+  base64Encode,
+  encodeContractAddress,
+  encodeScVal,
+  parseUserId,
+  decodeContractAddress,
+  deriveFeeSeed,
+  deriveHardeningKeyPair,
+  ed25519KeyPairFromSeed,
+  equalBytes,
+  rulesForCredential,
+  sameRuleForEveryInvocation,
+  secureRandomBytes,
+  wipe,
+} from '@manatee/core';
+import type { NetworkConfig } from '../../config/networks';
+import { fromBase64Url, toBase64Url } from '../../lib/base64url';
+import { NetworkUnavailable } from '../../wallet/errors';
+import { CeremonyPrompt, type CeremonyStart } from '../../wallet/real/CeremonyPrompt';
+import { chainConfigFor, isNetworkFailure } from '../../wallet/real/chainConfig';
+import { type FeeKey, holdFeeKey } from '../../wallet/real/feeKey';
+import type { CeremonyResult, PasskeyAssertion, PasskeyProvider } from '../../wallet/real/passkeys/PasskeyProvider';
+import type { DeviceStore } from '../../wallet/real/storage/DeviceStore';
+import { describeCall, describeInvocation } from '../describe';
+import { stopOf } from '../stops';
+import type { Approval, Chosen, ConnectService, Prepared, Review, Sending, SignInResult, SigningRequest, WalletAddress } from '../service';
+
+/** How long the wallet's authorisation in a site's transaction lasts: about five minutes. */
+const AUTH_LEDGERS = 60;
+/** How often the latest ledger is read again while the page waits, so the authorisation's expiry is counted from the tap. */
+const LEDGER_REFRESH_MS = 20_000;
+/** Seconds per ledger, for "about N minutes". */
+const LEDGER_SECONDS = 5;
+
+interface Wallet {
+  readonly account: string;
+  readonly contractId: Uint8Array;
+  readonly view: AccountView;
+  readonly feeAccount: string;
+  readonly fee: ClassicAccount;
+}
+
+interface Signing {
+  readonly rule: PasskeyRule;
+  readonly credentialId: Uint8Array;
+  /** The passkey's key: needed for an ML-DSA passkey's signature. */
+  passkeyKey: PasskeyPublicKey | null;
+}
+
+type Pending =
+  | {
+      readonly kind: 'transaction';
+      readonly wallet: Wallet;
+      readonly sent: SiteTransaction;
+      readonly open: OpenCall;
+      readonly submit: boolean;
+      latest: number;
+      signing: Signing | null;
+      done: { record: TxRecord; feeKey: FeeKey } | null;
+    }
+  | {
+      readonly kind: 'entry';
+      readonly wallet: Wallet;
+      readonly preimage: SitePreimage;
+      latest: number;
+      signing: Signing | null;
+      done: null;
+    };
+
+export interface RealConnectOptions {
+  network: NetworkConfig;
+  passkeys: PasskeyProvider;
+  store: DeviceStore;
+}
+
+export class RealConnectService implements ConnectService {
+  readonly passkeyPrompt = new CeremonyPrompt();
+  readonly networkPassphrase: string;
+  private readonly cfg: ChainConfig | null;
+  private readonly passkeys: PasskeyProvider;
+  private readonly store: DeviceStore;
+  /** A passkey picked with "Use another passkey", by wallet. */
+  private readonly chosen = new Map<string, Uint8Array>();
+  private pending: Pending | null = null;
+  private refresh: ReturnType<typeof setInterval> | null = null;
+
+  constructor(options: RealConnectOptions) {
+    this.networkPassphrase = options.network.networkPassphrase;
+    this.passkeys = options.passkeys;
+    this.store = options.store;
+    // The endpoint the person chose in the wallet, if any.
+    const rpc = options.store.readNow('rpc');
+    this.cfg = chainConfigFor(options.network, rpc?.mode === 'custom' ? rpc.url : options.network.rpcUrl);
+  }
+
+  lastWallet(): string | null {
+    return this.store.readNow('lastAccount')?.walletAddress ?? null;
+  }
+
+  // ---------- getAddress ----------
+
+  async walletAddress(address: string): Promise<WalletAddress> {
+    const cfg = this.cfg;
+    if (!cfg) return { ok: false, reason: 'not-ready' };
+    const wallet = await reading(() => this.readWallet(cfg, address));
+    return wallet ? { ok: true, address: wallet.account, feeAccount: wallet.feeAccount } : { ok: false, reason: 'not-ready' };
+  }
+
+  signIn(): Promise<SignInResult> {
+    const cfg = this.cfg;
+    if (!cfg) return Promise.resolve({ ok: false, reason: 'not-ready' });
+    const run = this.passkeyPrompt.run('now', (signal) => this.passkeys.get({ challenge: secureRandomBytes(32), credentialIds: [], signal, purpose: 'connect sign-in', start: 'now' }), late);
+    return (async (): Promise<SignInResult> => {
+      const result = await run;
+      if (result === 'cancelled') return { ok: false, reason: 'cancelled' };
+      if (!result.ok) {
+        // No PRF, or WebAuthn refused as unsupported: this browser cannot run the wallet.
+        const unsupported = result.reason === 'prf-unavailable' || (result.reason === 'failed' && result.problem === 'not-supported');
+        return { ok: false, reason: unsupported ? 'unsupported' : 'cancelled' };
+      }
+      const a = result.value;
+      wipe(a.prf);
+      const account = accountOf(a);
+      if (account === null) return { ok: false, reason: 'not-ready' };
+      const wallet = await reading(() => this.readWallet(cfg, account));
+      // Not set up yet, or this passkey's rule is gone (removed on another device).
+      if (!wallet || rulesForCredential(wallet.view, a.credentialId).length === 0) return { ok: false, reason: 'not-ready' };
+      this.chosen.set(account, a.credentialId);
+      this.remember(account, a.credentialId);
+      return { ok: true, address: account, feeAccount: wallet.feeAccount };
+    })();
+  }
+
+  choosePasskey(account: string): Promise<Chosen> {
+    const cfg = this.cfg;
+    if (!cfg) return Promise.resolve({ ok: false, reason: 'cancelled' });
+    const ceremony = this.ceremony('now', secureRandomBytes(32), [], 'connect choose passkey');
+    return (async (): Promise<Chosen> => {
+      const a = await ceremony;
+      if (a === null) return { ok: false, reason: 'cancelled' };
+      wipe(a.prf);
+      const view = this.pending?.wallet.account === account ? this.pending.wallet.view : (await reading(() => this.readWallet(cfg, account)))?.view;
+      if (!view || rulesForCredential(view, a.credentialId).length === 0) return { ok: false, reason: 'other-wallet' };
+      const p = this.pending;
+      if (p && p.wallet.account === account) {
+        const signing = await reading(() => this.signingFor(cfg, p.wallet, a.credentialId));
+        // As before the tap and in two steps: a fee key that does not sign for the fee account cannot pay (txBadAuth).
+        if (p.kind === 'transaction' && !signsAlone(p.wallet.fee, signing.rule.passkey.feePublicKey)) return { ok: false, reason: 'not-ready' };
+        p.signing = signing;
+      }
+      this.chosen.set(account, a.credentialId);
+      return { ok: true };
+    })();
+  }
+
+  // ---------- Preparing ----------
+
+  async prepare(request: SigningRequest): Promise<Prepared> {
+    this.release();
+    const cfg = this.cfg;
+    if (!cfg) return { ok: false, stop: { kind: 'not-ready' } };
+    try {
+      return await this.prepareWith(cfg, request);
+    } catch (error) {
+      if (isNetworkFailure(error) || error instanceof ArchivedEntriesError) throw new NetworkUnavailable();
+      const stop = stopOf(error);
+      if (stop) return { ok: false, stop };
+      throw error;
+    }
+  }
+
+  private async prepareWith(cfg: ChainConfig, request: SigningRequest): Promise<Prepared> {
+    const latest = (await cfg.rpc.getLatestLedger()).sequence;
+    const wallet = await this.readWallet(cfg, request.account);
+    if (!wallet) return { ok: false, stop: { kind: 'not-ready' } };
+    const forbidden = forbiddenContracts(cfg, wallet.account, wallet.view);
+    // The passkey picked here, or the one used last; without a rule on the wallet (removed elsewhere), two steps.
+    const credentialId = this.chosen.get(wallet.account) ?? this.lastCredential(wallet.account);
+    const signing = credentialId && rulesForCredential(wallet.view, credentialId).length > 0 ? await this.signingFor(cfg, wallet, credentialId) : null;
+
+    if (request.kind === 'entry') {
+      const preimage = readSitePreimage(request.preimage, { networkPassphrase: cfg.networkPassphrase, account: wallet.account, latestLedger: latest });
+      checkInvocations(null, [preimage.invocation], forbidden);
+      const review: Review = {
+        kind: 'entry',
+        call: describeInvocation(preimage.invocation, wallet.account),
+        inner: innerInvocations(preimage.invocation).map((i) => describeInvocation(i, wallet.account)),
+        feeOnly: false,
+        fee: null,
+        minutes: Math.max(1, Math.round(((preimage.signatureExpirationLedger - latest) * LEDGER_SECONDS) / 60)),
+        submit: false,
+      };
+      this.pending = { kind: 'entry', wallet, preimage, latest, signing, done: null };
+      return { ok: true, review };
+    }
+
+    const sent = readSiteTransaction(request.xdr, wallet.feeAccount);
+    checkSiteBounds(sent, { seconds: BigInt(Math.floor(Date.now() / 1000)), ledger: latest });
+    // Nothing on the wallet itself is even tried.
+    checkInvocations(sent.call, [], forbidden);
+    const open = await recordOpenCall(cfg, { source: wallet.feeAccount, call: sent.call, account: wallet.account });
+    checkInvocations(null, open.entry ? [open.entry.rootInvocation] : [], forbidden);
+    // Before any passkey: can the fee account pay? The final simulation also runs the verifiers.
+    const fee = open.resourceFee + open.resourceFee / 4n + (await inclusionFee(cfg, { soroban: true, operations: 1 }));
+    if (wallet.fee.spendable < fee) return { ok: false, stop: { kind: 'fee-low' } };
+    // The passkey's fee key must sign for the fee account (an interrupted setup leaves it out).
+    if (signing && !signsAlone(wallet.fee, signing.rule.passkey.feePublicKey)) return { ok: false, stop: { kind: 'not-ready' } };
+    const review: Review = {
+      kind: 'transaction',
+      call: describeCall(sent.call, wallet.account),
+      inner: open.entry ? innerInvocations(open.entry.rootInvocation).map((i) => describeInvocation(i, wallet.account)) : [],
+      feeOnly: open.entry === null,
+      fee,
+      minutes: null,
+      submit: request.kind === 'transaction' && request.submit,
+    };
+    this.pending = { kind: 'transaction', wallet, sent, open, submit: request.submit, latest, signing, done: null };
+    this.keepLedgerFresh(cfg);
+    return { ok: true, review };
+  }
+
+  // ---------- The tap ----------
+
+  approve(): Promise<Approval> {
+    const cfg = this.cfg;
+    const p = this.pending;
+    if (!cfg || !p || p.done) return Promise.resolve({ ok: false, reason: 'cancelled' });
+    const signing = p.signing;
+    if (signing) {
+      // Known passkey: one ceremony, started now, on the digest.
+      const target = this.target(cfg, p, signing);
+      const ceremony = this.ceremony('now', target.challenge, [signing.credentialId], 'connect approve');
+      return (async () => this.finish(cfg, p, signing, target, await ceremony))();
+    }
+    // Two steps: which passkey (now), then the digest for its rule.
+    const first = this.ceremony('now', secureRandomBytes(32), [], 'connect which passkey');
+    return (async (): Promise<Approval> => {
+      const a = await first;
+      if (a === null) return { ok: false, reason: 'cancelled' };
+      if (rulesForCredential(p.wallet.view, a.credentialId).length === 0) {
+        wipe(a.prf);
+        return { ok: false, stop: { kind: 'invalid', code: -3, reason: 'address-mismatch', detail: 'the passkey chosen is not this wallet’s' } };
+      }
+      let s: Signing;
+      try {
+        s = await this.signingFor(cfg, p.wallet, a.credentialId);
+      } catch (error) {
+        wipe(a.prf);
+        if (isNetworkFailure(error)) return { ok: false, reason: 'network' };
+        throw error;
+      }
+      this.chosen.set(p.wallet.account, a.credentialId);
+      p.signing = s;
+      if (p.kind === 'transaction' && !signsAlone(p.wallet.fee, s.rule.passkey.feePublicKey)) {
+        wipe(a.prf);
+        return { ok: false, stop: { kind: 'not-ready' } };
+      }
+      const target = this.target(cfg, p, s);
+      // A call that needs only the fee: this confirmation's PRF output is all it takes.
+      if (target.digest === null) return this.finish(cfg, p, s, target, a);
+      wipe(a.prf);
+      return this.finish(cfg, p, s, target, await this.ceremony('auto', target.challenge, [s.credentialId], 'connect approve'));
+    })();
+  }
+
+  /** What the passkey signs: the digest of the account's entry, or (only the fee) a random challenge. */
+  private target(cfg: ChainConfig, p: Pending, s: Signing) {
+    const ruleId = s.rule.rule.id;
+    if (p.kind === 'entry') {
+      // The account's digest over the payload the preimage gives (spec/formats.md section 10).
+      const contextRuleIds = sameRuleForEveryInvocation(p.preimage.invocation, ruleId);
+      const digest = authDigest({ account: p.wallet.account, contextRuleIds, signaturePayload: p.preimage.signaturePayload });
+      return { challenge: digest, digest, contextRuleIds, unsigned: null };
+    }
+    if (p.open.entry === null) return { challenge: secureRandomBytes(32), digest: null, contextRuleIds: null, unsigned: null };
+    const unsigned = openCallToSign(cfg, p.open, ruleId, p.latest + AUTH_LEDGERS);
+    return { challenge: unsigned.digest, digest: unsigned.digest, contextRuleIds: null, unsigned };
+  }
+
+  private async finish(cfg: ChainConfig, p: Pending, s: Signing, target: ReturnType<RealConnectService['target']>, a: PasskeyAssertion | null): Promise<Approval> {
+    if (a === null) return { ok: false, reason: 'cancelled' };
+    const contractId = p.wallet.contractId;
+    let signatures: SignerSignature[] = [];
+    let feeSeed: Uint8Array | null = null;
+    try {
+      // The PRF output must give this rule's fee key: else it is not the passkey the rule was made with.
+      const seed = deriveFeeSeed(a.prf, contractId);
+      const pair = ed25519KeyPairFromSeed(seed);
+      wipe(pair.secretKey);
+      if (!equalBytes(pair.publicKey, s.rule.passkey.feePublicKey)) {
+        wipe(seed);
+        return { ok: false, reason: 'cancelled' };
+      }
+      if (p.kind === 'transaction' && !p.done) feeSeed = seed;
+      else wipe(seed);
+      if (target.digest !== null) {
+        if (s.rule.kind === 'ml-dsa-passkey' && s.passkeyKey === null) s.passkeyKey = await reading(() => this.keyOf(cfg, s));
+        signatures = signaturesFor(cfg, s, a, contractId, target.digest);
+      }
+    } catch (error) {
+      if (feeSeed) wipe(feeSeed);
+      if (error instanceof SignerMismatchError) return { ok: false, reason: 'cancelled' };
+      if (error instanceof NetworkUnavailable) return { ok: false, reason: 'network' };
+      throw error;
+    } finally {
+      wipe(a.prf);
+    }
+
+    if (p.kind === 'entry') {
+      if (!target.contextRuleIds) throw new Error('nothing prepared to sign');
+      // What goes into the entry's credentials.signature: the account's AuthPayload.
+      const signature = authPayload(target.contextRuleIds, signatures);
+      this.remember(p.wallet.account, s.credentialId);
+      return { ok: true, signed: { kind: 'entry', signedAuthEntry: base64Encode(encodeScVal(signature)), signerAddress: p.wallet.account } };
+    }
+
+    if (!feeSeed) throw new Error('no fee key');
+    const feeKey = await holdFeeKey(feeSeed);
+    const feePayer = feeKey.payer(p.wallet.feeAccount);
+    const bounds = { ...(p.sent.timeBounds ? { timeBounds: p.sent.timeBounds } : {}), ...(p.sent.ledgerBounds ? { ledgerBounds: p.sent.ledgerBounds } : {}) };
+    let record: TxRecord;
+    try {
+      const prepared = target.unsigned
+        ? await completeContractCall(cfg, target.unsigned, signatures, { feePayer, label: 'site-call', ...bounds })
+        : await completeFeeOnlyCall(cfg, p.open, { feePayer, label: 'site-call', validForLedgers: AUTH_LEDGERS, ...bounds });
+      record = prepared.record;
+      checkSignedSiteTransaction(record, p.sent, p.wallet.feeAccount, p.wallet.account);
+    } catch (error) {
+      feeKey.forget();
+      if (isNetworkFailure(error) || error instanceof ArchivedEntriesError) return { ok: false, reason: 'network' };
+      const stop = stopOf(error);
+      if (stop) return { ok: false, stop };
+      // A signed transaction that does not match what was asked: a wallet bug; nothing goes out.
+      return { ok: false, stop: { kind: 'invalid', code: -1, reason: 'internal-error', detail: error instanceof Error ? error.message : String(error) } };
+    }
+    this.stopRefresh();
+    this.remember(p.wallet.account, s.credentialId);
+    if (p.submit) p.done = { record, feeKey };
+    else feeKey.forget();
+    return { ok: true, signed: { kind: 'transaction', signedTxXdr: record.envelope, txHash: record.hash, signerAddress: p.wallet.account } };
+  }
+
+  private async keyOf(cfg: ChainConfig, s: Signing): Promise<PasskeyPublicKey | null> {
+    const key = await passkeyKeyOf(cfg, [s.rule]);
+    return key.state === 'ok' ? key.publicKey : null;
+  }
+
+  async send(signed: (data: { signedTxXdr: string; txHash: string }) => void): Promise<Sending> {
+    const cfg = this.cfg;
+    const p = this.pending;
+    if (!cfg || !p || p.kind !== 'transaction' || !p.done) throw new Error('nothing signed to send');
+    const { feeKey } = p.done;
+    let latest = p.done.record;
+    // Every envelope handed over, by hash: the outcome may be an earlier one's.
+    const envelopes = new Map<string, string>();
+    const handOver = (r: TxRecord) => {
+      latest = r;
+      envelopes.set(r.hash, r.envelope);
+      signed({ signedTxXdr: r.envelope, txHash: r.hash });
+    };
+    const unknown = (): Sending => ({ status: 'unknown', signedTxXdr: latest.envelope, txHash: latest.hash });
+    handOver(latest);
+    const feePayer = feeKey.payer(p.wallet.feeAccount);
+    try {
+      const out = await sendRecord(cfg, latest, { feePayer, onRecord: handOver });
+      if (out.status === 'refused') return { status: 'refused', codes: out.codes };
+      if (out.status === 'no-answer') return unknown();
+      // Accepted: the outcome, from the wallet's own submit-and-track (up to 60 s from here). It
+      // looks the envelope up first, and only rebuilds one whose authorisation cannot apply twice.
+      const { outcome, record } = await submitRecord(cfg, out.record, { feePayer, onRecord: handOver });
+      latest = record;
+      switch (outcome.status) {
+        case 'confirmed':
+          return { status: 'success', signedTxXdr: envelopes.get(outcome.hash) ?? record.envelope, txHash: outcome.hash };
+        case 'failed':
+          // Refused on a later send, after the network had taken an envelope: that one may still land.
+          if (outcome.ledger === null) return unknown();
+          return { status: 'failed', signedTxXdr: envelopes.get(outcome.hash) ?? record.envelope, txHash: outcome.hash, codes: outcome.codes, events: outcome.events };
+        case 'expired':
+          return { status: 'expired' };
+        case 'no-answer':
+          return unknown();
+      }
+    } catch (error) {
+      if (!isNetworkFailure(error)) throw error;
+      return unknown();
+    } finally {
+      feeKey.forget();
+      p.done = null;
+    }
+  }
+
+  release(): void {
+    this.stopRefresh();
+    const p = this.pending;
+    if (p?.kind === 'transaction' && p.done) p.done.feeKey.forget();
+    this.pending = null;
+  }
+
+  // ---------- Helpers ----------
+
+  /** The wallet, its rules and its fee account; null when it is not there or not set up. */
+  private async readWallet(cfg: ChainConfig, account: string): Promise<Wallet | null> {
+    let contractId: Uint8Array;
+    try {
+      contractId = decodeContractAddress(account);
+    } catch {
+      return null;
+    }
+    const read = await readWalletAccount(cfg, account);
+    if (read.state === 'missing') return null;
+    const feeAccount = read.value.view.feeAccount?.address;
+    if (!feeAccount) return null;
+    const fee = await readClassicAccount(cfg, feeAccount);
+    if (fee.state !== 'live') return null;
+    return { account, contractId, view: read.value.view, feeAccount, fee: fee.value };
+  }
+
+  /** The rule a passkey signs with: its plain one while a protection switch is half done. Null: not on this wallet. */
+  private async signingFor(cfg: ChainConfig, wallet: Wallet, credentialId: Uint8Array): Promise<Signing> {
+    const rules = rulesForCredential(wallet.view, credentialId);
+    const rule = rules.find((r) => r.kind === 'p256') ?? rules[0];
+    if (!rule) throw new Error('the passkey has no rule on this wallet');
+    const key = rule.kind === 'ml-dsa-passkey' ? await passkeyKeyOf(cfg, [rule]) : null;
+    return { rule, credentialId, passkeyKey: key?.state === 'ok' ? key.publicKey : null };
+  }
+
+  /** The passkey this device used last for `account`. */
+  private lastCredential(account: string): Uint8Array | null {
+    const last = this.store.readNow('lastAccount');
+    if (!last || last.walletAddress !== account) return null;
+    return fromBase64Url(last.credentialId) ?? null;
+  }
+
+  private remember(account: string, credentialId: Uint8Array): void {
+    void this.store.write('lastAccount', { walletAddress: account, credentialId: toBase64Url(credentialId), usedAt: Date.now() }).catch(() => undefined);
+  }
+
+  private ceremony(how: CeremonyStart, challenge: Uint8Array, credentialIds: readonly Uint8Array[], purpose: string): Promise<PasskeyAssertion | null> {
+    const run = this.passkeyPrompt.run(how, (signal) => this.passkeys.get({ challenge, credentialIds, signal, purpose, start: how }), late);
+    return run.then((result) => (result === 'cancelled' || !result.ok ? null : result.value));
+  }
+
+  private keepLedgerFresh(cfg: ChainConfig): void {
+    this.stopRefresh();
+    this.refresh = setInterval(() => {
+      void cfg.rpc.getLatestLedger().then(
+        (l) => {
+          if (this.pending && l.sequence > this.pending.latest) this.pending.latest = l.sequence;
+        },
+        () => undefined,
+      );
+    }, LEDGER_REFRESH_MS);
+  }
+
+  private stopRefresh(): void {
+    if (this.refresh !== null) clearInterval(this.refresh);
+    this.refresh = null;
+  }
+}
+
+/** A ceremony that ended after it was given up: its PRF output goes. */
+function late(result: CeremonyResult<PasskeyAssertion>): void {
+  if (result.ok) wipe(result.value.prf);
+}
+
+/** The wallet a passkey belongs to, from its user.id. */
+function accountOf(a: PasskeyAssertion): string | null {
+  if (!a.userHandle) return null;
+  try {
+    return encodeContractAddress(parseUserId(a.userHandle).contractId);
+  } catch {
+    return null;
+  }
+}
+
+/** The passkey's signature, and with a hardened rule the ML-DSA key's from the same PRF output. */
+function signaturesFor(cfg: ChainConfig, s: Signing, a: PasskeyAssertion, contractId: Uint8Array, digest: Uint8Array): SignerSignature[] {
+  const external = s.rule.rule.signers.filter((x): x is Extract<Signer, { type: 'External' }> => x.type === 'External');
+  const verifier = s.rule.kind === 'ml-dsa-passkey' ? cfg.contracts.mlDsaPasskeyVerifier : cfg.contracts.p256Verifier;
+  const passkey = external.find((x) => x.verifier === verifier);
+  if (!passkey) throw new SignerMismatchError('a passkey rule without a passkey signer');
+  if (s.rule.kind === 'ml-dsa-passkey' && !s.passkeyKey) throw new SignerMismatchError('the passkey’s key is not available');
+  const out: SignerSignature[] = [passkeySignature(passkey, a, s.rule.kind === 'ml-dsa-passkey' ? (s.passkeyKey ?? undefined) : undefined)];
+  if (s.rule.kind === 'p256-hardened') {
+    const hardening = external.find((x) => x.verifier === cfg.contracts.mlDsaVerifier);
+    if (!hardening) throw new SignerMismatchError('a hardened rule without its ML-DSA signer');
+    const pair = deriveHardeningKeyPair(a.prf, contractId);
+    try {
+      out.push(mlDsaSignature(hardening, pair, digest));
+    } finally {
+      wipe(pair.secretKey);
+    }
+  }
+  return out;
+}
+
+/** Runs a read; a network failure becomes NetworkUnavailable. */
+async function reading<T>(work: () => Promise<T>): Promise<T> {
+  try {
+    return await work();
+  } catch (error) {
+    if (isNetworkFailure(error)) throw new NetworkUnavailable();
+    throw error;
+  }
+}

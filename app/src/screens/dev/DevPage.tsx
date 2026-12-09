@@ -3,10 +3,13 @@ import { useNavigate, useSearchParams } from 'react-router';
 import { useWalletService, useWalletState } from '../../wallet/context';
 import { MockWalletService } from '../../wallet/mock/MockWalletService';
 import { useSendFlow } from '../wallet/sendFlow';
-import { DEV_GROUPS, devEntryId, findDevEntry, type DevEntry } from './entries';
+import { DEV_GROUPS, devEntryId, findDevEntry, isOwnDocument, type DevEntry } from './entries';
 import { PATHS } from '../../app/paths';
 import { LOCALES, useI18n, type Locale } from '../../i18n';
 import './dev.css';
+
+/** A full page load to another document is under way. */
+let leaving = false;
 
 /**
  * Development only (not in production builds): jump to any screen and
@@ -36,6 +39,12 @@ export default function DevPage() {
   const mock = service;
 
   async function go(entry: DevEntry) {
+    if (isOwnDocument(entry.path)) {
+      // Once: StrictMode runs the effect twice, and a second load would abort the first.
+      if (!leaving) window.location.assign(entry.path);
+      leaving = true;
+      return;
+    }
     mock.setSpeed(entry.speed ?? (fast ? 0.1 : 1));
     mock.reset(entry.setup);
     mock.passkeyPrompt.autoConfirm(entry.autoConfirm ?? 0);

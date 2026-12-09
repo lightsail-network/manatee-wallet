@@ -4,6 +4,9 @@
 # carry; scripts/check-headers.mjs fails the build when they disagree.
 # Passkeys (WebAuthn) for this origin only; the camera for QR scanning.
 # HSTS covers subdomains: the wallet's host has none; no preload yet.
+# /connect, the authorisation page a site opens as a popup, is a document of
+# its own: only it drops same-origin opener isolation, so the site that
+# opened it can hear its answer. It never shows the wallet's own screens.
 
 /*
   Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src https:; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
@@ -21,3 +24,7 @@
 /icon-*
   ! Cache-Control
   Cache-Control: public, max-age=86400
+
+/connect
+  ! Cross-Origin-Opener-Policy
+  Cross-Origin-Opener-Policy: unsafe-none

@@ -43,3 +43,39 @@ export function compare(header: string | null, meta: string | null): string[] {
   for (const [name, value] of m) if (!h.has(name)) problems.push(`${name}: only in the meta tag ("${value}")`);
   return problems;
 }
+
+/** The header lines of each path block of a _headers file, as written ("Name: value", or "! Name"). */
+export function headerBlocks(headersText: string): Map<string, string[]> {
+  const blocks = new Map<string, string[]>();
+  let current: string[] | null = null;
+  for (const line of headersText.split('\n')) {
+    if (line.trim() === '' || line.trimStart().startsWith('#')) continue;
+    if (!line.startsWith(' ')) {
+      current = [];
+      blocks.set(line.trim(), current);
+    } else {
+      current?.push(line.trim());
+    }
+  }
+  return blocks;
+}
+
+/**
+ * Problems with who may keep a window it opened: every page is
+ * Cross-Origin-Opener-Policy same-origin, except the authorisation page
+ * (/connect), which drops it for unsafe-none and changes nothing else.
+ */
+export function openerProblems(headersText: string): string[] {
+  const blocks = headerBlocks(headersText);
+  const problems: string[] = [];
+  if (!(blocks.get('/*') ?? []).includes('Cross-Origin-Opener-Policy: same-origin')) problems.push('/* lacks Cross-Origin-Opener-Policy: same-origin');
+  const connect = blocks.get('/connect') ?? [];
+  if (connect.join('\n') !== '! Cross-Origin-Opener-Policy\nCross-Origin-Opener-Policy: unsafe-none') {
+    problems.push('/connect must only replace Cross-Origin-Opener-Policy with unsafe-none');
+  }
+  for (const [path, lines] of blocks) {
+    if (path === '/*' || path === '/connect') continue;
+    if (lines.some((l) => /cross-origin-opener-policy/i.test(l))) problems.push(`${path} changes Cross-Origin-Opener-Policy`);
+  }
+  return problems;
+}

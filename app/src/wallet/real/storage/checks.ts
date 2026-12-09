@@ -58,6 +58,9 @@ const bounds = {
   firstLedger: (v: unknown): v is number | undefined => v === undefined || (typeof v === 'number' && Number.isInteger(v)),
   maxFee: (v: unknown): v is string | undefined => v === undefined || digits(v),
   supersedes: (v: unknown): v is readonly string[] | undefined => v === undefined || arrayOf(hex(32))(v),
+  // Kept from a transaction a site asked for; the wallet's own records have none.
+  timeBounds: (v: unknown): v is { minTime: string; maxTime: string } | undefined => v === undefined || shape<{ minTime: string; maxTime: string }>({ minTime: digits, maxTime: digits })(v),
+  minLedger: (v: unknown): v is number | undefined => v === undefined || (typeof v === 'number' && Number.isInteger(v)),
 };
 const txRecord = shape<TxRecord>({ ...txRecordFields, ...restored, ...bounds } as { [K in keyof TxRecord]-?: Check<TxRecord[K]> });
 

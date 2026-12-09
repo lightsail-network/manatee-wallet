@@ -10,6 +10,11 @@ export function useWalletService(): WalletService {
   return service;
 }
 
+/** The wallet service when there is one: pages outside the app (the authorisation page) have none. */
+export function useOptionalWalletService(): WalletService | null {
+  return useContext(ServiceContext);
+}
+
 /** What the router needs to know: who is signed in, and any creation under way. */
 export interface WalletState {
   ready: boolean;

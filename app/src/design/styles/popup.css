@@ -1,0 +1,116 @@
+/* The authorisation page a site opens (/connect): a page group of its own
+   (.ui-popup) on top of the wallet group's styles.
+
+   The window is the app's cross-section in miniature:
+     shore  the wallet's name, as on every wallet page
+     water  the request: who asks, what the call is
+     bed    the decision. Keys live on the seagrass bed everywhere else in
+            the app, so the passkey button sits there too.
+   Sand marks what comes from outside the wallet: the asking site's pill.
+
+   The window is 420 x 720 (the size a site opens); on a phone the page fills the tab. */
+
+
+:where(.ui-popup) .app { overflow: clip; }
+:where(.ui-popup) .shore { min-height: 0; padding: 14px 22px 36px; align-items: center; }
+:where(.ui-popup) .sea { display: flex; flex-direction: column; padding: 2px 22px 112px; }
+:where(.ui-popup) .bed { flex: none; position: sticky; bottom: 0; z-index: 5; padding: 18px 22px 18px; }
+:where(.ui-popup) .bed.bare { padding: 0; min-height: 26px; }
+
+/* ---------- Who asks ----------
+   The origin exactly as the browser reports it, on sand. The registrable
+   domain is heavy; scheme and subdomain are lighter, so a lookalike shows. */
+:where(.ui-popup) .asker { display: flex; align-items: center; gap: 4px 10px; flex-wrap: wrap; font-size: 14px; color: var(--ink-soft); }
+:where(.ui-popup) .site { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; padding: 6px 14px 6px 10px; border-radius: 999px; background: var(--sand); color: var(--ink); font-size: 15px; line-height: 1.35; }
+:where(.ui-popup) .site svg { flex: none; width: 16px; height: 16px; color: var(--ink-soft); }
+:where(.ui-popup) .site .host { min-width: 0; overflow-wrap: anywhere; }
+:where(.ui-popup) .site .host span { font-weight: 500; color: var(--ink-soft); }
+:where(.ui-popup) .site .host b { font-weight: 800; }
+:where(.ui-popup) .title { margin-top: 12px; }
+
+/* ---------- The call, as it is ----------
+   One card, one pattern all the way down: a small label, and under it the
+   value, from the same left edge. Function and contract first, then the
+   arguments as a numbered list (the number in the margin, because order is
+   what identifies an argument). Every address looks the same, the wallet's
+   own included: whole, in the app's cells, five groups to a row; the wallet's
+   own carries a tag beside its label. Numbers are shown as they are. */
+:where(.ui-popup) .callcard { margin-top: 14px; padding: 4px 18px; border-radius: 24px; background: rgba(255,255,255,.5); }
+:where(.ui-popup) .part { padding: 13px 0 15px; }
+:where(.ui-popup) .part + .part { border-top: 1.5px dashed rgba(15,76,92,.22); }
+:where(.ui-popup) .part > h2, :where(.ui-popup) .ty { font-size: 13px; font-weight: 500; line-height: 1.6; color: var(--ink-soft); }
+:where(.ui-popup) .fn { font-size: 22px; font-weight: 800; line-height: 1.25; overflow-wrap: anywhere; }
+:where(.ui-popup) .callcard .addr { margin-top: 2px; padding: 0; border-radius: 0; background: none; font-size: 15px; font-weight: 500; line-height: 1.55; }
+:where(.ui-popup) .callcard .addr .cells { max-width: calc(20 * var(--cell) + 4 * .5em + 1px); }
+:where(.ui-popup) .args { list-style: none; padding: 0; margin: 8px 0 0; counter-reset: arg; display: grid; gap: 14px; }
+:where(.ui-popup) .args li { counter-increment: arg; position: relative; padding-left: 26px; }
+:where(.ui-popup) .args li::before { content: counter(arg); position: absolute; left: 0; top: 0; font-size: 13px; font-weight: 700; line-height: 1.6; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+/* A list or a map: the same list one step in, behind a line. A list's values
+   are numbered; a map's carry their key where the number would be. */
+:where(.ui-popup) .args.nest { margin: 6px 0 2px; padding-left: 12px; border-left: 2px solid rgba(15,76,92,.16); gap: 10px; }
+:where(.ui-popup) .args.nest > li { padding-left: 22px; }
+:where(.ui-popup) .args.keyed > li { padding-left: 0; }
+:where(.ui-popup) .args.keyed > li::before { content: none; }
+:where(.ui-popup) .mapkey { display: inline; margin-right: 8px; font-weight: 700; color: var(--ink); overflow-wrap: anywhere; }
+:where(.ui-popup) .ty .tag { margin-left: 6px; padding: 0 9px; font-size: 12px; line-height: 1.55; vertical-align: 1px; }
+:where(.ui-popup) .num { font-size: 17px; font-weight: 700; line-height: 1.4; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+:where(.ui-popup) .hex { margin-top: 2px; font-size: 14px; font-weight: 500; line-height: 1.6; }
+:where(.ui-popup) .hex code { display: block; letter-spacing: 0; }
+:where(.ui-popup) .hex .cells { --cell: .62em; display: grid; grid-template-columns: repeat(4, calc(8 * var(--cell))); column-gap: .7em; justify-content: start; }
+:where(.ui-popup) .hex .group { display: block; white-space: nowrap; }
+:where(.ui-popup) .hex .group > span { display: inline-block; width: var(--cell); text-align: center; }
+:where(.ui-popup) .hex .gap { grid-column: 1 / -1; color: var(--ink-soft); line-height: 1.1; }
+
+/* The fee is the wallet's own line, under the card and in line with it. */
+:where(.ui-popup) .fee { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-top: 14px; padding: 0 18px; font-size: 15px; }
+:where(.ui-popup) .fee span { color: var(--ink-soft); }
+:where(.ui-popup) .fee b { font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* A call the first one may make with the wallet's approval. */
+:where(.ui-popup) .inner { margin-top: 16px; }
+:where(.ui-popup) .inner > h2 { font-size: 15px; font-weight: 700; }
+:where(.ui-popup) .inner .callcard { margin-top: 8px; }
+
+/* The call in one line, where the card would be too much. */
+:where(.ui-popup) .callline { display: flex; align-items: baseline; gap: 4px 8px; flex-wrap: wrap; margin-top: 10px; font-size: 17px; }
+:where(.ui-popup) .callline code { font-weight: 700; letter-spacing: 0; overflow-wrap: anywhere; }
+:where(.ui-popup) .callline span { color: var(--ink-soft); }
+
+:where(.ui-popup) .notice { margin-top: 14px; }
+:where(.ui-popup) .facts { margin-top: 14px; padding: 0 18px; font-size: 15px; }
+:where(.ui-popup) .callcard.slim { padding: 4px 18px; }
+:where(.ui-popup) .fact { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 10px 0 11px; font-size: 15px; }
+:where(.ui-popup) .fact span { color: var(--ink-soft); }
+
+/* ---------- The decision, on the bed ---------- */
+:where(.ui-popup) .decide .btn .key { display: inline-block; width: 20px; height: 20px; margin: -3px 8px 0 0; vertical-align: middle; }
+:where(.ui-popup) .decide .link { display: block; width: max-content; margin: 10px auto 0; color: var(--on-bed); }
+:where(.ui-popup) .decide .waiting { margin-top: 0; }
+
+/* ---------- Connect ---------- */
+:where(.ui-popup) .greet { display: block; width: 216px; margin: 18px -6px 4px auto; }
+:where(.ui-popup) .another { align-self: flex-start; margin-top: 10px; }
+:where(.ui-popup) .sea > .hint { margin-top: 12px; }
+
+/* ---------- Results and stops ---------- */
+:where(.ui-popup) .result { padding-top: 14px; }
+:where(.ui-popup) .result .title { margin-top: 18px; font-size: 32px; line-height: 1.15; }
+:where(.ui-popup) .result .what { margin-top: 8px; font-size: 17px; overflow-wrap: anywhere; }
+:where(.ui-popup) .result .lead { margin-top: 10px; }
+:where(.ui-popup) .result .reason { margin-top: 8px; font-size: 13px; color: var(--ink-soft); }
+:where(.ui-popup) .result .reason code { letter-spacing: 0; }
+:where(.ui-popup) .result .back { margin-top: 18px; gap: 10px; font-size: 15px; color: var(--ink-soft); }
+
+/* A long call scrolls behind the bed. It fades into the water before it
+   reaches the grass, so nothing shows between the blades. */
+:where(.ui-popup) .bed.decide::after { content: ""; position: absolute; left: 0; right: 0; top: -104px; height: 104px; z-index: 0; pointer-events: none; background: linear-gradient(rgba(147,214,205,0), var(--water) 44px); }
+:where(.ui-popup) .bed .grass-edge { z-index: 1; }
+
+/* A further way out under the decision, after a passkey was not given. */
+:where(.ui-popup) .decide .link + .link { margin-top: 2px; }
+:where(.ui-popup) .sea > .network-problem { margin-top: 18px; }
+
+/* A wide window or tab: the same column, centred. */
+@media (min-width: 900px) {
+  :where(.ui-popup) .app { max-width: 560px; }
+}

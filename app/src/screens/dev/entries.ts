@@ -4,6 +4,7 @@
 import { xlm } from '../../lib/amount';
 import type { MockSetup } from '../../wallet/mock/MockWalletService';
 import { PATHS } from '../../app/paths';
+import { CONNECT_STATES } from '../../connect/mock/scenarios';
 
 export interface DevEntry {
   label: string;
@@ -15,6 +16,11 @@ export interface DevEntry {
   send?: { to: string; amount: string; memoId?: string; asset?: string };
   /** Overrides the speed of the mock's waits: 0 lands on a result at once, 3 holds a progress step. */
   speed?: number;
+}
+
+/** The authorisation page is a document of its own: its states open with a full page load. */
+export function isOwnDocument(path: string): boolean {
+  return path.startsWith('/connect');
 }
 
 export interface DevScreen {
@@ -318,6 +324,10 @@ export const DEV_GROUPS: { title: string; screens: DevScreen[] }[] = [
         ],
       },
     ],
+  },
+  {
+    title: 'Authorization popup (/connect)',
+    screens: [{ name: 'Authorization popup', states: CONNECT_STATES.map((s) => ({ label: s.label, setup: {}, path: `/connect?state=${s.id}` })) }],
   },
 ];
 

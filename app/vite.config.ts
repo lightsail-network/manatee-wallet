@@ -86,6 +86,8 @@ function config(release: boolean, wallet: string | undefined, extraHosts: string
     oxc: { jsx: { runtime: 'automatic' } },
     build: {
       target: 'es2022',
+      // Two documents: the wallet, and the authorisation page a site opens (/connect), which never routes into the wallet.
+      rolldownOptions: { input: { main: 'index.html', connect: 'connect.html' } },
       // No inline data: URLs for scripts or fonts; everything is a file.
       assetsInlineLimit: 0,
       modulePreload: { polyfill: false },
