@@ -96,6 +96,12 @@ export interface CreationKeys {
   readonly ephemeralSecretKey: Uint8Array;
   /** The first passkey: public key, fee key (for this address) and credential id. */
   readonly passkey: PasskeyPublicKeys;
+  /**
+   * A P-256 passkey's hardening key (from its PRF output): rule 0 is then the
+   * two-signer rule, post-quantum from the start, and the passkey's check
+   * carries both signatures. Refused with an ML-DSA passkey.
+   */
+  readonly hardeningPublicKey?: Uint8Array;
   readonly recovery: {
     readonly publicKey: Uint8Array;
     readonly backupFeeSignerPublicKey: Uint8Array;
@@ -179,6 +185,7 @@ export async function planWalletCreation(
       feeAccountPublicKey: keys.passkey.feePublicKey,
     },
     lookupSecretKey: keys.recovery.lookupSecretKey,
+    ...(keys.hardeningPublicKey === undefined ? {} : { hardeningPublicKey: keys.hardeningPublicKey }),
   });
   const deployment = walletDeployment({
     networkPassphrase: cfg.networkPassphrase,

@@ -10,7 +10,9 @@ import {
   encodeContractAddress,
   encodeScVal,
   expectStruct,
+  mlDsaKeyPairFromSeed,
   mlDsaPublicKeyHash,
+  type Op,
   passkeySigner,
   scvBytes,
 } from '@manatee/core';
@@ -92,6 +94,26 @@ describe('signing with an ML-DSA passkey', () => {
     expect(passkeyRuleCheck([rule({})], walletContracts(cfg), keys)).toEqual({ state: 'ok', ruleId: 4 });
     expect(passkeyRuleCheck([rule({ validUntil: 9 })], walletContracts(cfg), keys)).toEqual({ state: 'different', ruleId: 4, reason: 'expiry' });
     expect(passkeyRuleCheck([], walletContracts(cfg), keys)).toEqual({ state: 'missing' });
+  });
+
+  it('checks an added P-256 rule hardened as computed: both signers, in order', () => {
+    const contracts = walletContracts(cfg);
+    const p = new SoftAuthenticator({ secretKey: new Uint8Array(32).fill(3), credentialId: new Uint8Array(4).fill(1) });
+    const p256 = { publicKey: p.key, feePublicKey: new Uint8Array(32).fill(2), credentialId: p.credentialId };
+    const hardening = mlDsaKeyPairFromSeed(new Uint8Array(32).fill(11)).publicKey;
+    const other = mlDsaKeyPairFromSeed(new Uint8Array(32).fill(12)).publicKey;
+    const ruleOf = (ops: Op[]): ContextRule => {
+      const add = ops.find((o) => o.op === 'AddRule');
+      if (add?.op !== 'AddRule') throw new Error('unreachable');
+      return { id: 5, contextType: add.contextType, name: add.name, signers: add.signers, signerIds: [0, 1], policies: [], policyIds: [], validUntil: null };
+    };
+    const hardened = ruleOf(addPasskeyOps({ contracts, name: 'laptop', passkey: p256, hardeningPublicKey: hardening }));
+    const plain = ruleOf(addPasskeyOps({ contracts, name: 'laptop', passkey: p256 }));
+    expect(passkeyRuleCheck([hardened], contracts, p256, hardening)).toEqual({ state: 'ok', ruleId: 5 });
+    expect(passkeyRuleCheck([plain], contracts, p256, hardening)).toEqual({ state: 'different', ruleId: 5, reason: 'signers' });
+    expect(passkeyRuleCheck([hardened], contracts, p256)).toEqual({ state: 'different', ruleId: 5, reason: 'signers' });
+    expect(passkeyRuleCheck([hardened], contracts, p256, other)).toEqual({ state: 'different', ruleId: 5, reason: 'signers' });
+    expect(passkeyRuleCheck([{ ...hardened, signers: [...hardened.signers].reverse() }], contracts, p256, hardening)).toEqual({ state: 'different', ruleId: 5, reason: 'signers' });
   });
 });
 

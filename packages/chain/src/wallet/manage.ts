@@ -19,7 +19,9 @@ import {
   type WalletContracts,
   equalBytes,
   mlDsaPublicKeyHash,
+  hardeningSigner,
   passkeySigner,
+  type Signer,
   recoverySigner,
   type Op,
   type PasskeyPublicKeys,
@@ -215,19 +217,24 @@ export type PasskeyRuleCheck =
 
 /**
  * After adding a passkey: its rule is `Default`, without expiry or policy,
- * with exactly one signer, the one the wallet computed (verifier and
- * `key_data` byte for byte). On rules already read; the registry is not read.
+ * with exactly the signers the wallet computed (verifier and `key_data` byte
+ * for byte): the passkey's alone, or with `hardeningPublicKey` the passkey's
+ * then the hardening key's. On rules already read; the registry is not read.
  */
-export function passkeyRuleCheck(rules: readonly ContextRule[], contracts: WalletContracts, passkey: PasskeyPublicKeys): PasskeyRuleCheck {
+export function passkeyRuleCheck(rules: readonly ContextRule[], contracts: WalletContracts, passkey: PasskeyPublicKeys, hardeningPublicKey?: Uint8Array): PasskeyRuleCheck {
   const want = passkeySigner(contracts, passkey);
   if (want.type !== 'External') throw new Error('unreachable');
-  const exact = rules.find((r) => r.signers.some((x) => x.type === 'External' && x.verifier === want.verifier && equalBytes(x.keyData, want.keyData)));
+  const same = (x: Signer, y: Signer) => x.type === 'External' && y.type === 'External' && x.verifier === y.verifier && equalBytes(x.keyData, y.keyData);
+  const wanted = hardeningPublicKey === undefined ? [want] : [want, hardeningSigner(contracts, hardeningPublicKey)];
+  // With several rules for the passkey (a protection switch half done), the one of the expected shape.
+  const candidates = rules.filter((r) => r.signers.some((x) => same(x, want)));
+  const exact = candidates.find((r) => r.signers.length === wanted.length) ?? candidates[0];
   if (exact === undefined) return { state: 'missing' };
   const different = (reason: 'context' | 'expiry' | 'policies' | 'signers'): PasskeyRuleCheck => ({ state: 'different', ruleId: exact.id, reason });
   if (exact.contextType.type !== 'Default') return different('context');
   if (exact.validUntil !== null) return different('expiry');
   if (exact.policies.length > 0) return different('policies');
-  if (exact.signers.length !== 1) return different('signers');
+  if (exact.signers.length !== wanted.length || !wanted.every((w, i) => same(exact.signers[i] as Signer, w))) return different('signers');
   return { state: 'ok', ruleId: exact.id };
 }
 
@@ -235,10 +242,13 @@ export function passkeyRuleCheck(rules: readonly ContextRule[], contracts: Walle
  * `passkeyRuleCheck` on the account as it is now, and for an ML-DSA passkey
  * the registry entry read back: it must hold exactly this key.
  */
-export async function checkPasskeyRule(cfg: ChainConfig, params: { readonly account: string; readonly passkey: PasskeyPublicKeys }): Promise<PasskeyRuleCheck> {
+export async function checkPasskeyRule(
+  cfg: ChainConfig,
+  params: { readonly account: string; readonly passkey: PasskeyPublicKeys; readonly hardeningPublicKey?: Uint8Array },
+): Promise<PasskeyRuleCheck> {
   const wallet = await readWalletAccount(cfg, params.account);
   if (wallet.state === 'missing') return { state: 'missing' };
-  const check = passkeyRuleCheck(wallet.value.rules, walletContracts(cfg), params.passkey);
+  const check = passkeyRuleCheck(wallet.value.rules, walletContracts(cfg), params.passkey, params.hardeningPublicKey);
   const key = params.passkey.publicKey;
   if (check.state !== 'ok' || key.algorithm === 'P-256') return check;
   try {
