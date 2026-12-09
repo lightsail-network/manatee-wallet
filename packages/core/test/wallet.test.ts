@@ -352,6 +352,18 @@ describe('standard batches', () => {
     ).toBe(true);
   });
 
+  it('creates a wallet whose rule 0 is hardened, given the hardening key', () => {
+    const ops = createWalletOps({ contracts, account, passkey: passkeyKeys, recovery: recoveryKeys, lookupSecretKey: lookupSeed, hardeningPublicKey: hardening.publicKey });
+    expect(ops.map((o) => o.op)).toEqual(['AddRule', 'AddRule', 'Call']);
+    const [p, r] = ops;
+    if (p!.op !== 'AddRule' || r!.op !== 'AddRule') throw new Error();
+    expect(p!.signers).toEqual([passkeySigner(contracts, passkeyKeys), hardeningSigner(contracts, hardening.publicKey)]);
+    expect([p!.name, classifyRule(rule(0, [...p!.signers]), verifiers).kind]).toEqual(['manatee#01', 'p256-hardened']);
+    expect(classifyRule(rule(1, [...r!.signers]), verifiers).kind).toBe('recovery');
+    // The same as protection's two-signer rule.
+    expect(p).toEqual(protectionOnStep1Ops({ contracts, name: 'manatee#01', passkey: passkeyKeys, hardeningPublicKey: hardening.publicKey })[0]);
+  });
+
   it('builds the other batches', () => {
     expect(removeRuleOps(3)).toEqual([{ op: 'RemoveRule', ruleId: 3 }]);
     expect(renameRuleOps(0, 'phone')).toEqual([{ op: 'RenameRule', ruleId: 0, name: 'phone' }]);

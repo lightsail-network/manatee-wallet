@@ -240,6 +240,16 @@ describe('batches with an ML-DSA passkey', () => {
     expect(() => addPasskeyOps({ contracts, name: 'x', passkey, hardeningPublicKey: fill(2592, 1) })).toThrow(/hardening/);
     expect(() => protectionOnStep1Ops({ contracts, name: 'x', passkey, hardeningPublicKey: fill(2592, 1) })).toThrow(/hardening/);
     expect(() => protectionOffStep1Ops({ contracts, name: 'x', passkey })).toThrow(/hardening/);
+    expect(() =>
+      createWalletOps({
+        contracts,
+        account: encodeContractAddress(fill(32, 8)),
+        passkey,
+        recovery: { publicKey: fill(2592, 1), backupFeeSignerPublicKey: fill(32, 2), feeAccountPublicKey: passkey.feePublicKey },
+        lookupSecretKey: fill(32, 3),
+        hardeningPublicKey: fill(2592, 1),
+      }),
+    ).toThrow(/hardening/);
   });
 });
 

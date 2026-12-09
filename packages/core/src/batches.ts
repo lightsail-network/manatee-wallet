@@ -170,7 +170,9 @@ export function registerRecoveryOp(params: {
 /**
  * A new wallet (constructor): rule 0 the passkey, rule 1 the recovery code,
  * then the index registration. An ML-DSA passkey's key registration comes
- * first (it adds no rule, so the ids stay 0 and 1).
+ * first (it adds no rule, so the ids stay 0 and 1). With `hardeningPublicKey`
+ * (P-256 passkeys only), rule 0 is the two-signer rule: post-quantum
+ * protection from the start.
  */
 export function createWalletOps(params: {
   readonly contracts: WalletContracts;
@@ -179,12 +181,18 @@ export function createWalletOps(params: {
   readonly recovery: RecoveryPublicKeys;
   readonly lookupSecretKey: Uint8Array;
   readonly passkeyName?: string;
+  readonly hardeningPublicKey?: Uint8Array;
 }): Op[] {
   return [
     ...withRegistration(
       params.contracts,
       params.passkey,
-      addPasskeyRuleOp({ contracts: params.contracts, name: params.passkeyName ?? DEFAULT_RULE_NAMES.firstPasskey, passkey: params.passkey }),
+      addPasskeyRuleOp({
+        contracts: params.contracts,
+        name: params.passkeyName ?? DEFAULT_RULE_NAMES.firstPasskey,
+        passkey: params.passkey,
+        ...(params.hardeningPublicKey === undefined ? {} : { hardeningPublicKey: params.hardeningPublicKey }),
+      }),
     ),
     addRecoveryRuleOp({ contracts: params.contracts, recovery: params.recovery }),
     registerRecoveryOp(params),
