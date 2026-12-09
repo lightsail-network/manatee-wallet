@@ -1,19 +1,66 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { compare, headerPolicy } from '../check-headers.mjs';
-import { CSP } from '../build.mjs';
+import { checkPage, compare, headerPolicy, headersFor, servedPath } from '../check-headers.mjs';
+import { CSP, page } from '../build.mjs';
+import { COPY } from '../src/copy.mjs';
+import { DEVELOPERS_CSP, developersPage, TESTNET_RPC } from '../developers.mjs';
 
 const headers = readFileSync(new URL('../src/_headers', import.meta.url), 'utf8');
 
 test('src/_headers carries the pages’ policy plus frame-ancestors', () => {
   assert.deepEqual(compare(headerPolicy(headers), CSP), []);
+  assert.deepEqual(compare(headerPolicy(headers, '/'), CSP), []);
+  assert.deepEqual(compare(headerPolicy(headers, '/zh/'), CSP), []);
+  assert.deepEqual(compare(headerPolicy(headers, '/developers'), DEVELOPERS_CSP), []);
 });
 
 test('a difference in any directive is caught', () => {
   assert.notDeepEqual(compare(headerPolicy(headers), CSP.replace("connect-src 'none'", 'connect-src https:')), []);
   assert.notDeepEqual(compare(headerPolicy(headers).replace("; frame-ancestors 'none'", ''), CSP), []);
   assert.notDeepEqual(compare(headerPolicy(headers), `${CSP}; worker-src 'self'`), []);
+  assert.notDeepEqual(compare(headerPolicy(headers, '/developers'), CSP), []);
+});
+
+test('the landing pages stay as strict as they were: no connections, COOP same-origin', () => {
+  for (const [path, html] of [['/', page(COPY.en)], ['/zh/', page(COPY.zh)]]) {
+    assert.deepEqual(checkPage(headers, path, html), []);
+    const { headers: sent } = headersFor(headers, path);
+    assert.equal(sent.get('cross-origin-opener-policy'), 'same-origin');
+    assert.match(sent.get('content-security-policy'), /connect-src 'none'/);
+    assert.match(sent.get('permissions-policy'), /clipboard-write=\(\)/);
+  }
+});
+
+test('/developers: its own policy, connecting to the testnet RPC only; a COOP that lets the wallet window answer', () => {
+  assert.deepEqual(checkPage(headers, '/developers', developersPage()), []);
+  const { headers: sent, problems } = headersFor(headers, '/developers');
+  assert.deepEqual(problems, []);
+  assert.equal(sent.get('cross-origin-opener-policy'), 'same-origin-allow-popups');
+  assert.match(sent.get('content-security-policy'), new RegExp(`connect-src ${TESTNET_RPC.replace(/\./g, '\\.')};`));
+  assert.match(sent.get('content-security-policy'), /script-src 'self';/);
+  assert.match(sent.get('content-security-policy'), /frame-ancestors 'none'/);
+  assert.match(sent.get('permissions-policy'), /publickey-credentials-get=\(\)/);
+  assert.match(sent.get('permissions-policy'), /clipboard-write=\(self\)/);
+  // The headers that are not replaced still come from /*.
+  assert.equal(sent.get('x-content-type-options'), 'nosniff');
+  assert.equal(sent.get('referrer-policy'), 'no-referrer');
+});
+
+test('the checks catch a page that would cut the wallet off, or a landing page that connects', () => {
+  const loose = headers.replace('Cross-Origin-Opener-Policy: same-origin-allow-popups', 'Cross-Origin-Opener-Policy: same-origin');
+  assert.notDeepEqual(checkPage(loose, '/developers', developersPage()), []);
+  const undropped = headers.replace('  ! Cross-Origin-Opener-Policy\n', '');
+  assert.match(checkPage(undropped, '/developers', developersPage()).join('\n'), /set twice/);
+  const connecting = headers.replace("connect-src 'none'", 'connect-src https:');
+  assert.notDeepEqual(checkPage(connecting, '/', page(COPY.en).replace("connect-src 'none'", 'connect-src https:')), []);
+});
+
+test('built files map to the paths they are served at', () => {
+  assert.equal(servedPath('index.html'), '/');
+  assert.equal(servedPath('zh/index.html'), '/zh/');
+  assert.equal(servedPath('developers.html'), '/developers');
+  assert.equal(servedPath('404.html'), '/404');
 });
 
 test('the site turns passkeys off', () => {

@@ -1,9 +1,14 @@
-# Cloudflare Workers static-asset headers for manateewallet.com (the landing page).
-# The Content-Security-Policy is the page's meta tag plus frame-ancestors,
+# Cloudflare Workers static-asset headers for manateewallet.com.
+# Each page's Content-Security-Policy is its meta tag plus frame-ancestors,
 # which only a header can carry; check-headers.mjs keeps them in step.
 # This site never uses passkeys: Permissions-Policy turns WebAuthn off.
 # HSTS without includeSubDomains or preload until every subdomain is known
 # to stay on HTTPS.
+#
+# /developers replaces three headers ("!" drops the one set for /*): its
+# policy allows its own script and the testnet RPC; it opens the wallet in a
+# window that must be able to answer it, which COOP same-origin would cut
+# off; and its Copy button writes to the clipboard.
 
 /*
   Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
@@ -13,6 +18,14 @@
   Cross-Origin-Opener-Policy: same-origin
   Permissions-Policy: publickey-credentials-get=(), publickey-credentials-create=(), camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), hid=(), bluetooth=(), midi=(), display-capture=(), accelerometer=(), gyroscope=(), magnetometer=(), browsing-topics=(), clipboard-read=(), clipboard-write=(), fullscreen=()
   Cache-Control: public, max-age=300
+
+/developers
+  ! Content-Security-Policy
+  ! Cross-Origin-Opener-Policy
+  ! Permissions-Policy
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src https://soroban-testnet.stellar.org; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  Cross-Origin-Opener-Policy: same-origin-allow-popups
+  Permissions-Policy: publickey-credentials-get=(), publickey-credentials-create=(), camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), hid=(), bluetooth=(), midi=(), display-capture=(), accelerometer=(), gyroscope=(), magnetometer=(), browsing-topics=(), clipboard-read=(), clipboard-write=(self), fullscreen=()
 
 /fonts/*
   ! Cache-Control

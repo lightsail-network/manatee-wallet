@@ -1,21 +1,29 @@
 // Builds manateewallet.com into dist/: plain HTML and CSS, English at / and
-// Chinese at /zh/, a 404 page, and the files Cloudflare Pages reads. No
-// dependencies: `node build.mjs`. Run `node check-headers.mjs` after it (the
-// "build" script does both).
+// Chinese at /zh/, a 404 page, the developers page at /developers (see
+// developers.mjs: the only page with a bundled script), and the files
+// Cloudflare reads. `npm ci`, then `node build.mjs`; run `node
+// check-headers.mjs` after it (the "build" script does both).
+//
+// MANATEE_WALLET_URL=http://localhost:<port> builds the developers page
+// against a wallet running on this machine, for working on the wallet;
+// MANATEE_WALLET_URL=https://<host> against one reached through a tunnel,
+// for trying it on a phone.
 
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { COPY, LINKS } from './src/copy.mjs';
+import { bundleDevelopers, developersPage, PATH as DEVELOPERS } from './developers.mjs';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const SRC = join(ROOT, 'src');
 const DIST = join(ROOT, 'dist');
 
 /**
- * The page's Content-Security-Policy. The same policy is in src/_headers as
- * a header, with frame-ancestors added there (a meta tag cannot carry it);
- * check-headers.mjs fails the build when the two disagree.
+ * The landing page's Content-Security-Policy. The same policy is in
+ * src/_headers as a header, with frame-ancestors added there (a meta tag
+ * cannot carry it); check-headers.mjs fails the build when the two disagree.
+ * /developers has its own (DEVELOPERS_CSP in developers.mjs).
  */
 export const CSP = [
   "default-src 'self'",
@@ -98,6 +106,7 @@ function head(t, { title, description, path, noindex = false, languageRedirect =
 function topBar(t) {
   return `<nav class="wrap top" aria-label="${esc(t.nav)}">
     <a class="brand" href="${t.path}"><img class="brand-icon" src="/icons/icon-small.svg" width="32" height="32" alt="">${esc(t.brand)}</a>
+    <span class="top-links"><a href="${DEVELOPERS}">${esc(t.developers)}</a></span>
   </nav>`;
 }
 
@@ -303,11 +312,30 @@ ${['/', '/zh/']
   </url>`,
   )
   .join('\n')}
+  <url>
+    <loc>${LINKS.site}${DEVELOPERS}</loc>
+  </url>
 </urlset>
 `;
 }
 
-function build() {
+/**
+ * The wallet the developers page talks to: testnet, or MANATEE_WALLET_URL, a
+ * development wallet on this machine (http://localhost) or behind a tunnel
+ * (https). An origin only, and only ever from the build's environment.
+ */
+export function developmentWallet(value) {
+  if (!value) return null;
+  const url = new URL(value);
+  const local = url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname);
+  if ((!local && url.protocol !== 'https:') || url.pathname !== '/' || url.search || url.hash || url.username || url.password) {
+    throw new Error(`MANATEE_WALLET_URL must be http://localhost:<port>, http://127.0.0.1:<port> or https://<host>, not ${value}`);
+  }
+  return url.origin;
+}
+
+async function build() {
+  const walletUrl = developmentWallet(process.env.MANATEE_WALLET_URL);
   rmSync(DIST, { recursive: true, force: true });
   mkdirSync(join(DIST, 'zh'), { recursive: true });
   writeFileSync(join(DIST, 'index.html'), page(COPY.en));
@@ -315,10 +343,13 @@ function build() {
   writeFileSync(join(DIST, '404.html'), notFound());
   writeFileSync(join(DIST, 'lost.js'), lostScript());
   writeFileSync(join(DIST, 'sitemap.xml'), sitemap());
+  writeFileSync(join(DIST, 'developers.html'), developersPage(walletUrl ? { walletOrigin: walletUrl } : {}));
+  await bundleDevelopers({ outfile: join(DIST, 'developers.js'), walletUrl });
   for (const dir of ['css', 'fonts', 'icons', 'og']) cpSync(join(SRC, dir), join(DIST, dir), { recursive: true });
   cpSync(join(SRC, 'icons', 'favicon.ico'), join(DIST, 'favicon.ico'));
   for (const file of ['demo.js', 'lang.js', 'robots.txt', '_headers', '_redirects']) cpSync(join(SRC, file), join(DIST, file));
   console.log(`built ${readFileSync(join(DIST, 'index.html')).length} + ${readFileSync(join(DIST, 'zh', 'index.html')).length} bytes of HTML into dist/`);
+  console.log(`built ${DEVELOPERS}: ${readFileSync(join(DIST, 'developers.js')).length} bytes of script${walletUrl ? `, for the wallet at ${walletUrl}` : ''}`);
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) build();
+if (process.argv[1] === fileURLToPath(import.meta.url)) await build();

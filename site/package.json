@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "description": "manateewallet.com: the landing page",
+  "description": "manateewallet.com: the landing page and the developers page",
   "license": "MIT",
   "scripts": {
     "build": "node build.mjs && node check-headers.mjs",
@@ -11,5 +11,9 @@
     "test": "node --test 'test/*.test.mjs'",
     "og": "node scripts/make-og.mjs",
     "promo": "node scripts/make-promo.mjs"
+  },
+  "devDependencies": {
+    "@stellar/stellar-sdk": "17.4.0",
+    "esbuild": "0.28.2"
   }
 }

@@ -22,7 +22,7 @@ test('a browser whose first language is Chinese goes to /zh/; others stay', () =
   assert.equal(sent(undefined, 'en-GB'), null);
 });
 
-test('only the English page loads it, in <head>; both keep the hreflang alternates and no header links', () => {
+test('only the English page loads it, in <head>; both keep the hreflang alternates and no language link in the header', () => {
   const en = page(COPY.en);
   const zh = page(COPY.zh);
   assert.match(en.split('</head>')[0], /<script src="\/lang\.js"><\/script>/);
@@ -32,7 +32,8 @@ test('only the English page loads it, in <head>; both keep the hreflang alternat
     assert.match(html, /hreflang="en" href="https:\/\/manateewallet\.com\/"/);
     assert.match(html, /hreflang="zh-CN" href="https:\/\/manateewallet\.com\/zh\/"/);
     const nav = /<nav class="wrap top"[\s\S]*?<\/nav>/.exec(html)?.[0] ?? '';
-    assert.equal((nav.match(/<a /g) ?? []).length, 1, 'the header has the brand link only');
+    const links = [...nav.matchAll(/<a [^>]*href="([^"]*)"/g)].map((m) => m[1]);
+    assert.deepEqual(links, [html === en ? '/' : '/zh/', '/developers'], 'the header has the brand and the developers page, and no link to the other language');
   }
 });
 
