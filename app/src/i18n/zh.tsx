@@ -392,6 +392,7 @@ export const zh: Messages = {
     network: 'RPC 服务器',
     language: '语言',
     foot: (link: Link) => <>源代码和恢复工具在 {link('GitHub')} 上。</>,
+    build: (link: Link, commit: string) => <>构建版本 {link(commit)}</>,
     renameTitle: (name: string) => `给 ${name} 改名`,
     nameLabel: '名称',
     saveName: '保存名称',

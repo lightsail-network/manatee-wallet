@@ -398,6 +398,7 @@ export const en = {
     network: 'RPC server',
     language: 'Language',
     foot: (link: Link) => <>Source code and the recovery tool are on {link('GitHub')}.</>,
+    build: (link: Link, commit: string) => <>Build {link(commit)}</>,
     renameTitle: (name: string) => `Rename ${name}`,
     nameLabel: 'Name',
     saveName: 'Save name',

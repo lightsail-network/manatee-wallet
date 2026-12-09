@@ -8,6 +8,7 @@ import type { AccountRule, Balances, CustomRule, NetworkSettings, PasskeyInfo, P
 import { isNetworkUnavailable } from '../../wallet/errors';
 import { useOnce } from '../../app/useOnce';
 import { GITHUB_URL, PATHS } from '../../app/paths';
+import { buildCommit } from '../../app/build';
 import { usePage } from '../../app/usePage';
 import { useDevState } from '../../app/devState';
 import { algorithmLabel, LevelTag, levelLabel, overallProtection, passkeysOf } from './levels';
@@ -22,6 +23,9 @@ type OpenSheet =
   | { kind: 'self'; passkey: PasskeyInfo }
   | { kind: 'language' }
   | null;
+
+/** The commit this build was made from, for the footnote; null in local and development builds. */
+const build = buildCommit();
 
 export function Settings() {
   const { messages: m } = useI18n();
@@ -220,7 +224,15 @@ export function Settings() {
               </button>
             </section>
 
-            <p className="foot">{m.settings.foot((label) => <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer">{label}</a>)}</p>
+            <p className="foot">
+              {m.settings.foot((label) => <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer">{label}</a>)}
+              {build && (
+                <>
+                  <br />
+                  {m.settings.build((label) => <a href={build.url} target="_blank" rel="noopener noreferrer">{label}</a>, build.short)}
+                </>
+              )}
+            </p>
           </div>
         </div>
         )}

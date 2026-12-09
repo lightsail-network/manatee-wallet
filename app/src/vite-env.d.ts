@@ -5,6 +5,8 @@ interface ImportMetaEnv {
   readonly VITE_NETWORK?: string;
   /** mock (default) or real. See src/wallet/index.ts. */
   readonly VITE_WALLET?: string;
+  /** The git commit a Cloudflare build is made from (scripts/build-for-cloudflare.sh). */
+  readonly VITE_BUILD_COMMIT?: string;
 }
 
 interface ImportMeta {
