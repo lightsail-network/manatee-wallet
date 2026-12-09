@@ -1,0 +1,46 @@
+{
+  "name": "@lightsail-network/manatee-wallet-sdk",
+  "version": "0.1.0",
+  "description": "Connect a website to Manatee Wallet, a Stellar passkey wallet: the SEP-43 methods over a popup window",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "keywords": [
+    "stellar",
+    "soroban",
+    "wallet",
+    "sep-43",
+    "passkey"
+  ],
+  "homepage": "https://manateewallet.com/developers",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lightsail-network/manatee-wallet.git",
+    "directory": "packages/sdk"
+  },
+  "bugs": "https://github.com/lightsail-network/manatee-wallet/issues",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.test.json",
+    "release": "npm run typecheck && npm test && npm run build && npm publish"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.5",
+    "typescript": "7.0.2",
+    "vitest": "5.1.1"
+  }
+}
