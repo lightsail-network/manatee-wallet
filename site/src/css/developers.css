@@ -9,7 +9,6 @@
 
 :root { --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; }
 
-.dev .top-links { display: flex; gap: 22px; font-size: 15px; font-weight: 500; }
 .dev .hero { padding-bottom: 68px; }
 .dev .hero-title { max-width: 12em; }
 

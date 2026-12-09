@@ -34,7 +34,6 @@ export const DEVELOPERS_CSP = [
 ].join('; ');
 
 const LINKS_HERE = {
-  npm: `https://www.npmjs.com/package/${PACKAGE}`,
   // The SDK's README, as npm shows it.
   docs: `https://www.npmjs.com/package/${PACKAGE}`,
   protocol: `${LINKS.github}/blob/main/packages/sdk/docs/protocol.md`,
@@ -161,7 +160,6 @@ export function developersPage({ walletOrigin = TESTNET_WALLET } = {}) {
 <header class="beach">
   <nav class="wrap top" aria-label="Site">
     <a class="brand" href="/"><img class="brand-icon" src="/icons/icon-small.svg" width="32" height="32" alt="">Manatee Wallet</a>
-    <span class="top-links"><a href="${LINKS.github}">GitHub</a><a href="${LINKS_HERE.npm}">npm</a></span>
   </nav>
 
   <div class="wrap hero">
