@@ -37,7 +37,7 @@ test('only the English page loads it, in <head>; both keep the hreflang alternat
 });
 
 test('the supported list names tested setups only', () => {
-  assert.deepEqual(COPY.en.supported, ['iPhone, Mac: Safari or Chrome, with iCloud Keychain or 1Password', 'Android: Chrome, with Google Password Manager', 'Windows: Chrome, with Google Password Manager']);
-  assert.deepEqual(COPY.zh.supported, ['iPhone、Mac：Safari 或 Chrome + iCloud 钥匙串或 1Password', '安卓：Chrome + Google 密码管理器', 'Windows：Chrome + Google 密码管理器']);
+  assert.deepEqual(COPY.en.supported, ['iPhone, Mac: Safari or Chrome, with iCloud Keychain or 1Password', 'Android: Chrome, with Google Password Manager', 'Windows, Linux: Chrome, with Google Password Manager', 'Security key: YubiKey 5 series, with Chrome or Firefox, on all of the above']);
+  assert.deepEqual(COPY.zh.supported, ['iPhone、Mac：Safari 或 Chrome + iCloud 钥匙串或 1Password', '安卓：Chrome + Google 密码管理器', 'Windows、Linux：Chrome + Google 密码管理器', '安全密钥：YubiKey 5 系列，配 Chrome 或 Firefox，以上平台都可以']);
   for (const html of [page(COPY.en), page(COPY.zh)]) assert.doesNotMatch(html, /Windows Hello/);
 });

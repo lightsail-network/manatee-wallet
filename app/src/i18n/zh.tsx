@@ -41,7 +41,7 @@ export const zh: Messages = {
     nameTooLong: '名称太长，最多 6 个汉字或 20 个字母。',
     nameEmpty: '请输入名称。',
     supportedHeading: '以下组合已验证可用',
-    supported: ['iPhone、Mac：Safari 或 Chrome + iCloud 钥匙串或 1Password', '安卓：Chrome + Google 密码管理器', 'Windows：Chrome + Google 密码管理器'],
+    supported: ['iPhone、Mac：Safari 或 Chrome + iCloud 钥匙串或 1Password', '安卓：Chrome + Google 密码管理器', 'Windows、Linux：Chrome + Google 密码管理器', '安全密钥：YubiKey 5 系列，配 Chrome 或 Firefox，以上平台都可以'],
     copyLink: '复制海牛钱包链接',
     passkeyType: '类型',
     mlDsaNote: '目前只有少数密码管理器支持，比如电脑上的 1Password。',

@@ -43,7 +43,7 @@ export const COPY = {
       ['Send a few XLM to activate', 'The wallet shows the address and the amount.'],
     ],
     // By where the passkey is saved, not by browser; only what has been tested to work.
-    supported: ['iPhone, Mac: Safari or Chrome, with iCloud Keychain or 1Password', 'Android: Chrome, with Google Password Manager', 'Windows: Chrome, with Google Password Manager'],
+    supported: ['iPhone, Mac: Safari or Chrome, with iCloud Keychain or 1Password', 'Android: Chrome, with Google Password Manager', 'Windows, Linux: Chrome, with Google Password Manager', 'Security key: YubiKey 5 series, with Chrome or Firefox, on all of the above'],
     startNote: 'Not sure yet? The testnet wallet uses test XLM with no value.',
     keysTitle: 'A passkey on each device',
     keysLead: 'Any one of them opens the wallet, so losing a device does not lock you out. Only your passkeys and your recovery code can move your XLM; Manatee cannot.',
@@ -109,7 +109,7 @@ export const COPY = {
       ['抄下恢复码', '24 个单词，由你保管。'],
       ['转入少量 XLM 激活', '钱包会显示地址和金额。'],
     ],
-    supported: ['iPhone、Mac：Safari 或 Chrome + iCloud 钥匙串或 1Password', '安卓：Chrome + Google 密码管理器', 'Windows：Chrome + Google 密码管理器'],
+    supported: ['iPhone、Mac：Safari 或 Chrome + iCloud 钥匙串或 1Password', '安卓：Chrome + Google 密码管理器', 'Windows、Linux：Chrome + Google 密码管理器', '安全密钥：YubiKey 5 系列，配 Chrome 或 Firefox，以上平台都可以'],
     startNote: '还没想好？测试网钱包用的是没有价值的测试 XLM。',
     keysTitle: '每台设备一个通行密钥',
     keysLead: '任何一个都能打开钱包，丢了一台设备也不会被锁在门外。只有你的通行密钥和恢复码能转走你的 XLM，海牛钱包也不能。',

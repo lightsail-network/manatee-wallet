@@ -44,7 +44,7 @@ export const en = {
     nameEmpty: 'Enter a name.',
     supportedHeading: 'Tested and working',
     // Device: browser, with where the passkey is saved. Only what has been tested to work.
-    supported: ['iPhone, Mac: Safari or Chrome, with iCloud Keychain or 1Password', 'Android: Chrome, with Google Password Manager', 'Windows: Chrome, with Google Password Manager'],
+    supported: ['iPhone, Mac: Safari or Chrome, with iCloud Keychain or 1Password', 'Android: Chrome, with Google Password Manager', 'Windows, Linux: Chrome, with Google Password Manager', 'Security key: YubiKey 5 series, with Chrome or Firefox, on all of the above'],
     copyLink: 'Copy link to Manatee Wallet',
     passkeyType: 'Type',
     mlDsaNote: 'Few password managers support it yet, such as 1Password on a computer.',

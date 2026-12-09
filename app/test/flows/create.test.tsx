@@ -5,7 +5,7 @@ import { xlm } from '../../src/lib/amount';
 import { FIRST_RECOVERY_CODE, NEW_RECOVERY_CODE } from '../../src/wallet/mock/fixtures';
 import { click, heading, renderApp, tapPasskey, type } from '../renderApp';
 
-const TESTED = ['iPhone, Mac: Safari or Chrome, with iCloud Keychain or 1Password', 'Android: Chrome, with Google Password Manager', 'Windows: Chrome, with Google Password Manager'];
+const TESTED = ['iPhone, Mac: Safari or Chrome, with iCloud Keychain or 1Password', 'Android: Chrome, with Google Password Manager', 'Windows, Linux: Chrome, with Google Password Manager', 'Security key: YubiKey 5 series, with Chrome or Firefox, on all of the above'];
 
 describe('creating a wallet', () => {
   it('shows real BIP-39 recovery codes', () => {
