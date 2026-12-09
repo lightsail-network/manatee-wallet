@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import { decodeContractAddress, makePairingCode, parsePairingCode } from '@manatee/core';
 import { WALLET_ADDRESS } from '../../src/wallet/mock/fixtures';
+import { MockWalletService, type MockSetup } from '../../src/wallet/mock/MockWalletService';
+import { TESTNET } from '../../src/config/networks';
 import { click, heading, history, renderApp, tapPasskey, type } from '../renderApp';
 
 const SIGNED_IN = { signedIn: true } as const;
@@ -74,7 +76,8 @@ describe('adding another device', () => {
   });
 
   it('joins a wallet from the new device', async () => {
-    renderApp('/join');
+    // A password manager that picks P-256 from the list: a request that fits in a QR code.
+    const { service } = renderApp('/join', { flags: { mlDsaRefused: true } });
     await heading('Add this device to your wallet');
     type('Paste the pairing code', 'CBQHWL3K5YTDNVQX2MRPEJ4AG7ZSUOFCFRJUNOUYWQSOC4K4PN4L7K2M');
     await click('Continue');
@@ -82,11 +85,14 @@ describe('adding another device', () => {
     await click('Scan instead');
     await click('Point the camera at the pairing code');
     await heading('Create a passkey on this device');
+    // No choice of type: ML-DSA first, the password manager picks.
+    expect(screen.queryByRole('radio')).toBeNull();
     await click('Create passkey');
     // Two ceremonies: create the passkey, then sign the add request with it.
     await tapPasskey();
     await tapPasskey();
     await heading('Scan this with your other device');
+    expect(service.newPasskeyRequests).toEqual(['ML-DSA-87']);
     await heading('This device is added');
     expect(screen.getByText('manatee#03')).toBeTruthy();
     await click('Open my wallet');
@@ -96,11 +102,15 @@ describe('adding another device', () => {
 
 describe('joining with a passkey that cannot be used', () => {
   it('says where it was saved is the problem, and does not speak of making a wallet', async () => {
-    renderApp('/join', { flags: { newPasskeyUnsupportedOnce: true } });
+    renderApp('/join', { flags: { prfAfterCreate: false } });
     await heading('Add this device to your wallet');
     await click('Point the camera at the pairing code');
     await heading('Create a passkey on this device');
     await click('Create passkey');
+    await tapPasskey();
+    // ML-DSA first made nothing usable: P-256 is offered first, then the problem is said.
+    await screen.findByText('No post-quantum passkey was created.');
+    await click('Use P-256 instead');
     await tapPasskey();
     await heading('This passkey cannot be used');
     expect(
@@ -116,8 +126,7 @@ describe('joining with an ML-DSA passkey', () => {
     await heading('Add this device to your wallet');
     await click('Point the camera at the pairing code');
     await heading('Create a passkey on this device');
-    fireEvent.click(screen.getByRole('radio', { name: /ML-DSA-87/ }));
-    // The other device takes its time: the request stays on screen.
+    // The password manager makes ML-DSA-87 from the list. The other device takes its time: the request stays on screen.
     service.setSpeed(1000);
     await click('Create passkey');
     await tapPasskey();
@@ -141,9 +150,8 @@ describe('adding a passkey on this device', () => {
     await heading('Add a passkey');
     await click(/On this device/);
     await heading('Add a passkey on this device');
-    // Mainnet has the ML-DSA passkey contracts: the type can be chosen, P-256 first.
-    expect((screen.getByRole('radio', { name: 'P-256' }) as HTMLInputElement).checked).toBe(true);
-    expect(screen.getByRole('radio', { name: /ML-DSA-87/ })).toBeTruthy();
+    // No choice of type: ML-DSA first, the password manager picks.
+    expect(screen.queryByRole('radio')).toBeNull();
     type('Name', 'a name that is far too long');
     await click('Create passkey');
     expect((await screen.findByRole('alert')).textContent).toBe('That name is too long: 20 plain letters or digits at most, fewer with accents or emoji.');
@@ -159,60 +167,105 @@ describe('adding a passkey on this device', () => {
   });
 });
 
-describe('choosing the type of a new passkey', () => {
+describe('the type of a new passkey', () => {
   const ON_TESTNET = ['en', undefined, 'testnet'] as const;
 
-  async function nameForm() {
-    renderApp('/settings/add-passkey', SIGNED_IN, ...ON_TESTNET);
+  async function nameForm(setup: MockSetup = SIGNED_IN, existing?: MockWalletService) {
+    const view = renderApp('/settings/add-passkey', setup, 'en', existing, 'testnet');
     await heading('Add a passkey');
     await click(/On this device/);
     await heading('Add a passkey on this device');
+    return view;
   }
 
-  it('preselects P-256 and shows the ML-DSA-87 caution without a tap', async () => {
-    await nameForm();
-    expect(screen.getByRole('group', { name: 'Type' })).toBeTruthy();
-    expect((screen.getByRole('radio', { name: 'P-256' }) as HTMLInputElement).checked).toBe(true);
-    const mlDsa = screen.getByRole('radio', { name: /ML-DSA-87/ });
-    expect(mlDsa.getAttribute('aria-describedby')).toBe('ml-dsa-note');
-    expect(screen.getByText('Few password managers support it yet, such as 1Password on a computer.')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Use P-256 instead' })).toBeNull();
-  });
-
-  it('adds an ML-DSA-87 passkey when chosen', async () => {
-    await nameForm();
-    fireEvent.click(screen.getByRole('radio', { name: /ML-DSA-87/ }));
-    type('Name', 'pq key');
-    await click('Create passkey');
+  async function addNamed(name: string): Promise<HTMLElement> {
     await tapPasskey();
-    await heading('Confirm adding pq key');
+    await heading(`Confirm adding ${name}`);
     await click('Confirm with passkey');
     await tapPasskey();
-    await heading('pq key added');
+    await heading(`${name} added`);
     await click('Back to settings', 'link');
     await heading('Settings');
-    const card = (await screen.findByText('pq key')).closest('.card') as HTMLElement;
+    return (await screen.findByText(name)).closest('.card') as HTMLElement;
+  }
+
+  it('asks with ML-DSA first, with no choice to make', async () => {
+    const { service } = await nameForm();
+    expect(screen.queryByRole('group', { name: 'Type' })).toBeNull();
+    expect(screen.queryByRole('radio')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Use P-256 instead' })).toBeNull();
+    type('Name', 'pq key');
+    await click('Create passkey');
+    const card = await addNamed('pq key');
+    expect(service.newPasskeyRequests).toEqual(['ML-DSA-87']);
     expect(within(card).getByText('ML-DSA-87')).toBeTruthy();
   });
 
-  it('offers P-256 after an ML-DSA-87 attempt that made nothing, and makes a P-256 passkey straight away', async () => {
-    await nameForm();
-    fireEvent.click(screen.getByRole('radio', { name: /ML-DSA-87/ }));
+  it('adds a P-256 passkey picked from the list with post-quantum protection on', async () => {
+    await nameForm({ ...SIGNED_IN, flags: { mlDsaRefused: true } });
+    expect(screen.queryByText('No post-quantum passkey was created.')).toBeNull();
+    type('Name', 'laptop key');
+    await click('Create passkey');
+    const card = await addNamed('laptop key');
+    expect(within(card).getByText('P-256 + ML-DSA-87')).toBeTruthy();
+    expect(within(card).getByRole('switch', { name: 'Post-quantum protection for laptop key' }).getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('offers P-256 after an attempt that made nothing, and makes a hardened P-256 passkey straight away', async () => {
+    const { service } = await nameForm();
     type('Name', 'laptop key');
     await click('Create passkey');
     await heading('Create the new passkey');
     await click('Cancel');
     await heading('Add a passkey on this device');
+    expect(screen.getByText('No post-quantum passkey was created.')).toBeTruthy();
+    // Nothing more is asked for without a tap.
+    expect(service.newPasskeyRequests).toEqual(['ML-DSA-87']);
+    await click('Use P-256 instead');
+    const card = await addNamed('laptop key');
+    expect(service.newPasskeyRequests).toEqual(['ML-DSA-87', 'P-256']);
+    expect(within(card).getByText('P-256 + ML-DSA-87')).toBeTruthy();
+  });
+
+  it('tries ML-DSA first again after an attempt that made nothing', async () => {
+    const { service } = await nameForm();
+    type('Name', 'pq key');
+    await click('Create passkey');
+    await heading('Create the new passkey');
+    await click('Cancel');
+    await screen.findByText('No post-quantum passkey was created.');
+    await click('Try again');
+    const card = await addNamed('pq key');
+    expect(service.newPasskeyRequests).toEqual(['ML-DSA-87', 'ML-DSA-87']);
+    expect(within(card).getByText('ML-DSA-87')).toBeTruthy();
+  });
+
+  it('asks for P-256 alone on a network without ML-DSA passkeys, and adds it hardened', async () => {
+    const service = new MockWalletService({ speed: 0, setup: SIGNED_IN, network: { ...TESTNET, contracts: { ...TESTNET.contracts, mlDsaPasskeyVerifier: null, keyRegistry: null } } });
+    await nameForm(SIGNED_IN, service);
+    type('Name', 'laptop key');
+    await click('Create passkey');
+    const card = await addNamed('laptop key');
+    expect(service.newPasskeyRequests).toEqual(['P-256']);
+    expect(within(card).getByText('P-256 + ML-DSA-87')).toBeTruthy();
+  });
+
+  it('offers P-256 when joining after an attempt that made nothing, and makes a request for a QR code', async () => {
+    const { service } = renderApp('/join', {}, ...ON_TESTNET);
+    await heading('Add this device to your wallet');
+    await click('Point the camera at the pairing code');
+    await heading('Create a passkey on this device');
+    await click('Create passkey');
+    // The password manager dismisses the request.
+    await screen.findByRole('button', { name: /Confirm with your passkey/ });
+    act(() => service.passkeyPrompt.cancel());
+    await screen.findByText('No post-quantum passkey was created.');
     await click('Use P-256 instead');
     await tapPasskey();
-    await heading('Confirm adding laptop key');
-    await click('Confirm with passkey');
     await tapPasskey();
-    await heading('laptop key added');
-    await click('Back to settings', 'link');
-    await heading('Settings');
-    const card = (await screen.findByText('laptop key')).closest('.card') as HTMLElement;
-    expect(within(card).getByText('P-256')).toBeTruthy();
+    // A P-256 request: small enough for a QR code.
+    await heading('Scan this with your other device');
+    expect(service.newPasskeyRequests).toEqual(['ML-DSA-87', 'P-256']);
   });
 });
 

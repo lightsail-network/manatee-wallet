@@ -11,7 +11,7 @@ import { PATHS } from '../../app/paths';
 import { usePage } from '../../app/usePage';
 import { useOnce } from '../../app/useOnce';
 import { useDevState } from '../../app/devState';
-import { PasskeyType } from '../settings/PasskeyType';
+import { useConfirmAfterCreate } from '../../app/timing';
 
 type Phase =
   | { kind: 'scan'; error: 'address' | 'not-a-code' | 'other-network' | null }
@@ -31,9 +31,10 @@ export function Join() {
   const [phase, setPhase] = useState<Phase>({ kind: 'scan', error: null });
   const [copyFailed, setCopyFailed] = useState(false);
   const [code, setCode] = useState('');
-  const [type, setType] = useState<NewPasskeyType>(dev === 'ml-dsa-failed' ? 'ML-DSA-87' : 'P-256');
-  // An ML-DSA-87 attempt that did not make a passkey: offer P-256 instead.
+  const first: NewPasskeyType = service.mlDsaPasskeysAvailable() ? 'ML-DSA-87' : 'P-256';
+  // An ML-DSA-first attempt that made nothing: P-256 from now on, unless "Try again".
   const [mlDsaFailed, setMlDsaFailed] = useState(dev === 'ml-dsa-failed');
+  const confirmAfterMs = useConfirmAfterCreate();
   const titles = { scan: m.join.title, create: m.join.createTitle, creating: m.join.createTitle, request: m.join.requestTitle, done: m.join.doneTitle };
   usePage(titles[phase.kind], phase.kind === 'scan' ? `scan-${phase.error ?? ''}` : phase.kind);
 
@@ -55,8 +56,8 @@ export function Join() {
     return read(text);
   }
 
-  // Development: ?state=bad-code|create|ml-dsa-failed|creating opens that step (the dev
-  // page confirms the passkey for the later ones).
+  // Development: ?state=bad-code|create|ml-dsa-failed|creating|creating-p256 opens that step
+  // (the dev page confirms the passkey for the later ones).
   useOnce(() => {
     if (dev === 'bad-code') {
       void scanner.scan('pairing-code').then((text) => {
@@ -66,9 +67,10 @@ export function Join() {
       });
     }
     if (dev === 'create' || dev === 'ml-dsa-failed') void scan();
-    if (dev === 'creating') {
+    if (dev === 'creating' || dev === 'creating-p256') {
+      const as: NewPasskeyType = dev === 'creating-p256' ? 'P-256' : first;
       void scan().then((pairing) => {
-        if (pairing) void createPasskey(pairing);
+        if (pairing) void createPasskey(pairing, as);
       });
     }
   });
@@ -76,10 +78,9 @@ export function Join() {
   // Scanning is this step's main action: the camera comes up on entry, not after a failed scan.
   useAutoScan(phase.kind === 'scan' && phase.error === null, () => void scan(true));
 
-  async function createPasskey(pairing: PairingInfo, as: NewPasskeyType = type) {
+  async function createPasskey(pairing: PairingInfo, as: NewPasskeyType = mlDsaFailed ? 'P-256' : first) {
     setPhase({ kind: 'creating', pairing });
-    setMlDsaFailed(false);
-    const outcome = await service.createJoinRequest(pairing, as);
+    const outcome = await service.createJoinRequest(pairing, as, { confirmAfterMs });
     if (outcome.ok) setPhase({ kind: 'request', request: outcome.request });
     // Cancelled or refused, the page cannot tell which: back to this step, with P-256 one tap away.
     else if (as === 'ML-DSA-87') {
@@ -181,29 +182,14 @@ export function Join() {
             <Title>{m.join.createTitle}</Title>
             <p className="lead">{m.join.createLead}</p>
             <Address value={phase.pairing.walletAddress} />
-            {service.mlDsaPasskeysAvailable() && (
-              <PasskeyType
-                value={type}
-                onChange={(next) => {
-                  setType(next);
-                  setMlDsaFailed(false);
-                }}
-              />
-            )}
+            {mlDsaFailed && <p className="lead">{m.common.noMlDsa}</p>}
             <div className="stack">
               <button className="btn" type="button" onClick={() => void createPasskey(phase.pairing)}>
-                {m.join.createButton}
+                {mlDsaFailed ? m.common.useP256 : m.join.createButton}
               </button>
-              {mlDsaFailed && type === 'ML-DSA-87' && (
-                <button
-                  className="btn ghost"
-                  type="button"
-                  onClick={() => {
-                    setType('P-256');
-                    void createPasskey(phase.pairing, 'P-256');
-                  }}
-                >
-                  {m.common.useP256}
+              {mlDsaFailed && (
+                <button className="link center" type="button" onClick={() => void createPasskey(phase.pairing, 'ML-DSA-87')}>
+                  {m.common.tryAgain}
                 </button>
               )}
               <button

@@ -51,7 +51,9 @@ import {
   lookupRecoveryIndex,
   mlDsaSignature,
   passkeySignature,
+  planOps,
   planWalletCreation,
+  type CreationPlan,
   prepareAddBackupSigner,
   prepareRemoveBackupSigner,
   prepareDeployment,
@@ -79,6 +81,7 @@ import {
 } from '@manatee/chain';
 import {
   COSE_ALGORITHM,
+  PASSKEY_ALGORITHMS_OFFERED,
   type AccountView,
   type Op,
   type PairingCode,
@@ -114,6 +117,7 @@ import {
   parsePairingCode,
   parseUserId,
   passkeySigner,
+  hardeningSigner,
   protectionOffStep1Ops,
   protectionOffStep2Ops,
   protectionOnStep1Ops,
@@ -160,6 +164,7 @@ import type {
   NetworkSaveOutcome,
   NetworkSettings,
   NewPasskeyOutcome,
+  NewPasskeyOptions,
   NewPasskeyType,
   NoAnswer,
   PairingCodeCheck,
@@ -373,7 +378,8 @@ export class RealWalletService implements WalletService {
   /** A fee key whose account holds XLM of a creation that cannot finish here. */
   private orphan: { feeKey: FeeKey; feeAccount: string } | null = null;
   private joining: (CreationKey & { contractId: Uint8Array; publicKey: PasskeyPublicKey }) | null = null;
-  private additional: { name: string; passkey: PasskeyPublicKeys } | null = null;
+  /** A passkey made to add on this device; a P-256 one with its hardening key, to be added hardened. */
+  private additional: { name: string; passkey: PasskeyPublicKeys; hardeningPublicKey: Uint8Array | null } | null = null;
   /** The new recovery code while it is replaced; `publicKeys` once its batch is built (public keys only, hex). */
   /** The name a passkey made by joining will most likely get, from the account read with the pairing code. */
   private joinName: { account: string; name: string } | null = null;
@@ -465,9 +471,11 @@ export class RealWalletService implements WalletService {
 
   // ---------- Creating a wallet ----------
 
-  async createPasskey(): Promise<CeremonyOutcome> {
+  async createPasskey(type?: NewPasskeyType): Promise<CeremonyOutcome> {
     const cfg = this.chainConfig;
     if (!cfg) return { ok: false, reason: 'unsupported' };
+    const algorithms = this.algorithmsFor(type);
+    if (algorithms === null) return { ok: false, reason: 'unsupported' };
     // The one-time deploy key gives the address. Nothing awaits
     // before the ceremony starts, so it keeps the tap's user activation.
     const ephemeral = generateEphemeralKeyPair();
@@ -477,7 +485,16 @@ export class RealWalletService implements WalletService {
     const userId = buildUserId(contractId);
     const result = await this.passkeyPrompt.run(
       'now',
-      (signal) => this.passkeys.create({ userId, userName: passkeyUserName(account, FIRST_PASSKEY_NAME), challenge: secureRandomBytes(32), signal, purpose: 'create wallet', start: 'now' }),
+      (signal) =>
+        this.passkeys.create({
+          userId,
+          userName: passkeyUserName(account, FIRST_PASSKEY_NAME),
+          challenge: secureRandomBytes(32),
+          ...(algorithms ? { algorithms } : {}),
+          signal,
+          purpose: 'create wallet',
+          start: 'now',
+        }),
       (late) => this.lateCreation(late),
     );
     if (result === 'cancelled' || !result.ok) {
@@ -552,11 +569,13 @@ export class RealWalletService implements WalletService {
         const hardeningPublicKey = hardeningPublicKeyOf(a.prf, d.contractId);
         // The signature first: a passkey whose signature does not check never gets a fee key held.
         const signer = passkeySigner(walletContracts(cfg), { publicKey: d.publicKey, feePublicKey, credentialId: d.credentialId });
-        const signature = passkeySignature(signer, a, d.publicKey);
+        const signatures = [passkeySignature(signer, a, d.publicKey)];
+        // A P-256 passkey's rule 0 is hardened from the start: its check carries the hardening key's signature too.
+        if (d.publicKey.algorithm === 'P-256') signatures.push(hardeningSignature(hardeningSigner(walletContracts(cfg), hardeningPublicKey), a.prf, d.contractId, request.digest));
         held = true;
         const feeKey = await holdFeeKey(feeSeed);
         confirmed = { feeKey, feePublicKey, hardeningPublicKey };
-        return [signature];
+        return signatures;
       } finally {
         wipe(a.prf);
         if (!held) wipe(feeSeed);
@@ -622,6 +641,8 @@ export class RealWalletService implements WalletService {
       const plan = await planWalletCreation(cfg, {
         ephemeralSecretKey: d.ephemeral.secretKey,
         passkey: { publicKey: d.publicKey, feePublicKey, credentialId: d.credentialId },
+        // P-256: rule 0 is the two-signer rule, post-quantum from the start. An ML-DSA passkey is already.
+        ...(d.publicKey.algorithm === 'P-256' ? { hardeningPublicKey } : {}),
         recovery: {
           publicKey: keys.signing.publicKey,
           backupFeeSignerPublicKey: keys.backupFeeSigner.publicKey,
@@ -866,14 +887,20 @@ export class RealWalletService implements WalletService {
     return this.chainConfig !== null && supportsMlDsaPasskeys(this.chainConfig);
   }
 
-  /** The COSE list for a chosen type (undefined: the provider's own); null when this network cannot take it. */
+  /**
+   * The COSE list for a new passkey (undefined: the provider's own). ML-DSA-87:
+   * the whole list (ML-DSA-87, 65, 44, then P-256), so a password manager picks
+   * the first it supports, as WebAuthn intends; null where the network cannot
+   * take ML-DSA passkeys. One that fails on the list instead (1Password on iOS
+   * did on 2026-12-07) gets the screens' fallback, which asks for P-256 alone.
+   */
   private algorithmsFor(type: NewPasskeyType | undefined): readonly number[] | undefined | null {
     if (type === undefined) return undefined;
     if (type === 'P-256') return [COSE_ALGORITHM['P-256']];
-    return this.mlDsaPasskeysAvailable() ? [COSE_ALGORITHM['ML-DSA-87']] : null;
+    return this.mlDsaPasskeysAvailable() ? PASSKEY_ALGORITHMS_OFFERED.withMlDsa : null;
   }
 
-  async createJoinRequest(pairing: PairingInfo, type?: NewPasskeyType): Promise<JoinRequestOutcome> {
+  async createJoinRequest(pairing: PairingInfo, type?: NewPasskeyType, options: NewPasskeyOptions = {}): Promise<JoinRequestOutcome> {
     const algorithms = this.algorithmsFor(type);
     if (algorithms === null) return { ok: false, reason: 'unsupported' };
     const code = parsePairingCode(pairing.code);
@@ -897,6 +924,7 @@ export class RealWalletService implements WalletService {
       return created !== 'cancelled' && created.reason === 'failed' && created.problem === 'not-supported' ? { ok: false, reason: 'unsupported' } : { ok: false, reason: 'cancelled' };
     }
     const { credentialId, publicKey } = created.value;
+    await pause(options.confirmAfterMs);
     try {
       // The fee key needs the PRF output: from creation where the browser gives it, else from one more confirmation.
       // As at creation, a confirmation's value is what counts: if creation's differs from the signing
@@ -1185,7 +1213,7 @@ export class RealWalletService implements WalletService {
     })();
   }
 
-  async createAdditionalPasskey(name: string, type?: NewPasskeyType): Promise<NewPasskeyOutcome> {
+  async createAdditionalPasskey(name: string, type?: NewPasskeyType, options: NewPasskeyOptions = {}): Promise<NewPasskeyOutcome> {
     const check = checkPasskeyName(name);
     if (!check.ok) return { ok: false, reason: check.reason === 'empty' ? 'name-empty' : 'name-too-long' };
     const algorithms = this.algorithmsFor(type);
@@ -1202,6 +1230,7 @@ export class RealWalletService implements WalletService {
       return created !== 'cancelled' && created.reason === 'failed' && created.problem === 'not-supported' ? { ok: false, reason: 'unsupported' } : { ok: false, reason: 'cancelled' };
     }
     const { credentialId, publicKey } = created.value;
+    await pause(options.confirmAfterMs);
     try {
       // As at creation: a confirmation's PRF value is what sign-in will reproduce, so it counts.
       // Creation's value, when given, must match it; if it does not, one more confirmation must.
@@ -1221,8 +1250,10 @@ export class RealWalletService implements WalletService {
           diagnose('confirming the added passkey', agree ? 'the PRF value at creation differed; two confirmations agree' : 'the PRF values of two confirmations differ');
           if (!agree) throw new PrfMismatch();
         }
-        s.hardening.set(toBase64Url(credentialId), hardeningPublicKeyOf(confirmed, s.contractId));
-        this.additional = { name: check.name, passkey: { publicKey, credentialId, feePublicKey } };
+        const hardeningPublicKey = hardeningPublicKeyOf(confirmed, s.contractId);
+        s.hardening.set(toBase64Url(credentialId), hardeningPublicKey);
+        // A P-256 passkey is added with post-quantum protection on: the two-signer rule, in the same batch.
+        this.additional = { name: check.name, passkey: { publicKey, credentialId, feePublicKey }, hardeningPublicKey: publicKey.algorithm === 'P-256' ? hardeningPublicKey : null };
       } finally {
         // On every way out: the PRF outputs are used up.
         if (confirmed) wipe(confirmed);
@@ -1248,7 +1279,7 @@ export class RealWalletService implements WalletService {
     const a = this.additional;
     const signing = this.confirmPrepared({ kind: 'approve-passkey' });
     if (!a) return { ok: false, reason: 'cancelled' };
-    const result = await this.addPasskeyOperation(signing, a.name, a.passkey);
+    const result = await this.addPasskeyOperation(signing, a.name, a.passkey, a.hardeningPublicKey);
     if (result.ok) this.additional = null;
     return result;
   }
@@ -1495,12 +1526,15 @@ export class RealWalletService implements WalletService {
       if (isCreationPasskey && creation.plan.account === account) {
         const creationKey = storedKey(creation.passkey);
         const signer = passkeySigner(walletContracts(cfg), { publicKey: creationKey, feePublicKey, credentialId: a.credentialId });
-        if (encodeAccountAddress(feePublicKey) !== creation.plan.feeAccount || !signsAs(signer, a, creationKey)) {
+        const hardeningPublicKey = hardeningPublicKeyOf(a.prf, contractId);
+        const hardening = plannedHardening(creation.plan);
+        const hardeningMatches = !hardening || equalBytes(hardening.keyData, (hardeningSigner(walletContracts(cfg), hardeningPublicKey) as typeof hardening).keyData);
+        if (encodeAccountAddress(feePublicKey) !== creation.plan.feeAccount || !signsAs(signer, a, creationKey) || !hardeningMatches) {
           wipe(feeSeed);
           return { kind: 'unsupported' };
         }
         this.creationKey?.feeKey.forget();
-        this.creationKey = { account, credentialId: a.credentialId, feeKey: await hold(), hardeningPublicKey: hardeningPublicKeyOf(a.prf, contractId), userHandle: a.userHandle ?? null };
+        this.creationKey = { account, credentialId: a.credentialId, feeKey: await hold(), hardeningPublicKey, userHandle: a.userHandle ?? null };
         const fee = await readClassicAccount(cfg, creation.plan.feeAccount);
         const received = fee.state === 'live' ? fee.value.balance : 0n;
         return { kind: 'unfinished', feeAccount: creation.plan.feeAccount, received, minimum: this.network.amounts.activationMinimum };
@@ -1657,10 +1691,17 @@ export class RealWalletService implements WalletService {
     {
       const creationKey = storedKey(creation.passkey);
       const signer = passkeySigner(walletContracts(cfg), { publicKey: creationKey, feePublicKey: key.feeKey.publicKey, credentialId: key.credentialId });
+      const hardening = plannedHardening(plan);
+      const contractId = decodeContractAddress(plan.account);
       const sign: AccountSigner = async (request) => {
         const a = await this.assertion('auto', request.digest, [key.credentialId], 'creation check');
-        wipe(a.prf);
-        return [passkeySignature(signer, a, creationKey)];
+        try {
+          const signatures = [passkeySignature(signer, a, creationKey)];
+          if (hardening) signatures.push(hardeningSignature(hardening, a.prf, contractId, request.digest));
+          return signatures;
+        } finally {
+          wipe(a.prf);
+        }
       };
       try {
         await simulate(await presignCheck(cfg, { account: plan.account, ruleId: 0, expiresAt, sign }));
@@ -1843,7 +1884,7 @@ export class RealWalletService implements WalletService {
 
 
   /** After the approval's confirmation: the add operation, stored before its first step runs. */
-  private async addPasskeyOperation(signing: Promise<Signed>, name: string, passkey: PasskeyPublicKeys): Promise<PasskeyResult<PendingOperation<AddStep>>> {
+  private async addPasskeyOperation(signing: Promise<Signed>, name: string, passkey: PasskeyPublicKeys, hardeningPublicKey: Uint8Array | null = null): Promise<PasskeyResult<PendingOperation<AddStep>>> {
     const signed = await signing;
     if (!signed.ok) return { ok: false, reason: signed.reason === 'network' ? 'network' : 'cancelled' };
     const op: StoredOperation = {
@@ -1851,6 +1892,7 @@ export class RealWalletService implements WalletService {
       id: newId(),
       name,
       passkey: { credentialId: toBase64Url(passkey.credentialId), publicKey: bytesToHex(passkey.publicKey.bytes), algorithm: passkey.publicKey.algorithm, feePublicKey: bytesToHex(passkey.feePublicKey) },
+      ...(hardeningPublicKey ? { hardeningPublicKey: bytesToHex(hardeningPublicKey) } : {}),
       doneSteps: [],
       pending: [{ step: 'add', record: signed.prepared.record }],
       startedAt: Date.now(),
@@ -1910,7 +1952,7 @@ export class RealWalletService implements WalletService {
       case 'approve-passkey': {
         const a = this.additional;
         if (!a) throw new Error('no passkey was created to add');
-        return batch(keeper(), addPasskeyOps({ contracts, name: a.name, passkey: a.passkey }), 'add-passkey');
+        return batch(keeper(), addPasskeyOps({ contracts, name: a.name, passkey: a.passkey, ...(a.hardeningPublicKey ? { hardeningPublicKey: a.hardeningPublicKey } : {}) }), 'add-passkey');
       }
       case 'approve-request': {
         // The P-256 verifier on chain does not check origin or RP ID: the wallet does, here, again
@@ -2030,7 +2072,8 @@ export class RealWalletService implements WalletService {
     const contracts = walletContracts(this.requireChain());
     if (op.kind === 'add-passkey' && action.step === 'add') {
       const passkey = { publicKey: storedKey(op.passkey), feePublicKey: hexToBytes(op.passkey.feePublicKey), credentialId: fromBase64Url(op.passkey.credentialId) ?? new Uint8Array() };
-      return batch(keeper(), addPasskeyOps({ contracts, name: op.name, passkey }), 'add-passkey');
+      // Signed again as it was first: hardened if it was.
+      return batch(keeper(), addPasskeyOps({ contracts, name: op.name, passkey, ...(op.hardeningPublicKey ? { hardeningPublicKey: hexToBytes(op.hardeningPublicKey) } : {}) }), 'add-passkey');
     }
     if (op.kind === 'remove-passkey' && action.step === 'remove') {
       await this.refreshView(s);
@@ -2332,12 +2375,14 @@ export class RealWalletService implements WalletService {
 
   /**
    * After adding a passkey: its rule is read back and compared with the
-   * signer the wallet computed; for an ML-DSA passkey, also its key in the
-   * key registry, byte for byte.
+   * signers the wallet computed (with the hardening key's for a P-256 one
+   * added hardened); for an ML-DSA passkey, also its key in the key registry,
+   * byte for byte.
    */
   private async checkNewPasskeyRule(cfg: ChainConfig, s: Session, op: Extract<StoredOperation, { kind: 'add-passkey' }>): Promise<void> {
     const passkey = { publicKey: storedKey(op.passkey), feePublicKey: hexToBytes(op.passkey.feePublicKey), credentialId: fromBase64Url(op.passkey.credentialId) ?? new Uint8Array() };
-    const check = await reading(() => checkPasskeyRule(cfg, { account: s.account, passkey }));
+    const hardening = op.hardeningPublicKey ? { hardeningPublicKey: hexToBytes(op.hardeningPublicKey) } : {};
+    const check = await reading(() => checkPasskeyRule(cfg, { account: s.account, passkey, ...hardening }));
     if (check.state !== 'ok') throw new Error(`the new passkey's rule is not as computed: ${check.state === 'different' ? check.reason : 'missing'}`);
   }
 
@@ -2526,6 +2571,28 @@ function recoveryKeysOf(words: readonly string[]): RecoveryKeys {
 
 function wipeRecoveryKeys(keys: RecoveryKeys): void {
   wipe(keys.signing.secretKey, keys.lookup.secretKey, keys.backupFeeSigner.secretKey);
+}
+
+/** Waits `ms` (the 1Password hack between creating a passkey and confirming it, see CONFIRM_AFTER_CREATE_MS). */
+function pause(ms: number | undefined): Promise<void> {
+  return ms && ms > 0 ? new Promise((resolve) => setTimeout(resolve, ms)) : Promise.resolve();
+}
+
+/** Rule 0's hardening signer in a creation plan: the second signer of its first rule, if it has one. */
+function plannedHardening(plan: CreationPlan): Extract<Signer, { type: 'External' }> | null {
+  const first = planOps(plan).find((op) => op.op === 'AddRule');
+  const second = first?.op === 'AddRule' ? first.signers[1] : undefined;
+  return second?.type === 'External' ? second : null;
+}
+
+/** The hardening key's signature over a digest: its key pair from the PRF output, used once. */
+function hardeningSignature(signer: Signer, prf: Uint8Array, contractId: Uint8Array, digest: Uint8Array): SignerSignature {
+  const pair = deriveHardeningKeyPair(prf, contractId);
+  try {
+    return mlDsaSignature(signer, pair, digest);
+  } finally {
+    wipe(pair.secretKey);
+  }
 }
 
 function signsAs(signer: Signer, a: PasskeyAssertion, publicKey?: PasskeyPublicKey): boolean {

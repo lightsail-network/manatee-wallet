@@ -7,18 +7,33 @@ import { PATHS } from '../../app/paths';
 import { usePage } from '../../app/usePage';
 import { useOnce } from '../../app/useOnce';
 import { useDevState } from '../../app/devState';
+import { useConfirmAfterCreate } from '../../app/timing';
+import type { NewPasskeyType } from '../../wallet/types';
 
-type Phase = 'start' | 'create' | 'check' | 'failed' | 'offline';
+type Phase = 'start' | 'create' | 'check' | 'failed' | 'offline' | 'fallback';
 
-/** Step 1 of 4: create the passkey, then confirm it once more (PRF check). */
+/**
+ * Step 1 of 4: create the passkey, then confirm it once more (PRF check).
+ * ML-DSA-87 first where the network takes it, asked for alone (a list with
+ * P-256 too makes some password managers fail outright). If it makes nothing,
+ * cancelled or refused (the page cannot tell which), or a passkey the wallet
+ * cannot use, P-256 is the main button. Every ceremony starts from a tap.
+ */
 export function CreatePasskey() {
   const m = useMessages();
   const service = useWalletService();
   const { refresh } = useWalletState();
   const navigate = useNavigate();
   const dev = useDevState();
-  const [phase, setPhase] = useState<Phase>(dev === 'failed' ? 'failed' : 'start');
+  // The 1Password hack, see CONFIRM_AFTER_CREATE_MS; `?confirmDelay=` overrides it in development.
+  const confirmDelay = useConfirmAfterCreate();
+  const first: NewPasskeyType = service.mlDsaPasskeysAvailable() ? 'ML-DSA-87' : 'P-256';
+  const [phase, setPhase] = useState<Phase>(dev === 'failed' ? 'failed' : dev === 'ml-dsa-failed' ? 'fallback' : 'start');
+  // ML-DSA-87 made nothing usable here: from now on P-256 unless "Try again".
+  const [fellBack, setFellBack] = useState(dev === 'ml-dsa-failed');
   const cancelledHere = useRef(false);
+  /** The type of the passkey being made or checked. */
+  const making = useRef<NewPasskeyType>(first);
   usePage(phase === 'check' || phase === 'offline' ? m.create.confirmAgain : phase === 'failed' ? m.create.failedTitle : m.create.title, phase);
 
   useOnce(() => {
@@ -30,15 +45,24 @@ export function CreatePasskey() {
     if (dev === 'check') void check();
   });
 
-  async function create() {
+  function mlDsaFailed() {
+    setFellBack(true);
+    setPhase('fallback');
+  }
+
+  async function create(type: NewPasskeyType = fellBack ? 'P-256' : first) {
     cancelledHere.current = false;
+    making.current = type;
     setPhase('create');
-    const made = await service.createPasskey();
+    // No await before this call: the tap's user activation reaches the ceremony.
+    const made = await service.createPasskey(type);
     if (!made.ok) {
-      if (made.reason === 'unsupported') navigate(`${PATHS.unsupported}?after=create`);
-      else setPhase(cancelledHere.current ? 'start' : 'failed');
+      if (type === 'ML-DSA-87') mlDsaFailed();
+      else if (made.reason === 'unsupported') navigate(`${PATHS.unsupported}?after=create`);
+      else setPhase(cancelledHere.current ? (fellBack ? 'fallback' : 'start') : 'failed');
       return;
     }
+    if (confirmDelay > 0) await new Promise((resolve) => setTimeout(resolve, confirmDelay));
     await check();
   }
 
@@ -46,7 +70,9 @@ export function CreatePasskey() {
     setPhase('check');
     const checked = await service.confirmNewPasskey();
     if (!checked.ok) {
-      if (checked.reason === 'unsupported') navigate(`${PATHS.unsupported}?after=create`);
+      // An ML-DSA-87 passkey the wallet cannot use (no PRF with it): a P-256 one may work.
+      if (checked.reason === 'unsupported' && making.current === 'ML-DSA-87') mlDsaFailed();
+      else if (checked.reason === 'unsupported') navigate(`${PATHS.unsupported}?after=create`);
       // The passkey exists: only its check waits for the network.
       else if (checked.reason === 'network') setPhase('offline');
       else setPhase('failed');
@@ -70,6 +96,21 @@ export function CreatePasskey() {
             <div className="stack">
               <button className="btn" type="button" onClick={() => void create()}>
                 {m.create.button}
+              </button>
+            </div>
+          </section>
+        )}
+
+        {phase === 'fallback' && (
+          <section>
+            <Title>{m.create.title}</Title>
+            <p className="lead">{m.common.noMlDsa}</p>
+            <div className="stack">
+              <button className="btn" type="button" onClick={() => void create('P-256')}>
+                {m.common.useP256}
+              </button>
+              <button className="link" type="button" onClick={() => void create('ML-DSA-87')}>
+                {m.common.tryAgain}
               </button>
             </div>
           </section>

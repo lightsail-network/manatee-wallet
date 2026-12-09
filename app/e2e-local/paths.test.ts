@@ -410,14 +410,14 @@ describe('a passkey stopped half way through a protection switch', () => {
     if (!approved.ok) throw new Error('not approved');
     expect(await phone.run(approved.value)).toEqual({ ok: true });
 
-    // The laptop turns post-quantum protection on and stops after step 1: two rules for one passkey.
+    // The laptop (added hardened, as every P-256 passkey) turns post-quantum protection off and stops after step 1: two rules for one passkey.
     const laptopCredential = passkeys.credentialIds()[1];
     if (!laptopCredential) throw new Error('no laptop passkey');
     const id = toBase64Url(laptopCredential);
     passkeys.pickNext(laptopCredential);
     const laptop = new Device(passkeys);
     expect(await laptop.tap((s) => s.signIn())).toMatchObject({ kind: 'signed-in', passkeyName: 'laptop' });
-    expect(await laptop.confirm({ kind: 'protection', step: 'step1', passkeyId: id, change: 'on' }, (s) => s.protectionStep1(id, 'on'))).toEqual({ ok: true });
+    expect(await laptop.confirm({ kind: 'protection', step: 'step1', passkeyId: id, change: 'off' }, (s) => s.protectionStep1(id, 'off'))).toEqual({ ok: true });
     const rulesOnChain = async () => {
       const account = await readWalletAccount(cfg, session.address);
       if (account.state !== 'live') throw new Error('no account');

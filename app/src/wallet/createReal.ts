@@ -14,9 +14,9 @@ export function createWallet(network: NetworkConfig): { wallet: WalletService; s
 }
 
 /**
- * The password manager. New passkeys are P-256 (ES256 only) on every network:
- * too few password managers make native ML-DSA passkeys well. Post-quantum
- * comes from the protection switch; existing ML-DSA passkeys still work.
+ * The password manager. Its own list is ES256 only. The screens ask for one
+ * key at a time: ML-DSA-87 first where the network takes it, then P-256 if
+ * the password manager makes none (a mixed list makes some fail outright).
  */
 export function newPasskeys(network: NetworkConfig, credentials?: Pick<CredentialsContainer, 'create' | 'get'>): BrowserPasskeyProvider {
   return new BrowserPasskeyProvider({ relyingParty: { id: network.rpId, name: 'Manatee Wallet', origin: network.origin }, ...(credentials ? { credentials } : {}) });

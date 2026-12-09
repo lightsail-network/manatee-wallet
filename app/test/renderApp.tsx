@@ -19,7 +19,7 @@ export function renderApp(path: string, setup: MockSetup = {}, locale: Locale | 
   const service = existing ?? new MockWalletService({ speed: 0, setup, network: networkConfig(network) });
   const scanner = new MockScanner((purpose) => service.sampleQr(purpose), scannerOptions);
   const view = render(
-    <AppProviders service={service} scanner={camera ?? scanner} timing={{ pollMs: 1 }} locale={locale} network={network}>
+    <AppProviders service={service} scanner={camera ?? scanner} timing={{ pollMs: 1, confirmAfterCreateMs: 0 }} locale={locale} network={network}>
       <MemoryRouter initialEntries={[path]}>
         <AppRoutes />
         <History />

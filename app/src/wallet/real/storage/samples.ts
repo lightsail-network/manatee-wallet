@@ -39,6 +39,7 @@ export const SAMPLE_OPERATIONS: StoredOperation[] = [
     walletAddress: 'CBQH',
     name: 'manatee#03',
     passkey: { credentialId: CRED, publicKey: P256, feePublicKey: KEY32 },
+    hardeningPublicKey: '6b'.repeat(2592),
     doneSteps: ['fee-account'],
     pending: [{ step: 'add', record: RECORD }],
     startedAt: 1,

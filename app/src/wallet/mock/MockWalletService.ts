@@ -52,6 +52,7 @@ import type {
   NetworkSaveOutcome,
   NetworkSettings,
   NewPasskeyOutcome,
+  NewPasskeyOptions,
   NewPasskeyType,
   NoAnswer,
   PairingCodeCheck,
@@ -114,8 +115,12 @@ export interface MockFlags {
   createPasskeyCancelledOnce: boolean;
   /** False: the browser cannot give a PRF result after creating the passkey. */
   prfAfterCreate: boolean;
-  /** This device's password manager makes ML-DSA-87 passkeys: a joining device's add request is version 2. */
-  mlDsaPasskeys: boolean;
+  /**
+   * The password manager makes no ML-DSA passkey: from the list (ML-DSA first,
+   * P-256 last) it picks P-256. One that fails on the list instead is a
+   * cancelled ceremony (createPasskeyCancelledOnce, or a dismissed prompt).
+   */
+  mlDsaRefused: boolean;
   setupStopsOnce: boolean;
   /** The friendbot request fails once. */
   testXlmFailsOnce: boolean;
@@ -172,7 +177,7 @@ const DEFAULT_FLAGS: MockFlags = {
   environmentSupported: true,
   createPasskeyCancelledOnce: false,
   prfAfterCreate: true,
-  mlDsaPasskeys: false,
+  mlDsaRefused: false,
   setupStopsOnce: false,
   testXlmFailsOnce: false,
   noDeposit: false,
@@ -259,6 +264,8 @@ interface MockCreation {
   polls: number;
   arrivedAt: number | null;
   setupDone: SetupStep[];
+  /** The first passkey is ML-DSA-87 (else P-256). */
+  mlDsa: boolean;
 }
 
 /** A submission as the mock "stores" it: the ticket plus what it will do. */
@@ -295,6 +302,10 @@ export class MockWalletService implements WalletService {
   private readonly thisDevice: SoftPasskeyProvider;
   private additionalName: string | null = null;
   private additionalMlDsa = false;
+  /** What each wallet creation asked for, in order (tests read it). */
+  readonly creationRequests: (NewPasskeyType | undefined)[] = [];
+  /** What each passkey to add or to join with asked for, in order (tests read it). */
+  readonly newPasskeyRequests: (NewPasskeyType | undefined)[] = [];
   private joinMlDsa = false;
   private replacementPending = false;
   private networkTimer: ReturnType<typeof setTimeout> | undefined;
@@ -419,11 +430,14 @@ export class MockWalletService implements WalletService {
 
   // ---------- Creating a wallet ----------
 
-  async createPasskey(): Promise<CeremonyOutcome> {
+  async createPasskey(type?: NewPasskeyType): Promise<CeremonyOutcome> {
     if (!this.flags.environmentSupported) return { ok: false, reason: 'unsupported' };
+    if (type === 'ML-DSA-87' && !this.mlDsaPasskeysAvailable()) return { ok: false, reason: 'unsupported' };
+    this.creationRequests.push(type);
     if ((await this.passkeyPrompt.wait()) === 'cancelled') return { ok: false, reason: 'cancelled' };
     if (this.takeFlag('createPasskeyCancelledOnce')) return { ok: false, reason: 'cancelled' };
-    this.creation = creationAt('passkey', 0n, this.config);
+    // ML-DSA-87 stands for the list, as the real wallet asks: the password manager picks what it makes.
+    this.creation = creationAt('passkey', 0n, this.config, type === 'ML-DSA-87' && !this.flags.mlDsaRefused);
     return { ok: true };
   }
 
@@ -509,7 +523,8 @@ export class MockWalletService implements WalletService {
       creation.setupDone.push(step);
     }
     if (this.takeFlag('setupNetworkDownOnce')) throw new NetworkUnavailable('setup lost the network');
-    const passkey: MockPasskey = { id: 'pk-new-1', name: 'manatee#01', protection: 'standard' };
+    // A P-256 first passkey's rule 0 is hardened from the start: post-quantum either way.
+    const passkey: MockPasskey = creation.mlDsa ? { id: 'pk-new-1', name: 'manatee#01', protection: 'post-quantum', key: 'ml-dsa-87' } : { id: 'pk-new-1', name: 'manatee#01', protection: 'post-quantum' };
     this.wallet = {
       address: WALLET_ADDRESS,
       feeAccount: FEE_ACCOUNT,
@@ -593,17 +608,18 @@ export class MockWalletService implements WalletService {
   }
 
   mlDsaPasskeysAvailable(): boolean {
-    return Boolean(this.config.contracts.mlDsaPasskeyVerifier && this.config.contracts.keyRegistry);
+    return mlDsaOn(this.config);
   }
 
   /** Two ceremonies, as the real wallet: create the passkey, then sign the add request with it. */
-  async createJoinRequest(pairing: PairingInfo, type?: NewPasskeyType): Promise<JoinRequestOutcome> {
+  async createJoinRequest(pairing: PairingInfo, type?: NewPasskeyType, options: NewPasskeyOptions = {}): Promise<JoinRequestOutcome> {
     if (type === 'ML-DSA-87' && !this.mlDsaPasskeysAvailable()) return { ok: false, reason: 'unsupported' };
+    this.newPasskeyRequests.push(type);
     if ((await this.passkeyPrompt.wait()) === 'cancelled') return { ok: false, reason: 'cancelled' };
+    await pause(options.confirmAfterMs);
     if (this.takeFlag('newPasskeyUnsupportedOnce') || !this.flags.prfAfterCreate) return { ok: false, reason: 'unsupported' };
     if ((await this.passkeyPrompt.wait()) === 'cancelled') return { ok: false, reason: 'cancelled' };
-    // The flag stands for a dev picker state that skips the choice.
-    this.joinMlDsa = type === 'ML-DSA-87' || this.flags.mlDsaPasskeys;
+    this.joinMlDsa = type === 'ML-DSA-87' && !this.flags.mlDsaRefused;
     this.thisDevice.makeKeys(this.joinMlDsa ? 'ML-DSA-87' : 'P-256');
     const request = await addRequestFrom(this.thisDevice, parsePairingCode(pairing.code));
     return request ? { ok: true, request } : { ok: false, reason: 'unsupported' };
@@ -775,15 +791,18 @@ export class MockWalletService implements WalletService {
     return { ok: true, value: operation };
   }
 
-  async createAdditionalPasskey(name: string, type?: NewPasskeyType): Promise<NewPasskeyOutcome> {
+  async createAdditionalPasskey(name: string, type?: NewPasskeyType, options: NewPasskeyOptions = {}): Promise<NewPasskeyOutcome> {
     const check = checkPasskeyName(name);
     if (!check.ok) return { ok: false, reason: check.reason === 'empty' ? 'name-empty' : 'name-too-long' };
     if (type === 'ML-DSA-87' && !this.mlDsaPasskeysAvailable()) return { ok: false, reason: 'unsupported' };
+    this.newPasskeyRequests.push(type);
     if ((await this.passkeyPrompt.wait()) === 'cancelled') return { ok: false, reason: 'cancelled' };
+    await pause(options.confirmAfterMs);
     if (this.takeFlag('newPasskeyUnsupportedOnce')) return { ok: false, reason: 'unsupported' };
     if (this.takeFlag('newPasskeyExistsOnce')) return { ok: false, reason: 'exists' };
     this.additionalName = check.name;
-    this.additionalMlDsa = type === 'ML-DSA-87';
+    // ML-DSA-87 stands for the list: the password manager picks what it makes.
+    this.additionalMlDsa = type === 'ML-DSA-87' && !this.flags.mlDsaRefused;
     return { ok: true, name: check.name };
   }
 
@@ -791,7 +810,7 @@ export class MockWalletService implements WalletService {
     if ((await this.passkeyPrompt.wait()) === 'cancelled') return { ok: false, reason: 'cancelled' };
     if (this.takeFlag('actionNetworkOnce')) return { ok: false, reason: 'network' };
     const name = this.additionalName ?? nextPasskeyName(this.wallet.passkeys.map((p) => p.name));
-    return { ok: true, value: this.addOperation(name, this.additionalMlDsa) };
+    return { ok: true, value: this.addOperation(name, this.additionalMlDsa ? 'ml-dsa-87' : 'p256-hardened') };
   }
 
   // ---------- Adding another device ----------
@@ -997,10 +1016,14 @@ export class MockWalletService implements WalletService {
     if (passkey) passkey.protection = protection;
   }
 
-  private addOperation(name: string, mlDsa = false): PendingOperation<AddStep> {
+  /** `key` p256-hardened: a P-256 passkey made on this device, added with protection on; p256: another device's. */
+  private addOperation(name: string, key: 'ml-dsa-87' | 'p256-hardened' | 'p256' = 'p256'): PendingOperation<AddStep> {
     const id = this.nextId('pk');
     const operation = this.operation<AddStep>(['fee-account', 'add'], (step) => {
-      if (step === 'add') this.wallet.passkeys.push(mlDsa ? { id, name, protection: 'post-quantum', key: 'ml-dsa-87' } : { id, name, protection: 'standard' });
+      if (step !== 'add') return;
+      this.wallet.passkeys.push(
+        key === 'ml-dsa-87' ? { id, name, protection: 'post-quantum', key } : { id, name, protection: key === 'p256-hardened' ? 'post-quantum' : 'standard' },
+      );
     });
     this.unfinished = { kind: 'add-passkey', name, operation };
     return operation;
@@ -1153,7 +1176,7 @@ export class MockWalletService implements WalletService {
   }
 }
 
-function creationAt(stage: MockCreation['stage'], received: Stroops, config: NetworkConfig): MockCreation {
+function creationAt(stage: MockCreation['stage'], received: Stroops, config: NetworkConfig, mlDsa = mlDsaOn(config)): MockCreation {
   const arrived = received >= config.amounts.activationMinimum;
   return {
     stage,
@@ -1164,7 +1187,13 @@ function creationAt(stage: MockCreation['stage'], received: Stroops, config: Net
     polls: arrived ? 5 : received > 0n ? 2 : 0,
     arrivedAt: arrived ? Date.now() : null,
     setupDone: [],
+    mlDsa,
   };
+}
+
+/** Whether the network takes ML-DSA passkeys: then a new wallet's first passkey is one. */
+function mlDsaOn(config: NetworkConfig): boolean {
+  return Boolean(config.contracts.mlDsaPasskeyVerifier && config.contracts.keyRegistry);
 }
 
 /**
@@ -1191,4 +1220,9 @@ async function addRequestFrom(device: PasskeyProvider, pairing: PairingCode): Pr
   };
   const signed = await device.get({ challenge: addRequestChallenge(pairing, passkey), credentialIds: [created.value.credentialId] });
   return signed.ok ? buildAddRequest(passkey, signed.value) : null;
+}
+
+/** The mock's wait between creating a passkey and confirming it. */
+function pause(ms: number | undefined): Promise<void> {
+  return ms && ms > 0 ? new Promise((resolve) => setTimeout(resolve, ms)) : Promise.resolve();
 }

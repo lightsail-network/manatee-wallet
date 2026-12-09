@@ -84,7 +84,17 @@ export interface NewPasskeyPublic {
  * when it runs, from the account's rules.
  */
 export type StoredOperation = (
-  | { kind: 'add-passkey'; id: string; name: string; passkey: NewPasskeyPublic; doneSteps: AddStep[]; pending: StoredStep<AddStep>[]; startedAt: number }
+  | {
+      kind: 'add-passkey';
+      id: string;
+      name: string;
+      passkey: NewPasskeyPublic;
+      /** A P-256 passkey added with protection on: its hardening public key, hex (2592 bytes). Never a secret. */
+      hardeningPublicKey?: string;
+      doneSteps: AddStep[];
+      pending: StoredStep<AddStep>[];
+      startedAt: number;
+    }
   | { kind: 'remove-passkey'; id: string; name: string; credentialId: Base64Url; doneSteps: RemoveStep[]; pending: StoredStep<RemoveStep>[]; startedAt: number }
   | {
       kind: 'replace-recovery-code';

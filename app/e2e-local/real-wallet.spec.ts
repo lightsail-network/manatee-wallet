@@ -112,7 +112,8 @@ test('create, activate, send, reload and sign in again', async ({ page }) => {
   const mark = (name: string) => (marks[name] = Math.round((Date.now() - started) / 100) / 10);
 
   await page.getByRole('button', { name: 'Create passkey' }).click();
-  await heading(page, 'Confirm once more').waitFor();
+  // After the wait before confirming (CONFIRM_AFTER_CREATE_MS), the confirmation may pass too fast to see.
+  await Promise.race([heading(page, 'Confirm once more').waitFor(), heading(page, 'Save your recovery code').waitFor()]);
   // The confirmation starts by itself where the browser allows it (Chrome does); a tap on the panel otherwise.
   const tapButton = page.getByRole('button', { name: /Tap to continue/ });
   await Promise.race([tapButton.waitFor(), heading(page, 'Save your recovery code').waitFor()]);
@@ -207,15 +208,25 @@ test('create, activate, send, reload and sign in again', async ({ page }) => {
   await tapWhenReady(page, 'Save name');
   await page.getByText('Name saved. phone is now visible on the network.').waitFor({ timeout: 90_000 });
 
-  // New passkeys are P-256 on every network, the local one with the ML-DSA passkey contracts included.
-  expect(((await page.locator('.alg').first().textContent()) ?? '').trim()).toBe('P-256');
-  // Post-quantum protection on: two steps, each prepared before its tap; the ML-DSA key signs in the browser.
-  await page.getByRole('switch', { name: /Post-quantum protection/ }).first().click();
-  await heading(page, 'Turn on post-quantum protection for phone').waitFor();
-  await tapWhenReady(page, 'Start step 1');
-  await heading(page, 'One more confirmation').waitFor({ timeout: 90_000 });
-  await tapWhenReady(page, 'Start step 2');
-  await heading(page, 'Post-quantum protection is on').waitFor({ timeout: 90_000 });
+  // Asked with ML-DSA first: post-quantum either way. Chrome's virtual authenticator made an ML-DSA-87
+  // passkey (2026-12-09); one that makes P-256 gets rule 0 hardened from the start, which the person can turn off.
+  const alg = ((await page.locator('.alg').first().textContent()) ?? '').trim();
+  console.log(`asked with ML-DSA first, the virtual authenticator made: ${alg}`);
+  expect(['ML-DSA-87', 'P-256 + ML-DSA-87']).toContain(alg);
+  await expect(page.locator('.overall .tag')).toHaveText('Post-quantum');
+  const hardened = alg === 'P-256 + ML-DSA-87';
+  if (hardened) {
+    // Post-quantum protection off: two steps, each prepared before its tap.
+    await page.getByRole('switch', { name: /Post-quantum protection/ }).first().click();
+    await heading(page, 'Turn off post-quantum protection for phone').waitFor();
+    await tapWhenReady(page, 'Start step 1');
+    await heading(page, 'One more confirmation').waitFor({ timeout: 90_000 });
+    await tapWhenReady(page, 'Start step 2');
+    await heading(page, 'Post-quantum protection is off').waitFor({ timeout: 90_000 });
+  } else {
+    // An ML-DSA passkey is post-quantum by itself: no switch.
+    await expect(page.getByRole('switch', { name: /Post-quantum protection/ })).toHaveCount(0);
+  }
 
   // A reload ends the session; signing in brings the wallet back.
   // Every passkey prompt so far started inside a tap's handling.
@@ -225,8 +236,8 @@ test('create, activate, send, reload and sign in again', async ({ page }) => {
   });
   // The one prompt allowed to start by itself: the confirmation right after creating the passkey.
   expect(watched.violations.filter((v) => v !== 'credentials.get outside a tap (/create)')).toEqual([]);
-  // Creating, confirming once more (the panel's tap), sending (XLM, then TEST), renaming (a form submit), protection steps 1 and 2.
-  expect(watched.calls).toEqual(['create /create', 'get /create', 'get /send/review', ...(withAsset ? ['get /send/review'] : []), 'get /settings', 'get /settings/protection', 'get /settings/protection']);
+  // Creating, confirming once more (the panel's tap), sending (XLM, then TEST), renaming (a form submit), protection steps 1 and 2 (P-256).
+  expect(watched.calls).toEqual(['create /create', 'get /create', 'get /send/review', ...(withAsset ? ['get /send/review'] : []), 'get /settings', ...(hardened ? ['get /settings/protection', 'get /settings/protection'] : [])]);
 
   await page.reload();
   await heading(page, 'A Stellar wallet you open with a passkey').waitFor();

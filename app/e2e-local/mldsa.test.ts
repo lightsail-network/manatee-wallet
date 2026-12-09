@@ -1,8 +1,8 @@
 // A wallet whose passkeys are ML-DSA (RFC 9964, as 1Password makes them) on
 // the local network, driven only through WalletService: created, paying,
 // signing in, adding passkeys here and through a version 2 add request,
-// renaming and removing them. The wallet asks for P-256 passkeys only; these
-// password managers make ML-DSA ones by name, so passkeys made that way keep working.
+// renaming and removing them. The wallet asks with ML-DSA first (the whole
+// list); a password manager that picks P-256 gets a hardened rule instead.
 
 import { readClassicAccount, readRegisteredKey } from '@manatee/chain';
 import { PAIRING, mlDsaPublicKeyHash } from '@manatee/core';
@@ -179,7 +179,8 @@ describe('a P-256 wallet', () => {
     await exchange.pay(feeAccount, 20n * XLM, true);
     await device.service.getActivation();
     expect(await device.service.runSetup(() => undefined)).toEqual({ ok: true });
-    expect((await device.service.getSession())?.passkey).toMatchObject({ key: 'p256', protection: 'standard' });
+    // P-256: rule 0 hardened from the start.
+    expect((await device.service.getSession())?.passkey).toMatchObject({ key: 'p256', protection: 'post-quantum' });
 
     const other = new Device(new CountingPasskeys('ml-dsa joiner', 'ML-DSA-87'));
     const code = await device.service.createPairingCode();
@@ -200,38 +201,63 @@ describe('a P-256 wallet', () => {
     ]);
   });
 
-  it('makes the type the person chose: ML-DSA-87 alone when asked for, refused by a P-256-only password manager', async () => {
+  it('asks with ML-DSA first; a P-256 pick is hardened from the start, at creation and when added', async () => {
     if (!hasContracts) return;
-    const owner = new CountingPasskeys('type chooser');
+    const owner = new CountingPasskeys('type picker');
     const device = new Device(owner);
-    expect(await device.tap((s) => s.createPasskey())).toEqual({ ok: true });
-    // Creating a wallet asks for ES256 alone.
-    expect(owner.offered.at(-1)).toEqual([-7]);
+    // As the screen asks: the whole list, ML-DSA first; this password manager picks P-256.
+    expect(await device.tap((s) => s.createPasskey('ML-DSA-87'))).toEqual({ ok: true });
+    expect(owner.offered.at(-1)).toEqual([-50, -49, -48, -7]);
     expect(await device.service.confirmNewPasskey()).toEqual({ ok: true });
+    // No more confirmations than before: the hardening key signs from the same PRF output.
+    expect(owner.ceremonies).toBe(2);
     const words = await device.service.getRecoveryCode();
     expect(await device.service.checkRecoveryCode(await typedBack(device.service, words))).toEqual({ ok: true });
     const { feeAccount } = await device.service.getActivation();
-    await exchange.pay(feeAccount, 20n * XLM, true);
-    await device.service.getActivation();
+    await exchange.pay(feeAccount, 5n * XLM, true);
+    const arrived = await device.service.getActivation();
+    // The creation costs a little more, and still fits the 5 XLM: something goes into the wallet.
+    if (arrived.state !== 'arrived') throw new Error('not arrived');
+    expect(arrived.intoWallet).toBeGreaterThan(XLM / 2n);
     expect(await device.service.runSetup(() => undefined)).toEqual({ ok: true });
-    expect(device.service.mlDsaPasskeysAvailable()).toBe(true);
+    expect(owner.ceremonies).toBe(2);
+    expect((await device.service.getSession())?.passkey).toMatchObject({ key: 'p256', protection: 'post-quantum' });
+    expect((await device.service.listRules()).map((r) => r.kind === 'passkey' && [r.name, r.key, r.protection])).toEqual([['manatee#01', 'p256', 'post-quantum']]);
 
-    // This password manager makes P-256 only: asked for ML-DSA-87 alone, it makes nothing.
+    // It pays with both signatures from one confirmation.
+    const prepared = await device.service.prepareSend({ to: exchange.address, amount: '0.5' });
+    if (!prepared.ok) throw new Error('send does not check out');
+    const before = owner.ceremonies;
+    const signed = await device.confirm({ kind: 'send', review: prepared.review }, (s) => s.confirmSend(prepared.review));
+    if (!signed.ok) throw new Error('not signed');
+    expect(owner.ceremonies - before).toBe(1);
+    expect((await device.service.waitForSubmission(signed.value)).status).toBe('confirmed');
+
+    // A P-256 passkey added here from the list: hardened in the same batch.
     owner.pickOtherAuthenticatorNext();
-    expect(await device.tap((s) => s.createAdditionalPasskey('pq key', 'ML-DSA-87'))).toEqual({ ok: false, reason: 'unsupported' });
-    expect(owner.offered.at(-1)).toEqual([-50]);
+    expect(await device.tap((s) => s.createAdditionalPasskey('laptop key', 'ML-DSA-87'))).toEqual({ ok: true, name: 'laptop key' });
+    expect(owner.offered.at(-1)).toEqual([-50, -49, -48, -7]);
+    let approved = await device.confirm({ kind: 'approve-passkey' }, (s) => s.approveAdditionalPasskey());
+    if (!approved.ok) throw new Error('not approved');
+    expect(await device.run(approved.value)).toEqual({ ok: true });
 
-    // One that makes ML-DSA-87: the add completes with that key.
+    // One that makes ML-DSA-87 picks it from the same list: added as it is.
     owner.makeKeys('ML-DSA-87');
     owner.pickOtherAuthenticatorNext();
     expect(await device.tap((s) => s.createAdditionalPasskey('pq key', 'ML-DSA-87'))).toEqual({ ok: true, name: 'pq key' });
-    expect(owner.offered.at(-1)).toEqual([-50]);
-    const approved = await device.confirm({ kind: 'approve-passkey' }, (s) => s.approveAdditionalPasskey());
+    approved = await device.confirm({ kind: 'approve-passkey' }, (s) => s.approveAdditionalPasskey());
     if (!approved.ok) throw new Error('not approved');
     expect(await device.run(approved.value)).toEqual({ ok: true });
     expect((await device.service.listRules()).map((r) => r.kind === 'passkey' && [r.name, r.key, r.protection])).toEqual([
-      ['manatee#01', 'p256', 'standard'],
+      ['manatee#01', 'p256', 'post-quantum'],
+      ['laptop key', 'p256', 'post-quantum'],
       ['pq key', 'ml-dsa-87', 'post-quantum'],
     ]);
+
+    // The first passkey's protection can still be turned off.
+    const id = (await device.service.listRules()).find((r) => r.name === 'manatee#01')?.id ?? '';
+    expect(await device.confirm({ kind: 'protection', step: 'step1', passkeyId: id, change: 'off' }, (s) => s.protectionStep1(id, 'off'))).toEqual({ ok: true });
+    expect(await device.confirm({ kind: 'protection', step: 'step2', passkeyId: id, change: 'off' }, (s) => s.protectionStep2(id, 'off'))).toEqual({ ok: true });
+    expect((await device.service.listRules()).find((r) => r.name === 'manatee#01')).toMatchObject({ key: 'p256', protection: 'standard' });
   });
 });

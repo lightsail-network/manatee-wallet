@@ -92,17 +92,6 @@ export function ResultMark({ kind }: { kind: 'wait' | 'done' | 'bad' }) {
   );
 }
 
-/** A small "!" in a sun-coloured disc, beside a caution. */
-export function WarnIcon() {
-  return (
-    <svg className="warn-icon" viewBox="0 0 20 20" aria-hidden="true">
-      <circle className="disc" cx="10" cy="10" r="10" />
-      <path className="bang" d="M10 5v6" strokeWidth="2.400" strokeLinecap="round" />
-      <circle className="dot" cx="10" cy="14.800" r="1.400" />
-    </svg>
-  );
-}
-
 /** The sun-coloured tick at the top of "done" screens on the bed. */
 export function DoneMark() {
   return (

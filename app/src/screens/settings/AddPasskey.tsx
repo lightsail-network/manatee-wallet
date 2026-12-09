@@ -16,11 +16,16 @@ import { usePrepared } from '../../app/usePrepared';
 import { PreparationProblem } from '../../app/PreparationProblem';
 import { passkeysOf } from './levels';
 import { SupportedList } from '../onboarding/SupportedList';
-import { PasskeyType } from './PasskeyType';
+import { useConfirmAfterCreate } from '../../app/timing';
 
 type Phase = 'choose' | 'name' | 'creating' | 'confirm' | 'progress' | 'done' | 'unsupported';
 
-/** Add a passkey on this device: create it, then confirm with the one in use. */
+/**
+ * Add a passkey on this device: create it, then confirm with the one in use.
+ * Asked for with ML-DSA first where the network takes it (the password manager
+ * picks); if that makes nothing, "Use P-256 instead" or "Try again", each from
+ * its own tap. A P-256 passkey is added with post-quantum protection on.
+ */
 export function AddPasskey() {
   const m = useMessages();
   const service = useWalletService();
@@ -30,9 +35,10 @@ export function AddPasskey() {
   const [name, setName] = useState('');
   const [nameError, setNameError] = useState('');
   const [offline, setOffline] = useState(false);
-  const [type, setType] = useState<NewPasskeyType>(dev === 'ml-dsa-failed' ? 'ML-DSA-87' : 'P-256');
-  // An ML-DSA-87 attempt that did not make a passkey: offer P-256 instead.
+  const first: NewPasskeyType = service.mlDsaPasskeysAvailable() ? 'ML-DSA-87' : 'P-256';
+  // An ML-DSA-first attempt that made nothing: P-256 from now on, unless "Try again".
   const [mlDsaFailed, setMlDsaFailed] = useState(dev === 'ml-dsa-failed');
+  const confirmAfterMs = useConfirmAfterCreate();
   const op = useOperation<AddStep>();
   const stopped = op.state.kind === 'stopped';
   const title = {
@@ -60,12 +66,14 @@ export function AddPasskey() {
     });
   });
 
-  // Development: ?state=creating starts creating (the dev page confirms the later steps).
+  // Development: ?state=creating (creating-p256: P-256 alone) starts creating (the dev page confirms the later steps).
   useOnce(() => {
-    if (dev === 'creating') void service.listRules().then((list) => create(nextPasskeyName(passkeysOf(list).map((p) => p.name))));
+    if (dev === 'creating' || dev === 'creating-p256') {
+      void service.listRules().then((list) => create(nextPasskeyName(passkeysOf(list).map((p) => p.name)), dev === 'creating-p256' ? 'P-256' : first));
+    }
   });
 
-  async function create(chosen = name, as: NewPasskeyType = type) {
+  async function create(chosen = name, as: NewPasskeyType = mlDsaFailed ? 'P-256' : first) {
     const named = checkPasskeyName(chosen);
     if (!named.ok) {
       setNameError(named.reason === 'empty' ? m.common.nameEmpty : m.common.nameTooLong);
@@ -74,8 +82,7 @@ export function AddPasskey() {
     }
     setNameError('');
     setPhase('creating');
-    setMlDsaFailed(false);
-    const made = await service.createAdditionalPasskey(named.name, as);
+    const made = await service.createAdditionalPasskey(named.name, as, { confirmAfterMs });
     if (made.ok) return setPhase('confirm');
     // Cancelled or refused, the page cannot tell which: back to the form, with P-256 one tap away.
     if (as === 'ML-DSA-87' && (made.reason === 'cancelled' || made.reason === 'unsupported')) {
@@ -97,7 +104,7 @@ export function AddPasskey() {
   // Development: ?state=creating goes on to the approval as soon as it is prepared.
   const devApproved = useRef(false);
   useEffect(() => {
-    if (dev === 'creating' && phase === 'confirm' && prepared.ready && !devApproved.current) {
+    if ((dev === 'creating' || dev === 'creating-p256') && phase === 'confirm' && prepared.ready && !devApproved.current) {
       devApproved.current = true;
       confirm();
     }
@@ -187,29 +194,14 @@ export function AddPasskey() {
                 </p>
               )}
             </div>
-            {service.mlDsaPasskeysAvailable() && (
-              <PasskeyType
-                value={type}
-                onChange={(next) => {
-                  setType(next);
-                  setMlDsaFailed(false);
-                }}
-              />
-            )}
+            {mlDsaFailed && <p className="lead">{m.common.noMlDsa}</p>}
             <div className="stack">
               <button className="btn" type="submit">
-                {m.addPasskey.create}
+                {mlDsaFailed ? m.common.useP256 : m.addPasskey.create}
               </button>
-              {mlDsaFailed && type === 'ML-DSA-87' && (
-                <button
-                  className="btn ghost"
-                  type="button"
-                  onClick={() => {
-                    setType('P-256');
-                    void create(name, 'P-256');
-                  }}
-                >
-                  {m.common.useP256}
+              {mlDsaFailed && (
+                <button className="link center" type="button" onClick={() => void create(name, 'ML-DSA-87')}>
+                  {m.common.tryAgain}
                 </button>
               )}
               <button className="link center" type="button" onClick={() => setPhase('choose')}>

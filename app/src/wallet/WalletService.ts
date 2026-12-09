@@ -14,6 +14,7 @@ import type {
   NetworkSaveOutcome,
   NetworkSettings,
   NewPasskeyOutcome,
+  NewPasskeyOptions,
   NewPasskeyType,
   NoAnswer,
   PairingCodeCheck,
@@ -89,8 +90,13 @@ export interface WalletService {
 
   // ---------- Creating a wallet ----------
 
-  /** Passkey. Creates the passkey (first confirmation). */
-  createPasskey(): Promise<CeremonyOutcome>;
+  /**
+   * Passkey. Creates the passkey (first confirmation). `type` ML-DSA-87: the
+   * list with ML-DSA first; P-256: that alone; none: the password manager's
+   * default list, P-256. Nothing awaits before the ceremony, so a tap's user
+   * activation reaches it. A P-256 passkey's rule 0 is hardened from the start.
+   */
+  createPasskey(type?: NewPasskeyType): Promise<CeremonyOutcome>;
   /** Passkey. Confirms the new passkey once more and checks PRF. */
   confirmNewPasskey(): Promise<CeremonyOutcome>;
   /** The address of the wallet being created, known from the first passkey on; null without a creation. */
@@ -124,8 +130,9 @@ export interface WalletService {
 
   readPairingCode(text: string): Promise<PairingCodeCheck>;
   /**
-   * Whether a new passkey may be ML-DSA-87 here: the network has the ML-DSA
-   * passkey verifier and the key registry. Wallet creation is always P-256.
+   * Whether a new passkey may be ML-DSA here: the network has the ML-DSA
+   * passkey verifier and the key registry. Then a new passkey is asked for
+   * with ML-DSA first (`type` ML-DSA-87), with P-256 one tap away if that fails.
    */
   mlDsaPasskeysAvailable(): boolean;
   /**
@@ -136,9 +143,9 @@ export interface WalletService {
   debugProbe?(withPrf: boolean): Promise<string>;
   /**
    * Passkey. Creates the passkey on this device and returns the add request
-   * to show. `type` asks for that key alone (ML-DSA-87: a version 2 request).
+   * to show (an ML-DSA passkey's: a version 2 request). `type` as for createPasskey.
    */
-  createJoinRequest(pairing: PairingInfo, type?: NewPasskeyType): Promise<JoinRequestOutcome>;
+  createJoinRequest(pairing: PairingInfo, type?: NewPasskeyType, options?: NewPasskeyOptions): Promise<JoinRequestOutcome>;
   /** Resolves once the other device has added this passkey; then this device is signed in. */
   waitForJoin(signal: AbortSignal): Promise<JoinResult>;
 
@@ -172,8 +179,11 @@ export interface WalletService {
   renamePasskey(id: string, name: string): Promise<PasskeyResult<void> | NoAnswer | Refused>;
   /** Passkey. A passkey cannot remove itself. */
   removePasskey(id: string): Promise<PasskeyResult<PendingOperation<RemoveStep>> | RemoveRefusal>;
-  /** Passkey (the new one). Creates a passkey on this device to add; `type` asks for that key alone. */
-  createAdditionalPasskey(name: string, type?: NewPasskeyType): Promise<NewPasskeyOutcome>;
+  /**
+   * Passkey (the new one). Creates a passkey on this device to add; `type` as
+   * for createPasskey. A P-256 one is added with post-quantum protection on.
+   */
+  createAdditionalPasskey(name: string, type?: NewPasskeyType, options?: NewPasskeyOptions): Promise<NewPasskeyOutcome>;
   /** Passkey (the one in use). Adds the passkey made by createAdditionalPasskey. */
   approveAdditionalPasskey(): Promise<PasskeyResult<PendingOperation<AddStep>>>;
 

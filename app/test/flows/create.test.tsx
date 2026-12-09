@@ -1,11 +1,39 @@
 import { describe, expect, it } from 'vitest';
-import { fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import { checkRecoveryCode } from '@manatee/core';
 import { xlm } from '../../src/lib/amount';
+import { MAINNET } from '../../src/config/networks';
 import { FIRST_RECOVERY_CODE, NEW_RECOVERY_CODE } from '../../src/wallet/mock/fixtures';
-import { click, heading, renderApp, tapPasskey, type } from '../renderApp';
+import { MockWalletService, type MockSetup } from '../../src/wallet/mock/MockWalletService';
+import { click, heading, history, renderApp, tapPasskey, type } from '../renderApp';
+
+/** A network without the ML-DSA passkey verifier and key registry. */
+const NO_ML_DSA = { ...MAINNET, contracts: { ...MAINNET.contracts, mlDsaPasskeyVerifier: null, keyRegistry: null } };
+const withoutMlDsa = (path: string, setup: MockSetup = {}) => renderApp(path, {}, 'en', new MockWalletService({ speed: 0, setup, network: NO_ML_DSA }));
 
 const TESTED = ['iPhone, Mac: Safari or Chrome, with iCloud Keychain or 1Password', 'Android: Chrome, with Google Password Manager', 'Windows, Linux: Chrome, with Google Password Manager', 'Security key: YubiKey 5 series, with Chrome or Firefox, on all of the above'];
+
+/** From the recovery code to a ready wallet: the words typed back, the mock's XLM, setup. */
+async function finishCreation(): Promise<void> {
+  await heading('Save your recovery code');
+  await click('Show the 24 words');
+  await screen.findByText(FIRST_RECOVERY_CODE[0] ?? '');
+  await click('I have saved it');
+  await heading('Check your recovery code');
+  for (const n of [3, 11, 19]) type(`Word ${n}`, FIRST_RECOVERY_CODE[n - 1] ?? '');
+  await click('Check words');
+  await heading('Your wallet is ready');
+}
+
+/** Settings after creation: the P-256 first passkey with post-quantum protection on, and the wallet Post-quantum. */
+async function expectHardenedP256(): Promise<void> {
+  act(() => history.navigate?.('/settings'));
+  await heading('Settings');
+  const card = (await screen.findByText('manatee#01')).closest('.card') as HTMLElement;
+  expect(within(card).getByText('P-256 + ML-DSA-87')).toBeTruthy();
+  expect(within(card).getByRole('switch', { name: 'Post-quantum protection for manatee#01' }).getAttribute('aria-checked')).toBe('true');
+  expect(within(document.querySelector('.overall') as HTMLElement).getByText('Post-quantum')).toBeTruthy();
+}
 
 describe('creating a wallet', () => {
   it('shows real BIP-39 recovery codes', () => {
@@ -14,8 +42,8 @@ describe('creating a wallet', () => {
     expect(FIRST_RECOVERY_CODE).toHaveLength(24);
   });
 
-  it('goes from welcome to a ready wallet, through a stopped setup', async () => {
-    renderApp('/welcome', { flags: { setupStopsOnce: true } });
+  it('goes from welcome to a ready wallet with an ML-DSA-87 passkey, through a stopped setup', async () => {
+    const { service } = renderApp('/welcome', { flags: { setupStopsOnce: true } });
 
     await heading('A Stellar wallet you open with a passkey');
     await click('Create a wallet', 'link');
@@ -25,6 +53,8 @@ describe('creating a wallet', () => {
     await tapPasskey();
     await heading('Confirm once more');
     await tapPasskey();
+    // The network takes ML-DSA passkeys: asked for alone, and made.
+    expect(service.creationRequests).toEqual(['ML-DSA-87']);
 
     // The recovery code: covered, and no way on until it is shown.
     await heading('Save your recovery code');
@@ -67,6 +97,95 @@ describe('creating a wallet', () => {
     await click('Open my wallet', 'link');
     await heading('Balance');
     expect(await screen.findByText('22.00')).toBeTruthy();
+
+    act(() => history.navigate?.('/settings'));
+    await heading('Settings');
+    const card = (await screen.findByText('manatee#01')).closest('.card') as HTMLElement;
+    expect(within(card).getByText('ML-DSA-87')).toBeTruthy();
+    // Post-quantum by itself: no switch, no hardening.
+    expect(within(card).queryByRole('switch')).toBeNull();
+    expect(within(document.querySelector('.overall') as HTMLElement).getByText('Post-quantum')).toBeTruthy();
+  });
+
+  it('lets the hardened P-256 first passkey turn its protection off', async () => {
+    renderApp('/create', { flags: { mlDsaRefused: true } });
+    await heading('Create your passkey');
+    await click('Create passkey');
+    await tapPasskey();
+    await heading('Confirm once more');
+    await tapPasskey();
+    await finishCreation();
+    await expectHardenedP256();
+    fireEvent.click(screen.getByRole('switch', { name: 'Post-quantum protection for manatee#01' }));
+    await heading('Turn off post-quantum protection for manatee#01');
+    await click('Start step 1');
+    await tapPasskey();
+    await heading('One more confirmation');
+    await click('Start step 2');
+    await tapPasskey();
+    await heading('Post-quantum protection is off');
+    act(() => history.navigate?.('/settings'));
+    await heading('Settings');
+    const card = (await screen.findByText('manatee#01')).closest('.card') as HTMLElement;
+    expect(within(card).getByText('P-256')).toBeTruthy();
+    expect(within(document.querySelector('.overall') as HTMLElement).getByText('Standard')).toBeTruthy();
+  });
+
+  it('goes straight on with a P-256 passkey when the password manager picks P-256 from the list', async () => {
+    const { service } = renderApp('/create', { flags: { mlDsaRefused: true } });
+    await heading('Create your passkey');
+    await click('Create passkey');
+    await tapPasskey();
+    await heading('Confirm once more');
+    expect(screen.queryByText('No post-quantum passkey was created.')).toBeNull();
+    await tapPasskey();
+    await finishCreation();
+    expect(service.creationRequests).toEqual(['ML-DSA-87']);
+    await expectHardenedP256();
+  });
+
+  it('offers P-256 when the password manager fails on the list, and makes one on that tap', async () => {
+    const { service } = renderApp('/create', { flags: { createPasskeyCancelledOnce: true } });
+    await heading('Create your passkey');
+    await click('Create passkey');
+    await tapPasskey();
+    expect(await screen.findByText('No post-quantum passkey was created.')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Create your passkey' })).toBeTruthy();
+    // Nothing more is asked for without a tap.
+    expect(service.creationRequests).toEqual(['ML-DSA-87']);
+    expect(screen.queryByRole('button', { name: /Confirm with your passkey/ })).toBeNull();
+    await click('Use P-256 instead');
+    expect(service.creationRequests).toEqual(['ML-DSA-87', 'P-256']);
+    await tapPasskey();
+    await heading('Confirm once more');
+    await tapPasskey();
+    await finishCreation();
+    await expectHardenedP256();
+  });
+
+  it('tries ML-DSA-87 again after a cancelled attempt', async () => {
+    const { service } = renderApp('/create', { flags: { createPasskeyCancelledOnce: true } });
+    await heading('Create your passkey');
+    await click('Create passkey');
+    await tapPasskey();
+    await screen.findByText('No post-quantum passkey was created.');
+    await click('Try again');
+    await tapPasskey();
+    await heading('Confirm once more');
+    await tapPasskey();
+    await heading('Save your recovery code');
+    expect(service.creationRequests).toEqual(['ML-DSA-87', 'ML-DSA-87']);
+  });
+
+  it('asks for a P-256 passkey on a network without ML-DSA passkeys', async () => {
+    const { service } = withoutMlDsa('/create');
+    await heading('Create your passkey');
+    await click('Create passkey');
+    await tapPasskey();
+    await heading('Confirm once more');
+    await tapPasskey();
+    await heading('Save your recovery code');
+    expect(service.creationRequests).toEqual(['P-256']);
   });
 
   it('takes only the three asked words: there is no pasting the whole code', async () => {
@@ -123,6 +242,12 @@ describe('creating a wallet', () => {
     await tapPasskey();
     await heading('Confirm once more');
     await tapPasskey();
+    // An ML-DSA-87 passkey it cannot use: a P-256 one may do.
+    await screen.findByText('No post-quantum passkey was created.');
+    await click('Use P-256 instead');
+    await tapPasskey();
+    await heading('Confirm once more');
+    await tapPasskey();
     // The browser is fine: where the passkey was saved is not.
     await heading('This passkey cannot be used');
     expect(
@@ -133,7 +258,7 @@ describe('creating a wallet', () => {
   });
 
   it('shows the cancelled state when the passkey is not created', async () => {
-    renderApp('/create', { flags: { createPasskeyCancelledOnce: true } });
+    withoutMlDsa('/create', { flags: { createPasskeyCancelledOnce: true } });
     await heading('Create your passkey');
     await click('Create passkey');
     await tapPasskey();

@@ -134,6 +134,7 @@ const operation: Check<StoredOperation> = oneOf<StoredOperation>(
     walletAddress,
     name: string,
     passkey: newPasskey,
+    hardeningPublicKey: (v: unknown): v is string | undefined => v === undefined || hex(2592)(v),
     doneSteps: arrayOf(addStep),
     pending: arrayOf(stepOf(addStep)),
     startedAt: number,
