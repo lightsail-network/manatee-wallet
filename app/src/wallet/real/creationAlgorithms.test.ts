@@ -1,10 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { COSE_ALGORITHM, PASSKEY_ALGORITHMS_OFFERED } from '@manatee/core';
 import { RealWalletService } from './RealWalletService';
 import { createDeviceStore, memoryBackend } from './storage/DeviceStore';
 import { TESTNET, type NetworkConfig } from '../../config/networks';
 import { newPasskeys } from '../createReal';
 import { SoftPasskeyProvider } from './passkeys/SoftPasskeyProvider';
+import { setMlDsaPin } from '../../debug/mlDsaPin';
+import { clearLog, formatLog, setDebug } from '../../debug/passkeyLog';
 
 /** A password manager that refuses every creation, keeping the algorithm list of each request. */
 function refusing(name: 'NotSupportedError' | 'NotAllowedError') {
@@ -24,6 +26,12 @@ function refusing(name: 'NotSupportedError' | 'NotAllowedError') {
 function walletOn(network: NetworkConfig, credentials: Pick<CredentialsContainer, 'create' | 'get'>) {
   return new RealWalletService({ network, passkeys: newPasskeys(network, credentials), store: createDeviceStore(memoryBackend({}), network.id) });
 }
+
+afterEach(() => {
+  setMlDsaPin(null);
+  setDebug(false);
+  clearLog();
+});
 
 describe('the algorithms a new wallet asks for', () => {
   it('asks for the ML-DSA-87, 65, 44 and P-256 list first, and P-256 alone as the fallback, each from the tap', async () => {
@@ -70,5 +78,40 @@ describe('the algorithms a new wallet asks for', () => {
       const draft = (service as unknown as { draft: { publicKey: { algorithm: string } } | null }).draft;
       expect(draft?.publicKey.algorithm).toBe(makes);
     }
+  });
+
+  it('asks for the one pinned by ?mldsa alone, with no P-256 after it',async () => {
+    setDebug(true);
+    setMlDsaPin('ML-DSA-44');
+    const passkeys = new SoftPasskeyProvider({ relyingParty: { id: TESTNET.rpId, name: 'Manatee Wallet', origin: TESTNET.origin }, seed: new Uint8Array(32), algorithm: 'ML-DSA-44' });
+    const service = new RealWalletService({ network: TESTNET, passkeys, store: createDeviceStore(memoryBackend({}), 'testnet') });
+    expect(await service.createPasskey('ML-DSA-87')).toEqual({ ok: true });
+    expect(passkeys.offered).toEqual([[COSE_ALGORITHM['ML-DSA-44']]]);
+    const draft = (service as unknown as { draft: { publicKey: { algorithm: string } } | null }).draft;
+    expect(draft?.publicKey.algorithm).toBe('ML-DSA-44');
+    expect(formatLog()).toContain('new passkey: ML-DSA-44 alone (?mldsa)');
+    // P-256 asked for is still P-256 alone.
+    await service.createPasskey('P-256');
+    expect(passkeys.offered.at(-1)).toEqual([COSE_ALGORITHM['P-256']]);
+
+    // A browser that cannot make it fails, with no second request for P-256.
+    const browser = refusing('NotSupportedError');
+    setMlDsaPin('ML-DSA-65');
+    expect(await walletOn(TESTNET, browser.credentials).createPasskey('ML-DSA-87')).toEqual({ ok: false, reason: 'unsupported' });
+    expect(browser.requests).toEqual([[COSE_ALGORITHM['ML-DSA-65']]]);
+
+    // Cleared: the whole list again.
+    setMlDsaPin(null);
+    const again = refusing('NotAllowedError');
+    await walletOn(TESTNET, again.credentials).createPasskey('ML-DSA-87');
+    expect(again.requests).toEqual([[...PASSKEY_ALGORITHMS_OFFERED.withMlDsa]]);
+  });
+
+  it('asks for nothing ML-DSA, pinned or not, on a network without the ML-DSA passkey contracts', async () => {
+    setMlDsaPin('ML-DSA-44');
+    const browser = refusing('NotAllowedError');
+    const service = walletOn({ ...TESTNET, contracts: { ...TESTNET.contracts, mlDsaPasskeyVerifier: null, keyRegistry: null } }, browser.credentials);
+    expect(await service.createPasskey('ML-DSA-87')).toEqual({ ok: false, reason: 'unsupported' });
+    expect(browser.requests).toEqual([]);
   });
 });

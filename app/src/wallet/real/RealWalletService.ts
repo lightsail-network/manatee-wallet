@@ -81,7 +81,6 @@ import {
 } from '@manatee/chain';
 import {
   COSE_ALGORITHM,
-  PASSKEY_ALGORITHMS_OFFERED,
   type AccountView,
   type Op,
   type PairingCode,
@@ -200,6 +199,7 @@ import type {
 } from '../types';
 import { chainConfigFor, isNetworkFailure, reading } from './chainConfig';
 import { debugNote, debugOn } from '../../debug/passkeyLog';
+import { mlDsaAlgorithmsOffered, mlDsaPin } from '../../debug/mlDsaPin';
 import { CeremonyPrompt, type CeremonyStart } from './CeremonyPrompt';
 import { type FeeKey, holdFeeKey } from './feeKey';
 import { type Built, Preparations, SignedNotSentError } from './preparations';
@@ -893,11 +893,15 @@ export class RealWalletService implements WalletService {
    * the first it supports, as WebAuthn intends; null where the network cannot
    * take ML-DSA passkeys. One that fails on the list instead (1Password on iOS
    * did on 2026-12-07) gets the screens' fallback, which asks for P-256 alone.
+   * With ?mldsa pinning a parameter set: that one algorithm alone.
    */
   private algorithmsFor(type: NewPasskeyType | undefined): readonly number[] | undefined | null {
     if (type === undefined) return undefined;
     if (type === 'P-256') return [COSE_ALGORITHM['P-256']];
-    return this.mlDsaPasskeysAvailable() ? PASSKEY_ALGORITHMS_OFFERED.withMlDsa : null;
+    if (!this.mlDsaPasskeysAvailable()) return null;
+    const pin = mlDsaPin();
+    if (pin) debugNote(`new passkey: ${pin} alone (?mldsa)`);
+    return mlDsaAlgorithmsOffered();
   }
 
   async createJoinRequest(pairing: PairingInfo, type?: NewPasskeyType, options: NewPasskeyOptions = {}): Promise<JoinRequestOutcome> {

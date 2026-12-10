@@ -388,7 +388,7 @@ export type RemoveRefusal = { ok: false; reason: 'in-use' };
 /**
  * What a new passkey is asked for. ML-DSA-87: post-quantum first, the whole list
  * (ML-DSA-87, 65, 44, then P-256), where the network takes ML-DSA passkeys; the
- * password manager picks. P-256: that alone, the fallback.
+ * password manager picks (or only the set ?mldsa pins). P-256: that alone, the fallback.
  */
 export type NewPasskeyType = 'P-256' | 'ML-DSA-87';
 

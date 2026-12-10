@@ -7,6 +7,7 @@
 import { readClassicAccount, readRegisteredKey } from '@manatee/chain';
 import { PAIRING, mlDsaPublicKeyHash } from '@manatee/core';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { setMlDsaPin } from '../src/debug/mlDsaPin';
 import type { WalletSession } from '../src/wallet/types';
 import { CountingPasskeys, Device, Exchange, XLM, cfg, network, taps, typedBack } from './kit';
 
@@ -259,5 +260,39 @@ describe('a P-256 wallet', () => {
     expect(await device.confirm({ kind: 'protection', step: 'step1', passkeyId: id, change: 'off' }, (s) => s.protectionStep1(id, 'off'))).toEqual({ ok: true });
     expect(await device.confirm({ kind: 'protection', step: 'step2', passkeyId: id, change: 'off' }, (s) => s.protectionStep2(id, 'off'))).toEqual({ ok: true });
     expect((await device.service.listRules()).find((r) => r.name === 'manatee#01')).toMatchObject({ key: 'p256', protection: 'standard' });
+  });
+});
+
+describe.runIf(hasContracts)('a wallet whose first passkey is pinned to ML-DSA-44 with ?mldsa=44', () => {
+  it('is created with that one algorithm asked for, and pays', async () => {
+    setMlDsaPin('ML-DSA-44');
+    try {
+      const passkeys = new CountingPasskeys('pinned ml-dsa-44', 'ML-DSA-44');
+      const device = new Device(passkeys);
+      expect(await device.tap((s) => s.createPasskey('ML-DSA-87'))).toEqual({ ok: true });
+      expect(passkeys.offered).toEqual([[-48]]);
+      expect(await device.service.confirmNewPasskey()).toEqual({ ok: true });
+      const words = await device.service.getRecoveryCode();
+      expect(await device.service.checkRecoveryCode(await typedBack(device.service, words))).toEqual({ ok: true });
+      const { feeAccount } = await device.service.getActivation();
+      await exchange.pay(feeAccount, 20n * XLM, true);
+      await device.service.getActivation();
+      expect(await device.service.runSetup(() => undefined)).toEqual({ ok: true });
+      expect((await device.service.getSession())?.passkey).toMatchObject({ name: 'manatee#01', key: 'ml-dsa-44', protection: 'post-quantum' });
+      const key = await readRegisteredKey(cfg, mlDsaPublicKeyHash(passkeys.publicKeys()[0]?.bytes ?? new Uint8Array()));
+      expect(key.state).toBe('live');
+
+      const before = await readClassicAccount(cfg, exchange.address);
+      const prepared = await device.service.prepareSend({ to: exchange.address, amount: '2' });
+      if (!prepared.ok) throw new Error('send does not check out');
+      const signed = await device.confirm({ kind: 'send', review: prepared.review }, (s) => s.confirmSend(prepared.review));
+      if (!signed.ok) throw new Error('not signed');
+      expect((await device.service.waitForSubmission(signed.value)).status).toBe('confirmed');
+      const after = await readClassicAccount(cfg, exchange.address);
+      if (before.state !== 'live' || after.state !== 'live') throw new Error('exchange account missing');
+      expect(after.value.balance - before.value.balance).toBe(2n * XLM);
+    } finally {
+      setMlDsaPin(null);
+    }
   });
 });
