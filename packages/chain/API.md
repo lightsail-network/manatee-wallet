@@ -46,6 +46,7 @@ Every export of `src/index.ts`, grouped by task. `test/unit/api.test.ts` fails i
 - `ContractCallError` — a call refused in simulation: `detail`, `events`, `errors`, `contractErrorCode` (the innermost contract error).
 - `eventErrors(events: string[]): EventError[]` — the errors in diagnostic events, innermost first.
 - `accountLedgerKey(address): string`, `contractInstanceLedgerKey(contract): string` — base64 `LedgerKey`s.
+- `contractInstanceFromEntry(entryXdr, address): ScVal` — a contract's instance from its `LedgerEntryData`, checked to be the instance of `address`.
 - `entryFor(entries, key): LedgerEntryResult | null` — of the entries an RPC returned, the one for exactly `key` (compared as XDR).
 - `classicAccountFromEntry(address, entryXdr): ClassicAccount` — a classic account from its `LedgerEntryData`, checked as `readClassicAccount` does.
 - `isOverNetworkLimit(error): boolean` — a simulation refused for a network limit (entries, footprint, budget), not by the contract.
@@ -59,6 +60,8 @@ Every export of `src/index.ts`, grouped by task. `test/unit/api.test.ts` fails i
 - `ClassicAsset` — `{ code; issuer }`.
 - `MAINNET_ASSETS`, `TESTNET_ASSETS` — the reviewed lists (mainnet: 18 assets in our own order, by importance; testnet: Circle's USDC and EURC). XLM always comes first, outside the lists.
 - `stellarAssetContract(asset, networkPassphrase): string` — the asset's token contract address.
+- `readStellarAsset(cfg, contract): Promise<ClassicAsset | 'native' | null>` — which asset a contract is the Stellar Asset Contract of, proven in one `getLedgerEntries` request: the asset its instance names (`assetInfoOf`), accepted only when that asset's contract address, derived with `stellarAssetContract` (or XLM's), is `contract`. Null for anything not proven (no instance, Wasm code, another shape, another address); throws only when the network cannot be read.
+- `assetInfoOf(instance): ClassicAsset | 'native' | null` — the asset in a Stellar Asset Contract's instance storage: `["AssetInfo"]` → `["Native"]`, or `["AlphaNum4" | "AlphaNum12", { asset_code; issuer }]` with the code's 4 or 12 bytes zero-padded. Proves nothing on its own.
 - `byOrder(assets): T[]` — by `order`, 1 first, ties in list order.
 - `listedAssetsFromJson(value, networkPassphrase): ListedAsset[]` — from a network file's `assets`, each checked; the contract must be the asset's own; `order` places it (missing: after the rest).
 - `readBalances(cfg, { holder; tokens; account? }): Promise<BalanceRead>` — a contract's balances in Stellar Asset Contracts (persistent `["Balance", holder]` entries), and a classic account, in one `getLedgerEntries` request of at most `MAX_LEDGER_KEYS`. A missing entry is 0; an archived one still counts (`archived: true`).

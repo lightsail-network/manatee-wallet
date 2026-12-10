@@ -1,19 +1,24 @@
 import { describe, expect, it } from 'vitest';
-import { NETWORK_PASSPHRASE, encodeContractAddress, scvAddress, scvBool, scvI128, scvMap, scvSymbol } from '@manatee/core';
+import { type ContractExecutable, NETWORK_PASSPHRASE, type ScMapEntry, decodeAccountAddress, encodeContractAddress, scvAddress, scvBool, scvBytes, scvI128, scvMap, scvSymbol, scvVec } from '@manatee/core';
 import { Address, Asset, Keypair, xdr } from '@stellar/stellar-sdk/base';
 import {
   type ChainConfig,
   type FetchLike,
   MAINNET_ASSETS,
   MAX_LEDGER_KEYS,
+  NetworkError,
   RpcClient,
+  RpcError,
   TESTNET_ASSETS,
   accountLedgerKey,
   byOrder,
   canReceiveAsset,
   checkSend,
+  contractInstanceLedgerKey,
+  nativeTokenAddress,
   listedAssetsFromJson,
   readBalances,
+  readStellarAsset,
   stellarAssetContract,
   toSdkScVal,
   tokenBalanceLedgerKey,
@@ -261,5 +266,119 @@ describe('ledger keys', () => {
       }),
     );
     expect(key.toXDR('base64')).toBe(expected.toXDR('base64'));
+  });
+});
+
+// ------------------------------------------------------------------ which asset a contract is
+
+/** A contract's instance entry, with what its storage holds. */
+function instanceEntry(contract: string, executable: ContractExecutable, storage: readonly ScMapEntry[]): string {
+  const key = xdr.LedgerKey.fromXDR(contractInstanceLedgerKey(contract), 'base64').toXdrObject() as unknown as { contractData: { contract: unknown; key: unknown } };
+  const val = toSdkScVal({ type: 'contractInstance', executable, storage });
+  return asLedgerEntryData({ type: 6, contractData: { ext: { v: 0 }, contract: key.contractData.contract, key: key.contractData.key, durability: 1, val: val.toXdrObject() } });
+}
+
+/** `["AssetInfo"]` as the host writes it: the code's 4 or 12 bytes, zero-padded, and the issuer's key. */
+function assetInfo(kind: string, code: string | Uint8Array, issuer: string, width = code.length <= 4 ? 4 : 12): ScMapEntry {
+  const padded = new Uint8Array(width);
+  padded.set((typeof code === 'string' ? new TextEncoder().encode(code) : code).slice(0, width));
+  return {
+    key: scvVec([scvSymbol('AssetInfo')]),
+    val: scvVec([scvSymbol(kind), scvMap([{ key: scvSymbol('asset_code'), val: { type: 'string', value: padded } }, { key: scvSymbol('issuer'), val: scvBytes(decodeAccountAddress(issuer)) }])]),
+  };
+}
+
+/** What else a Stellar Asset Contract keeps in its instance (as observed on protocol 30). */
+const metadata = (name: string): ScMapEntry => ({ key: scvSymbol('METADATA'), val: scvMap([{ key: scvSymbol('name'), val: { type: 'string', value: new TextEncoder().encode(name) } }]) });
+
+describe('which asset a contract is', () => {
+  const issuer = Keypair.random().publicKey();
+  const SAC: ContractExecutable = { type: 'stellarAsset' };
+  const asset = (code: string) => ({ code, issuer, contract: stellarAssetContract({ code, issuer }, PASSPHRASE) });
+
+  it('reads a Stellar Asset Contract\'s asset from its instance, in one request for one key', async () => {
+    for (const code of ['TEST', 'A', 'CORAL', 'LONGCODE1234']) {
+      const a = asset(code);
+      const { cfg, requests } = rpc(new Map([[contractInstanceLedgerKey(a.contract), { xdr: instanceEntry(a.contract, SAC, [metadata(`${code}:${issuer}`), assetInfo(code.length <= 4 ? 'AlphaNum4' : 'AlphaNum12', code, issuer)]) }]]));
+      expect(await readStellarAsset(cfg, a.contract)).toEqual({ code, issuer });
+      expect(requests).toEqual([[contractInstanceLedgerKey(a.contract)]]);
+    }
+  });
+
+  it('reads XLM\'s contract as native', async () => {
+    const native = nativeTokenAddress(PASSPHRASE);
+    const { cfg } = rpc(new Map([[contractInstanceLedgerKey(native), { xdr: instanceEntry(native, SAC, [{ key: scvVec([scvSymbol('AssetInfo')]), val: scvVec([scvSymbol('Native')]) }]) }]]));
+    expect(await readStellarAsset(cfg, native)).toBe('native');
+  });
+
+  it('still reads an archived instance: what the contract is does not change', async () => {
+    const a = asset('USDC');
+    const { cfg } = rpc(new Map([[contractInstanceLedgerKey(a.contract), { xdr: instanceEntry(a.contract, SAC, [assetInfo('AlphaNum4', 'USDC', issuer)]), liveUntilLedgerSeq: 0 }]]));
+    expect(await readStellarAsset(cfg, a.contract)).toEqual({ code: 'USDC', issuer });
+  });
+
+  it('proves nothing for an asset that derives to another address, or Wasm code storing the same', async () => {
+    const usdc = asset('USDC');
+    const other = encodeContractAddress(Keypair.random().rawPublicKey());
+    const info = [assetInfo('AlphaNum4', 'USDC', issuer)];
+    for (const [contract, executable] of [
+      [other, SAC],
+      [other, { type: 'wasm', hash: new Uint8Array(32) }],
+      [usdc.contract, { type: 'wasm', hash: new Uint8Array(32) }],
+    ] as const) {
+      const { cfg } = rpc(new Map([[contractInstanceLedgerKey(contract), { xdr: instanceEntry(contract, executable, info) }]]));
+      expect(await readStellarAsset(cfg, contract)).toBeNull();
+    }
+    // XLM's AssetInfo at another contract.
+    const { cfg } = rpc(new Map([[contractInstanceLedgerKey(other), { xdr: instanceEntry(other, SAC, [{ key: scvVec([scvSymbol('AssetInfo')]), val: scvVec([scvSymbol('Native')]) }]) }]]));
+    expect(await readStellarAsset(cfg, other)).toBeNull();
+  });
+
+  it('proves nothing from an instance of another shape', async () => {
+    const coral = asset('CORAL');
+    const shapes: ScMapEntry[][] = [
+      [],
+      [metadata(`CORAL:${issuer}`)],
+      // The code unpadded, padded to the other width, or under the other kind.
+      [assetInfo('AlphaNum12', 'CORAL', issuer, 5)],
+      [assetInfo('AlphaNum4', 'CORAL', issuer, 4)],
+      [assetInfo('AlphaNum4', 'CORAL', issuer, 12)],
+      [assetInfo('Native', 'CORAL', issuer)],
+      [{ key: scvVec([scvSymbol('AssetInfo')]), val: scvVec([scvSymbol('AlphaNum12'), scvMap([{ key: scvSymbol('asset_code'), val: { type: 'string', value: new TextEncoder().encode('CORAL\0\0\0\0\0\0\0') } }])]) }],
+      [{ key: scvVec([scvSymbol('AssetInfo')]), val: scvSymbol('AlphaNum12') }],
+    ];
+    for (const storage of shapes) {
+      const { cfg } = rpc(new Map([[contractInstanceLedgerKey(coral.contract), { xdr: instanceEntry(coral.contract, SAC, storage) }]]));
+      expect(await readStellarAsset(cfg, coral.contract)).toBeNull();
+    }
+    // A code with a zero byte inside it.
+    const odd = asset('AB');
+    const inner = assetInfo('AlphaNum4', new Uint8Array([0x41, 0, 0x42, 0]), issuer);
+    const { cfg } = rpc(new Map([[contractInstanceLedgerKey(odd.contract), { xdr: instanceEntry(odd.contract, SAC, [inner]) }]]));
+    expect(await readStellarAsset(cfg, odd.contract)).toBeNull();
+  });
+
+  it('proves nothing without an instance, or from an entry that is not the one asked for', async () => {
+    const a = asset('USDC');
+    const b = asset('EURC');
+    expect(await readStellarAsset(rpc(new Map()).cfg, a.contract)).toBeNull();
+    // An RPC that answers the key with another contract's instance.
+    const { cfg } = rpc(new Map([[contractInstanceLedgerKey(a.contract), { xdr: instanceEntry(b.contract, SAC, [assetInfo('AlphaNum4', 'EURC', issuer)]) }]]));
+    expect(await readStellarAsset(cfg, a.contract)).toBeNull();
+  });
+
+  it('asks nothing for what is not a contract address', async () => {
+    const { cfg, requests } = rpc(new Map());
+    expect(await readStellarAsset(cfg, issuer)).toBeNull();
+    expect(await readStellarAsset(cfg, 'CNOPE')).toBeNull();
+    expect(requests).toEqual([]);
+  });
+
+  it('throws when the network cannot be read', async () => {
+    const a = asset('USDC');
+    const failing = (fetch: FetchLike): ChainConfig => ({ ...rpc(new Map()).cfg, rpc: new RpcClient({ url: 'http://fake', fetch }) });
+    await expect(readStellarAsset(failing(async () => Promise.reject(new TypeError('offline'))), a.contract)).rejects.toBeInstanceOf(NetworkError);
+    const rpcError: FetchLike = async (_url, init) => ({ ok: true, status: 200, text: async () => JSON.stringify({ jsonrpc: '2.0', id: (JSON.parse(init.body) as { id: number }).id, error: { code: -32603, message: 'internal' } }) });
+    await expect(readStellarAsset(failing(rpcError), a.contract)).rejects.toBeInstanceOf(RpcError);
   });
 });

@@ -20,7 +20,10 @@ import {
   classicAssetXdr,
   concatBytes,
   decodeAccountAddress,
+  decodeContractAddress,
+  type ScVal,
   decodeScVal,
+  encodeAccountAddress,
   encodeContractAddress,
   scvAddress,
   scvSymbol,
@@ -28,8 +31,8 @@ import {
   stellarAssetContractId,
 } from '@manatee/core';
 import { Address, xdr } from '@stellar/stellar-sdk/base';
-import type { ChainConfig } from './config.ts';
-import { type ClassicAccount, type EntryState, accountLedgerKey, classicAccountFromEntry, entryFor } from './read.ts';
+import { type ChainConfig, nativeTokenAddress } from './config.ts';
+import { type ClassicAccount, type EntryState, accountLedgerKey, classicAccountFromEntry, contractInstanceFromEntry, contractInstanceLedgerKey, entryFor } from './read.ts';
 import { toSdkScVal } from './sdk.ts';
 
 /** A classic Stellar asset. */
@@ -124,6 +127,70 @@ function isAccountAddress(text: string): boolean {
   } catch {
     return false;
   }
+}
+
+// ------------------------------------------------------------------ which asset a contract is
+
+/**
+ * The asset a Stellar Asset Contract's instance names, from the instance
+ * storage entry the host writes when it creates the contract:
+ * `["AssetInfo"]` → `["Native"]`, or `["AlphaNum4" | "AlphaNum12", { asset_code:
+ * String, issuer: BytesN<32> }]`, where `asset_code` is the classic code's
+ * 4 or 12 bytes, zero-padded ("CORAL" is `CORAL\0\0\0\0\0\0\0`; observed on
+ * protocol 30). Null for an instance without one, or with one of another shape. On its own this proves nothing (a Wasm contract can
+ * store the same): `readStellarAsset` checks it against the address.
+ */
+export function assetInfoOf(instance: Extract<ScVal, { type: 'contractInstance' }>): ClassicAsset | 'native' | null {
+  const info = instance.storage?.find((e) => e.key.type === 'vec' && e.key.value?.length === 1 && e.key.value[0]?.type === 'symbol' && e.key.value[0].value === 'AssetInfo')?.val;
+  if (info?.type !== 'vec' || info.value === null) return null;
+  const [kind, body, ...rest] = info.value;
+  if (kind?.type !== 'symbol' || rest.length > 0) return null;
+  if (kind.value === 'Native') return body === undefined ? 'native' : null;
+  if ((kind.value !== 'AlphaNum4' && kind.value !== 'AlphaNum12') || body?.type !== 'map' || body.value === null || body.value.length !== 2) return null;
+  const field = (name: string) => body.value?.find((e) => e.key.type === 'symbol' && e.key.value === name)?.val;
+  const code = field('asset_code');
+  const issuer = field('issuer');
+  const four = kind.value === 'AlphaNum4';
+  // The code as the classic asset holds it: 4 or 12 bytes, padded with zeros at the end.
+  if (code?.type !== 'string' || code.value.length !== (four ? 4 : 12) || issuer?.type !== 'bytes' || issuer.value.length !== 32) return null;
+  const text = String.fromCharCode(...code.value).replace(/\0+$/, '');
+  if (!/^[A-Za-z0-9]{1,12}$/.test(text) || four !== text.length <= 4) return null;
+  return { code: text, issuer: encodeAccountAddress(issuer.value) };
+}
+
+/**
+ * Which asset a contract is the Stellar Asset Contract of, proven from the
+ * ledger in one `getLedgerEntries` request: the asset its instance names
+ * (`assetInfoOf`), accepted only when that asset's own contract address, as
+ * derived from its code, its issuer and the network, is `contract`. A
+ * contract address is the hash of how it was created, so no other contract
+ * can pass. Null for anything not proven: not a contract address, no
+ * instance, Wasm code, an instance of another shape, an asset that derives
+ * to another address.
+ * Throws `NetworkError` or `RpcError` when the network cannot be read.
+ */
+export async function readStellarAsset(cfg: ChainConfig, contract: string): Promise<ClassicAsset | 'native' | null> {
+  let key: string;
+  try {
+    decodeContractAddress(contract);
+    key = contractInstanceLedgerKey(contract);
+  } catch {
+    return null;
+  }
+  const r = await cfg.rpc.getLedgerEntries([key]);
+  const entry = entryFor(r.entries ?? [], key);
+  if (entry === null) return null;
+  let asset: ClassicAsset | 'native' | null;
+  try {
+    const instance = contractInstanceFromEntry(entry.xdr, contract);
+    if (instance.executable.type !== 'stellarAsset') return null;
+    asset = assetInfoOf(instance);
+  } catch {
+    return null;
+  }
+  if (asset === null) return null;
+  const own = asset === 'native' ? nativeTokenAddress(cfg.networkPassphrase) : stellarAssetContract(asset, cfg.networkPassphrase);
+  return own === contract ? asset : null;
 }
 
 // ------------------------------------------------------------------ balances

@@ -200,7 +200,14 @@ export interface ContractInstance {
 export async function readContract(cfg: ChainConfig, address: string): Promise<EntryState<ContractInstance>> {
   const { entry, latestLedger } = await readEntry(cfg, contractInstanceLedgerKey(address));
   if (entry === null) return { state: 'missing' };
-  const data = xdr.LedgerEntryData.fromXDR(entry.xdr, 'base64').toXdrObject();
+  const instance = contractInstanceFromEntry(entry.xdr, address);
+  const wasmHash = instance.executable.type === 'wasm' ? instance.executable.hash : null;
+  return withTtl(entry, latestLedger, { wasmHash });
+}
+
+/** A contract's instance (`SCV_CONTRACT_INSTANCE`) from its ledger entry, checked to be the instance of `address`. */
+export function contractInstanceFromEntry(entryXdr: string, address: string): Extract<ScVal, { type: 'contractInstance' }> {
+  const data = xdr.LedgerEntryData.fromXDR(entryXdr, 'base64').toXdrObject();
   if (data.type !== 6) throw new ManateeError('invalid-value', 'not a contract data entry');
   // The entry must be the one asked for: this contract's instance.
   const sameKey = xdr.LedgerKey.contractData(
@@ -212,9 +219,7 @@ export async function readContract(cfg: ChainConfig, address: string): Promise<E
   ).toXDR('base64');
   if (sameKey !== contractInstanceLedgerKey(address)) throw new ManateeError('invalid-value', 'the entry is not this contract\'s instance');
   const val = decodeScVal(xdr.ScVal.fromXdrObject(data.contractData.val).toXDR());
-  const instance = expectType(val, 'contractInstance', 'contract instance');
-  const wasmHash = instance.executable.type === 'wasm' ? instance.executable.hash : null;
-  return withTtl(entry, latestLedger, { wasmHash });
+  return expectType(val, 'contractInstance', 'contract instance');
 }
 
 /** The ledger key of a key registry entry: the registry's persistent `["Key", Bytes(hash)]` (section 11). */

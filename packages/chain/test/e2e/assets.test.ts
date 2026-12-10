@@ -14,6 +14,7 @@ import {
   prepareSend,
   RpcClient,
   readBalances,
+  readStellarAsset,
   readTokenBalance,
   readTransactionLimits,
   recoveryFeeSources,
@@ -53,6 +54,14 @@ describe('a listed asset on the local network', () => {
   it('is its own Stellar Asset Contract, and the issuer is a classic account', () => {
     expect(test.contract).toMatch(/^C/);
     expect(test.issuer).toBe(issuer.publicKey());
+  });
+
+  it('is proven a Stellar Asset Contract from its instance; XLM\'s too, and nothing else', async () => {
+    expect(await readStellarAsset(cfg, test.contract)).toEqual(asset);
+    expect(await readStellarAsset(cfg, cfg.nativeToken)).toBe('native');
+    // Wasm code, and an address with nothing at it.
+    expect(await readStellarAsset(cfg, cfg.contracts.deployer)).toBeNull();
+    expect(await readStellarAsset(cfg, listedAssetsFromJson([{ code: 'NONE', issuer: issuer.publicKey() }], cfg.networkPassphrase)[0]!.contract)).toBeNull();
   });
 
   it('is read with XLM and the fee account in one request', async () => {
