@@ -1,4 +1,4 @@
-//! What the deployed P-256 verifier accepts and refuses. Manatee Wallet did
+//! What the deployed P-256 passkey verifier accepts and refuses. Manatee Wallet did
 //! not write it, and relies on each of these properties: `spec/formats.md`
 //! section 10 states them.
 use p256::ecdsa::Signature;

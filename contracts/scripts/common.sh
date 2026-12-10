@@ -4,7 +4,7 @@
 
 LEDGERS_PER_DAY=17280
 
-# The P-256 verifier's code, and OpenZeppelin's instance of it on mainnet.
+# The P-256 passkey verifier's code, and OpenZeppelin's instance of it on mainnet.
 # Elsewhere deploy.sh puts a copy of our own.
 P256_HASH="e63a030d0f1a1481e36059a4837c433083b33e704c1f9625b7314795b6d72b76"
 P256_MAINNET="CB7HENHJ7NF34I5FFXQK7D5I3WWQRGB5O5XO77D3NXMT7LM7LOKRQ5YR"

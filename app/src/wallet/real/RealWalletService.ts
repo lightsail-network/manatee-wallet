@@ -1957,7 +1957,7 @@ export class RealWalletService implements WalletService {
         return batch(keeper(), addPasskeyOps({ contracts, name: a.name, passkey: a.passkey, ...(a.hardeningPublicKey ? { hardeningPublicKey: a.hardeningPublicKey } : {}) }), 'add-passkey');
       }
       case 'approve-request': {
-        // The P-256 verifier on chain does not check origin or RP ID: the wallet does, here, again
+        // The P-256 passkey verifier on chain does not check origin or RP ID: the wallet does, here, again
         // (spec section 14), with the pairing code the request was checked against.
         const pairingCode = this.checkedRequests.get(action.request.trim());
         const checked = pairingCode === undefined || !this.pairingValid(pairingCode) ? null : sortAddRequestCheck(pairingCode, action.request, this.requestSite());

@@ -4,7 +4,7 @@
 //! - The account, deployer, recovery index and ML-DSA verifier are the files
 //!   under `target/wasm32v1-none/release`. Build them first: `make test`
 //!   does.
-//! - The P-256 verifier is the file OpenZeppelin deployed, see
+//! - The P-256 passkey verifier is the file OpenZeppelin deployed, see
 //!   `fixtures/README.md`.
 //! - Accounts are created through the deployer, and every call is authorized
 //!   with real signatures: a software passkey for P-256, the `ml-dsa` crate

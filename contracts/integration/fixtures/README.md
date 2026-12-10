@@ -1,6 +1,6 @@
 # Fixtures
 
-`oz_webauthn_verifier.wasm` is the P-256 WebAuthn verifier that OpenZeppelin
+`oz_webauthn_verifier.wasm` is the P-256 passkey verifier that OpenZeppelin
 deployed. Manatee Wallet uses OpenZeppelin's instance on mainnet and its own
 copy of the same code on testnet. It is OpenZeppelin's work, under the MIT
 licence in `contracts/LICENSE-OpenZeppelin`. It was downloaded from the

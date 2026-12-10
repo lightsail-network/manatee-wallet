@@ -94,7 +94,7 @@ export function buildPasskeyKeyData(fields: PasskeyKeyFields): Uint8Array {
   );
 }
 
-/** A P-256 passkey's `key_data` (P-256 verifier), strictly. */
+/** A P-256 passkey's `key_data` (P-256 passkey verifier), strictly. */
 export function parsePasskeyKeyData(keyData: Uint8Array): P256PasskeyKeyData {
   const head = KEY_DATA.p256PublicKeyLength + ED25519_PUBLIC_KEY_LENGTH;
   if (keyData.length < head + KEY_DATA.credentialIdMinLength || keyData.length > KEY_DATA.maxLength) {

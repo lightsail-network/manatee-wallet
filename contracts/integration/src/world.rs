@@ -159,7 +159,7 @@ impl World {
         )
     }
 
-    /// `contracts`: deployer, index, ML-DSA verifier, P-256 verifier, policy,
+    /// `contracts`: deployer, index, ML-DSA verifier, P-256 passkey verifier, policy,
     /// ML-DSA passkey verifier, key registry.
     fn assemble(e: Env, account_code: BytesN<32>, contracts: [Address; 7]) -> Self {
         let [deployer, index, mldsa, webauthn, policy, webauthn_mldsa, key_registry] = contracts;

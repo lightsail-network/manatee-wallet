@@ -284,7 +284,7 @@ signature_payload = SHA-256(XDR(HashIDPreimage))
 digest = SHA-256(XDR({account, context_rule_ids,
                       signature_payload}))
 
-<span class="c">// OpenZeppelin’s P-256 verifier, standard WebAuthn</span>
+<span class="c">// OpenZeppelin’s P-256 passkey verifier, standard WebAuthn</span>
 <b>P-256 passkey</b>     WebAuthn challenge = digest
 
 <span class="c">// Manatee’s ML-DSA verifier: its own context string</span>
@@ -309,23 +309,23 @@ digest = SHA-256(XDR({account, context_rule_ids,
         <div class="cell">
 <pre><span class="c">// The authorization in the 1 XLM payment signed with
 // both signatures (e5900c87…)</span>
-address               CBQEZ3RR…XFQBU6KY
+address                    CBQEZ3RR…XFQBU6KY
 signature
-  context_rule_ids    [2]
+  context_rule_ids         [2]
   signers
-    <b>ML-DSA verifier</b>   CA53SESK…EN6ANNGW
-      key_data         35 bytes
+    <b>ML-DSA verifier</b>        CA53SESK…EN6ANNGW
+      key_data              35 bytes
         <span class="c">// hash of the public key (32): what the verifier reads
         // then the wallet’s notes (3): version, parameter set, role</span>
-      sig_data      <span class="s">7,219 bytes</span>
+      sig_data           <span class="s">7,219 bytes</span>
         <span class="c">// public key (2,592) + signature (4,627)</span>
-    <b>P-256 verifier</b>    CB7HENHJ…LOKRQ5YR
-      key_data        117 bytes
+    <b>P-256 passkey verifier</b> CB7HENHJ…LOKRQ5YR
+      key_data             117 bytes
         <span class="c">// the public key (65): the only part the verifier reads
         // then the wallet’s own notes: this passkey’s key
         // for the fee account (32) and the passkey’s ID
         // (credential_id, 20)</span>
-      sig_data        352 bytes
+      sig_data             352 bytes
         <span class="c">// the passkey’s response</span></pre>
         </div>
         <div class="cell">
@@ -374,7 +374,7 @@ signature
           <p>It checks the public key against the stored hash, then verifies the signature with <code>verify_sig_ml_dsa_87</code>, the host function Stellar added in Protocol 30 (CAP-87).</p>
         </li>
         <li>
-          <h3><code>verify</code> on the P-256 verifier</h3>
+          <h3><code>verify</code> on the P-256 passkey verifier</h3>
           <p>It checks the passkey’s response: the challenge, the user-verified flag and the signature.</p>
         </li>
       </ol>
@@ -392,7 +392,7 @@ signature
           <tr><td>ML-DSA verifier <a class="where" href="https://stellar.expert/explorer/public/contract/CA53SESKTNBJ67RVSGGSJNMOBY6NEC76UNGY24QTVDNTBBFCEN6ANNGW">CA53SESKTNBJ67RVSGGSJNMOBY6NEC76UNGY24QTVDNTBBFCEN6ANNGW</a></td><td>Checks a plain ML-DSA signature from the protection key or the recovery code</td></tr>
           <tr><td>ML-DSA passkey verifier <a class="where" href="https://stellar.expert/explorer/public/contract/CCO6JMCVONWS75KUR7YMPXR6E2FTJ6U3K6ZPYHSFTKO3YXWLNQTCEAHO">CCO6JMCVONWS75KUR7YMPXR6E2FTJ6U3K6ZPYHSFTKO3YXWLNQTCEAHO</a></td><td>Checks the signature of a passkey whose own key is ML-DSA</td></tr>
           <tr><td>Key registry <a class="where" href="https://stellar.expert/explorer/public/contract/CAHBONSOCIRHQQIUNXOSBUEKDSF555ZJKYUHBVDA65XOBSJHXXSYACH7">CAHBONSOCIRHQQIUNXOSBUEKDSF555ZJKYUHBVDA65XOBSJHXXSYACH7</a></td><td>Keeps the public keys of ML-DSA passkeys, so that another device can fetch them. The verifiers do not read it</td></tr>
-          <tr><td>P-256 verifier <a class="where" href="https://stellar.expert/explorer/public/contract/CB7HENHJ7NF34I5FFXQK7D5I3WWQRGB5O5XO77D3NXMT7LM7LOKRQ5YR">CB7HENHJ7NF34I5FFXQK7D5I3WWQRGB5O5XO77D3NXMT7LM7LOKRQ5YR</a></td><td>Checks a P-256 passkey’s signature. OpenZeppelin’s instance</td></tr>
+          <tr><td>P-256 passkey verifier <a class="where" href="https://stellar.expert/explorer/public/contract/CB7HENHJ7NF34I5FFXQK7D5I3WWQRGB5O5XO77D3NXMT7LM7LOKRQ5YR">CB7HENHJ7NF34I5FFXQK7D5I3WWQRGB5O5XO77D3NXMT7LM7LOKRQ5YR</a></td><td>Checks a P-256 passkey’s signature. OpenZeppelin’s instance</td></tr>
         </tbody>
       </table>
     </section>

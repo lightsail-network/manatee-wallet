@@ -7,7 +7,7 @@ import { parseLocalNetwork } from './localNetwork';
 import testnetDeployment from '../../../contracts/deployments/testnet.json';
 
 describe('network configuration', () => {
-  it('carries the P-256 verifier from spec/formats.md on both networks', () => {
+  it('carries the P-256 passkey verifier from spec/formats.md on both networks', () => {
     expect(MAINNET.contracts.p256Verifier).toBe('CB7HENHJ7NF34I5FFXQK7D5I3WWQRGB5O5XO77D3NXMT7LM7LOKRQ5YR');
     expect(TESTNET.contracts.p256Verifier).toBe('CCEZKI36QYEIMICPD25KOMEEUSSBAKKGOWBMIFPJR5T7N2SEMKJWVSP6');
   });

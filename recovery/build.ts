@@ -73,7 +73,7 @@ const networks = (Object.keys(KNOWN_NETWORKS) as (keyof typeof KNOWN_NETWORKS)[]
     const missing = missingContracts({ ...KNOWN_NETWORKS[name], rpcUrl: '' });
     const n = KNOWN_NETWORKS[name];
     return missing.length === 0
-      ? `${name}: available (recovery index ${n.recoveryIndex}, ML-DSA verifier ${n.mlDsaVerifier}, P-256 verifier ${n.p256Verifier}, account code ${n.accountWasmHashes.join(' ')})`
+      ? `${name}: available (recovery index ${n.recoveryIndex}, ML-DSA verifier ${n.mlDsaVerifier}, P-256 passkey verifier ${n.p256Verifier}, account code ${n.accountWasmHashes.join(' ')})`
       : `${name}: not available (missing ${missing.join(', ')})`;
   })
   .join('\n');

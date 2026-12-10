@@ -71,7 +71,7 @@ export const MAINNET: NetworkConfig = {
   networkPassphrase: 'Public Global Stellar Network ; September 2015',
   rpcUrl: 'https://rpc.lightsail.network',
   // contracts/deployments/mainnet.json: generation 1, at fixed addresses (spec/formats.md section 12).
-  // The P-256 verifier is OpenZeppelin's instance.
+  // The P-256 passkey verifier is OpenZeppelin's instance.
   contracts: {
     nativeToken: 'CAS3J7GYLGXMF6TDJBBYYSE3HQ6BBSMLNUQ34T6TZMYMW2EVH34XOWMA',
     deployer: 'CDRZZ3Y5QBMIQ73FBYW6KDWDNDR2LHBGFHTGSEVH5LT4GG4EG4GFMRHS',
@@ -97,7 +97,7 @@ export const TESTNET: NetworkConfig = {
   networkPassphrase: 'Test SDF Network ; September 2015',
   rpcUrl: 'https://soroban-testnet.stellar.org',
   // contracts/deployments/testnet.json: generation 1 of 2026-12-07, at fixed addresses (spec/formats.md section 12).
-  // The P-256 verifier here is our own copy of OpenZeppelin's code.
+  // The P-256 passkey verifier here is our own copy of OpenZeppelin's code.
   contracts: {
     nativeToken: 'CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC',
     deployer: 'CBHLYH5P7KHG5JON6ZH7GBYKAZADYYNXMRJTO4REZG52B2KQVFWQVH7F',

@@ -28,9 +28,9 @@
 #   4. reads the deployed contracts back and checks their code is what was built;
 #   5. writes deployments/<network>.json;
 #   6. extends the lifetime of everything the wallet depends on as far as the
-#      network allows, the P-256 verifier included, and checks that it did.
+#      network allows, the P-256 passkey verifier included, and checks that it did.
 #
-# On mainnet the P-256 verifier is the one OpenZeppelin deployed, and its code
+# On mainnet the P-256 passkey verifier is the one OpenZeppelin deployed, and its code
 # is checked against integration/fixtures. Testnet, which is reset now and
 # then, and custom networks get their own copy of those bytes, at a fixed
 # address like the rest.
@@ -189,7 +189,7 @@ Recovery index           $INDEX  $(state_of "$INDEX")
 ML-DSA verifier          $MLDSA  $(state_of "$MLDSA")
 ML-DSA passkey verifier  $PASSKEY_MLDSA  $(state_of "$PASSKEY_MLDSA")
 Key registry             $REGISTRY  $(state_of "$REGISTRY")
-P-256 verifier           $P256  $P256_STATE
+P-256 passkey verifier   $P256  $P256_STATE
 Then every one of them extended as far as the network allows.
 
 This publishes the contracts' code on $NAME. It cannot be undone.
@@ -207,10 +207,10 @@ if [ "$YES" -ne 1 ]; then
 fi
 
 if [ "$NETWORK" = mainnet ]; then
-  echo "Checking the P-256 verifier at $P256"
+  echo "Checking the P-256 passkey verifier at $P256"
   FOUND="$(deployed_hash "$P256")"
   [ "$FOUND" = "$P256_HASH" ] || {
-    echo "The P-256 verifier on $NAME runs $FOUND, expected $P256_HASH." >&2
+    echo "The P-256 passkey verifier on $NAME runs $FOUND, expected $P256_HASH." >&2
     exit 1
   }
 fi
@@ -259,7 +259,7 @@ deploy_at "ML-DSA passkey verifier" mldsa-passkey-verifier "$PASSKEY_MLDSA" \
   "$WASM/manatee_webauthn_mldsa_verifier.wasm" "$PASSKEY_MLDSA_HASH"
 deploy_at "key registry" key-registry "$REGISTRY" "$WASM/manatee_key_registry.wasm" "$REGISTRY_HASH"
 if [ "$NETWORK" != mainnet ]; then
-  deploy_at "P-256 verifier" p256-verifier "$P256" "$FIXTURE" "$P256_HASH"
+  deploy_at "P-256 passkey verifier" p256-verifier "$P256" "$FIXTURE" "$P256_HASH"
 fi
 
 echo "Reading back"
@@ -274,7 +274,7 @@ check "recovery index  " "$INDEX" "$INDEX_HASH"
 check "ML-DSA verifier " "$MLDSA" "$MLDSA_HASH"
 check "ML-DSA passkey verifier" "$PASSKEY_MLDSA" "$PASSKEY_MLDSA_HASH"
 check "key registry    " "$REGISTRY" "$REGISTRY_HASH"
-check "P-256 verifier  " "$P256" "$P256_HASH"
+check "P-256 passkey verifier " "$P256" "$P256_HASH"
 
 mkdir -p "$ROOT/deployments"
 cat > "$OUT" <<JSON
@@ -317,8 +317,8 @@ extend instance "$PASSKEY_MLDSA" "ML-DSA passkey verifier"
 extend code "$PASSKEY_MLDSA_HASH" "ML-DSA passkey verifier code"
 extend instance "$REGISTRY" "key registry"
 extend code "$REGISTRY_HASH" "key registry code"
-extend instance "$P256" "P-256 verifier"
-extend code "$P256_HASH" "P-256 verifier code"
+extend instance "$P256" "P-256 passkey verifier"
+extend code "$P256_HASH" "P-256 passkey verifier code"
 if [ "$FAILED" -ne 0 ]; then
   echo "The contracts are deployed and recorded, but not every lifetime was extended." >&2
   if [ "$NETWORK" = custom ]; then

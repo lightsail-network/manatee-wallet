@@ -237,7 +237,7 @@ fn the_shared_code_has_to_be_renewed_by_someone() {
     let mut restore_of = std::collections::HashMap::new();
     for (name, wasm) in [
         ("account", account::WASM),
-        ("P-256 verifier", webauthn::WASM),
+        ("P-256 passkey verifier", webauthn::WASM),
         ("ML-DSA verifier", mldsa::WASM),
         ("recovery index", index::WASM),
         ("deployer", deployer::WASM),
@@ -277,7 +277,7 @@ fn the_shared_code_has_to_be_renewed_by_someone() {
     // Restoring the account's code or the passkey verifier is beyond a fee
     // account: a wallet cannot rescue itself once they are archived.
     assert!(restore_of["account"] > 20 * FEE_RESERVE);
-    assert!(restore_of["P-256 verifier"] > 10 * FEE_RESERVE);
+    assert!(restore_of["P-256 passkey verifier"] > 10 * FEE_RESERVE);
 
     // Left alone, both run out on day 120. The test environment restores
     // them for whoever comes next, as the network would if that transaction
@@ -289,5 +289,5 @@ fn the_shared_code_has_to_be_renewed_by_someone() {
         w.pay(&wallet.address, 0, &[&wallet.passkey], &friend, 1).unwrap();
     });
     println!("the first payment after the shared code was archived: {:.1} XLM of rent", xlm(rent));
-    assert!(rent > restore_of["account"] + restore_of["P-256 verifier"]);
+    assert!(rent > restore_of["account"] + restore_of["P-256 passkey verifier"]);
 }

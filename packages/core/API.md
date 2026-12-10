@@ -97,7 +97,7 @@ Every export of `src/index.ts`, grouped by task. `test/api.test.ts` fails if thi
 - `addPasskeyRuleOp(params: { contracts; name; passkey; hardeningPublicKey? }): Op` — an `AddRule` for a passkey.
 - `addRecoveryRuleOp(params: { contracts; recovery; name? }): Op` — an `AddRule` for a recovery code.
 - `registerRecoveryOp(params: { contracts; account; lookupSecretKey }): Op` — the `Call` to `register`.
-- `passkeySigner(contracts: WalletContracts, passkey: PasskeyPublicKeys): Signer` — on the P-256 verifier, or for an ML-DSA key on `contracts.mlDsaPasskeyVerifier` (throws without it).
+- `passkeySigner(contracts: WalletContracts, passkey: PasskeyPublicKeys): Signer` — on the P-256 passkey verifier, or for an ML-DSA key on `contracts.mlDsaPasskeyVerifier` (throws without it).
 - `registerPasskeyKeyOp(params: { contracts; publicKey }): Op` — `Call(keyRegistry, "register", [Bytes(pk)])` for an ML-DSA key; throws for P-256 or without `contracts.keyRegistry`.
 - `hardeningSigner(contracts: WalletContracts, hardeningPublicKey: Uint8Array): Signer` — on the ML-DSA verifier.
 - `recoverySigner(contracts: WalletContracts, recovery: RecoveryPublicKeys): Signer` — on the ML-DSA verifier.

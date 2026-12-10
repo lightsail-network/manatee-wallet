@@ -104,7 +104,7 @@ export const NETWORK_PASSPHRASE = {
 } as const;
 
 /**
- * Section 12: the P-256 verifier of each network. On mainnet the instance
+ * Section 12: the P-256 passkey verifier of each network. On mainnet the instance
  * OpenZeppelin deployed; on testnet our own copy of the same code
  * (`e63a030d…`), which comes back with the rest after a testnet reset.
  */

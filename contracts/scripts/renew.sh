@@ -9,9 +9,9 @@
 # <network> is testnet, mainnet, or `custom --name <name> --rpc-url <url>
 # --network-passphrase <text>`. The entries are those of
 # deployments/<name>.json: the account's code, and the code and instance of
-# the deployer, the recovery index, the ML-DSA verifier, the P-256 verifier,
+# the deployer, the recovery index, the ML-DSA verifier, the P-256 passkey verifier,
 # and, where deployed, the ML-DSA passkey verifier and the key registry. On
-# mainnet the P-256 verifier is OpenZeppelin's; nobody is obliged to keep it.
+# mainnet the P-256 passkey verifier is OpenZeppelin's; nobody is obliged to keep it.
 #
 # Why this has to run. An entry lives 180 days at most. Nothing extends these
 # by itself: the account extends its own entry and never the code it shares

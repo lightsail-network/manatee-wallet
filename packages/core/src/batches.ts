@@ -57,7 +57,7 @@ function mlDsaPasskeyContracts(contracts: WalletContracts): { readonly verifier:
   return { verifier: contracts.mlDsaPasskeyVerifier, registry: contracts.keyRegistry };
 }
 
-/** A passkey's signer, by its key's algorithm: on the P-256 verifier, or on the ML-DSA passkey verifier. */
+/** A passkey's signer, by its key's algorithm: on the P-256 passkey verifier, or on the ML-DSA passkey verifier. */
 export function passkeySigner(contracts: WalletContracts, passkey: PasskeyPublicKeys): Signer {
   const verifier = passkey.publicKey.algorithm === 'P-256' ? contracts.p256Verifier : mlDsaPasskeyContracts(contracts).verifier;
   return { type: 'External', verifier, keyData: buildPasskeyKeyData(passkey) };

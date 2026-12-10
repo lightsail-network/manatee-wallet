@@ -189,7 +189,7 @@ Every authorisation the account gives extends the lifetime of its own instance e
 
 | Key | Rule |
 |---|---|
-| P-256 passkey | `Default`, no expiry, no policy, one signer: the passkey (section 5) on the P-256 verifier |
+| P-256 passkey | `Default`, no expiry, no policy, one signer: the passkey (section 5) on the P-256 passkey verifier |
 | P-256 passkey with post-quantum protection | the same with a second signer: its hardening key (section 5, role `0x02`) on the ML-DSA verifier. Both must sign. The two signers may be stored in either order |
 | Recovery code | `Default`, no expiry, no policy, one signer: the recovery signing key (section 5, role `0x01`) on the ML-DSA verifier. Named `recovery` |
 | ML-DSA passkey | `Default`, no expiry, no policy, one signer: the passkey (section 5, role `0x03`) on the ML-DSA passkey verifier. ML-DSA-44, 65 or 87; its public key is in the key registry (section 11). It has no hardening key |
@@ -241,7 +241,7 @@ The WebAuthn challenge is `digest`, as above. `sig_data` is the XDR of the `ScVa
 {authenticator_data: Bytes, client_data: Bytes, public_key: Bytes, signature: Bytes}
 ```
 
-`public_key` is the raw key whose hash is in `key_data`; `signature` is what the authenticator returned: pure ML-DSA with an empty context over `authenticator_data || SHA-256(client_data)` (2420, 3309 or 4627 bytes). The verifier makes the same WebAuthn checks as the P-256 verifier above, in the same order, and likewise does not check the origin or the RP ID. Then it checks that the key and the signature have the lengths of the parameter set in `key_data` and that the key hashes to the first 32 bytes of `key_data`, and verifies the signature.
+`public_key` is the raw key whose hash is in `key_data`; `signature` is what the authenticator returned: pure ML-DSA with an empty context over `authenticator_data || SHA-256(client_data)` (2420, 3309 or 4627 bytes). The verifier makes the same WebAuthn checks as the P-256 passkey verifier above, in the same order, and likewise does not check the origin or the RP ID. Then it checks that the key and the signature have the lengths of the parameter set in `key_data` and that the key hashes to the first 32 bytes of `key_data`, and verifies the signature.
 
 **Raw ML-DSA `sig_data`**: section 6.
 
@@ -287,7 +287,7 @@ None of the three needs anyone's authorisation: for the index and the deployer t
 
 | Contract | Mainnet | Testnet | Wasm hash |
 |---|---|---|---|
-| P-256 verifier | `CB7HENHJ7NF34I5FFXQK7D5I3WWQRGB5O5XO77D3NXMT7LM7LOKRQ5YR` | `CCEZKI36QYEIMICPD25KOMEEUSSBAKKGOWBMIFPJR5T7N2SEMKJWVSP6` | `e63a030d0f1a1481e36059a4837c433083b33e704c1f9625b7314795b6d72b76` |
+| P-256 passkey verifier | `CB7HENHJ7NF34I5FFXQK7D5I3WWQRGB5O5XO77D3NXMT7LM7LOKRQ5YR` | `CCEZKI36QYEIMICPD25KOMEEUSSBAKKGOWBMIFPJR5T7N2SEMKJWVSP6` | `e63a030d0f1a1481e36059a4837c433083b33e704c1f9625b7314795b6d72b76` |
 | ML-DSA verifier | `CA53SESKTNBJ67RVSGGSJNMOBY6NEC76UNGY24QTVDNTBBFCEN6ANNGW` | `CANJ3PIMAOBUEIJRQN7FZ2MHUISKQH7PDXHU4L5HLRMK6HSUSFTB6J43` | `041be009d865a6e1358c3b59d48e50348e6684d514b9e60aef4a544101c5249b` |
 | Recovery index | `CCX4GI3XCJK6MR75N7HD457WFAOYGQMCJRMB7UAAJAB4J43GEQ7DUMXV` | `CDCA74NISUZGOOJVJFCCPZKHYIJIBLEPCPR47L65TCVY7FP3IWPSPHTV` | `67a29563e56277be70d9ed7244854c6468f4cfe45758cc11a7732def010653ed` |
 | Deployer | `CDRZZ3Y5QBMIQ73FBYW6KDWDNDR2LHBGFHTGSEVH5LT4GG4EG4GFMRHS` | `CBHLYH5P7KHG5JON6ZH7GBYKAZADYYNXMRJTO4REZG52B2KQVFWQVH7F` | `29b5da8ca0c9c714551b87eb9999c1994581cccaa5cd93296c44bd72f751d849` |
@@ -295,7 +295,7 @@ None of the three needs anyone's authorisation: for the index and the deployer t
 | Key registry | `CAHBONSOCIRHQQIUNXOSBUEKDSF555ZJKYUHBVDA65XOBSJHXXSYACH7` | `CC4FRXNJVANG545E5PH7SACIT6R2EPLGH645GBBDC6X72YVEBLZ3UPIZ` | `c162832ee95b96883cada58c791570832b1182e3c8f77a47bddd768a75d0d675` |
 | Account code | uploaded | uploaded | `6281ecdb2805f07891e261190609dc3768660a9eda4c6d7cf5518d4545ef7646` |
 
-On mainnet the P-256 verifier is the instance OpenZeppelin deployed. On testnet it is our own copy of the same code: testnet is reset now and then, and a copy of our own comes back with the rest. That code was checked on 2026-12-06: three functions (`verify`, `canonicalize_key`, `batch_canonicalize_key`) and no way to upgrade it.
+On mainnet the P-256 passkey verifier is the instance OpenZeppelin deployed. On testnet it is our own copy of the same code: testnet is reset now and then, and a copy of our own comes back with the rest. That code was checked on 2026-12-06: three functions (`verify`, `canonicalize_key`, `batch_canonicalize_key`) and no way to upgrade it.
 
 The mainnet contracts were deployed on 2026-12-07, paid by `GAYXVRJR…GBHK`, generation 1; the record is `contracts/deployments/mainnet.json`. The testnet contracts were deployed on 2026-12-07, paid by `GDUHSM6A…4RSN`, generation 1; the record is `contracts/deployments/testnet.json`. Building the contracts in this repository gives the Wasm hashes in the table above. Their addresses follow from that account and a fixed salt per contract (`contracts/scripts/deploy.sh`), so after a testnet reset the same command brings them back at the same addresses.
 
@@ -306,7 +306,7 @@ Nothing extends these by itself, and every wallet needs them (the last two only 
 | Code | File, bytes | Charged as, bytes | XLM a year | XLM to restore |
 |---|---|---|---|---|
 | Account | 44,603 | 781,670 | 132.1 | 43.4 |
-| P-256 verifier | 12,105 | 302,262 | 51.1 | 16.8 |
+| P-256 passkey verifier | 12,105 | 302,262 | 51.1 | 16.8 |
 | ML-DSA verifier | 2,776 | 59,027 | 10.0 | 3.3 |
 | Recovery index | 2,493 | 62,275 | 10.5 | 3.5 |
 | Deployer | 2,271 | 47,254 | 8.0 | 2.6 |
@@ -320,7 +320,7 @@ These are at mainnet's rent of December 2026, the network's minimum; it rises wi
 | Code | Contract | Meaning |
 |---|---|---|
 | 3000 to 3018 | account | OpenZeppelin `SmartAccountError` (3001 is not used) |
-| 3110 to 3119 | P-256 verifier | OpenZeppelin `WebAuthnError` |
+| 3110 to 3119 | P-256 passkey verifier | OpenZeppelin `WebAuthnError` |
 | 4000 | account | more than 32 operations |
 | 4001 | account | the keeper is not a `Default` rule without expiry |
 | 4002 | account | the batch was signed with a rule other than its keeper |
@@ -385,7 +385,7 @@ Before it adds the passkey to the account, the signed-in device checks all of:
 2. `client_data` is a JSON object, with no escape sequences and no repeated top-level key, that has `type` `webauthn.get`, the `challenge` computed from its own pairing code and the request's fields, the wallet's origin for this network, `crossOrigin` absent or `false`, and no `topOrigin`.
 3. `authenticator_data` starts with the SHA-256 of the wallet's RP ID and has the user-present and user-verified flags.
 4. The signature has a low `s` and verifies for `public_key` over `authenticator_data || SHA-256(client_data)`.
-5. The assertion meets everything else the P-256 verifier will require of this passkey later (section 10): `client_data` of at most 1024 bytes, `authenticator_data` of at least 37, no backup-state flag without the backup-eligible flag. A passkey that passes here must be able to sign afterwards.
+5. The assertion meets everything else the P-256 passkey verifier will require of this passkey later (section 10): `client_data` of at most 1024 bytes, `authenticator_data` of at least 37, no backup-state flag without the backup-eligible flag. A passkey that passes here must be able to sign afterwards.
 
 A changed nonce, network, fee key or credential id all show as a wrong challenge: the request does not say which. The contracts check none of this: a passkey made on another site, or swapped on the way, is kept out here or not at all. A new device refuses a pairing code for another network. That a pairing code is used once and within its 10 minutes is the signed-in device's own bookkeeping.
 

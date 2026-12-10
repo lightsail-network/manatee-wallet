@@ -37,7 +37,7 @@ make local     # start a local network in Docker with the contracts on it
 
 `cargo test` alone runs the unit tests. The integration tests read the Wasm files, so `make test` builds first.
 
-`make local` runs `scripts/local-network.sh up`: a Stellar quickstart container on protocol 30 with testnet's limits, every contract, with a copy of the P-256 verifier, deployed to it, and their addresses written to `app/local-network.json` for the app. `scripts/local-network.sh down` stops it. Nothing leaves the machine.
+`make local` runs `scripts/local-network.sh up`: a Stellar quickstart container on protocol 30 with testnet's limits, every contract, with a copy of the P-256 passkey verifier, deployed to it, and their addresses written to `app/local-network.json` for the app. `scripts/local-network.sh down` stops it. Nothing leaves the machine.
 
 To see what each wallet transaction costs, and what the lifetimes of ledger entries cost:
 
@@ -57,14 +57,14 @@ stellar keys add manatee-testnet --secure-store      # once: type the 24 words; 
 scripts/deploy.sh testnet --source manatee-testnet   # deploy; after a testnet reset, the same again
 ```
 
-After a reset the faucet funds the account and everything comes back at the same addresses, so the wallet's configuration does not change. New contract code is deployed with a higher `--generation`, which gives new addresses. On testnet the P-256 verifier is a copy of OpenZeppelin's code at a fixed address of our own; on mainnet it is OpenZeppelin's instance. Keep the testnet and mainnet identities apart, and keep the mainnet one offline (a Ledger works: `stellar keys add <name> --ledger`).
+After a reset the faucet funds the account and everything comes back at the same addresses, so the wallet's configuration does not change. New contract code is deployed with a higher `--generation`, which gives new addresses. On testnet the P-256 passkey verifier is a copy of OpenZeppelin's code at a fixed address of our own; on mainnet it is OpenZeppelin's instance. Keep the testnet and mainnet identities apart, and keep the mainnet one offline (a Ledger works: `stellar keys add <name> --ledger`).
 
 That is not the end of it. Entries on the network live 180 days at most, and nothing extends these by itself:
 
 | Entry | Who needs it | XLM a year | XLM to restore |
 |---|---|---|---|
 | Account code | every wallet, for everything | 132 | 43.4 |
-| P-256 verifier | every P-256 passkey signature | 51 | 16.8 |
+| P-256 passkey verifier | every P-256 passkey signature | 51 | 16.8 |
 | ML-DSA passkey verifier | every ML-DSA passkey signature | 50 | 16.4 |
 | ML-DSA verifier | recovery codes, post-quantum protection | 10 | 3.3 |
 | Recovery index | creating a wallet, finding one from a recovery code | 10.5 | 3.5 |
@@ -85,7 +85,7 @@ scripts/renew.sh mainnet --source <identity>  # extend everything, restoring wha
 
 The account itself extends only its own instance entry, never the code it shares with every other account: otherwise whichever wallet signs first would pay everyone's rent, by amounts fixed in code that cannot be changed later.
 
-On mainnet, OpenZeppelin's P-256 verifier had 55 days left on 2026-12-07 and nobody was extending it.
+On mainnet, OpenZeppelin's P-256 passkey verifier had 55 days left on 2026-12-07 and nobody was extending it.
 
 ## How the tests are arranged
 

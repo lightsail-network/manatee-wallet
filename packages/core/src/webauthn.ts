@@ -280,7 +280,7 @@ function uniqueTopLevelKeys(json: string): boolean {
 }
 
 /**
- * Checks a WebAuthn response locally: everything the P-256 verifier checks,
+ * Checks a WebAuthn response locally: everything the P-256 passkey verifier checks,
  * plus the origin, `crossOrigin` and the RP ID hash, which it does not.
  * `type` is `webauthn.get` for an assertion and `webauthn.create` for a new
  * passkey's attestation.
