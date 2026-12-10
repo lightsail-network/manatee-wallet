@@ -2,9 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
-import { sitemap } from '../build.mjs';
+import { page, sitemap } from '../build.mjs';
 import { PATH, postQuantumPage } from '../post-quantum.mjs';
-import { LINKS } from '../src/copy.mjs';
+import { COPY, LINKS } from '../src/copy.mjs';
 
 const html = postQuantumPage();
 const css = readFileSync(new URL('../src/css/post-quantum.css', import.meta.url), 'utf8');
@@ -72,5 +72,12 @@ test('the squares: one per byte, the same columns in every block', () => {
       assert.equal(squares, blocks[n].total);
       for (const i of el.drawn) assert.ok(parseFloat(i.style.width) <= cols * 3);
     });
+  }
+});
+
+test('the landing page’s post-quantum band leads here, in both languages, with an outlined button', () => {
+  for (const [t, label] of [[COPY.en, 'See how it works'], [COPY.zh, '看看是怎么做到的']]) {
+    const band = /<section class="wrap band pq"[\s\S]*?<\/section>/.exec(page(t))[0];
+    assert.match(band, new RegExp(`<p>[^<]+</p>\\s*<p class="pq-more"><a class="btn ghost" href="${PATH}">${label}</a></p>\\s*</div>`));
   }
 });

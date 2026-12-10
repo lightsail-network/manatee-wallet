@@ -46,6 +46,9 @@
 /* Post-quantum, the first thing in the water, with the manatee */
 .pq { padding-top: 0; }
 .pq .manatee { display: block; width: 340px; max-width: 96%; margin: 2px -14px 18px auto; }
+/* The way to /post-quantum: second to "Open wallet", so outlined and only as wide as its words */
+.say .pq-more { margin-top: 24px; }
+.pq-more .btn { display: inline-block; width: auto; padding: 13px 30px; font-size: 17px; }
 
 /* One confirmation per payment */
 

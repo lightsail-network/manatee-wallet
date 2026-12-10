@@ -167,6 +167,7 @@ export function page(t) {
       <div class="say">
         <h2 id="pq-title">${esc(t.pqTitle)}</h2>
         <p>${esc(t.pqBody)}</p>
+        <p class="pq-more"><a class="btn ghost" href="${POST_QUANTUM}">${esc(t.pqMore)}</a></p>
       </div>
     </section>
 
