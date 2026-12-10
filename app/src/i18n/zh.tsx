@@ -309,10 +309,6 @@ export const zh: Messages = {
     networkFee: '网络手续费',
     about: (amount: string) => `约 ${amount} XLM`,
     walletAfter: '转出后钱包余额',
-    smartNote: (code: string) => `请确认对方应用能处理 ${code}，否则这笔 ${code} 可能永久丢失。`,
-    noContract: (code: string) => `这个地址上什么都没有，转到这里的 ${code} 无法取回。`,
-    sendAnyway: '仍然转出',
-    exchangeNote: '部分交易所暂不入账来自智能钱包的充值，请先小额试转。',
   },
 
   status: {

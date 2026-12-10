@@ -127,7 +127,6 @@ export interface MockFlags {
   /** No XLM arrives at the fee account by itself. */
   noDeposit: boolean;
   /** A C or W destination has no contract behind it. */
-  sendNoContract: boolean;
   /** The next preparation is refused: the network fee would be over the limit. */
   preparationFeeTooHighOnce: boolean;
   /** Setup loses the network once, after its last step. */
@@ -181,7 +180,6 @@ const DEFAULT_FLAGS: MockFlags = {
   setupStopsOnce: false,
   testXlmFailsOnce: false,
   noDeposit: false,
-  sendNoContract: false,
   preparationFeeTooHighOnce: false,
   setupNetworkDownOnce: false,
   setupNeedsPasskey: false,
@@ -684,7 +682,6 @@ export class MockWalletService implements WalletService {
     if (review.type === 'G' && review.asset.id === NATIVE && review.amount < NEW_ACCOUNT_MINIMUM) {
       return { ok: false, reason: 'new-account-minimum' };
     }
-    if (this.flags.sendNoContract && (review.type === 'C' || review.type === 'W')) return { ok: true, noContract: true };
     return { ok: true };
   }
 

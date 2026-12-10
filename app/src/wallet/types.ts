@@ -316,11 +316,8 @@ export interface SendReview {
 export type SendPreparation = { ok: true; review: SendReview } | { ok: false; errors: SendFieldError[] };
 
 /** The send is tried out before the passkey is asked for. */
-/**
- * `noContract`: a C or W address where no contract is: what is sent there cannot be recovered.
- * `cannot-receive`: another asset than XLM to a G or M account without an authorised trustline for it.
- */
-export type SendCheck = { ok: true; noContract?: boolean } | { ok: false; reason: 'new-account-minimum' | 'cannot-receive' };
+/** `cannot-receive`: another asset than XLM to a G or M account without an authorised trustline for it. */
+export type SendCheck = { ok: true } | { ok: false; reason: 'new-account-minimum' | 'cannot-receive' };
 
 /**
  * A signed transaction, stored by the service before it is submitted so a

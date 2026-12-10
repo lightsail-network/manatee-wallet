@@ -46,10 +46,7 @@ export function SendReview() {
   }, [review, service, attempt]);
   const checked = check !== null && check !== 'unavailable' ? check : null;
   const prepared = usePrepared(review && checked?.ok ? { kind: 'send', review } : null);
-  // Nothing at a C or W address: the person says, knowing it, that the XLM may go there.
-  const noContract = checked?.ok === true && checked.noContract === true;
-  const [lossAccepted, setLossAccepted] = useState(false);
-  const ready = checked !== null && (!checked.ok || prepared.ready) && (!noContract || lossAccepted);
+  const ready = checked !== null && (!checked.ok || prepared.ready);
   const unavailable = phase === 'unavailable' || check === 'unavailable' || prepared.state === 'unavailable';
 
   // The tap's handler starts the passkey prompt before anything else.
@@ -118,17 +115,6 @@ export function SendReview() {
           <dd>{m.common.amountOf(fmt(review.walletAfter), review.asset.code)}</dd>
         </dl>
 
-        {noContract ? (
-          <div className="notice warn">
-            <p>{m.review.noContract(review.asset.code)}</p>
-            <label className="check-line">
-              <input type="checkbox" checked={lossAccepted} onChange={(e) => setLossAccepted(e.target.checked)} /> {m.review.sendAnyway}
-            </label>
-          </div>
-        ) : (
-          (review.type === 'C' || review.type === 'W') && <p className="notice warn">{m.review.smartNote(review.asset.code)}</p>
-        )}
-        {review.type === 'M' && <p className="notice">{m.review.exchangeNote}</p>}
 
         {checked?.ok === false && checked.reason === 'cannot-receive' ? (
           // Nothing is signed: the account cannot hold this asset (no trustline, or not authorised).

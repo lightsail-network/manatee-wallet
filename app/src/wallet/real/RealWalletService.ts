@@ -1068,8 +1068,7 @@ export class RealWalletService implements WalletService {
     );
     if (check.problems.includes('cannot-receive')) return { ok: false, reason: 'cannot-receive' };
     if (check.problems.includes('new-account-minimum')) return { ok: false, reason: 'new-account-minimum' };
-    // A C or W address with nothing there: the send would be lost, so the person confirms it knowing that.
-    return check.contractExists === false ? { ok: true, noContract: true } : { ok: true };
+    return { ok: true };
   }
 
 

@@ -315,10 +315,6 @@ export const en = {
     networkFee: 'Network fee',
     about: (amount: string) => `about ${amount} XLM`,
     walletAfter: 'Wallet after',
-    smartNote: (code: string) => `Only send if the receiving app can handle ${code}, or the ${code} may be lost for good.`,
-    noContract: (code: string) => `Nothing is at this address. ${code} sent here cannot be recovered.`,
-    sendAnyway: 'Send it anyway',
-    exchangeNote: "Some exchanges don't credit deposits from smart wallets yet, so send a small amount first.",
   },
 
   status: {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { screen } from '@testing-library/react';
 import { SAMPLE_ACCOUNT, SAMPLE_CONTRACT } from '../../src/wallet/mock/fixtures';
 import { muxAddress } from '@manatee/core';
 import { act } from '@testing-library/react';
@@ -127,7 +127,7 @@ describe('sending XLM', () => {
     await heading('You are sending');
     expect(screen.getByText('Exchange address with a muxed ID built in')).toBeTruthy();
     expect(document.querySelector('.to .addr-text')?.textContent).toBe(m);
-    expect(screen.getByText("Some exchanges don't credit deposits from smart wallets yet, so send a small amount first.")).toBeTruthy();
+    expect(document.querySelector('.notice')).toBeNull();
     await click('Confirm with passkey');
     await tapPasskey();
     await heading('Sent');
@@ -143,14 +143,14 @@ describe('sending XLM', () => {
     await click('Review');
     await heading('You are sending');
     expect(screen.getByText('Smart wallet or app address with a muxed ID built in')).toBeTruthy();
-    expect(screen.getByText('Only send if the receiving app can handle XLM, or the XLM may be lost for good.')).toBeTruthy();
+    expect(document.querySelector('.notice.warn')).toBeNull();
   });
 
-  it('warns before sending to a smart wallet', async () => {
+  it('reviews a send to a smart wallet without a warning', async () => {
     renderApp('/send', SIGNED_IN);
     await fillSend(SAMPLE_CONTRACT, '25');
     expect(screen.getByText('Smart wallet or app address')).toBeTruthy();
-    expect(screen.getByText('Only send if the receiving app can handle XLM, or the XLM may be lost for good.')).toBeTruthy();
+    expect(document.querySelector('.notice.warn')).toBeNull();
   });
 });
 
@@ -182,17 +182,7 @@ describe('topping up the fee balance', () => {
   });
 });
 
-describe('sends the chain would refuse or lose', () => {
-  it('asks for an explicit yes before sending to a C address with nothing there', async () => {
-    renderApp('/send', { ...SIGNED_IN, flags: { sendNoContract: true } });
-    await fillSend(SAMPLE_CONTRACT, '25');
-    expect(await screen.findByText('Nothing is at this address. XLM sent here cannot be recovered.')).toBeTruthy();
-    const confirm = screen.getByRole('button', { name: 'Confirm with passkey' });
-    expect(confirm.getAttribute('aria-disabled')).toBe('true');
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Send it anyway' }));
-    await waitFor(() => expect(confirm.getAttribute('aria-disabled')).toBeNull());
-  });
-
+describe('sends the chain would refuse', () => {
   it('says what the network fee would be when it is over the limit', async () => {
     renderApp('/send', { ...SIGNED_IN, flags: { preparationFeeTooHighOnce: true } });
     await fillSend(SAMPLE_ACCOUNT, '40');

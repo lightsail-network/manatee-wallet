@@ -104,10 +104,6 @@ a[target="_blank"] { text-underline-offset: 4px; }
 .bed .scan-live p { color: var(--on-bed-soft); }
 .scan-live .link { font-size: 15px; }
 
-/* A checkbox line inside a notice: the explicit yes to a loss it warns about. */
-.notice .check-line { display: flex; align-items: center; gap: 10px; margin-top: 10px; font-weight: 700; }
-.notice .check-line input { width: 20px; height: 20px; accent-color: var(--ink); }
-
 /* ---------- Passkey log (?debug): a developer tool, kept small and out of the way ---------- */
 .debug-button { position: fixed; right: 4px; bottom: 4px; z-index: 60; padding: 2px 7px; border: 0; border-radius: 6px; background: rgba(0, 0, 0, .5); color: #fff; font: 600 11px/1.4 ui-monospace, Menlo, monospace; opacity: .6; cursor: pointer; }
 .debug-sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 61; display: flex; flex-direction: column; gap: 8px; max-height: 80vh; padding: 12px 12px 16px; border-radius: 12px 12px 0 0; background: #0f1f19; color: #e6f2ec; font: 12px/1.45 ui-monospace, Menlo, monospace; box-shadow: 0 -4px 24px rgba(0, 0, 0, .45); }

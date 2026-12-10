@@ -89,7 +89,6 @@ describe('sending another asset', () => {
     expect(document.querySelector('.review-asset')?.textContent).toBe('USDC · circle.com');
     expect(screen.getByText('about 0.01 XLM')).toBeTruthy();
     expect(screen.getByText('150.00 USDC')).toBeTruthy();
-    expect(screen.getByText('Only send if the receiving app can handle USDC, or the USDC may be lost for good.')).toBeTruthy();
     await click('Confirm with passkey');
     await tapPasskey();
     await heading('Sent');
