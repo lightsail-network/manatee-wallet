@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "description": "manateewallet.com: the landing page and the developers page",
+  "description": "manateewallet.com: the landing page, the developers page and the post-quantum page",
   "license": "MIT",
   "scripts": {
     "build": "node build.mjs && node check-headers.mjs",

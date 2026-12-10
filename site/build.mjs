@@ -1,7 +1,7 @@
 // Builds manateewallet.com into dist/: plain HTML and CSS, English at / and
 // Chinese at /zh/, a 404 page, the developers page at /developers (see
-// developers.mjs: the only page with a bundled script), and the files
-// Cloudflare reads. `npm ci`, then `node build.mjs`; run `node
+// developers.mjs: the only page with a bundled script), the page at
+// /post-quantum (see post-quantum.mjs), and the files Cloudflare reads. `npm ci`, then `node build.mjs`; run `node
 // check-headers.mjs` after it (the "build" script does both).
 //
 // MANATEE_WALLET_URL=http://localhost:<port> builds the developers page
@@ -14,6 +14,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { COPY, LINKS } from './src/copy.mjs';
 import { bundleDevelopers, developersPage, PATH as DEVELOPERS } from './developers.mjs';
+import { postQuantumPage, PATH as POST_QUANTUM } from './post-quantum.mjs';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const SRC = join(ROOT, 'src');
@@ -23,7 +24,8 @@ const DIST = join(ROOT, 'dist');
  * The landing page's Content-Security-Policy. The same policy is in
  * src/_headers as a header, with frame-ancestors added there (a meta tag
  * cannot carry it); check-headers.mjs fails the build when the two disagree.
- * /developers has its own (DEVELOPERS_CSP in developers.mjs).
+ * /developers has its own (DEVELOPERS_CSP in developers.mjs); /post-quantum
+ * uses this one.
  */
 export const CSP = [
   "default-src 'self'",
@@ -300,7 +302,7 @@ function lostScript() {
 `;
 }
 
-function sitemap() {
+export function sitemap() {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
 ${['/', '/zh/']
@@ -314,6 +316,9 @@ ${['/', '/zh/']
   .join('\n')}
   <url>
     <loc>${LINKS.site}${DEVELOPERS}</loc>
+  </url>
+  <url>
+    <loc>${LINKS.site}${POST_QUANTUM}</loc>
   </url>
 </urlset>
 `;
@@ -345,9 +350,10 @@ async function build() {
   writeFileSync(join(DIST, 'sitemap.xml'), sitemap());
   writeFileSync(join(DIST, 'developers.html'), developersPage(walletUrl ? { walletOrigin: walletUrl } : {}));
   await bundleDevelopers({ outfile: join(DIST, 'developers.js'), walletUrl });
+  writeFileSync(join(DIST, 'post-quantum.html'), postQuantumPage());
   for (const dir of ['css', 'fonts', 'icons', 'og']) cpSync(join(SRC, dir), join(DIST, dir), { recursive: true });
   cpSync(join(SRC, 'icons', 'favicon.ico'), join(DIST, 'favicon.ico'));
-  for (const file of ['demo.js', 'lang.js', 'robots.txt', '_headers', '_redirects']) cpSync(join(SRC, file), join(DIST, file));
+  for (const file of ['demo.js', 'lang.js', 'post-quantum.js', 'robots.txt', '_headers', '_redirects']) cpSync(join(SRC, file), join(DIST, file));
   console.log(`built ${readFileSync(join(DIST, 'index.html')).length} + ${readFileSync(join(DIST, 'zh', 'index.html')).length} bytes of HTML into dist/`);
   console.log(`built ${DEVELOPERS}: ${readFileSync(join(DIST, 'developers.js')).length} bytes of script${walletUrl ? `, for the wallet at ${walletUrl}` : ''}`);
 }

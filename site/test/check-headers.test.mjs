@@ -5,6 +5,7 @@ import { checkPage, compare, headerPolicy, headersFor, servedPath } from '../che
 import { CSP, page } from '../build.mjs';
 import { COPY } from '../src/copy.mjs';
 import { DEVELOPERS_CSP, developersPage, TESTNET_RPC } from '../developers.mjs';
+import { postQuantumPage } from '../post-quantum.mjs';
 
 const headers = readFileSync(new URL('../src/_headers', import.meta.url), 'utf8');
 
@@ -30,6 +31,13 @@ test('the landing pages stay as strict as they were: no connections, COOP same-o
     assert.match(sent.get('content-security-policy'), /connect-src 'none'/);
     assert.match(sent.get('permissions-policy'), /clipboard-write=\(\)/);
   }
+});
+
+test('/post-quantum keeps the landing pages’ policy and headers: no connections, COOP same-origin', () => {
+  const html = postQuantumPage();
+  assert.deepEqual(checkPage(headers, '/post-quantum', html), []);
+  assert.deepEqual(compare(headerPolicy(headers, '/post-quantum'), CSP), []);
+  assert.equal(headersFor(headers, '/post-quantum').headers.get('cross-origin-opener-policy'), 'same-origin');
 });
 
 test('/developers: its own policy, connecting to the testnet RPC only; a COOP that lets the wallet window answer', () => {
@@ -60,6 +68,7 @@ test('built files map to the paths they are served at', () => {
   assert.equal(servedPath('index.html'), '/');
   assert.equal(servedPath('zh/index.html'), '/zh/');
   assert.equal(servedPath('developers.html'), '/developers');
+  assert.equal(servedPath('post-quantum.html'), '/post-quantum');
   assert.equal(servedPath('404.html'), '/404');
 });
 
