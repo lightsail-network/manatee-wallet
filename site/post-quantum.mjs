@@ -80,7 +80,7 @@ export function postQuantumPage() {
     <section class="wrap band" id="stellar" aria-labelledby="stellar-title">
       <div class="say">
         <h2 id="stellar-title"><a href="#stellar">Stellar was ready first</a></h2>
-        <p>On 2 December 2026 the NSA advised moving to post-quantum cryptography now. Stellar’s smart contracts had been able to check ML-DSA signatures for nine days.</p>
+        <p>Stellar’s smart contracts could check ML-DSA signatures before the NSA had even advised the move to post-quantum cryptography.</p>
         <p class="soft">ML-DSA-87, the wallet’s default, is the signature algorithm in the NSA’s own suite.</p>
       </div>
       <ol class="dates">

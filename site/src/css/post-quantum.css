@@ -48,7 +48,7 @@
 .bars .bar .extra { flex: 1; background: var(--ink); border-radius: 0 4px 4px 0; }
 .bars .bar .base:last-child { border-radius: 0 4px 4px 0; }
 .bars .val { font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.bars .xlm { font-size: 13px; color: var(--ink-soft); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bars .xlm { margin-left: auto; font-size: 13px; font-weight: 700; color: var(--ink-soft); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* The five fees, from the page. --v: the fee over the largest (0.0031206 XLM).
    The base: what a P-256 passkey pays (0.0013267 XLM) over the fee. */
