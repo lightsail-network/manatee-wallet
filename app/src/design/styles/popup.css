@@ -92,8 +92,8 @@
 /* What a muxed address is made of: the account and the muxed ID, one step in,
    behind the line a list's values sit behind. */
 :where(.ui-popup) .made { margin: 8px 0 2px; padding-left: 12px; border-left: 2px solid rgba(15,76,92,.16); display: grid; gap: 8px; }
-/* A label and its value on one line, inside the card. */
-:where(.ui-popup) .callcard .fact { padding: 0; }
+/* A label and its value on one line, inside a token card's part. */
+:where(.ui-popup) .callcard.token .fact { padding: 0; }
 
 /* Under the card, out to its edges: the link that opens the call as it is,
    and the fee. The call opens as the card the page shows otherwise. */
