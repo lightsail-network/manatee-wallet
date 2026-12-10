@@ -20,7 +20,7 @@ describe('sending XLM', () => {
   it('sends with one passkey confirmation', async () => {
     renderApp('/send', SIGNED_IN);
     await fillSend(SAMPLE_ACCOUNT, '40');
-    expect(screen.getByText('Stellar account')).toBeTruthy();
+    expect(document.querySelector('.to .addr-text')?.textContent).toBe(SAMPLE_ACCOUNT);
     expect(screen.getByText('about 0.01 XLM')).toBeTruthy();
     expect(screen.getByText('1,244.50 XLM')).toBeTruthy();
     await click('Confirm with passkey');
@@ -101,8 +101,9 @@ describe('sending XLM', () => {
     expect(screen.getByText('This address is incomplete: it has 47 of 56 characters. Copy it again in full.')).toBeTruthy();
     type('To', 'SADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQP54X');
     expect(screen.getByText(/This is a secret key, not an address/)).toBeTruthy();
+    // An address that is right: nothing is said about it.
     type('To', SAMPLE_ACCOUNT);
-    expect(screen.getByText('Stellar account GDXK…T2LM')).toBeTruthy();
+    expect(document.getElementById('to-msg')?.textContent).toBe('');
     // No field for a muxed ID: an exchange that wants one gives an M address.
     expect(screen.queryByRole('button', { name: /muxed ID/ })).toBeNull();
     type('Amount', '1500');
@@ -115,18 +116,18 @@ describe('sending XLM', () => {
     expect((screen.getByLabelText('Amount') as HTMLInputElement).value).toBe('1284.50');
   });
 
-  it('sends to a pasted M address as it is, with the exchange note, in one confirmation', async () => {
+  it('sends to a pasted M address as it is, in one confirmation', async () => {
     renderApp('/send', SIGNED_IN);
     const m = muxAddress(SAMPLE_ACCOUNT, 4417229n);
     await heading('Send XLM');
     await screen.findByText('1,284.50 XLM');
     type('To', m);
-    expect(screen.getByText('Address with a muxed ID built in.')).toBeTruthy();
+    expect(document.getElementById('to-msg')?.textContent).toBe('');
     type('Amount', '40');
     await click('Review');
     await heading('You are sending');
-    expect(screen.getByText('Exchange address with a muxed ID built in')).toBeTruthy();
-    expect(document.querySelector('.to .addr-text')?.textContent).toBe(m);
+    // Under "To": the address, and nothing that guesses what it is.
+    expect(document.querySelector('.to')?.textContent).toBe(`To${m}${m}`);
     expect(document.querySelector('.notice')).toBeNull();
     await click('Confirm with passkey');
     await tapPasskey();
@@ -137,19 +138,20 @@ describe('sending XLM', () => {
   it('takes a pasted W address with its muxed ID built in', async () => {
     renderApp('/send', SIGNED_IN);
     await heading('Send XLM');
-    type('To', muxAddress(SAMPLE_CONTRACT, 58210n));
-    expect(screen.getByText('Address with a muxed ID built in.')).toBeTruthy();
+    const w = muxAddress(SAMPLE_CONTRACT, 58210n);
+    type('To', w);
+    expect(document.getElementById('to-msg')?.textContent).toBe('');
     type('Amount', '25');
     await click('Review');
     await heading('You are sending');
-    expect(screen.getByText('Smart wallet or app address with a muxed ID built in')).toBeTruthy();
+    expect(document.querySelector('.to .addr-text')?.textContent).toBe(w);
     expect(document.querySelector('.notice.warn')).toBeNull();
   });
 
   it('reviews a send to a smart wallet without a warning', async () => {
     renderApp('/send', SIGNED_IN);
     await fillSend(SAMPLE_CONTRACT, '25');
-    expect(screen.getByText('Smart wallet or app address')).toBeTruthy();
+    expect(document.querySelector('.to .addr-text')?.textContent).toBe(SAMPLE_CONTRACT);
     expect(document.querySelector('.notice.warn')).toBeNull();
   });
 });

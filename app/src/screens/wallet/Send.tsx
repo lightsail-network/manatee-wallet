@@ -1,10 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { checkDestination, normalizeAddress, shortAddress, type DestinationCheck } from '../../lib/address';
+import { checkDestination, normalizeAddress, type DestinationCheck } from '../../lib/address';
 import { formatXlm, parseXlm, type AmountParse } from '../../lib/amount';
 import { NATIVE, XLM_ASSET, type AssetInfo, type HeldAsset } from '../../lib/assets';
 import { readText } from '../../lib/clipboard';
-import { AssetName, BackLink, ChevronDown, Coin, cx, NetworkProblem, PasteIcon, ScanIcon, Screen, Sea, Sheet, Shore, SmallTick, Title } from '../../design/components';
+import { AssetName, BackLink, ChevronDown, Coin, cx, NetworkProblem, PasteIcon, ScanIcon, Screen, Sea, Sheet, Shore, Title } from '../../design/components';
 import { useFormatXlm, useMessages, type Messages } from '../../i18n';
 import { useSession, useWalletService } from '../../wallet/context';
 import { ScanBox, useScanner } from '../../device/scanner';
@@ -79,9 +79,7 @@ export function Send() {
   const overBalance = amountCheck.ok && available !== null && amountCheck.stroops > available;
 
   const cannotReceive = refused !== null && addr.ok && refused.to === addr.address && refused.asset === asset.id;
-  const toMessage = cannotReceive
-    ? { kind: 'error' as const, text: m.send.cannotReceive(asset.code, asset.domain) }
-    : destinationMessage(m, addr, showAll || toTouched || normalizeAddress(to).length >= 8);
+  const toError = cannotReceive ? m.send.cannotReceive(asset.code, asset.domain) : destinationError(m, addr, showAll || toTouched || normalizeAddress(to).length >= 8);
   const amountError =
     (showAll || amount) && (!amountCheck.ok || overBalance) ? amountMessage(m, amountCheck, fmt(available ?? 0n), asset.code) : null;
 
@@ -155,7 +153,7 @@ export function Send() {
             </div>
           )}
 
-          <div className={cx('field', toMessage?.kind === 'error' && 'invalid')}>
+          <div className={cx('field', toError !== null && 'invalid')}>
             <label htmlFor="to">{m.send.to}</label>
             <textarea
               ref={toRef}
@@ -167,7 +165,7 @@ export function Send() {
               autoCapitalize="characters"
               placeholder={m.send.toPlaceholder}
               aria-describedby="to-msg"
-              aria-invalid={toMessage?.kind === 'error' || undefined}
+              aria-invalid={toError !== null || undefined}
               value={to}
               onChange={(e) => setTo(e.target.value)}
               onBlur={() => {
@@ -200,7 +198,7 @@ export function Send() {
               </button>
             </div>
             <div id="to-msg" aria-live="polite">
-              {toMessage && <FieldMessage kind={toMessage.kind}>{toMessage.text}</FieldMessage>}
+              {toError !== null && <p className="error">{toError}</p>}
             </div>
             <ScanBox purpose="address" hint={m.scan.title} onStart={scan} whileScanning />
           </div>
@@ -231,7 +229,7 @@ export function Send() {
               </button>
             </div>
             <div id="amount-msg" aria-live="polite">
-              {amountError && <FieldMessage kind="error">{amountError}</FieldMessage>}
+              {amountError && <p className="error">{amountError}</p>}
             </div>
             <p className="hint avail" id="avail">
               <span>{m.send.available}</span>
@@ -288,28 +286,12 @@ function assetFromState(state: unknown): string | undefined {
   return typeof state.asset === 'string' ? state.asset : undefined;
 }
 
-function FieldMessage({ kind, children }: { kind: 'found' | 'error'; children: ReactNode }) {
-  if (kind === 'error') return <p className="error">{children}</p>;
-  return (
-    <p className="found">
-      <SmallTick />
-      <span>{children}</span>
-    </p>
-  );
-}
-
-function destinationMessage(m: Messages, check: DestinationCheck, showErrors: boolean): { kind: 'found' | 'error'; text: string } | null {
-  if (check.ok) {
-    if (check.type === 'G') return { kind: 'found', text: m.send.foundAccount(shortAddress(check.address)) };
-    if (check.type === 'M' || check.type === 'W') return { kind: 'found', text: m.send.foundMuxed };
-    return { kind: 'found', text: m.send.foundContract(shortAddress(check.address)) };
-  }
-  if (check.reason === 'empty' || !showErrors) return null;
+/** What is wrong with the address, once it is worth saying; nothing is said about one that is right. */
+function destinationError(m: Messages, check: DestinationCheck, showErrors: boolean): string | null {
+  if (check.ok || check.reason === 'empty' || !showErrors) return null;
   const errors = m.send.errors.to;
-  if (check.reason === 'too-short' || check.reason === 'too-long') {
-    return { kind: 'error', text: errors[check.reason](check.length, check.expected) };
-  }
-  return { kind: 'error', text: errors[check.reason] };
+  if (check.reason === 'too-short' || check.reason === 'too-long') return errors[check.reason](check.length, check.expected);
+  return errors[check.reason];
 }
 
 /** What the service found wrong when it checked the send again. */

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { FeeShort } from '../../app/FeeShort';
 import { Link, Navigate, useNavigate } from 'react-router';
 import { Address, BackLink, Coin, PasskeyPanel, Screen, Sea, Shore, Title } from '../../design/components';
-import { useFormatXlm, useMessages, type Messages } from '../../i18n';
+import { useFormatXlm, useMessages } from '../../i18n';
 import { useWalletService } from '../../wallet/context';
 import type { SendCheck, SendReview as Review } from '../../wallet/types';
 import { isNetworkUnavailable } from '../../wallet/errors';
@@ -104,7 +104,6 @@ export function SendReview() {
 
         <section className="to" aria-labelledby="to-h">
           <h2 id="to-h">{m.review.to}</h2>
-          <p className="kind">{kindLabel(m, review)}</p>
           <Address value={review.to} ends />
         </section>
 
@@ -153,11 +152,4 @@ export function SendReview() {
       </Sea>
     </Screen>
   );
-}
-
-function kindLabel(m: Messages, review: Review): string {
-  if (review.type === 'C') return m.review.kindContract;
-  if (review.type === 'M') return m.review.kindMuxed;
-  if (review.type === 'W') return m.review.kindMuxedContract;
-  return m.review.kindAccount;
 }
