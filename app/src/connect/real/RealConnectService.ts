@@ -11,6 +11,7 @@
 import {
   type ChainConfig,
   type ClassicAccount,
+  type ContractCall,
   type OpenCall,
   type SitePreimage,
   type SiteTransaction,
@@ -32,6 +33,7 @@ import {
   readClassicAccount,
   readSitePreimage,
   readSiteTransaction,
+  readStellarAsset,
   readWalletAccount,
   recordOpenCall,
   sendRecord,
@@ -57,10 +59,12 @@ import {
   equalBytes,
   rulesForCredential,
   sameRuleForEveryInvocation,
+  scAddressToStrKey,
   secureRandomBytes,
   wipe,
 } from '@manatee/core';
 import type { NetworkConfig } from '../../config/networks';
+import { XLM_ASSET } from '../../lib/assets';
 import { fromBase64Url, toBase64Url } from '../../lib/base64url';
 import { NetworkUnavailable } from '../../wallet/errors';
 import { CeremonyPrompt, type CeremonyStart } from '../../wallet/real/CeremonyPrompt';
@@ -71,13 +75,12 @@ import type { DeviceStore } from '../../wallet/real/storage/DeviceStore';
 import { describeCall, describeInvocation } from '../describe';
 import { stopOf } from '../stops';
 import type { Approval, Chosen, ConnectService, Prepared, Review, Sending, SignInResult, SigningRequest, WalletAddress } from '../service';
+import { type TokenView, LEDGER_SECONDS, readTokenCall, tokenAssetOf, tokenView } from '../token';
 
 /** How long the wallet's authorisation in a site's transaction lasts: about five minutes. */
 const AUTH_LEDGERS = 60;
 /** How often the latest ledger is read again while the page waits, so the authorisation's expiry is counted from the tap. */
 const LEDGER_REFRESH_MS = 20_000;
-/** Seconds per ledger, for "about N minutes". */
-const LEDGER_SECONDS = 5;
 
 interface Wallet {
   readonly account: string;
@@ -124,6 +127,7 @@ export class RealConnectService implements ConnectService {
   readonly passkeyPrompt = new CeremonyPrompt();
   readonly networkPassphrase: string;
   private readonly cfg: ChainConfig | null;
+  private readonly network: NetworkConfig;
   private readonly passkeys: PasskeyProvider;
   private readonly store: DeviceStore;
   /** A passkey picked with "Use another passkey", by wallet. */
@@ -133,6 +137,7 @@ export class RealConnectService implements ConnectService {
 
   constructor(options: RealConnectOptions) {
     this.networkPassphrase = options.network.networkPassphrase;
+    this.network = options.network;
     this.passkeys = options.passkeys;
     this.store = options.store;
     // The endpoint the person chose in the wallet, if any.
@@ -228,9 +233,12 @@ export class RealConnectService implements ConnectService {
     if (request.kind === 'entry') {
       const preimage = readSitePreimage(request.preimage, { networkPassphrase: cfg.networkPassphrase, account: wallet.account, latestLedger: latest });
       checkInvocations(null, [preimage.invocation], forbidden);
+      const root = preimage.invocation.function;
+      const token = root.type === 'contractFn' ? await this.token(cfg, { contract: scAddressToStrKey(root.contract), fn: root.functionName, args: root.args }, wallet.account, latest) : null;
       const review: Review = {
         kind: 'entry',
         call: describeInvocation(preimage.invocation, wallet.account),
+        token,
         inner: innerInvocations(preimage.invocation).map((i) => describeInvocation(i, wallet.account)),
         feeOnly: false,
         fee: null,
@@ -245,6 +253,8 @@ export class RealConnectService implements ConnectService {
     checkSiteBounds(sent, { seconds: BigInt(Math.floor(Date.now() / 1000)), ledger: latest });
     // Nothing on the wallet itself is even tried.
     checkInvocations(sent.call, [], forbidden);
+    // Which asset a token call is on: read beside the simulation, never failing.
+    const token = this.token(cfg, sent.call, wallet.account, latest);
     const open = await recordOpenCall(cfg, { source: wallet.feeAccount, call: sent.call, account: wallet.account });
     checkInvocations(null, open.entry ? [open.entry.rootInvocation] : [], forbidden);
     // Before any passkey: can the fee account pay? The final simulation also runs the verifiers.
@@ -255,6 +265,7 @@ export class RealConnectService implements ConnectService {
     const review: Review = {
       kind: 'transaction',
       call: describeCall(sent.call, wallet.account),
+      token: await token,
       inner: open.entry ? innerInvocations(open.entry.rootInvocation).map((i) => describeInvocation(i, wallet.account)) : [],
       feeOnly: open.entry === null,
       fee,
@@ -264,6 +275,23 @@ export class RealConnectService implements ConnectService {
     this.pending = { kind: 'transaction', wallet, sent, open, submit: request.submit, latest, signing, done: null };
     this.keepLedgerFresh(cfg);
     return { ok: true, review };
+  }
+
+  /**
+   * The call as what it does, when it is a token call on an asset the wallet
+   * knows; null otherwise. The asset is looked up only for a call that is
+   * one; the lookup never rejects (token.ts).
+   */
+  private async token(cfg: ChainConfig, call: ContractCall, wallet: string, latest: number): Promise<TokenView | null> {
+    try {
+      const read = readTokenCall(call, wallet, latest);
+      if (!read) return null;
+      const known = { nativeToken: cfg.nativeToken, xlm: { code: XLM_ASSET.code, icon: XLM_ASSET.icon, domain: XLM_ASSET.domain }, listed: this.network.assets };
+      const asset = await tokenAssetOf(read.contract, known, (contract) => readStellarAsset(cfg, contract));
+      return asset ? tokenView(read, asset, wallet, latest) : null;
+    } catch {
+      return null;
+    }
   }
 
   // ---------- The tap ----------

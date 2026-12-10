@@ -32,11 +32,14 @@ import {
   transferCall,
 } from '@manatee/chain';
 import { beforeAll, describe, expect, it } from 'vitest';
+import localNetworkFile from 'virtual:manatee-local-network';
+import type { NetworkFile } from '@manatee/chain';
 import { RealConnectService } from '../src/connect/real/RealConnectService';
 import type { Approval, Prepared, SigningRequest } from '../src/connect/service';
 import { createDeviceStore, memoryBackend, type KeyValueBackend } from '../src/wallet/real/storage/DeviceStore';
 import type { WalletSession } from '../src/wallet/types';
 import { CountingPasskeys, Device, Exchange, XLM, cfg, network, sleep, taps, typedBack } from './kit';
+import { mintTestAsset, testAssetOf, type TestAssetFile } from './testAsset';
 
 const passkeys = new CountingPasskeys('connect');
 const phone = new Device(passkeys);
@@ -49,9 +52,9 @@ const siteSeed = secureRandomBytes(32);
 const site = encodeAccountAddress(ed25519KeyPairFromSeed(siteSeed).publicKey);
 const sitePayer = softwareFeePayer(site, siteSeed);
 
-/** The page, over a device's storage (or none), with the panel tapped whenever a ceremony waits for it. */
-function page(backend: KeyValueBackend = phone.backend): RealConnectService {
-  const service = new RealConnectService({ network, passkeys, store: createDeviceStore(backend, 'local') });
+/** The page, over a device's storage (or none), with the panel tapped whenever a ceremony waits for it. `listed`: the network lists its assets. */
+function page(backend: KeyValueBackend = phone.backend, listed = true): RealConnectService {
+  const service = new RealConnectService({ network: listed ? network : { ...network, assets: [] }, passkeys, store: createDeviceStore(backend, 'local') });
   passkeys.prompts.push(service.passkeyPrompt);
   service.passkeyPrompt.subscribe(() => {
     const state = service.passkeyPrompt.state();
@@ -164,6 +167,26 @@ describe('the authorisation page on the local network', () => {
     expect(handed.at(-1)).toBe(out.txHash);
     // Already final: the RPC has it.
     expect((await cfg.rpc.getTransaction(out.txHash)).status).toBe('SUCCESS');
+  });
+
+  it('shows a token call on XLM, or on a listed asset, as what it does', async () => {
+    const xlm = (await prepared(page(), { kind: 'transaction', xdr: bare(send(site, XLM)), submit: false, account: session.address })).review;
+    expect(xlm.token).toMatchObject({ fn: 'transfer', title: 'send', asset: { code: 'XLM', domain: 'Stellar', issuer: null }, amount: { kind: 'exact', stroops: XLM }, parts: [{ role: 'to', address: { address: site, muxed: null }, mine: false }] });
+    const test = testAssetOf(localNetworkFile as TestAssetFile);
+    await mintTestAsset(localNetworkFile as TestAssetFile & NetworkFile, session.address, 5n * XLM);
+    // To the issuer, which takes its own asset without a trustline.
+    const listed = (await prepared(page(), { kind: 'transaction', xdr: bare(transferCall(test.contract, session.address, test.issuer, XLM)), submit: false, account: session.address })).review;
+    expect(listed.token).toMatchObject({ title: 'send', asset: { code: test.code, domain: test.domain, issuer: null } });
+    // Not a token call: as it is.
+    const balance: ContractCall = { contract: cfg.nativeToken, fn: 'balance', args: [scvAddress(session.address)] };
+    expect((await prepared(page(), { kind: 'transaction', xdr: bare(balance), submit: false, account: session.address })).review.token).toBeNull();
+  });
+
+  it('proves an asset it does not list from the ledger: the Stellar Asset Contract, its code and issuer', async () => {
+    // The same network without its list: TEST is only a Stellar Asset Contract the ledger proves.
+    const test = testAssetOf(localNetworkFile as TestAssetFile);
+    const review = (await prepared(page(phone.backend, false), { kind: 'transaction', xdr: bare(transferCall(test.contract, session.address, test.issuer, XLM)), submit: false, account: session.address })).review;
+    expect(review.token).toMatchObject({ title: 'send', asset: { code: test.code, issuer: test.issuer, domain: null, icon: null } });
   });
 
   it('pays for a call that needs nothing from the wallet', async () => {

@@ -7,6 +7,7 @@ import { createRoot } from 'react-dom/client';
 import '../design/styles/manatee.css';
 import '../design/styles/wallet.css';
 import '../design/styles/app.css';
+import '../design/styles/assets.css';
 import '../design/styles/popup.css';
 import { selectedNetwork } from '../config/networks';
 import { I18nProvider, useMessages } from '../i18n';

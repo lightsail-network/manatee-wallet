@@ -9,11 +9,14 @@
 import type { PasskeyPromptControl } from '../wallet/types';
 import type { CallView } from './describe';
 import type { ErrorCode, Reason } from './protocol';
+import type { TokenView } from './token';
 
 export interface Review {
   readonly kind: 'transaction' | 'entry';
   /** The call itself. */
   readonly call: CallView;
+  /** The call as what it does, when it is a token call on an asset the wallet knows; null: shown as it is. */
+  readonly token: TokenView | null;
   /** Calls it may make as the wallet: the authorisation tree after its root, flat. */
   readonly inner: readonly CallView[];
   /** The call needs no authorisation from the wallet: the wallet only pays the fee. */

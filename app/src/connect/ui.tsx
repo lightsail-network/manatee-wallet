@@ -1,15 +1,17 @@
 // The authorisation page's parts: the frame (shore, water, bed), who asks,
-// the call as it is, and the result marks. Plain markup over the app's
-// styles and popup.css.
+// the call as it is, a token call as what it does, and the result marks.
+// Plain markup over the app's styles and popup.css.
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { Address } from '../design/components/Address';
+import { AssetName, ChevronDown, Coin } from '../design/components/Coin';
 import { Bubbles, ResultMark } from '../design/components/Icons';
 import { Title } from '../design/components/Title';
-import { useMessages } from '../i18n';
+import { useFormatXlm, useMessages, type Messages } from '../i18n';
 import { shortAddress } from '../lib/address';
 import type { ArgView, CallView, ValueView } from './describe';
 import { originParts } from './protocol';
+import { type TokenAmount, type TokenPart, type TokenView, amountSize } from './token';
 
 /** The network's name off mainnet, for the header; null on mainnet. */
 export const NetworkTag = createContext<string | null>(null);
@@ -185,11 +187,11 @@ function Value({ arg }: { arg: ArgView }) {
   }
 }
 
-/** The call as it is: function, contract, arguments in order. */
-export function CallCard({ call }: { call: CallView }) {
+/** The call as it is: function, contract, arguments in order; with `names`, each argument's name before its type. */
+export function CallCard({ call, names, className, id, hidden }: { call: CallView; names?: readonly string[]; className?: string; id?: string; hidden?: boolean }) {
   const m = useMessages();
   return (
-    <section className="callcard">
+    <section className={className ? `callcard ${className}` : 'callcard'} id={id} hidden={hidden}>
       <div className="part">
         <h2>{m.connect.function}</h2>
         <p className="fn">{call.fn}</p>
@@ -204,7 +206,7 @@ export function CallCard({ call }: { call: CallView }) {
           <ol className="args">
             {call.args.map((a, i) => (
               <li key={i}>
-                <Label arg={a} />
+                <Label arg={a} {...(names?.[i] !== undefined ? { name: names[i] } : {})} />
                 <Value arg={a} />
               </li>
             ))}
@@ -215,15 +217,135 @@ export function CallCard({ call }: { call: CallView }) {
   );
 }
 
-/** The call in one line, where the card would be too much. */
-export function Brief({ call }: { call: CallView }) {
+/** The call in one line, where the card would be too much. A token call: its asset's mark, the amount and code, and where it goes or who may spend. */
+export function Brief({ call, token }: { call: CallView; token?: TokenView | null }) {
   const m = useMessages();
+  const fmt = useFormatXlm();
+  if (token) {
+    const code = token.asset.code;
+    const what = token.amount === null ? code : token.amount.kind === 'unlimited' ? `${m.connect.unlimited} ${code}` : `${token.amount.kind === 'up-to' ? `${m.connect.upTo} ` : ''}${fmt(token.amount.stroops)} ${code}`;
+    return (
+      <p className="callline token">
+        <Coin asset={token.asset} />
+        <b>{what}</b>
+        {token.line && (
+          <>
+            <span>{token.line.word === 'to' ? m.connect.lineTo : m.connect.lineFor}</span>
+            <code>{shortAddress(token.line.address)}</code>
+          </>
+        )}
+      </p>
+    );
+  }
   return (
     <p className="callline">
       <code>{call.fn}</code>
       <span>{m.connect.on}</span>
       <code>{shortAddress(call.contract)}</code>
     </p>
+  );
+}
+
+/** A token call's title. */
+export function tokenTitle(m: Messages, token: TokenView): string {
+  return m.connect.token[token.title];
+}
+
+/**
+ * The amount opposite the asset, in large type stepped down by its length:
+ * "Up to" over it for an allowance. One too long for any line (beyond what a
+ * classic balance can hold) may break, only after a thousands separator.
+ */
+function Quantity({ amount }: { amount: TokenAmount }) {
+  const m = useMessages();
+  const fmt = useFormatXlm();
+  const text = amount.kind === 'unlimited' ? m.connect.unlimited : fmt(amount.stroops);
+  const size = amountSize(text);
+  const group = m.format.group;
+  const pieces = size === 'xxs' && group ? text.split(group) : [text];
+  return (
+    <span className={`qty size-${size}`}>
+      {amount.kind === 'up-to' && <span className="ty">{m.connect.upTo}</span>}
+      <b>
+        {pieces.flatMap((p, i) => (i < pieces.length - 1 ? [<span key={i}>{p + group}</span>, <wbr key={`${i}w`} />] : [<span key={i}>{p}</span>]))}
+      </b>
+    </span>
+  );
+}
+
+/** An address the call names, under its heading; the wallet's own with its tag. A muxed one with what it is made of, one step in. */
+function TokenAddressPart({ part }: { part: TokenPart }) {
+  const m = useMessages();
+  const heading = part.role === 'from' ? m.connect.from : part.role === 'to' ? m.review.to : m.connect.spender;
+  const muxed = part.address.muxed;
+  return (
+    <div className="part">
+      <h2>
+        {heading}
+        {part.mine && <span className="tag mine">{m.connect.yourWallet}</span>}
+      </h2>
+      <Address value={part.address.address} ends />
+      {muxed && (
+        <div className="made">
+          <div>
+            <p className="ty">{muxed.kind === 'M' ? m.connect.account : m.connect.address}</p>
+            <Address value={muxed.base} ends />
+          </div>
+          <div>
+            <p className="ty">{m.connect.muxedId}</p>
+            <p className="num">{muxed.id.toString()}</p>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** A token call as what it does: the asset as the wallet's home lists it and the amount opposite, then the addresses it names, then when an allowance ends. */
+export function TokenCard({ token }: { token: TokenView }) {
+  const m = useMessages();
+  const { asset } = token;
+  return (
+    <section className="callcard token">
+      <div className="part">
+        <div className="tok">
+          <Coin asset={asset} />
+          <AssetName asset={{ code: asset.code, domain: asset.domain ?? '' }} />
+          {token.amount && <Quantity amount={token.amount} />}
+        </div>
+      </div>
+      {asset.issuer !== null && (
+        <div className="part">
+          <h2>{m.connect.issuer}</h2>
+          <Address value={asset.issuer} ends />
+        </div>
+      )}
+      {token.parts.map((p) => (
+        <TokenAddressPart key={p.role} part={p} />
+      ))}
+      {token.expires && (
+        <div className="part">
+          <p className="fact">
+            <span>{m.connect.expires}</span>
+            <b>{m.connect.inAbout(token.expires.count, token.expires.unit)}</b>
+          </p>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** Under a token card, out to its edges: the link that opens the call as it is, and the fee. */
+export function CallToggle({ open, controls, onToggle, fee }: { open: boolean; controls: string; onToggle: () => void; fee: ReactNode }) {
+  const m = useMessages();
+  return (
+    <div className="under">
+      <button className="calltoggle" type="button" aria-expanded={open} aria-controls={controls} onClick={onToggle}>
+        <span>{m.connect.callTitle}</span>
+        <ChevronDown />
+      </button>
+      {fee}
+    </div>
   );
 }
 

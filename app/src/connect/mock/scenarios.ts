@@ -2,11 +2,32 @@
 // wallet set up a certain way and a request already made by a fixed site.
 // Opened as /connect?state=<id> from the screen picker.
 
-import { encodeContractAddress, hexToBytes, scvAddress, scvBool, scvBytes, scvI128, scvMap, scvString, scvSymbol, scvU32, scvVec, scvVoid } from '@manatee/core';
+import { MAINNET_ASSETS, stellarAssetContract } from '@manatee/chain';
+import {
+  type ScVal,
+  NETWORK_PASSPHRASE,
+  decodeAccountAddress,
+  encodeContractAddress,
+  encodeMuxedAccountAddress,
+  hexToBytes,
+  scAddressFromStrKey,
+  scvAddress,
+  scvBool,
+  scvBytes,
+  scvI128,
+  scvMap,
+  scvString,
+  scvSymbol,
+  scvU32,
+  scvVec,
+  scvVoid,
+} from '@manatee/core';
+import { XLM_ASSET } from '../../lib/assets';
 import type { ConnectDev } from '../ConnectApp';
 import { describeCall } from '../describe';
 import type { Request } from '../protocol';
 import type { Review } from '../service';
+import { type TokenAsset, readTokenCall, tokenView } from '../token';
 import type { Transport, TransportHandlers } from '../transport';
 import { type MockConnectSetup, MOCK_OTHER_WALLET, MOCK_WALLET } from './MockConnectService';
 
@@ -70,7 +91,39 @@ const MINT = describeCall(
 );
 
 const FEE = 100_000n;
-const call = (over: Partial<Review> = {}): Review => ({ kind: 'transaction', call: BURN, inner: [], feeOnly: false, fee: FEE, minutes: null, submit: false, ...over });
+const call = (over: Partial<Review> = {}): Review => ({ kind: 'transaction', call: BURN, token: null, inner: [], feeOnly: false, fee: FEE, minutes: null, submit: false, ...over });
+
+// Token calls, on mainnet's assets: a listed one, XLM, one the wallet does not list.
+const LEDGER = 65_919_060;
+const listed = (code: string): TokenAsset & { contract: string } => {
+  const a = MAINNET_ASSETS.find((l) => l.code === code);
+  if (!a) throw new Error(`${code} is not listed`);
+  return { code: a.code, icon: a.icon, domain: a.domain, issuer: null, contract: a.contract };
+};
+const USDC_ASSET = listed('USDC');
+const EURC_ASSET = listed('EURC');
+const XLM_TOKEN = { code: XLM_ASSET.code, icon: XLM_ASSET.icon, domain: XLM_ASSET.domain, issuer: null, contract: 'CAS3J7GYLGXMF6TDJBBYYSE3HQ6BBSMLNUQ34T6TZMYMW2EVH34XOWMA' } as const;
+const CORAL_ISSUER = 'GAVPGKMD7GFEV5RTGGSUMP277QYSW4RMXXM24F23RTZCU3B2NUF6FNJE';
+const CORAL = { code: 'CORAL', icon: null, domain: null, issuer: CORAL_ISSUER, contract: stellarAssetContract({ code: 'CORAL', issuer: CORAL_ISSUER }, NETWORK_PASSPHRASE.mainnet) } as const;
+/** A token contract the wallet cannot tell the asset of. */
+const OTHER_TOKEN = 'CBQHNAXSI55GX2GN6D67GK7BHVPSLJUGZQEU7WJ5LKR5PNUCGLIMAO4K';
+const ALICE = 'GCJUHDGZ6H5BDDMAKMVWOWRMMLA5ZKLZ6NDM3VPKET6ABSJEB6UEGGEU';
+const BOB = 'GCPHIUKYX2JKMDIWXNHWVGBFCM25WGAXSSXXA3CHJZXKXU2LHXB6PJOF';
+const EXCHANGE = 'GB2QAXHXYH3GPDWBSYAAHIZA4NW55CNPFO54X3T6I4PF42LJAC72VDN5';
+const EXCHANGE_M = encodeMuxedAccountAddress(decodeAccountAddress(EXCHANGE), 20_481_337n);
+const SPENDER = 'CCM54IJTW7LFXN32JVQXINT7QIJFSOTQBBIKJH6VDFLMWZDEQSSU2IGZ';
+const I128_MAX = 2n ** 127n - 1n;
+
+/** A token call as the page gets it: the call as it is, and what it does when the asset is known. */
+function token(asset: (TokenAsset & { contract: string }) | { contract: string }, fn: string, args: ScVal[], over: Partial<Review> = {}): Review {
+  const c = { contract: asset.contract, fn, args };
+  const read = readTokenCall(c, MOCK_WALLET, LEDGER);
+  const known = 'code' in asset ? asset : null;
+  return call({ call: describeCall(c, MOCK_WALLET), token: read && known ? tokenView(read, known, MOCK_WALLET, LEDGER) : null, ...over });
+}
+const muxedTo = (address: string): ScVal => ({ type: 'address', value: scAddressFromStrKey(address) });
+const SEND = token(USDC_ASSET, 'transfer', [scvAddress(MOCK_WALLET), scvAddress(ALICE), scvI128(2_500_000_000n)]);
+const APPROVE = token(USDC_ASSET, 'approve', [scvAddress(MOCK_WALLET), scvAddress(SPENDER), scvI128(5_000_000_000n), scvU32(LEDGER + 518_400)]);
 
 const CROSSMESH = 'https://crossmesh.xyz';
 const EARN = 'https://earn.example.org';
@@ -101,7 +154,25 @@ export const CONNECT_STATES: readonly ConnectState[] = [
   { id: 'nested', label: 'A call with a list and a map', setup: { review: call({ call: ORDER }) }, request: signTransaction(), origin: EARN },
   { id: 'inner', label: 'A call that makes another', setup: { review: call({ call: DEPOSIT, inner: [TRANSFER] }) }, request: signTransaction(), origin: EARN },
   { id: 'feeonly', label: 'Only the fee is the wallet’s', setup: { review: call({ call: MINT, feeOnly: true }) }, request: signTransaction() },
-  { id: 'entry', label: 'Approve for a site that pays (signAuthEntry)', setup: { review: { kind: 'entry', call: BURN, inner: [], feeOnly: false, fee: null, minutes: 10, submit: false } }, request: signAuthEntry },
+  { id: 'entry', label: 'Approve for a site that pays (signAuthEntry)', setup: { review: { kind: 'entry', call: BURN, token: null, inner: [], feeOnly: false, fee: null, minutes: 10, submit: false } }, request: signAuthEntry },
+  { id: 'token', label: 'Token: send a listed asset', setup: { review: SEND }, request: signTransaction() },
+  { id: 'token-xlm', label: 'Token: send XLM', setup: { review: token(XLM_TOKEN, 'transfer', [scvAddress(MOCK_WALLET), scvAddress(SPENDER), scvI128(12_000_000_000n)]) }, request: signTransaction() },
+  { id: 'token-unlisted', label: 'Token: an asset the wallet does not list', setup: { review: token(CORAL, 'transfer', [scvAddress(MOCK_WALLET), scvAddress(ALICE), scvI128(75_000_000_000n)]) }, request: signTransaction() },
+  { id: 'token-muxed', label: 'Token: to a muxed address', setup: { review: token(USDC_ASSET, 'transfer', [scvAddress(MOCK_WALLET), muxedTo(EXCHANGE_M), scvI128(5_000_000_000n)]) }, request: signTransaction() },
+  { id: 'token-from', label: 'Token: transfer from another address', setup: { review: token(USDC_ASSET, 'transfer', [scvAddress(BOB), scvAddress(MOCK_WALLET), scvI128(2_500_000_000n)]) }, request: signTransaction(), origin: EARN },
+  { id: 'token-long', label: 'Token: a long amount', setup: { review: token(USDC_ASSET, 'transfer', [scvAddress(MOCK_WALLET), scvAddress(ALICE), scvI128(12_345_678_901_234_567n)]) }, request: signTransaction() },
+  { id: 'token-longest', label: 'Token: the longest amount', setup: { review: token(USDC_ASSET, 'transfer', [scvAddress(MOCK_WALLET), scvAddress(ALICE), scvI128(I128_MAX)]) }, request: signTransaction() },
+  { id: 'token-approve', label: 'Token: allow spending', setup: { review: APPROVE }, request: signTransaction(), origin: EARN },
+  { id: 'token-approve-max', label: 'Token: allow spending, no limit', setup: { review: token(USDC_ASSET, 'approve', [scvAddress(MOCK_WALLET), scvAddress(SPENDER), scvI128(I128_MAX), scvU32(LEDGER + 3_110_400)]) }, request: signTransaction(), origin: EARN },
+  { id: 'token-approve-zero', label: 'Token: remove an allowance', setup: { review: token(USDC_ASSET, 'approve', [scvAddress(MOCK_WALLET), scvAddress(SPENDER), scvI128(0n), scvU32(LEDGER)]) }, request: signTransaction(), origin: EARN },
+  { id: 'token-burn', label: 'Token: burn', setup: { review: token(EURC_ASSET, 'burn', [scvAddress(MOCK_WALLET), scvI128(1_200_000_000n)]) }, request: signTransaction() },
+  { id: 'token-transfer-from', label: 'Token: spend an allowance (transfer_from)', setup: { review: token(USDC_ASSET, 'transfer_from', [scvAddress(MOCK_WALLET), scvAddress(BOB), scvAddress(MOCK_WALLET), scvI128(1_500_000_000n)]) }, request: signTransaction(), origin: EARN },
+  { id: 'token-burn-from', label: 'Token: burn from an allowance (burn_from)', setup: { review: token(USDC_ASSET, 'burn_from', [scvAddress(MOCK_WALLET), scvAddress(BOB), scvI128(1_500_000_000n)]) }, request: signTransaction(), origin: EARN },
+  { id: 'token-entry', label: 'Token: approve for a site that pays', setup: { review: { ...SEND, kind: 'entry', fee: null, minutes: 10 } }, request: signAuthEntry },
+  { id: 'token-passkey', label: 'Token: waiting for the passkey', setup: { review: SEND }, request: signTransaction(), dev: { autoApprove: true } },
+  { id: 'token-passkey-approve', label: 'Token: waiting, an allowance', setup: { review: APPROVE }, request: signTransaction(), origin: EARN, dev: { autoApprove: true } },
+  { id: 'token-sent', label: 'Token: done', setup: { review: { ...SEND, submit: true }, speed: 0 }, request: signTransaction(true), dev: { autoApprove: true }, autoConfirm: 1 },
+  { id: 'token-unverified', label: 'Token: a contract the wallet cannot verify', setup: { review: token({ contract: OTHER_TOKEN }, 'transfer', [scvAddress(MOCK_WALLET), scvAddress(ALICE), scvI128(2_500_000_000n)]) }, request: signTransaction() },
   { id: 'returning', label: 'Confirmed, going back', setup: { review: call() }, request: signTransaction(), dev: { autoApprove: true }, autoConfirm: 1 },
   { id: 'sending', label: 'Sending', setup: { review: call({ submit: true }), send: 'hold' }, request: signTransaction(true), dev: { autoApprove: true }, autoConfirm: 1 },
   { id: 'sent', label: 'Done: on the ledger', setup: { review: call({ submit: true }), speed: 0 }, request: signTransaction(true), dev: { autoApprove: true }, autoConfirm: 1 },

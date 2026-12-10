@@ -18,12 +18,12 @@ export function Coin({ asset, size }: { asset: { code: string; icon: string | nu
   );
 }
 
-/** The code over the issuer's domain. */
+/** The code over the issuer's domain; the code alone without one. */
 export function AssetName({ asset }: { asset: { code: string; domain: string } }) {
   return (
     <span className="asset-name">
       <b>{asset.code}</b>
-      <span>{asset.domain}</span>
+      {asset.domain && <span>{asset.domain}</span>}
     </span>
   );
 }

@@ -590,3 +590,86 @@ describe('the authorisation page when things go wrong', () => {
     vi.useRealTimers();
   });
 });
+
+describe('a token call', () => {
+  const state = (id: string): Review => {
+    const r = CONNECT_STATES.find((s) => s.id === id)?.setup.review;
+    if (!r) throw new Error(`no ${id} fixture`);
+    return r;
+  };
+
+  it('shows what it does: the asset, the amount, where it goes; the call as it is behind a link, with the argument names', async () => {
+    vi.useFakeTimers();
+    const { site } = open({ review: state('token') });
+    site.ask(signTx());
+    await settle(100);
+    expect(screen.getByRole('heading', { name: 'Send' })).toBeTruthy();
+    expect(document.title).toBe('Send – Manatee Wallet');
+    const card = document.querySelector('.callcard.token');
+    if (!card) throw new Error('no token card');
+    expect(card.querySelector('.asset-name')?.textContent).toBe('USDCcircle.com');
+    expect(card.querySelector('.qty')?.textContent).toBe('250.00');
+    expect([...card.querySelectorAll('.part > h2')].map((h) => h.textContent)).toEqual(['To']);
+    expect(card.querySelector('.addr-text')?.textContent).toBe('GCJUHDGZ6H5BDDMAKMVWOWRMMLA5ZKLZ6NDM3VPKET6ABSJEB6UEGGEU');
+    expect(document.querySelector('.under .fee')?.textContent).toMatch(/^Network feeabout /);
+    // The call as it is, closed until the link opens it.
+    const toggle = screen.getByRole('button', { name: 'Contract call' });
+    const raw = document.querySelector<HTMLElement>('.callcard.raw');
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(toggle.getAttribute('aria-controls')).toBe(raw?.id);
+    expect(raw?.hidden).toBe(true);
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(raw?.hidden).toBe(false);
+    expect(raw?.querySelector('.fn')?.textContent).toBe('transfer');
+    expect([...(raw?.querySelectorAll('.args > li > .ty') ?? [])].map((t) => t.textContent)).toEqual(['fromAddressYour wallet', 'toAddress', 'amounti128']);
+    fireEvent.click(toggle);
+    expect(raw?.hidden).toBe(true);
+    vi.useRealTimers();
+  });
+
+  it('shows an allowance: up to, the spender, when it ends; and in one line while the passkey is asked', async () => {
+    vi.useFakeTimers();
+    const { site, service } = open({ review: state('token-approve') });
+    site.ask(signTx());
+    await settle(100);
+    expect(screen.getByRole('heading', { name: 'Allow spending' })).toBeTruthy();
+    const card = document.querySelector('.callcard.token');
+    expect(card?.querySelector('.qty')?.textContent).toBe('Up to500.00');
+    expect([...(card?.querySelectorAll('.part > h2') ?? [])].map((h) => h.textContent)).toEqual(['Spender']);
+    expect(card?.querySelector('.fact')?.textContent).toBe('Expiresin about 30 days');
+    await armed();
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm with passkey' }));
+    expect(document.querySelector('.callline.token')?.textContent).toBe('Up to 500.00 USDCforCCM5…2IGZ');
+    act(() => service.passkeyPrompt.cancel());
+    vi.useRealTimers();
+  });
+
+  it('shows a muxed address with its account and memo ID, and an unlisted asset with its issuer', async () => {
+    vi.useFakeTimers();
+    open({ review: state('token-muxed') }).site.ask(signTx());
+    await settle(100);
+    const made = document.querySelector('.callcard.token .made');
+    expect([...(made?.querySelectorAll('.ty') ?? [])].map((t) => t.textContent)).toEqual(['Account', 'Muxed ID']);
+    expect(made?.querySelector('.num')?.textContent).toBe('20481337');
+    cleanup();
+    open({ review: state('token-unlisted') }).site.ask(signTx());
+    await settle(100);
+    const card = document.querySelector('.callcard.token');
+    expect(card?.querySelector('.asset-name')?.textContent).toBe('CORAL');
+    expect(card?.querySelector('.coin')?.textContent).toBe('C');
+    expect([...(card?.querySelectorAll('.part > h2') ?? [])].map((h) => h.textContent)).toEqual(['Issuer', 'To']);
+    vi.useRealTimers();
+  });
+
+  it('shows a call on a contract the wallet cannot verify as it is', async () => {
+    vi.useFakeTimers();
+    open({ review: state('token-unverified') }).site.ask(signTx());
+    await settle(100);
+    expect(screen.getByRole('heading', { name: 'Contract call' })).toBeTruthy();
+    expect(document.querySelector('.callcard.token')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Contract call' })).toBeNull();
+    expect(screen.getByText('transfer')).toBeTruthy();
+    vi.useRealTimers();
+  });
+});

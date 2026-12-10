@@ -13,7 +13,7 @@
 // Leaving for the wallet is always a full page load ("Open my wallet"): this
 // page never shows the wallet's own screens.
 
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Manatee } from '../design/components/Manatee';
 import { PasskeyPanel } from '../design/components/PasskeyPanel';
 import { Title } from '../design/components/Title';
@@ -21,12 +21,11 @@ import { usePageFocus } from '../design/components/usePageFocus';
 import { useFormatXlm, useMessages, type Messages } from '../i18n';
 import { shortAddress } from '../lib/address';
 import { isNetworkUnavailable } from '../wallet/errors';
-import type { CallView } from './describe';
 import { type Answer, type ProtocolError, type Request, protocolError, siteName } from './protocol';
 import type { ConnectService, Review, Signed, Stop } from './service';
 import { stopError } from './stops';
 import type { Transport } from './transport';
-import { Asker, Brief, CallCard, GoingBack, KeyIcon, Popup, Result, useArmed } from './ui';
+import { Asker, Brief, CallCard, CallToggle, GoingBack, KeyIcon, Popup, Result, TokenCard, tokenTitle, useArmed } from './ui';
 
 /** How long a request waits for a decision. */
 export const DECISION_MS = 5 * 60_000;
@@ -53,7 +52,8 @@ type Screen =
   | { name: 'no-answer'; review: Review }
   /** The network could not be reached: `retry` while nothing was signed. */
   | { name: 'unavailable'; retry: (() => void) | null }
-  | { name: 'stop'; stop: Stop; brief: CallView | null; open: boolean };
+  /** `brief`: the call the stop is about, shown in one line. */
+  | { name: 'stop'; stop: Stop; brief: Review | null; open: boolean };
 
 export interface ConnectDev {
   /** Confirms as soon as the button is live (the panel still waits for its tap). */
@@ -109,7 +109,7 @@ export function ConnectApp({
     [transport],
   );
   const stop = useCallback(
-    (s: Stop, brief: CallView | null = null) => {
+    (s: Stop, brief: Review | null = null) => {
       // The site hears at once; the window stays for the person to read.
       answer({ error: stopError(s) });
       setScreen({ name: 'stop', stop: s, brief, open: false });
@@ -299,7 +299,7 @@ export function ConnectApp({
         (a) => {
           if (transport.answered) return;
           if (a.ok) return done(review, a.signed);
-          if ('stop' in a) return stop(a.stop, review.call);
+          if ('stop' in a) return stop(a.stop, review);
           if (a.reason === 'network') {
             answer({ error: protocolError('rpc-unavailable') });
             return setScreen({ name: 'unavailable', retry: null });
@@ -498,8 +498,8 @@ export function ConnectApp({
           }
         >
           {asker}
-          <Title>{m.connect.callTitle}</Title>
-          {screen.name === 'passkey' ? <Brief call={review.call} /> : <ReviewBody review={review} site={site} />}
+          <Title>{review.token ? tokenTitle(m, review.token) : m.connect.callTitle}</Title>
+          {screen.name === 'passkey' ? <Brief call={review.call} token={review.token} /> : <ReviewBody review={review} site={site} />}
         </Popup>
       );
     }
@@ -517,7 +517,7 @@ export function ConnectApp({
         <Popup>
           {asker}
           <Result mark="wait" title={m.connect.sending}>
-            <Brief call={screen.review.call} />
+            <Brief call={screen.review.call} token={screen.review.token} />
           </Result>
         </Popup>
       );
@@ -526,7 +526,7 @@ export function ConnectApp({
         <Popup>
           {asker}
           <Result mark="done" title={m.connect.done}>
-            <Brief call={screen.review.call} />
+            <Brief call={screen.review.call} token={screen.review.token} />
             <GoingBack site={site} />
           </Result>
         </Popup>
@@ -537,7 +537,7 @@ export function ConnectApp({
         <Popup decide={<BackButton site={site} onClose={close} />}>
           {asker}
           <Result mark="bad" title={screen.name === 'failed' ? m.connect.failed : m.connect.notSent}>
-            <Brief call={screen.review.call} />
+            <Brief call={screen.review.call} token={screen.review.token} />
             <p className="lead">{screen.name === 'failed' ? m.connect.failedLead : screen.expired ? m.connect.expiredLead : m.connect.turnedDown}</p>
             {screen.code && (
               <p className="reason">
@@ -552,7 +552,7 @@ export function ConnectApp({
         <Popup decide={<BackButton site={site} onClose={close} />}>
           {asker}
           <Result mark="bad" title={m.status.notConfirmed}>
-            <Brief call={screen.review.call} />
+            <Brief call={screen.review.call} token={screen.review.token} />
             <p className="lead">{m.connect.noAnswer(site)}</p>
           </Result>
         </Popup>
@@ -619,7 +619,7 @@ function titleOf(m: Messages, s: Screen): string {
       return m.connect.signInTitle;
     case 'confirm':
     case 'passkey':
-      return m.connect.callTitle;
+      return s.review.token ? tokenTitle(m, s.review.token) : m.connect.callTitle;
     case 'returning':
       return m.connect.confirmed;
     case 'sending':
@@ -664,15 +664,35 @@ function ManateeGreeting() {
   return <Manatee className="greet" />;
 }
 
-/** The call, what else it may do as the wallet, and the fee. */
+/**
+ * The call, what else it may do as the wallet, and the fee. A token call:
+ * what it does, with the call as it is behind a link beside the fee.
+ */
 function ReviewBody({ review, site }: { review: Review; site: string }) {
   const m = useMessages();
   const fmt = useFormatXlm();
+  const [open, setOpen] = useState(false);
+  const rawId = useId();
+  const fee =
+    review.fee !== null ? (
+      <p className="fee">
+        <span>{m.review.networkFee}</span>
+        <b>{m.review.about(fmt(review.fee, { maxDecimals: 4 }))}</b>
+      </p>
+    ) : null;
   return (
     <>
       {review.kind === 'entry' && review.minutes !== null && <p className="notice">{m.connect.entryNotice(site, review.minutes)}</p>}
       {review.feeOnly && <p className="notice">{m.connect.feeOnly}</p>}
-      <CallCard call={review.call} />
+      {review.token ? (
+        <>
+          <TokenCard token={review.token} />
+          <CallToggle open={open} controls={rawId} onToggle={() => setOpen((o) => !o)} fee={fee} />
+          <CallCard call={review.call} names={review.token.names} className="raw" id={rawId} hidden={!open} />
+        </>
+      ) : (
+        <CallCard call={review.call} />
+      )}
       {review.inner.length > 0 && (
         <div className="inner">
           <h2>{m.connect.inner(review.inner.length)}</h2>
@@ -681,12 +701,7 @@ function ReviewBody({ review, site }: { review: Review; site: string }) {
           ))}
         </div>
       )}
-      {review.fee !== null && (
-        <p className="fee">
-          <span>{m.review.networkFee}</span>
-          <b>{m.review.about(fmt(review.fee, { maxDecimals: 4 }))}</b>
-        </p>
-      )}
+      {!review.token && fee}
     </>
   );
 }
@@ -762,7 +777,7 @@ function StopScreen({
 }: {
   stop: Stop;
   open: boolean;
-  brief: CallView | null;
+  brief: Review | null;
   asker: ReactNode;
   site: string;
   here: string;
@@ -785,7 +800,7 @@ function StopScreen({
     <Popup decide={decide}>
       {asker}
       <Result mark="bad" title={title}>
-        {brief && (stop.kind === 'would-fail' || stop.kind === 'invalid') && <Brief call={brief} />}
+        {brief && (stop.kind === 'would-fail' || stop.kind === 'invalid') && <Brief call={brief.call} token={brief.token} />}
         <StopLead stop={stop} site={site} here={here} />
       </Result>
     </Popup>

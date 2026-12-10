@@ -66,6 +66,50 @@
 :where(.ui-popup) .fee span { color: var(--ink-soft); }
 :where(.ui-popup) .fee b { font-weight: 700; font-variant-numeric: tabular-nums; }
 
+/* ---------- A token call, as what it does ----------
+   For a token the wallet knows: the same card and pattern, other parts. The
+   asset as the wallet's home lists it (its mark, its code over its domain)
+   and the amount opposite, the largest thing in the card; then the addresses
+   the call names. The call as it is opens from a link under the card. */
+:where(.ui-popup) .tok { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; }
+:where(.ui-popup) .tok .asset-name { flex: none; }
+:where(.ui-popup) .tok .qty { flex: 1 1 auto; min-width: 0; text-align: right; }
+:where(.ui-popup) .tok .qty .ty { display: block; line-height: 1.3; }
+:where(.ui-popup) .tok .qty b { display: block; font-size: 30px; font-weight: 800; line-height: 1.15; letter-spacing: -.01em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* A long amount steps down by its length so it stays on one line; one too
+   long for the row takes the next, still at the right. Only an amount no
+   line holds (past 24 characters, beyond any classic balance) breaks, and
+   only after a thousands separator. */
+:where(.ui-popup) .tok .qty.size-m b { font-size: 26px; }
+:where(.ui-popup) .tok .qty.size-s b { font-size: 22px; }
+:where(.ui-popup) .tok .qty.size-xs b { font-size: 18px; letter-spacing: 0; }
+:where(.ui-popup) .tok .qty.size-xxs b { font-size: 16px; letter-spacing: 0; white-space: normal; }
+:where(.ui-popup) .tok .qty.size-xxs b > span { white-space: nowrap; }
+
+/* The wallet's tag beside a part's heading, as beside an argument's type. */
+:where(.ui-popup) .part > h2 .tag { margin-left: 6px; padding: 0 9px; font-size: 12px; line-height: 1.55; vertical-align: 1px; }
+
+/* What a muxed address is made of: the account and the muxed ID, one step in,
+   behind the line a list's values sit behind. */
+:where(.ui-popup) .made { margin: 8px 0 2px; padding-left: 12px; border-left: 2px solid rgba(15,76,92,.16); display: grid; gap: 8px; }
+/* A label and its value on one line, inside the card. */
+:where(.ui-popup) .callcard .fact { padding: 0; }
+
+/* Under the card, out to its edges: the link that opens the call as it is,
+   and the fee. The call opens as the card the page shows otherwise. */
+:where(.ui-popup) .under { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 12px; margin-top: 14px; padding: 0 8px; font-size: 15px; }
+:where(.ui-popup) .under .fee { margin: 0 0 0 auto; padding: 0; gap: 8px; }
+:where(.ui-popup) .calltoggle { display: inline-flex; align-items: center; gap: 7px; padding: 0; border: 0; background: none; color: var(--ink); font: 500 15px/1.5 var(--font); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+:where(.ui-popup) .calltoggle span { text-decoration: underline; text-underline-offset: 4px; }
+:where(.ui-popup) .calltoggle .down { flex: none; width: 12px; height: 7px; transition: transform .2s; }
+:where(.ui-popup) .calltoggle[aria-expanded="true"] .down { transform: rotate(180deg); }
+:where(.ui-popup) .calltoggle:focus-visible { border-radius: 8px; outline-offset: 4px; }
+/* An argument's name, from the token interface, before its type. */
+:where(.ui-popup) .raw > .part > .args > li > .ty > .mapkey { margin-right: 6px; }
+@media (prefers-reduced-motion: reduce) {
+  :where(.ui-popup) .calltoggle .down { transition: none; }
+}
+
 /* A call the first one may make with the wallet's approval. */
 :where(.ui-popup) .inner { margin-top: 16px; }
 :where(.ui-popup) .inner > h2 { font-size: 15px; font-weight: 700; }
@@ -75,6 +119,10 @@
 :where(.ui-popup) .callline { display: flex; align-items: baseline; gap: 4px 8px; flex-wrap: wrap; margin-top: 10px; font-size: 17px; }
 :where(.ui-popup) .callline code { font-weight: 700; letter-spacing: 0; overflow-wrap: anywhere; }
 :where(.ui-popup) .callline span { color: var(--ink-soft); }
+/* A token call in one line: the asset's mark, the amount, and the address it names. */
+:where(.ui-popup) .callline.token { align-items: center; }
+:where(.ui-popup) .callline.token b { font-weight: 700; font-variant-numeric: tabular-nums; }
+:where(.ui-popup) .callline.token .coin { width: 26px; height: 26px; font-size: 12px; margin-right: 2px; color: var(--foam); }
 
 :where(.ui-popup) .notice { margin-top: 14px; }
 :where(.ui-popup) .facts { margin-top: 14px; padding: 0 18px; font-size: 15px; }
