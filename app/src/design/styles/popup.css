@@ -61,8 +61,8 @@
 :where(.ui-popup) .hex .group > span { display: inline-block; width: var(--cell); text-align: center; }
 :where(.ui-popup) .hex .gap { grid-column: 1 / -1; color: var(--ink-soft); line-height: 1.1; }
 
-/* The fee is the wallet's own line, under the card and in line with it. */
-:where(.ui-popup) .fee { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-top: 14px; padding: 0 18px; font-size: 15px; }
+/* The fee is the wallet's own line, under the card, out to its edges. */
+:where(.ui-popup) .fee { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-top: 14px; padding: 0 8px; font-size: 15px; }
 :where(.ui-popup) .fee span { color: var(--ink-soft); }
 :where(.ui-popup) .fee b { font-weight: 700; font-variant-numeric: tabular-nums; }
 
