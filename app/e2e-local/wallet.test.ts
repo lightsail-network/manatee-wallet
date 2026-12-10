@@ -31,14 +31,14 @@ async function idOf(name: string): Promise<string> {
   return rule.id;
 }
 
-async function review(device: Device, to: string, amount: string, memoId?: string): Promise<SendReview> {
-  const prepared = await device.service.prepareSend({ to, amount, ...(memoId === undefined ? {} : { memoId }) });
+async function review(device: Device, to: string, amount: string): Promise<SendReview> {
+  const prepared = await device.service.prepareSend({ to, amount });
   if (!prepared.ok) throw new Error(`send does not check out: ${JSON.stringify(prepared.errors)}`);
   return prepared.review;
 }
 
-async function send(device: Device, to: string, amount: string, memoId?: string): Promise<SubmissionTicket> {
-  const r = await review(device, to, amount, memoId);
+async function send(device: Device, to: string, amount: string): Promise<SubmissionTicket> {
+  const r = await review(device, to, amount);
   expect(await device.service.checkSend(r)).toEqual({ ok: true });
   const before = device.passkeys.ceremonies;
   const signed = await device.confirm({ kind: 'send', review: r }, (service) => service.confirmSend(r));
@@ -118,7 +118,7 @@ describe('a wallet on the local network', () => {
     expect((await phone.service.getBalances()).wallet).toBe(before + 100n * XLM);
   });
 
-  it('sends to a G address, a C address and with a memo ID, one confirmation each', async () => {
+  it('sends to a G address, a C address and an M address, one confirmation each', async () => {
     const exchangeBefore = await readClassicAccount(cfg, exchange.address);
     const toG = await send(phone, exchange.address, '10');
     const landed = await phone.service.waitForSubmission(toG);
@@ -133,11 +133,15 @@ describe('a wallet on the local network', () => {
     expect((await phone.service.waitForSubmission(await send(phone, contract, '2.5'))).status).toBe('confirmed');
     expect(await readTokenBalance(cfg, cfg.nativeToken, contract)).toBe(contractBefore + 25n * XLM / 10n);
 
-    const memo = await review(phone, exchange.address, '1', '4417229');
-    expect(memo.payTo).toBe(muxAddress(exchange.address, 4417229n));
-    const signed = await phone.confirm({ kind: 'send', review: memo }, (service) => service.confirmSend(memo));
-    if (!signed.ok) throw new Error('not signed');
-    expect((await phone.service.waitForSubmission(signed.value)).status).toBe('confirmed');
+    // An M address, pasted as the exchange gives it: the payment goes to it, and lands at the account under it.
+    const muxed = muxAddress(exchange.address, 4417229n);
+    const beforeMuxed = await readClassicAccount(cfg, exchange.address);
+    const toM = await send(phone, muxed, '1');
+    expect(toM).toMatchObject({ kind: 'send', to: muxed });
+    expect((await phone.service.waitForSubmission(toM)).status).toBe('confirmed');
+    const afterMuxed = await readClassicAccount(cfg, exchange.address);
+    if (beforeMuxed.state !== 'live' || afterMuxed.state !== 'live') throw new Error('exchange account missing');
+    expect(afterMuxed.value.balance - beforeMuxed.value.balance).toBe(XLM);
   });
 
   it('refuses a send that cannot go through, before asking for the passkey', async () => {

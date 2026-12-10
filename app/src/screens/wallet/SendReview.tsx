@@ -112,12 +112,6 @@ export function SendReview() {
         </section>
 
         <dl className="kv">
-          {review.memoId !== null && (
-            <>
-              <dt>{m.review.memoId}</dt>
-              <dd>{review.memoId}</dd>
-            </>
-          )}
           <dt>{m.review.networkFee}</dt>
           <dd>{m.review.about(fmt(review.feeEstimate))}</dd>
           <dt>{m.review.walletAfter}</dt>
@@ -134,7 +128,7 @@ export function SendReview() {
         ) : (
           (review.type === 'C' || review.type === 'W') && <p className="notice warn">{m.review.smartNote(review.asset.code)}</p>
         )}
-        {(review.type === 'M' || (review.type === 'G' && review.memoId !== null)) && <p className="notice">{m.review.exchangeNote}</p>}
+        {review.type === 'M' && <p className="notice">{m.review.exchangeNote}</p>}
 
         {checked?.ok === false && checked.reason === 'cannot-receive' ? (
           // Nothing is signed: the account cannot hold this asset (no trustline, or not authorised).
@@ -176,8 +170,8 @@ export function SendReview() {
 }
 
 function kindLabel(m: Messages, review: Review): string {
-  if (review.type === 'C') return review.memoId !== null ? m.review.kindContractMemo : m.review.kindContract;
+  if (review.type === 'C') return m.review.kindContract;
   if (review.type === 'M') return m.review.kindMuxed;
   if (review.type === 'W') return m.review.kindMuxedContract;
-  return review.memoId !== null ? m.review.kindExchangeMemo : m.review.kindAccount;
+  return m.review.kindAccount;
 }

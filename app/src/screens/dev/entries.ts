@@ -1,6 +1,7 @@
 // Every screen and state of the app, as a mock-wallet setup plus a path.
 // Development only.
 
+import { muxAddress } from '@manatee/core';
 import { xlm } from '../../lib/amount';
 import type { MockSetup } from '../../wallet/mock/MockWalletService';
 import { PATHS } from '../../app/paths';
@@ -13,7 +14,7 @@ export interface DevEntry {
   /** Ceremonies the mock confirms without a tap, to land past them. */
   autoConfirm?: number;
   /** Send screens start from this form (and its review, on the review path). `asset`: a listed asset's code. */
-  send?: { to: string; amount: string; memoId?: string; asset?: string };
+  send?: { to: string; amount: string; asset?: string };
   /** Overrides the speed of the mock's waits: 0 lands on a result at once, 3 holds a progress step. */
   speed?: number;
 }
@@ -37,6 +38,9 @@ const MANY_ASSETS: MockSetup = {
 };
 const ACCOUNT = 'GDXKUJZDEGXDNCF32EPF3DHODZDOCIS2ILERNJFDBP4CAZQOIUCMT2LM';
 const CONTRACT = 'CDLZPFT7V4SEH2KVJ72CEUVW75EFR6ED2LMRUL7JZTEKGR4KXPLH4XWA';
+/** An exchange's address with a muxed ID built in, and a smart wallet's. */
+const MUXED_ACCOUNT = muxAddress(ACCOUNT, 4417229n);
+const MUXED_CONTRACT = muxAddress(CONTRACT, 58210n);
 const SECRET = 'SADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQP54X';
 
 const at = (path: string, state?: string) => (state ? `${path}${path.includes('?') ? '&' : '?'}state=${state}` : path);
@@ -171,11 +175,10 @@ export const DEV_GROUPS: { title: string; screens: DevScreen[] }[] = [
         states: [
           { label: 'Empty', setup: SIGNED_IN, path: PATHS.send },
           { label: 'To an account', setup: SIGNED_IN, path: PATHS.send, send: { to: ACCOUNT, amount: '40' } },
-          { label: 'Exchange with muxed ID', setup: SIGNED_IN, path: PATHS.send, send: { to: ACCOUNT, amount: '150', memoId: '4417229' } },
+          { label: 'To an M address', setup: SIGNED_IN, path: PATHS.send, send: { to: MUXED_ACCOUNT, amount: '150' } },
           { label: 'To a smart wallet', setup: SIGNED_IN, path: PATHS.send, send: { to: CONTRACT, amount: '25' } },
-          { label: 'Smart wallet with muxed ID', setup: SIGNED_IN, path: PATHS.send, send: { to: CONTRACT, amount: '25', memoId: '58210' } },
+          { label: 'To a W address', setup: SIGNED_IN, path: PATHS.send, send: { to: MUXED_CONTRACT, amount: '25' } },
           { label: 'Errors', setup: SIGNED_IN, path: PATHS.send, send: { to: ACCOUNT.slice(0, 47), amount: '1500' } },
-          { label: 'Text memo', setup: SIGNED_IN, path: PATHS.send, send: { to: ACCOUNT, amount: '150', memoId: 'ANNA-7731' } },
           { label: 'Secret key pasted', setup: SIGNED_IN, path: PATHS.send, send: { to: SECRET, amount: '10' } },
           { label: 'Other assets held', setup: FEW_ASSETS, path: PATHS.send },
           { label: 'Choosing the asset', setup: MANY_ASSETS, path: at(PATHS.send, 'pick') },
@@ -187,9 +190,9 @@ export const DEV_GROUPS: { title: string; screens: DevScreen[] }[] = [
         name: 'Review send',
         states: [
           { label: 'To an account', setup: SIGNED_IN, path: PATHS.review, send: { to: ACCOUNT, amount: '40' } },
-          { label: 'Exchange with muxed ID', setup: SIGNED_IN, path: PATHS.review, send: { to: ACCOUNT, amount: '150', memoId: '4417229' } },
+          { label: 'To an M address', setup: SIGNED_IN, path: PATHS.review, send: { to: MUXED_ACCOUNT, amount: '150' } },
           { label: 'To a smart wallet', setup: SIGNED_IN, path: PATHS.review, send: { to: CONTRACT, amount: '25' } },
-          { label: 'Smart wallet with muxed ID', setup: SIGNED_IN, path: PATHS.review, send: { to: CONTRACT, amount: '25', memoId: '58210' } },
+          { label: 'To a W address', setup: SIGNED_IN, path: PATHS.review, send: { to: MUXED_CONTRACT, amount: '25' } },
           { label: 'Waiting for passkey', setup: SIGNED_IN, path: at(PATHS.review, 'waiting'), send: { to: ACCOUNT, amount: '40' } },
           { label: 'Network unavailable while preparing', setup: { ...SIGNED_IN, flags: { preparationUnavailableOnce: true } }, path: PATHS.review, send: { to: ACCOUNT, amount: '40' } },
           { label: 'Fee account too low (idle wallet)', setup: { ...SIGNED_IN, flags: { preparationFeeShortOnce: true } }, path: PATHS.review, send: { to: ACCOUNT, amount: '40' } },

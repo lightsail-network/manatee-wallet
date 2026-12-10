@@ -96,7 +96,6 @@ export function SendStatus() {
 
   const to = ticket?.kind === 'send' ? ticket.to : (flow.review?.to ?? '');
   const amount = ticket?.kind === 'send' ? BigInt(ticket.amount) : (flow.review?.amount ?? 0n);
-  const memoId = ticket?.kind === 'send' ? ticket.memoId : (flow.review?.memoId ?? null);
   // Tickets of XLM sends carry no asset.
   const asset = ticket?.kind === 'send' ? (ticket.asset ?? null) : flow.review && flow.review.asset.id !== NATIVE ? flow.review.asset : null;
   const code = asset?.code ?? m.common.xlm;
@@ -107,7 +106,7 @@ export function SendStatus() {
   };
   // Changing the amount starts from the same form, also after a reload.
   const changeDraft = () => {
-    if (!flow.draft && to) flow.setDraft({ to, amount: fmt(amount, { group: '' }), ...(memoId ? { memoId } : {}), ...(asset ? { asset: asset.id } : {}) });
+    if (!flow.draft && to) flow.setDraft({ to, amount: fmt(amount, { group: '' }), ...(asset ? { asset: asset.id } : {}) });
   };
 
   return (
@@ -133,12 +132,6 @@ export function SendStatus() {
               <Title>{m.status.sent}</Title>
               <p className="what">{what}</p>
               <dl className="kv">
-                {memoId !== null && (
-                  <>
-                    <dt>{m.review.memoId}</dt>
-                    <dd>{memoId}</dd>
-                  </>
-                )}
                 <dt>{m.review.networkFee}</dt>
                 <dd>{m.common.amountXlm(fmt(phase.outcome.fee))}</dd>
                 <dt>{m.status.walletBalance}</dt>

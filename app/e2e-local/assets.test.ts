@@ -5,7 +5,7 @@
 // without one.
 
 import { changeTrustOp, prepareClassic, prepareContractCall, readTokenBalance, softwareFeePayer, transferCall } from '@manatee/chain';
-import { ed25519KeyPairFromSeed, encodeAccountAddress, secureRandomBytes } from '@manatee/core';
+import { ed25519KeyPairFromSeed, encodeAccountAddress, muxAddress, secureRandomBytes } from '@manatee/core';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import localNetworkFile from 'virtual:manatee-local-network';
 import type { SendReview } from '../src/wallet/types';
@@ -103,19 +103,22 @@ describe('a listed asset in the wallet', () => {
     expect((await device.service.getBalances()).assets[0]?.balance).toBe(90n * XLM);
   });
 
-  it('goes to a G account with a trustline', async () => {
+  it('goes to a G account with a trustline, and to an M address over one', async () => {
     const to = await classicAccount(true);
     await send(to, '25');
     expect(await readTokenBalance(cfg, TEST.contract, to)).toBe(25n * XLM);
+    await send(muxAddress(to, 4417229n), '5');
+    expect(await readTokenBalance(cfg, TEST.contract, to)).toBe(30n * XLM);
   });
 
-  it('is refused for a G account without one, before the passkey is asked for', async () => {
+  it('is refused for a G account without one, or an M address over it, before the passkey is asked for', async () => {
     const to = await classicAccount(false);
     const before = device.passkeys.ceremonies;
     expect(await device.service.prepareSend({ to, amount: '5', asset: TEST.contract })).toEqual({ ok: false, errors: [{ field: 'to', reason: 'cannot-receive' }] });
+    expect(await device.service.prepareSend({ to: muxAddress(to, 1n), amount: '5', asset: TEST.contract })).toEqual({ ok: false, errors: [{ field: 'to', reason: 'cannot-receive' }] });
     // And for one that does not exist at all.
     expect(await device.service.prepareSend({ to: newAccountAddress(), amount: '5', asset: TEST.contract })).toMatchObject({ ok: false });
     expect(device.passkeys.ceremonies).toBe(before);
-    expect((await device.service.getBalances()).assets[0]?.balance).toBe(65n * XLM);
+    expect((await device.service.getBalances()).assets[0]?.balance).toBe(60n * XLM);
   });
 });

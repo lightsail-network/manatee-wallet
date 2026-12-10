@@ -51,7 +51,7 @@ export default function DevPage() {
     flow.clear();
     if (entry.send) {
       const asset = entry.send.asset === undefined ? undefined : mock.listedAssets().find((a) => a.code === entry.send?.asset)?.id;
-      const draft = { to: entry.send.to, amount: entry.send.amount, ...(entry.send.memoId ? { memoId: entry.send.memoId } : {}), ...(asset ? { asset } : {}) };
+      const draft = { to: entry.send.to, amount: entry.send.amount, ...(asset ? { asset } : {}) };
       flow.setDraft(draft);
       if (entry.path.startsWith(PATHS.review)) {
         const prepared = await mock.prepareSend(draft);

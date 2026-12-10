@@ -1,10 +1,8 @@
 // StrKey encoding and checksums come from @manatee/core; this module only
 // turns its answers into the reasons the send form explains.
-import { decodeAccountAddress, decodeContractAddress, decodeMuxedAccountAddress, decodeMuxedContractAddress, muxAddress, unmuxAddress } from '@manatee/core';
+import { decodeAccountAddress, decodeContractAddress, decodeMuxedAccountAddress, decodeMuxedContractAddress, unmuxAddress } from '@manatee/core';
 
-const MAX_UINT64 = 18446744073709551615n;
-
-/** The kinds of address a payment can go to: an account, one with a memo ID built in (M), a contract, one with a memo ID built in (W). */
+/** The kinds of address a payment can go to: an account, one with a muxed ID built in (M), a contract, one with a muxed ID built in (W). */
 export type DestinationType = 'G' | 'M' | 'C' | 'W';
 
 export type DestinationCheck =
@@ -61,7 +59,7 @@ export function checkDestination(raw: string, own?: OwnAddresses): DestinationCh
   if (a.length > expected) return { ok: false, reason: 'too-long', length: a.length, expected };
   // Right length, but a typo or a character outside base32: the checksum catches it.
   if (!decodes(first, a)) return { ok: false, reason: 'bad-characters' };
-  // An M… or W… address pays the G… or C… address under it: the wallet's own are refused under a memo ID too.
+  // An M… or W… address pays the G… or C… address under it: the wallet's own are refused under a muxed ID too.
   const underlying = first === 'M' || first === 'W' ? unmuxAddress(a).address : a;
   if (own && underlying === own.wallet) return { ok: false, reason: 'own-wallet' };
   if (own && underlying === own.feeAccount) return { ok: false, reason: 'own-fee-account' };
@@ -76,28 +74,6 @@ export function isAccountAddress(text: string): boolean {
 /** True for a well-formed C… contract address. */
 export function isContractAddress(text: string): boolean {
   return decodes('C', normalizeAddress(text));
-}
-
-/** The address a payment with a memo ID goes to: M… for a G… address, W… for a C… address. */
-export function withMemoId(address: string, memoId: bigint): string | null {
-  try {
-    return muxAddress(address, memoId);
-  } catch {
-    return null;
-  }
-}
-
-export type MemoIdCheck =
-  | { ok: true; value: bigint }
-  | { ok: false; reason: 'empty' | 'not-a-number' | 'too-large' };
-
-/** A memo ID is an unsigned 64-bit number. Text memos are not supported. */
-export function checkMemoId(raw: string): MemoIdCheck {
-  const m = raw.trim();
-  if (!m) return { ok: false, reason: 'empty' };
-  if (!/^\d+$/.test(m)) return { ok: false, reason: 'not-a-number' };
-  if (m.replace(/^0+/, '').length > 20 || BigInt(m) > MAX_UINT64) return { ok: false, reason: 'too-large' };
-  return { ok: true, value: BigInt(m) };
 }
 
 /** "GDXK…T2LM": the first and last four characters. */

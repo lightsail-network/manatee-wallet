@@ -681,7 +681,7 @@ export class MockWalletService implements WalletService {
     if (this.cannotReceive(review)) return { ok: false, reason: 'cannot-receive' };
     // Every plain G account is new in the mock world, so under 1 XLM fails
     // the trial run, as it would for an account that does not exist yet.
-    if (review.type === 'G' && review.memoId === null && review.asset.id === NATIVE && review.amount < NEW_ACCOUNT_MINIMUM) {
+    if (review.type === 'G' && review.asset.id === NATIVE && review.amount < NEW_ACCOUNT_MINIMUM) {
       return { ok: false, reason: 'new-account-minimum' };
     }
     if (this.flags.sendNoContract && (review.type === 'C' || review.type === 'W')) return { ok: true, noContract: true };
@@ -697,7 +697,6 @@ export class MockWalletService implements WalletService {
         hash: this.hash(),
         authExpiresAtLedger: this.ledger + AUTH_LEDGERS,
         to: review.to,
-        memoId: review.memoId,
         amount: review.amount.toString(),
         ...(review.asset.id === NATIVE ? {} : { asset: { id: review.asset.id, code: review.asset.code } }),
       },

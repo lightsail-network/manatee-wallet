@@ -27,7 +27,7 @@ const RECORD: TxRecord = {
 };
 
 export const SAMPLE_SUBMISSIONS: StoredSubmission[] = [
-  { walletAddress: 'CBQH', ticket: { kind: 'send', hash: HASH, authExpiresAtLedger: 1060, to: 'GDXK', memoId: '4417229', amount: '400000000' }, record: RECORD, submittedAt: 1 },
+  { walletAddress: 'CBQH', ticket: { kind: 'send', hash: HASH, authExpiresAtLedger: 1060, to: 'GDXK', amount: '400000000' }, record: RECORD, submittedAt: 1 },
   { ticket: { kind: 'top-up', hash: HASH, authExpiresAtLedger: 1060, amount: '6800000' }, record: { ...RECORD, firstLedger: 1000, maxFee: '20000000', supersedes: [HASH] }, submittedAt: 2 },
   { ticket: { kind: 'account-change', hash: HASH, authExpiresAtLedger: 1060, change: 'rename' }, record: { ...RECORD, sorobanData: null, authExpirationLedger: null }, submittedAt: 3 },
 ];

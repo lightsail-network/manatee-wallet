@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { checkDestination, checkMemoId, normalizeAddress, shortAddress, withMemoId, type DestinationCheck } from '../../lib/address';
+import { checkDestination, normalizeAddress, shortAddress, type DestinationCheck } from '../../lib/address';
 import { formatXlm, parseXlm, type AmountParse } from '../../lib/amount';
 import { NATIVE, XLM_ASSET, type AssetInfo, type HeldAsset } from '../../lib/assets';
 import { readText } from '../../lib/clipboard';
@@ -45,8 +45,6 @@ export function Send() {
   const asset: AssetInfo = chosen ?? service.listedAssets().find((a) => a.id === assetId) ?? XLM_ASSET;
   usePage(m.send.title(asset.code));
   const [to, setTo] = useState(back?.to ?? '');
-  const [memoOpen, setMemoOpen] = useState(back?.memoId !== undefined);
-  const [memo, setMemo] = useState(back?.memoId ?? '');
   const [amount, setAmount] = useState(back?.amount ?? '');
   const [showAll, setShowAll] = useState(back !== null);
   const [toTouched, setToTouched] = useState(false);
@@ -63,9 +61,7 @@ export function Send() {
   }
 
   const toRef = useRef<HTMLTextAreaElement>(null);
-  const memoRef = useRef<HTMLInputElement>(null);
   const amountRef = useRef<HTMLInputElement>(null);
-  const memoOpenRef = useRef<HTMLButtonElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
 
   // The address field grows with what is pasted into it.
@@ -79,17 +75,6 @@ export function Send() {
   const available = chosen?.balance ?? null;
   const own = { wallet: session.address, feeAccount: session.feeAccount };
   const addr = checkDestination(to, own);
-  // An M or W address carries its memo ID already.
-  const memoAllowed = addr.ok && addr.type !== 'M' && addr.type !== 'W';
-  const addressKind = addr.ok ? addr.type : null;
-  // An address with its own memo ID: any memo typed before goes, so it can never ride along to the next address.
-  useLayoutEffect(() => {
-    if (addressKind === 'M' || addressKind === 'W') {
-      setMemo('');
-      setMemoOpen(false);
-    }
-  }, [addressKind]);
-  const memoCheck = memoAllowed && memoOpen ? checkMemoId(memo) : null;
   const amountCheck = parseXlm(amount);
   const overBalance = amountCheck.ok && available !== null && amountCheck.stroops > available;
 
@@ -97,22 +82,18 @@ export function Send() {
   const toMessage = cannotReceive
     ? { kind: 'error' as const, text: m.send.cannotReceive(asset.code, asset.domain) }
     : destinationMessage(m, addr, showAll || toTouched || normalizeAddress(to).length >= 8);
-  const memoError = memoCheck && !memoCheck.ok && (showAll || memo) ? m.send.errors.memo[memoCheck.reason] : null;
   const amountError =
     (showAll || amount) && (!amountCheck.ok || overBalance) ? amountMessage(m, amountCheck, fmt(available ?? 0n), asset.code) : null;
-  const combined = addr.ok && memoCheck?.ok ? withMemoId(addr.address, memoCheck.value) : null;
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     setShowAll(true);
     setToTouched(true);
     if (!addr.ok) return toRef.current?.focus();
-    if (memoCheck && !memoCheck.ok) return memoRef.current?.focus();
     if (!amountCheck.ok || overBalance) return amountRef.current?.focus();
     const draft: SendDraft = {
       to: addr.address,
       amount,
-      ...(memoAllowed && memoOpen ? { memoId: memo.trim() } : {}),
       ...(asset.id === NATIVE ? {} : { asset: asset.id }),
     };
     setBusy(true);
@@ -223,59 +204,6 @@ export function Send() {
             </div>
             <ScanBox purpose="address" hint={m.scan.title} onStart={scan} whileScanning />
           </div>
-
-          {memoAllowed && !memoOpen && (
-            <button
-              ref={memoOpenRef}
-              className="link memo-open"
-              type="button"
-              aria-expanded="false"
-              aria-controls="memo"
-              onClick={() => {
-                setMemoOpen(true);
-                requestAnimationFrame(() => memoRef.current?.focus());
-              }}
-            >
-              {addr.ok && addr.type === 'C' ? m.send.addMemoContract : m.send.addMemo}
-            </button>
-          )}
-
-          {memoAllowed && memoOpen && (
-            <div className="memo" id="memo">
-              <div className={cx('field', memoError && 'invalid')}>
-                <div className="head">
-                  <label htmlFor="memo-id">{m.send.memoId}</label>
-                  <button
-                    className="link"
-                    type="button"
-                    onClick={() => {
-                      setMemoOpen(false);
-                      setMemo('');
-                      requestAnimationFrame(() => memoOpenRef.current?.focus());
-                    }}
-                  >
-                    {m.send.remove}
-                  </button>
-                </div>
-                <input
-                  ref={memoRef}
-                  className="input"
-                  id="memo-id"
-                  inputMode="numeric"
-                  autoComplete="off"
-                  placeholder={m.send.memoPlaceholder}
-                  aria-describedby="memo-msg"
-                  aria-invalid={memoError ? true : undefined}
-                  value={memo}
-                  onChange={(e) => setMemo(e.target.value)}
-                />
-                <div id="memo-msg" aria-live="polite">
-                  {memoError && <FieldMessage kind="error">{memoError}</FieldMessage>}
-                </div>
-              </div>
-              {combined && <p className="combined">{m.send.combined(<code>{shortAddress(combined)}</code>)}</p>}
-            </div>
-          )}
 
           <div className={cx('field', amountError && 'invalid')}>
             <label htmlFor="amount">{m.send.amount}</label>
@@ -388,7 +316,6 @@ function destinationMessage(m: Messages, check: DestinationCheck, showErrors: bo
 function sendErrorMessage(m: Messages, error: SendFieldError | undefined, fmt: (s: bigint) => string, code: string): string {
   if (!error) return m.common.networkProblem;
   if (error.field === 'asset') return m.send.notListed;
-  if (error.field === 'memo') return m.send.errors.memo[error.reason];
   if (error.field === 'amount') return error.reason === 'over-balance' ? m.send.errors.amount['over-balance'](fmt(error.available), code) : amountMessage(m, { ok: false, reason: error.reason }, '', code);
   if (error.reason === 'too-short' || error.reason === 'too-long') return m.send.errors.to[error.reason](error.length, error.expected);
   if (error.reason === 'empty') return m.send.errors.to['bad-characters'];

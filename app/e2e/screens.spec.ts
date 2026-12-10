@@ -70,7 +70,7 @@ function layoutProblems(): string[] {
   }
 
   // Siblings in a row that overlap each other.
-  const rows = '.shore, .dive, .card .head, .key, .more, .pair, .min, .avail, .opt, .acts, .topup-move .line, .addr-copy, .tools, .actions, .memo .head, .level-change, .choice, .radio, .trail, .hero-beta, .overall, .wordbar';
+  const rows = '.shore, .dive, .card .head, .key, .more, .pair, .min, .avail, .opt, .acts, .topup-move .line, .addr-copy, .tools, .actions, .level-change, .choice, .radio, .trail, .hero-beta, .overall, .wordbar';
   for (const row of document.querySelectorAll(rows)) {
     if (!visible(row)) continue;
     const kids = [...row.children].filter(visible).map((el) => ({ el, r: el.getBoundingClientRect() }));

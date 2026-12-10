@@ -287,8 +287,6 @@ export interface Balances {
 
 export interface SendDraft {
   to: string;
-  /** Digits only; undefined when no memo ID was added. */
-  memoId?: string;
   amount: string;
   /** A listed asset's id (its token contract); undefined for XLM. */
   asset?: string;
@@ -301,16 +299,13 @@ export type SendFieldError =
   /** The asset is not one this network lists. */
   | { field: 'asset'; reason: 'not-listed' }
   | { field: 'to'; reason: 'too-short' | 'too-long'; length: number; expected: number }
-  | { field: 'memo'; reason: 'empty' | 'not-a-number' | 'too-large' }
   | { field: 'amount'; reason: 'empty' | 'not-a-number' | 'comma' | 'too-many-decimals' | 'zero' | 'too-large' }
   | { field: 'amount'; reason: 'over-balance'; available: Stroops };
 
 export interface SendReview {
+  /** The address the payment goes to, as pasted: G, M, C or W. */
   to: string;
   type: DestinationType;
-  memoId: string | null;
-  /** The address the payment really goes to: M… or W… when a memo ID was added. */
-  payTo: string;
   asset: AssetInfo;
   amount: Stroops;
   feeEstimate: Stroops;
@@ -335,7 +330,7 @@ export type SendCheck = { ok: true; noContract?: boolean } | { ok: false; reason
  */
 export type SubmissionTicket =
   /** `asset`: another asset than XLM (absent in tickets stored before assets, all XLM). */
-  | { kind: 'send'; hash: string; authExpiresAtLedger: number; to: string; memoId: string | null; amount: string; asset?: { id: string; code: string } }
+  | { kind: 'send'; hash: string; authExpiresAtLedger: number; to: string; amount: string; asset?: { id: string; code: string } }
   | { kind: 'top-up'; hash: string; authExpiresAtLedger: number; amount: string }
   | { kind: 'account-change'; hash: string; authExpiresAtLedger: number; change: AccountChange };
 

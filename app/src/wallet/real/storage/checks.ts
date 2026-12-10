@@ -105,7 +105,6 @@ const ticket: Check<SubmissionTicket> = oneOf<SubmissionTicket>(
     hash: hex(32),
     authExpiresAtLedger: number,
     to: string,
-    memoId: (v): v is string | null => v === null || typeof v === 'string',
     amount: digits,
     // Tickets stored before other assets are XLM sends, without it.
     asset: (v): v is { id: string; code: string } | undefined => v === undefined || shape<{ id: string; code: string }>({ id: string, code: string })(v),

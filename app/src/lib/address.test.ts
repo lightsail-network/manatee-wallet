@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { checkDestination, checkMemoId, groupAddress, isAccountAddress, isContractAddress, shortAddress } from './address';
-import { decodeAccountAddress, decodeMuxedAccountAddress, encodeStrKey, muxAddress } from '@manatee/core';
-import { withMemoId } from './address';
+import { checkDestination, groupAddress, isAccountAddress, isContractAddress, shortAddress } from './address';
+import { encodeStrKey, muxAddress } from '@manatee/core';
 
 const SECRET_VERSION = 18 << 3;
 
@@ -19,16 +18,11 @@ describe('addresses through @manatee/core', () => {
     expect(isContractAddress(known)).toBe(false);
   });
 
-  it('builds an M address from a G address and a memo ID, and a W address from a C address', () => {
-    const muxed = withMemoId(ACCOUNT, 4417229n);
-    expect(muxed).toMatch(/^M[A-Z2-7]{68}$/);
-    const decoded = decodeMuxedAccountAddress(muxed ?? '');
-    expect(decoded.publicKey).toEqual(decodeAccountAddress(ACCOUNT));
-    expect(decoded.id).toBe(4417229n);
-    expect(checkDestination(muxed ?? '')).toMatchObject({ ok: true, type: 'M' });
-    expect(withMemoId(CONTRACT, 58210n)).toMatch(/^W[A-Z2-7]{68}$/);
-    // A W address pasted as it is: a contract with a memo ID built in.
-    const w = withMemoId(CONTRACT, 58210n) ?? '';
+  it('accepts a pasted M address and a pasted W address as they are, and catches a typo in either', () => {
+    const m = muxAddress(ACCOUNT, 4417229n);
+    expect(checkDestination(m, own)).toEqual({ ok: true, type: 'M', address: m });
+    expect(checkDestination(m.slice(0, -1) + (m.endsWith('A') ? 'B' : 'A'), own)).toMatchObject({ ok: false });
+    const w = muxAddress(CONTRACT, 58210n);
     expect(checkDestination(w, own)).toEqual({ ok: true, type: 'W', address: w });
     expect(checkDestination(w.slice(0, -1) + (w.endsWith('A') ? 'B' : 'A'), own)).toMatchObject({ ok: false });
   });
@@ -75,16 +69,6 @@ describe('checkDestination', () => {
     // Also under a memo ID: W… over the wallet, M… over the fee account.
     expect(checkDestination(muxAddress(WALLET, 42n), own)).toEqual({ ok: false, reason: 'own-wallet' });
     expect(checkDestination(muxAddress(FEE, 42n), own)).toEqual({ ok: false, reason: 'own-fee-account' });
-  });
-});
-
-describe('checkMemoId', () => {
-  it('accepts unsigned 64-bit numbers only', () => {
-    expect(checkMemoId('4417229')).toEqual({ ok: true, value: 4417229n });
-    expect(checkMemoId('18446744073709551615')).toEqual({ ok: true, value: 18446744073709551615n });
-    expect(checkMemoId('18446744073709551616')).toEqual({ ok: false, reason: 'too-large' });
-    expect(checkMemoId('ANNA-7731')).toEqual({ ok: false, reason: 'not-a-number' });
-    expect(checkMemoId(' ')).toEqual({ ok: false, reason: 'empty' });
   });
 });
 

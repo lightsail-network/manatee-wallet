@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { SAMPLE_ACCOUNT, SAMPLE_CONTRACT } from '../../src/wallet/mock/fixtures';
-import { withMemoId } from '../../src/lib/address';
+import { muxAddress } from '@manatee/core';
 import { act } from '@testing-library/react';
 import { click, heading, history, renderApp, tapPasskey, type } from '../renderApp';
 
@@ -103,11 +103,8 @@ describe('sending XLM', () => {
     expect(screen.getByText(/This is a secret key, not an address/)).toBeTruthy();
     type('To', SAMPLE_ACCOUNT);
     expect(screen.getByText('Stellar account GDXK…T2LM')).toBeTruthy();
-    await click('Add a muxed ID for an exchange');
-    type('Muxed ID', 'ANNA-7731');
-    expect(screen.getByText('Muxed IDs are numbers only. Text memos are not supported.')).toBeTruthy();
-    type('Muxed ID', '4417229');
-    expect(screen.getByText(/Manatee will send to/)).toBeTruthy();
+    // No field for a muxed ID: an exchange that wants one gives an M address.
+    expect(screen.queryByRole('button', { name: /muxed ID/ })).toBeNull();
     type('Amount', '1500');
     expect(screen.getByText('That is more than you have. You can send up to 1,284.50 XLM.')).toBeTruthy();
     type('Amount', '1.123456789');
@@ -118,18 +115,29 @@ describe('sending XLM', () => {
     expect((screen.getByLabelText('Amount') as HTMLInputElement).value).toBe('1284.50');
   });
 
-  it('takes a W address with its memo ID built in, and drops a typed memo ID when an address carries its own', async () => {
+  it('sends to a pasted M address as it is, with the exchange note, in one confirmation', async () => {
+    renderApp('/send', SIGNED_IN);
+    const m = muxAddress(SAMPLE_ACCOUNT, 4417229n);
+    await heading('Send XLM');
+    await screen.findByText('1,284.50 XLM');
+    type('To', m);
+    expect(screen.getByText('Address with a muxed ID built in.')).toBeTruthy();
+    type('Amount', '40');
+    await click('Review');
+    await heading('You are sending');
+    expect(screen.getByText('Exchange address with a muxed ID built in')).toBeTruthy();
+    expect(document.querySelector('.to .addr-text')?.textContent).toBe(m);
+    expect(screen.getByText("Some exchanges don't credit deposits from smart wallets yet, so send a small amount first.")).toBeTruthy();
+    await click('Confirm with passkey');
+    await tapPasskey();
+    await heading('Sent');
+    expect(screen.getByText(`40.00 XLM to ${m.slice(0, 4)}…${m.slice(-4)}`)).toBeTruthy();
+  });
+
+  it('takes a pasted W address with its muxed ID built in', async () => {
     renderApp('/send', SIGNED_IN);
     await heading('Send XLM');
-    type('To', SAMPLE_ACCOUNT);
-    await click('Add a muxed ID for an exchange');
-    type('Muxed ID', '4417229');
-    // An M address: the memo field goes, and so does what was typed in it.
-    type('To', withMemoId(SAMPLE_ACCOUNT, 1n) ?? '');
-    expect(screen.queryByLabelText('Muxed ID')).toBeNull();
-    type('To', SAMPLE_ACCOUNT);
-    expect(screen.queryByLabelText('Muxed ID')).toBeNull();
-    type('To', withMemoId(SAMPLE_CONTRACT, 58210n) ?? '');
+    type('To', muxAddress(SAMPLE_CONTRACT, 58210n));
     expect(screen.getByText('Address with a muxed ID built in.')).toBeTruthy();
     type('Amount', '25');
     await click('Review');

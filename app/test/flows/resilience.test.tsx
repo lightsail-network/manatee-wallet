@@ -65,7 +65,7 @@ describe('after a reload', () => {
     await sendForty();
     await heading('Not confirmed yet');
     const ticket = await first.service.getPendingSubmission();
-    expect(ticket).toMatchObject({ kind: 'send', to: SAMPLE_ACCOUNT, amount: '400000000', memoId: null });
+    expect(ticket).toMatchObject({ kind: 'send', to: SAMPLE_ACCOUNT, amount: '400000000' });
     expect(JSON.parse(JSON.stringify(ticket))).toEqual(ticket);
     first.unmount();
 

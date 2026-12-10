@@ -11,7 +11,7 @@ import {
   type AddRequestProblem,
   type PairingCode,
 } from '@manatee/core';
-import { checkDestination, checkMemoId, withMemoId, type OwnAddresses } from '../lib/address';
+import { checkDestination, type OwnAddresses } from '../lib/address';
 import { parseXlm, type Stroops } from '../lib/amount';
 import type { AssetInfo } from '../lib/assets';
 import { checkAskedWords } from '../lib/recovery';
@@ -27,7 +27,7 @@ export function checkRecoveryInput(code: readonly string[], asked: readonly numb
 
 /** Validates a send and works out the review. */
 export function prepareSendDraft(
-  draft: { to: string; memoId?: string; amount: string },
+  draft: { to: string; amount: string },
   context: { own: OwnAddresses; asset: AssetInfo; balance: Stroops; feeEstimate: Stroops },
 ): SendPreparation {
   const errors: SendFieldError[] = [];
@@ -39,28 +39,15 @@ export function prepareSendDraft(
       errors.push({ field: 'to', reason: destination.reason });
     }
   }
-  let memoId: bigint | null = null;
-  const memoAllowed = destination.ok && destination.type !== 'M' && destination.type !== 'W';
-  if (draft.memoId !== undefined && memoAllowed) {
-    const memo = checkMemoId(draft.memoId);
-    if (memo.ok) memoId = memo.value;
-    else errors.push({ field: 'memo', reason: memo.reason });
-  }
   const amount = parseXlm(draft.amount);
   if (!amount.ok) errors.push({ field: 'amount', reason: amount.reason });
   else if (amount.stroops > context.balance) errors.push({ field: 'amount', reason: 'over-balance', available: context.balance });
-
-  // The memo ID goes into the address; never dropped silently when it cannot.
-  const payTo = !destination.ok || memoId === null ? (destination.ok ? destination.address : null) : withMemoId(destination.address, memoId);
-  if (destination.ok && memoId !== null && payTo === null) errors.push({ field: 'memo', reason: 'too-large' });
-  if (errors.length || !destination.ok || !amount.ok || payTo === null) return { ok: false, errors };
+  if (errors.length || !destination.ok || !amount.ok) return { ok: false, errors };
   return {
     ok: true,
     review: {
       to: destination.address,
       type: destination.type,
-      memoId: memoId === null ? null : memoId.toString(),
-      payTo,
       asset: context.asset,
       amount: amount.stroops,
       feeEstimate: context.feeEstimate,

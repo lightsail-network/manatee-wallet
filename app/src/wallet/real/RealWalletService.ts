@@ -1051,7 +1051,7 @@ export class RealWalletService implements WalletService {
     const prepared = prepareSendDraft(draft, { own: { wallet: s.account, feeAccount: s.feeAccount }, asset, balance, feeEstimate: SEND_FEE_ESTIMATE });
     // Another asset to a G or M address: the account must be able to hold it, or nothing is sent.
     if (prepared.ok && listed !== null && (prepared.review.type === 'G' || prepared.review.type === 'M')) {
-      const destination = classifyDestination(prepared.review.payTo);
+      const destination = classifyDestination(prepared.review.to);
       const account = destination.kind === 'M' ? destination.base : prepared.review.to;
       const can = await reading(() => canReceiveAsset(cfg, { account, asset: listed, amount: prepared.review.amount }));
       if (!can) return { ok: false, errors: [{ field: 'to', reason: 'cannot-receive' }] };
@@ -1064,7 +1064,7 @@ export class RealWalletService implements WalletService {
     const s = this.requireSession();
     const listed = this.sendAsset(review);
     const check = await reading(() =>
-      chainCheckSend(cfg, { from: s.account, to: review.payTo, amount: review.amount, ...(listed === null ? {} : { token: listed.contract, asset: listed }) }),
+      chainCheckSend(cfg, { from: s.account, to: review.to, amount: review.amount, ...(listed === null ? {} : { token: listed.contract, asset: listed }) }),
     );
     if (check.problems.includes('cannot-receive')) return { ok: false, reason: 'cannot-receive' };
     if (check.problems.includes('new-account-minimum')) return { ok: false, reason: 'new-account-minimum' };
@@ -1084,7 +1084,6 @@ export class RealWalletService implements WalletService {
       hash: record.hash,
       authExpiresAtLedger: authExpiry(record),
       to: review.to,
-      memoId: review.memoId,
       amount: review.amount.toString(),
       ...(listed === null ? {} : { asset: { id: listed.contract, code: listed.code } }),
     };
@@ -1935,7 +1934,7 @@ export class RealWalletService implements WalletService {
       case 'send': {
         // The token from this network's list, never from what the screen passed in.
         const listed = this.sendAsset(action.review);
-        return record(keeper(), transferCall(listed === null ? cfg.nativeToken : listed.contract, s.account, action.review.payTo, action.review.amount), 'send');
+        return record(keeper(), transferCall(listed === null ? cfg.nativeToken : listed.contract, s.account, action.review.to, action.review.amount), 'send');
       }
       case 'top-up':
         if (action.quote.move <= 0n) throw new Error('nothing to top up');
