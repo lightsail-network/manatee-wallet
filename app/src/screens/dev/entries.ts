@@ -171,9 +171,9 @@ export const DEV_GROUPS: { title: string; screens: DevScreen[] }[] = [
         states: [
           { label: 'Empty', setup: SIGNED_IN, path: PATHS.send },
           { label: 'To an account', setup: SIGNED_IN, path: PATHS.send, send: { to: ACCOUNT, amount: '40' } },
-          { label: 'Exchange with memo ID', setup: SIGNED_IN, path: PATHS.send, send: { to: ACCOUNT, amount: '150', memoId: '4417229' } },
+          { label: 'Exchange with muxed ID', setup: SIGNED_IN, path: PATHS.send, send: { to: ACCOUNT, amount: '150', memoId: '4417229' } },
           { label: 'To a smart wallet', setup: SIGNED_IN, path: PATHS.send, send: { to: CONTRACT, amount: '25' } },
-          { label: 'Smart wallet with memo ID', setup: SIGNED_IN, path: PATHS.send, send: { to: CONTRACT, amount: '25', memoId: '58210' } },
+          { label: 'Smart wallet with muxed ID', setup: SIGNED_IN, path: PATHS.send, send: { to: CONTRACT, amount: '25', memoId: '58210' } },
           { label: 'Errors', setup: SIGNED_IN, path: PATHS.send, send: { to: ACCOUNT.slice(0, 47), amount: '1500' } },
           { label: 'Text memo', setup: SIGNED_IN, path: PATHS.send, send: { to: ACCOUNT, amount: '150', memoId: 'ANNA-7731' } },
           { label: 'Secret key pasted', setup: SIGNED_IN, path: PATHS.send, send: { to: SECRET, amount: '10' } },
@@ -187,9 +187,9 @@ export const DEV_GROUPS: { title: string; screens: DevScreen[] }[] = [
         name: 'Review send',
         states: [
           { label: 'To an account', setup: SIGNED_IN, path: PATHS.review, send: { to: ACCOUNT, amount: '40' } },
-          { label: 'Exchange with memo ID', setup: SIGNED_IN, path: PATHS.review, send: { to: ACCOUNT, amount: '150', memoId: '4417229' } },
+          { label: 'Exchange with muxed ID', setup: SIGNED_IN, path: PATHS.review, send: { to: ACCOUNT, amount: '150', memoId: '4417229' } },
           { label: 'To a smart wallet', setup: SIGNED_IN, path: PATHS.review, send: { to: CONTRACT, amount: '25' } },
-          { label: 'Smart wallet with memo ID', setup: SIGNED_IN, path: PATHS.review, send: { to: CONTRACT, amount: '25', memoId: '58210' } },
+          { label: 'Smart wallet with muxed ID', setup: SIGNED_IN, path: PATHS.review, send: { to: CONTRACT, amount: '25', memoId: '58210' } },
           { label: 'Waiting for passkey', setup: SIGNED_IN, path: at(PATHS.review, 'waiting'), send: { to: ACCOUNT, amount: '40' } },
           { label: 'Network unavailable while preparing', setup: { ...SIGNED_IN, flags: { preparationUnavailableOnce: true } }, path: PATHS.review, send: { to: ACCOUNT, amount: '40' } },
           { label: 'Fee account too low (idle wallet)', setup: { ...SIGNED_IN, flags: { preparationFeeShortOnce: true } }, path: PATHS.review, send: { to: ACCOUNT, amount: '40' } },

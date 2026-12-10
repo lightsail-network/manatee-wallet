@@ -103,10 +103,10 @@ describe('sending XLM', () => {
     expect(screen.getByText(/This is a secret key, not an address/)).toBeTruthy();
     type('To', SAMPLE_ACCOUNT);
     expect(screen.getByText('Stellar account GDXK…T2LM')).toBeTruthy();
-    await click('Add a memo ID for an exchange');
-    type('Memo ID', 'ANNA-7731');
-    expect(screen.getByText('Memo IDs are numbers only. Text memos are not supported.')).toBeTruthy();
-    type('Memo ID', '4417229');
+    await click('Add a muxed ID for an exchange');
+    type('Muxed ID', 'ANNA-7731');
+    expect(screen.getByText('Muxed IDs are numbers only. Text memos are not supported.')).toBeTruthy();
+    type('Muxed ID', '4417229');
     expect(screen.getByText(/Manatee will send to/)).toBeTruthy();
     type('Amount', '1500');
     expect(screen.getByText('That is more than you have. You can send up to 1,284.50 XLM.')).toBeTruthy();
@@ -122,19 +122,19 @@ describe('sending XLM', () => {
     renderApp('/send', SIGNED_IN);
     await heading('Send XLM');
     type('To', SAMPLE_ACCOUNT);
-    await click('Add a memo ID for an exchange');
-    type('Memo ID', '4417229');
+    await click('Add a muxed ID for an exchange');
+    type('Muxed ID', '4417229');
     // An M address: the memo field goes, and so does what was typed in it.
     type('To', withMemoId(SAMPLE_ACCOUNT, 1n) ?? '');
-    expect(screen.queryByLabelText('Memo ID')).toBeNull();
+    expect(screen.queryByLabelText('Muxed ID')).toBeNull();
     type('To', SAMPLE_ACCOUNT);
-    expect(screen.queryByLabelText('Memo ID')).toBeNull();
+    expect(screen.queryByLabelText('Muxed ID')).toBeNull();
     type('To', withMemoId(SAMPLE_CONTRACT, 58210n) ?? '');
-    expect(screen.getByText('Address with a memo ID built in.')).toBeTruthy();
+    expect(screen.getByText('Address with a muxed ID built in.')).toBeTruthy();
     type('Amount', '25');
     await click('Review');
     await heading('You are sending');
-    expect(screen.getByText('Smart wallet or app address with a memo ID built in')).toBeTruthy();
+    expect(screen.getByText('Smart wallet or app address with a muxed ID built in')).toBeTruthy();
     expect(screen.getByText('Only send if the receiving app can handle XLM, or the XLM may be lost for good.')).toBeTruthy();
   });
 
