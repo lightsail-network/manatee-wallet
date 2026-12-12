@@ -178,8 +178,7 @@ export const en = {
 
   ready: {
     title: 'Your wallet is ready',
-    lead: (amount: string) => `${amount} XLM is in your wallet.`,
-    feeBalance: 'Fee balance',
+    feeBalance: (amount: string) => <><strong>{amount} XLM</strong> set aside for fees</>,
     addressHeading: 'Your wallet address',
     writeItDown: 'Write this address next to your recovery code.',
   },

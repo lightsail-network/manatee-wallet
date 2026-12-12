@@ -1,5 +1,5 @@
 import { Link } from 'react-router';
-import { Address, Brand, CopyButton, Manatee, Screen, Sea, Shore, Title } from '../../design/components';
+import { Address, Brand, CopyButton, cx, Manatee, Screen, Sea, Shore, Title } from '../../design/components';
 import { useFormatXlm, useMessages } from '../../i18n';
 import { useSession, useWalletService } from '../../wallet/context';
 import { PATHS } from '../../app/paths';
@@ -13,7 +13,7 @@ export function Ready() {
   const service = useWalletService();
   const session = useSession();
   const { value: balances } = useRead(() => service.getBalances(), [service]);
-  const balance = balances?.wallet ?? null;
+  const amount = balances ? fmt(balances.wallet) : '';
   usePage(m.ready.title);
 
   return (
@@ -24,11 +24,10 @@ export function Ready() {
       <Sea>
         <Manatee />
         <Title>{m.ready.title}</Title>
-        <p className="lead">{balance === null ? ' ' : m.ready.lead(fmt(balance))}</p>
-        <dl className="kv">
-          <dt>{m.ready.feeBalance}</dt>
-          <dd>{balances ? m.common.amountXlm(fmt(balances.fee, { maxDecimals: 2 })) : ' '}</dd>
-        </dl>
+        <p className={cx('amount', amount.length > 16 && 'long-amount')}>
+          {balances ? <>{amount} <small>{m.common.xlm}</small></> : ' '}
+        </p>
+        <p className="aside-fee">{balances ? m.ready.feeBalance(fmt(balances.fee, { maxDecimals: 2 })) : ' '}</p>
 
         <section className="section">
           <h2>{m.ready.addressHeading}</h2>

@@ -92,8 +92,8 @@ describe('creating a wallet', () => {
     await click('Try again');
 
     await heading('Your wallet is ready');
-    expect(await screen.findByText('21.50 XLM is in your wallet.')).toBeTruthy();
-    expect(screen.getByText('2.00 XLM')).toBeTruthy();
+    expect((await screen.findByText('21.50')).textContent).toBe('21.50 XLM');
+    expect(screen.getByText(/set aside for fees/).textContent).toBe('2.00 XLM set aside for fees');
     await click('Open my wallet', 'link');
     await heading('Balance');
     expect(await screen.findByText('21.50')).toBeTruthy();
@@ -105,6 +105,13 @@ describe('creating a wallet', () => {
     // Post-quantum by itself: no switch, no hardening.
     expect(within(card).queryByRole('switch')).toBeNull();
     expect(within(document.querySelector('.overall') as HTMLElement).getByText('Post-quantum')).toBeTruthy();
+  });
+
+  it('shows the full wallet balance and the actual amount set aside for fees in Chinese', async () => {
+    renderApp('/create/ready', { signedIn: true, balance: xlm(9_996, 6_969_245), fee: 'low' }, 'zh');
+    await heading('钱包已就绪');
+    expect((await screen.findByText('9,996.6969245')).textContent).toBe('9,996.6969245 XLM');
+    expect(screen.getByText(/用于支付手续费/).textContent).toBe('另有 0.82 XLM 用于支付手续费');
   });
 
   it('lets the hardened P-256 first passkey turn its protection off', async () => {

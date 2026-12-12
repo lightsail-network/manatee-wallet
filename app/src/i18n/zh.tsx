@@ -174,8 +174,7 @@ export const zh: Messages = {
 
   ready: {
     title: '钱包已就绪',
-    lead: (amount: string) => `钱包里有 ${amount} XLM。`,
-    feeBalance: '手续费余额',
+    feeBalance: (amount: string) => <>另有 <strong>{amount} XLM</strong> 用于支付手续费</>,
     addressHeading: '钱包地址',
     writeItDown: '请把这个地址和恢复码记在一起。',
   },

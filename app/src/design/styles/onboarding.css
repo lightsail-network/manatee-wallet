@@ -98,8 +98,15 @@
 
 :where(.ui-onboarding) .ready .manatee { display: block; width: 62%; max-width: 240px; margin: -8px auto 10px; }
 :where(.ui-onboarding) .ready .title { text-align: center; }
-:where(.ui-onboarding) .ready .lead { text-align: center; margin-left: auto; margin-right: auto; }
-:where(.ui-onboarding) .ready .kv { margin-top: 14px; font-size: 15px; }
+:where(.ui-onboarding) .ready .amount {
+  margin-top: 12px; text-align: center; font-size: clamp(23px, 6.5vw, 28px); font-weight: 800;
+  line-height: 32.5px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
+}
+/* Leave room for all seven decimals and the unit on narrow phones. */
+:where(.ui-onboarding) .ready .long-amount { font-size: min(5.4vw, 22px); }
+:where(.ui-onboarding) .ready .amount small { font-size: .72em; line-height: 1; font-weight: 700; }
+:where(.ui-onboarding) .ready .aside-fee { margin-top: 5px; text-align: center; font-size: 15px; color: var(--ink-soft); }
+:where(.ui-onboarding) .ready .aside-fee strong { font-weight: 700; }
 
 /* Plain inline lists of supported browsers */
 :where(.ui-onboarding) .works { list-style: none; padding: 0; margin-top: 12px; }
@@ -133,6 +140,9 @@
   :where(.ui-onboarding) .two .fee-addr .addr, :where(.ui-onboarding) .two .fee-addr .btn { grid-column: 1; }
   :where(.ui-onboarding) .two .fee-addr .addr { margin-top: 22px; text-align: left; }
 
-  /* Ready: a bigger manatee */
+  /* Ready */
   :where(.ui-onboarding) .ready .manatee { width: 360px; max-width: none; margin-bottom: 18px; }
+  :where(.ui-onboarding) .ready .amount { font-size: 30px; line-height: 36px; }
+  :where(.ui-onboarding) .ready .aside-fee { margin-top: 6px; font-size: 16px; }
+  :where(.ui-onboarding) .ready .section { margin-top: 28.5px; }
 }
