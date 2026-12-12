@@ -4,6 +4,6 @@
 # @stellar/stellar-sdk, so the site's packages are installed first.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-node ../scripts/npm-ci.mjs site
+npm ci
 npm test
 npm run build

@@ -1,9 +1,8 @@
 // Builds manateewallet.com into dist/: plain HTML and CSS, English at / and
 // Chinese at /zh/, a 404 page, the developers page at /developers (see
 // developers.mjs: the only page with a bundled script), the page at
-// /post-quantum (see post-quantum.mjs), and the files Cloudflare reads.
-// In site/, run `node ../scripts/npm-ci.mjs site` then `npm run build` to
-// build the site and check its headers.
+// /post-quantum (see post-quantum.mjs), and the files Cloudflare reads. `npm ci`, then `node build.mjs`; run `node
+// check-headers.mjs` after it (the "build" script does both).
 //
 // MANATEE_WALLET_URL=http://localhost:<port> builds the developers page
 // against a wallet running on this machine, for working on the wallet;

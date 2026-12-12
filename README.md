@@ -51,8 +51,13 @@ You need Rust with the `wasm32v1-none` target, the [Stellar CLI](https://develop
 make -C contracts test
 make -C contracts local
 
-# Install the six projects from their checked lockfiles
-node scripts/npm-ci.mjs
+# Install dependencies
+npm --prefix packages/core ci
+npm --prefix packages/chain ci
+npm --prefix packages/sdk ci
+npm --prefix app ci
+npm --prefix recovery ci
+npm --prefix site ci
 
 # The packages
 npm --prefix packages/core test
@@ -79,13 +84,11 @@ The recovery tool is built with `npm run build` in `recovery/`, which writes `di
 
 The developers page talks to the testnet wallet. To try it against a wallet on this machine instead, build the site with `MANATEE_WALLET_URL=http://localhost:5173 npm run build` in `site/` and serve `site/dist`.
 
-## Dependency policy and CI
+## Dependencies and CI
 
-Use `node scripts/npm-ci.mjs` after checking out the repository or updating a lockfile. It checks every locked npm version, including transitive and platform-specific dependencies, against the public registry before installing anything. Each version must be at least seven full days old and match its SHA-512 digest. The only local links are the repository's core and chain packages. The installer disables lifecycle scripts and runs [npm's registry signature check](https://docs.npmjs.com/verifying-registry-signatures/) before the build.
+When adding or updating dependencies, each project's [`min-release-age=7`](https://docs.npmjs.com/cli/v11/using-npm/config/#min-release-age) setting tells npm to skip versions released in the last seven days. `npm ci` uses the versions already in the lockfile and can skip the age check.
 
-When adding or updating a dependency, run npm in the relevant project. Its `.npmrc` sets [`min-release-age=7`](https://docs.npmjs.com/cli/v11/using-npm/config/#min-release-age) for new resolutions. Plain `npm ci` can reuse locked versions without checking their age. Run the checked installer again and review the lockfile changes. The seven-day wait applies to urgent fixes too.
-
-[GitHub Actions](.github/workflows/ci.yml) runs on pull requests, pushes to `main` and `prod`, and manual dispatch. It checks the npm policy, runs unit tests including the contracts, builds the SDK, recovery tool, site and both wallets, and tests the mock wallet in Chrome. Tests that need a running Stellar network stay separate. CI does not publish or deploy.
+[GitHub Actions](.github/workflows/ci.yml) verifies [npm registry signatures](https://docs.npmjs.com/verifying-registry-signatures/), runs unit tests including the contracts, builds the SDK, recovery tool, site and both wallets, and tests the mock wallet in Chrome. Tests that need a running Stellar network stay separate.
 
 ## Deploy the contracts
 
@@ -132,8 +135,6 @@ scripts/renew.sh testnet --source manatee-testnet
 ## Build for hosting
 
 Each site is static assets on its own Cloudflare Worker, with no `workers.dev` address; the custom domain is added in the dashboard. The wallets' passkeys are bound to their domain, so each works only when served from there. A production wallet build must name its wallet and network: a plain `npm run build` fails on purpose.
-
-In [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/build-image/), set `SKIP_DEPENDENCY_INSTALL=1` so the build scripts check the lockfiles before any automatic install. Both scripts use the checked installer for the projects they build.
 
 **Testnet wallet.** Worker `manatee-wallet-testnet`, custom domain `testnet.manateewallet.com`, deployed on every push to `main`.
 
