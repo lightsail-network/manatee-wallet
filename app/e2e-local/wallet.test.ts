@@ -81,8 +81,8 @@ describe('a wallet on the local network', () => {
     expect(arrived).toMatchObject({ state: 'arrived', received: 5n * XLM, setupNeedsYou: false });
     // About: what the fee account keeps and the creation's fee (simulated) come off.
     if (arrived.state !== 'arrived') throw new Error('not arrived');
-    expect(arrived.intoWallet).toBeLessThan(2n * XLM);
-    expect(arrived.intoWallet).toBeGreaterThan(15n * XLM / 10n);
+    expect(arrived.intoWallet).toBeLessThan(15n * XLM / 10n);
+    expect(arrived.intoWallet).toBeGreaterThan(XLM);
     expect(await phone.service.getCreation()).toEqual({ stage: 'setup' });
 
     const steps: SetupStep[] = [];
@@ -102,9 +102,9 @@ describe('a wallet on the local network', () => {
     expect(await lookupRecoveryIndex(cfg, deriveRecoveryKeys(recoveryCodeToSeed64(words.join(' '))).lookup.publicKey)).toBe(s.address);
 
     const balances = await phone.service.getBalances();
-    // 1.5 XLM spendable, plus what the move's fee estimate left over.
-    expect(balances.fee).toBeGreaterThanOrEqual(15n * XLM / 10n);
-    expect(balances.fee).toBeLessThan(151n * XLM / 100n);
+    // 2 XLM spendable, plus what the move's fee estimate left over.
+    expect(balances.fee).toBeGreaterThanOrEqual(2n * XLM);
+    expect(balances.fee).toBeLessThan(201n * XLM / 100n);
     expect(balances.feeLocked).toBe(15n * XLM / 10n);
     expect(balances.feeState).toBe('ok');
     expect(balances.wallet).toBeGreaterThan(XLM);
@@ -182,15 +182,15 @@ describe('a wallet on the local network', () => {
   });
 
   it('tops the fee account up when it runs low', async () => {
-    // The recovery code's backup signer can spend the fee account; it takes 0.6 XLM out.
+    // The recovery code's backup signer can spend the fee account; it takes 1.1 XLM out.
     const backup = deriveRecoveryKeys(recoveryCodeToSeed64(words.join(' '))).backupFeeSigner;
     const payer = softwareFeePayer(session.feeAccount, backup.secretKey);
-    await confirm(await prepareClassic(cfg, { feePayer: payer, operations: [paymentOp(exchange.address, 6n * XLM / 10n)], label: 'drain' }), payer);
+    await confirm(await prepareClassic(cfg, { feePayer: payer, operations: [paymentOp(exchange.address, 11n * XLM / 10n)], label: 'drain' }), payer);
     const low = await phone.service.getBalances();
     expect(low.feeState).toBe('low');
 
     const quote = await phone.service.getTopUpQuote();
-    expect(quote.move).toBeGreaterThan(6n * XLM / 10n);
+    expect(quote.move).toBeGreaterThan(11n * XLM / 10n);
     const before = phonePasskeys.ceremonies;
     const signed = await phone.confirm({ kind: 'top-up', quote }, (service) => service.confirmTopUp(quote));
     if (!signed.ok) throw new Error('top-up not signed');
@@ -198,8 +198,8 @@ describe('a wallet on the local network', () => {
     expect((await phone.service.waitForSubmission(signed.value)).status).toBe('confirmed');
     const after = await phone.service.getBalances();
     expect(after.feeState).toBe('ok');
-    expect(after.fee).toBeGreaterThanOrEqual(15n * XLM / 10n);
-    expect(after.fee).toBeLessThan(16n * XLM / 10n);
+    expect(after.fee).toBeGreaterThanOrEqual(2n * XLM);
+    expect(after.fee).toBeLessThan(21n * XLM / 10n);
   });
 
   it('picks a send up again after a reload in the middle of it', async () => {
@@ -241,7 +241,7 @@ describe('a wallet on the local network', () => {
     }
     expect(balances.incoming).toBeNull();
     expect(balances.wallet).toBeGreaterThan(first.wallet + XLM);
-    expect(balances.fee).toBeLessThan(16n * XLM / 10n);
+    expect(balances.fee).toBeLessThan(21n * XLM / 10n);
   });
 
   it('never starts a passkey prompt except as the direct answer to a tap', () => {

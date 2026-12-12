@@ -42,9 +42,9 @@ const XLM = 10_000_000n;
  * - `call`: 1 XLM. Ordinary calls cost a few hundredths of an XLM, restoring
  *   a wallet's own archived entries a few more; anything near 1 XLM is a
  *   network (or an RPC) that should not be trusted with the fee account.
- * - `creation`: 2 XLM, the activation minimum (5 XLM) less what the fee
- *   account keeps after creation (1.5 XLM locked for itself and the backup
- *   signer, plus 1.5 XLM spendable).
+ * - `creation`: 2 XLM. With the activation minimum (5 XLM) less the 1.5 XLM
+ *   locked for the account and the backup signer, even a creation at this
+ *   limit leaves 1.5 XLM spendable, above the 1 XLM reminder.
  * - `inclusion`: 0.1 XLM, the most the inclusion fee may rise to in congestion.
  */
 export const DEFAULT_FEE_LIMITS: FeeLimits = { call: XLM, creation: 2n * XLM, inclusion: XLM / 10n };

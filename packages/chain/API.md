@@ -176,9 +176,9 @@ What the wallet's authorisation page takes from a site, and checks, before anyth
 
 - `feeAccountStatus(account: ClassicAccount): FeeAccountStatus` — keep, excess, spendable, whether to move or top up.
 - `prepareMoveExcess(cfg, { feePayer; wallet; token? }): Promise<PreparedCall | null>` — leaves at least `keep` after its own fee: sized from a pass nobody signs, and sized again if the fee comes out higher. Null when what is left to move is not above 0.1 XLM.
-- `prepareTopUp(cfg, { feePayer; authorization; amount?; token?; validForLedgers? }): Promise<PreparedCall | null>` — from the wallet, back to 1.5 XLM spendable. Without `amount`, at most `FEE_RULES.topUpMost`; more throws before anything is signed.
+- `prepareTopUp(cfg, { feePayer; authorization; amount?; token?; validForLedgers? }): Promise<PreparedCall | null>` — from the wallet, back to 2 XLM spendable. Without `amount`, at most `FEE_RULES.topUpMost`; more throws before anything is signed.
 - `transferCall(token, from, to, amount): ContractCall` — a token `transfer`.
-- `FEE_RULES` — wait 24 ledgers before automatic transfers, keep 1.5 XLM, move above 0.1 XLM, top up below 1 XLM, a top-up of its own amount at most 10 XLM (new, `topUpMost`), activation 5 XLM.
+- `FEE_RULES` — wait 24 ledgers before automatic transfers, keep 2 XLM, move above 0.1 XLM, top up below 1 XLM, a top-up of its own amount at most 10 XLM (new, `topUpMost`), activation 5 XLM.
 - `FeeAccountStatus` — type.
 
 ## Sending

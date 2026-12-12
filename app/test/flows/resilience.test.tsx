@@ -91,7 +91,7 @@ describe('after a reload', () => {
   it('picks up a submitted top-up', async () => {
     const first = renderApp('/top-up', { ...SIGNED_IN, fee: 'low', flags: { sendNoAnswerOnce: true } });
     await heading('Top up fee balance');
-    await screen.findByText('0.68 XLM');
+    await screen.findByText('1.18 XLM');
     await click('Confirm with passkey');
     await tapPasskey();
     await heading('Not confirmed yet');
@@ -99,7 +99,7 @@ describe('after a reload', () => {
 
     renderApp('/home', {}, 'en', first.service);
     await heading('Fee balance topped up');
-    expect(screen.getByText('1.50 XLM')).toBeTruthy();
+    expect(screen.getByText('2.00 XLM')).toBeTruthy();
   });
 
   it('shows an unfinished addition with its steps, and finishes it', async () => {

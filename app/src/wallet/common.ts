@@ -141,8 +141,8 @@ export function actionKey(action: unknown): string {
 }
 
 const XLM = 10_000_000n;
-/** What a top-up restores: 1.5 XLM spendable. */
-export const TOP_UP_SPENDABLE = 15n * XLM / 10n;
+/** What a top-up restores: 2 XLM spendable. */
+export const TOP_UP_SPENDABLE = 2n * XLM;
 /** Room for the top-up transaction's own fee. */
 export const TOP_UP_FEE_ALLOWANCE = (2n * XLM) / 100n;
 /** Above what a pending transaction needs, so the next ones are covered too. */
@@ -152,7 +152,7 @@ export const TOP_UP_MOST = 10n * XLM;
 
 /**
  * What a top-up moves from the wallet to the fee account: enough for the
- * larger of 1.5 XLM spendable and what a pending transaction needs plus a
+ * larger of 2 XLM spendable and what a pending transaction needs plus a
  * margin. When the wallet cannot cover that, or it is beyond any sensible
  * top-up, nothing moves and the shortfall is to be sent to the fee account.
  */

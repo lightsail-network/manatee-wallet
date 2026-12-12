@@ -60,7 +60,7 @@ export interface NetworkConfig {
 
 const AMOUNTS: NetworkConfig['amounts'] = {
   activationMinimum: xlm(5),
-  feeAccountKeeps: xlm(3),
+  feeAccountKeeps: xlm(3, 5_000_000),
   feeRemindBelow: xlm(1),
 };
 

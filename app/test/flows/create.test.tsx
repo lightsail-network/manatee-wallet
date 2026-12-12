@@ -83,7 +83,7 @@ describe('creating a wallet', () => {
     await heading('Activate your wallet');
     expect(screen.getByText('Send at least')).toBeTruthy();
     await heading('Your XLM has arrived');
-    expect(screen.getByText('≈ 22.00 XLM')).toBeTruthy();
+    expect(screen.getByText('≈ 21.50 XLM')).toBeTruthy();
     expect(screen.getByText('25.00 XLM arrived')).toBeTruthy();
     expect(screen.getByText('The rest stays in your Relay account for network fees.')).toBeTruthy();
     // Setup starts by itself; it stops at the fee account once, and trying again finishes it.
@@ -92,11 +92,11 @@ describe('creating a wallet', () => {
     await click('Try again');
 
     await heading('Your wallet is ready');
-    expect(await screen.findByText('22.00 XLM is in your wallet.')).toBeTruthy();
-    expect(screen.getByText('1.50 XLM')).toBeTruthy();
+    expect(await screen.findByText('21.50 XLM is in your wallet.')).toBeTruthy();
+    expect(screen.getByText('2.00 XLM')).toBeTruthy();
     await click('Open my wallet', 'link');
     await heading('Balance');
-    expect(await screen.findByText('22.00')).toBeTruthy();
+    expect(await screen.findByText('21.50')).toBeTruthy();
 
     act(() => history.navigate?.('/settings'));
     await heading('Settings');

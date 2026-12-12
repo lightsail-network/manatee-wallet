@@ -40,7 +40,7 @@ describe('network configuration', () => {
   });
 
   it('keeps the money rules in one place', () => {
-    expect(MAINNET.amounts).toEqual({ activationMinimum: xlm(5), feeAccountKeeps: xlm(3), feeRemindBelow: xlm(1) });
+    expect(MAINNET.amounts).toEqual({ activationMinimum: xlm(5), feeAccountKeeps: xlm(3, 5_000_000), feeRemindBelow: xlm(1) });
   });
 
   it('uses mainnet unless the build says otherwise', () => {

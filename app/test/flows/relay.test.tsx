@@ -183,7 +183,7 @@ describe('listed assets in the Relay account', () => {
     expect(after.feeAssets).toMatchObject([{ code: 'EURC', balance: 0n }]);
   });
 
-  it('adds from Receive in one tap, retries a stopped addition, and offers top-up before a third asset', async () => {
+  it('adds from Receive in one tap, retries a stopped addition, and offers top-up before a fourth asset', async () => {
     const { service } = renderApp('/receive', { signedIn: true, flags: { operationStopsOnce: true } });
     const before = await service.getBalances();
     const prompt = vi.spyOn(service.passkeyPrompt, 'wait');
@@ -200,14 +200,17 @@ describe('listed assets in the Relay account', () => {
     await screen.findByText('EURC');
     await click('Add an asset');
     await click(/^AQUA/);
-    await heading('Fee balance is too low to add AQUA');
+    await screen.findByText('AQUA');
+    await click('Add an asset');
+    await click(/^PYUSD/);
+    await heading('Fee balance is too low to add PYUSD');
     expect(within(screen.getByRole('dialog')).getByRole('link', { name: 'Top up fee balance' })).toBeTruthy();
     await click('Close');
     const after = await service.getBalances();
-    expect(after.feeLocked - before.feeLocked).toBe(10_000_000n);
-    expect(before.fee - after.fee).toBe(10_000_200n);
+    expect(after.feeLocked - before.feeLocked).toBe(15_000_000n);
+    expect(before.fee - after.fee).toBe(15_000_300n);
     expect(after.feeState).toBe('low');
-    expect(after.feeAssets.map((a) => a.code)).toEqual(['USDC', 'EURC']);
+    expect(after.feeAssets.map((a) => a.code)).toEqual(['USDC', 'EURC', 'AQUA']);
     expect(prompt).not.toHaveBeenCalled();
   });
 

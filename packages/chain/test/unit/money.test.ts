@@ -22,20 +22,20 @@ const account = (balance: bigint, subEntries: number): ClassicAccount => {
 };
 
 describe('fee account rules', () => {
-  it('keeps locked + 1.5 XLM and moves more than 0.1 XLM above it', () => {
+  it('keeps locked + 2 XLM and moves more than 0.1 XLM above it', () => {
     const s = feeAccountStatus(account(5n * XLM, 1));
     expect(s.locked).toBe(15n * XLM / 10n);
-    expect(s.keep).toBe(3n * XLM);
-    expect(s.excess).toBe(2n * XLM);
+    expect(s.keep).toBe(35n * XLM / 10n);
+    expect(s.excess).toBe(15n * XLM / 10n);
     expect(s.shouldMoveExcess).toBe(true);
-    expect(feeAccountStatus(account(3n * XLM + FEE_RULES.moveThreshold, 1)).shouldMoveExcess).toBe(false);
-    expect(feeAccountStatus(account(3n * XLM + FEE_RULES.moveThreshold + 1n, 1)).shouldMoveExcess).toBe(true);
+    expect(feeAccountStatus(account(35n * XLM / 10n + FEE_RULES.moveThreshold, 1)).shouldMoveExcess).toBe(false);
+    expect(feeAccountStatus(account(35n * XLM / 10n + FEE_RULES.moveThreshold + 1n, 1)).shouldMoveExcess).toBe(true);
   });
 
-  it('tops up below 1 XLM spendable, back to 1.5', () => {
+  it('tops up below 1 XLM spendable, back to 2', () => {
     const s = feeAccountStatus(account(2n * XLM + XLM / 2n - 1n, 1)); // spendable 0.9999999
     expect(s.needsTopUp).toBe(true);
-    expect(s.topUpAmount).toBe(XLM / 2n + 1n);
+    expect(s.topUpAmount).toBe(XLM + 1n);
     expect(feeAccountStatus(account(25n * XLM / 10n, 1)).needsTopUp).toBe(false);
     expect(feeAccountStatus(account(25n * XLM / 10n, 2)).spendable).toBe(XLM / 2n);
   });

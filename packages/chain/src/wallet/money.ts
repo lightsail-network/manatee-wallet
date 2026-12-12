@@ -1,11 +1,11 @@
 /**
  * The fee account's money rules.
  *
- * - It keeps what the network locks plus 1.5 XLM.
+ * - It keeps what the network locks plus 2 XLM.
  * - More than 0.1 XLM above that is moved into the wallet: a token transfer
  *   from the fee account, which is the transaction's source.
  * - What the wallet shows is the spendable balance (balance minus locked).
- * - Below 1 XLM spendable, a top-up from the wallet restores 1.5 XLM.
+ * - Below 1 XLM spendable, a top-up from the wallet restores 2 XLM.
  */
 import { scvAddress, scvI128 } from '@manatee/core';
 import type { ChainConfig } from '../config.ts';
@@ -17,7 +17,7 @@ const XLM = 10_000_000n;
 
 export const FEE_RULES = {
   /** Spendable balance the fee account keeps above what is locked. */
-  keepSpendable: (15n * XLM) / 10n,
+  keepSpendable: 2n * XLM,
   /** A classic payment must finish within this window after the wallet transfer. */
   relayWait: 24,
   /** Excess smaller than this stays. */
@@ -35,7 +35,7 @@ export interface FeeAccountStatus {
   readonly locked: bigint;
   /** What the wallet shows as the fee balance. */
   readonly spendable: bigint;
-  /** `locked + 1.5 XLM`. */
+  /** `locked + 2 XLM`. */
   readonly keep: bigint;
   /** `balance − keep`, may be negative. */
   readonly excess: bigint;

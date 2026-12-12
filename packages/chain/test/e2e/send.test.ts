@@ -178,7 +178,7 @@ describe('sending', () => {
     if (after.state !== 'live') throw new Error('no fee account');
     const status = feeAccountStatus(after.value);
     expect(status.needsTopUp).toBe(false);
-    expect(status.spendable).toBeGreaterThanOrEqual(15n * XLM / 10n);
+    expect(status.spendable).toBeGreaterThanOrEqual(2n * XLM);
     expect(status.shouldMoveExcess).toBe(false);
 
     // Someone pays 2 XLM to the fee address: it is moved into the wallet.

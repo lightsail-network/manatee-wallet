@@ -158,22 +158,22 @@ describe('sending XLM', () => {
 });
 
 describe('topping up the fee balance', () => {
-  it('brings a low fee balance back to 1.50 XLM', async () => {
+  it('brings a low fee balance back to 2.00 XLM', async () => {
     renderApp('/home', { ...SIGNED_IN, fee: 'low' });
     await heading('Balance');
     expect(await screen.findByText('Fee balance is low')).toBeTruthy();
     expect(screen.getByText(/0\.82 XLM left\./)).toBeTruthy();
     await click('Top up fee balance', 'link');
     await heading('Top up fee balance');
-    expect(await screen.findByText('0.68 XLM')).toBeTruthy();
+    expect(await screen.findByText('1.18 XLM')).toBeTruthy();
     await click('Confirm with passkey');
     await tapPasskey();
     await heading('Fee balance topped up');
-    expect(screen.getByText('1.50 XLM')).toBeTruthy();
-    expect(screen.getByText('1,283.82 XLM')).toBeTruthy();
+    expect(screen.getByText('2.00 XLM')).toBeTruthy();
+    expect(screen.getByText('1,283.32 XLM')).toBeTruthy();
     await click('Back to home', 'link');
     await heading('Balance');
-    await screen.findByText('1,283.82');
+    await screen.findByText('1,283.32');
     expect(screen.queryByText('Fee balance is low')).toBeNull();
   });
 

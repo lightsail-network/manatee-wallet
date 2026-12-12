@@ -26,7 +26,7 @@ import { XLM, confirm, newPasskey, newRecoveryCode, planTestWallet, sendFromExch
 import { fees } from './fees.ts';
 
 describe('creating a wallet', () => {
-  it('goes from exactly 5 XLM to 3 XLM in the fee account and the rest in the wallet', async () => {
+  it('goes from exactly 5 XLM to 3.5 XLM in the fee account and the rest in the wallet', async () => {
     const w = await planTestWallet();
     expect((await verifyCreation(cfg, w.plan)).state).toBe('missing');
     expect((await creationFunding(cfg, w.plan)).state).toBe('missing');
@@ -63,8 +63,8 @@ describe('creating a wallet', () => {
     expect(fee.value.signers.map((s) => s.publicKey)).toEqual([w.recovery.backup.publicKey]);
     expect(fee.value.locked).toBe(15n * XLM / 10n);
     const status = feeAccountStatus(fee.value);
-    expect(status.balance).toBeGreaterThanOrEqual(3n * XLM);
-    expect(status.balance).toBeLessThan(3n * XLM + XLM / 100n);
+    expect(status.balance).toBeGreaterThanOrEqual(35n * XLM / 10n);
+    expect(status.balance).toBeLessThan(35n * XLM / 10n + XLM / 100n);
     expect(status.shouldMoveExcess).toBe(false);
     const wallet = await readTokenBalance(cfg, network.nativeToken, w.account);
     expect(wallet + fee.value.balance).toBeLessThan(5n * XLM);
