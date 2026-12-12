@@ -54,7 +54,7 @@ jobs:
         run: npm run test:browser -- --workers=4
 
   contracts:
-    name: Contract unit tests
+    name: Contract unit and Wasm integration tests
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -62,4 +62,9 @@ jobs:
         with:
           persist-credentials: false
       - run: cargo test --locked
+        working-directory: contracts
+      - uses: stellar/stellar-cli@f2a7b74175c34585f3b30a1abf42a2d41cbcc390 # v30.0.1
+        with:
+          version: '30.0.1'
+      - run: make integration
         working-directory: contracts
