@@ -4,22 +4,26 @@ A passkey-only smart-account wallet for the Stellar network.
 
 - Your XLM and the wallet's listed assets live in a Soroban smart account (a `C...` address). Every payment is confirmed with a passkey.
 - Post-quantum by default: native ML-DSA passkeys where the password manager supports them (1Password today), otherwise P-256 passkeys with ML-DSA-87 post-quantum protection added. The recovery code is ML-DSA-87.
-- No second wallet to connect. The built-in Relay account pays network fees. On Send, choose **To an exchange, or with a memo** to send XLM to a G or M address as a classic payment.
+- No second wallet to connect. The built-in Relay account pays network fees. On Send, choose **To an exchange, or with a memo** to send XLM or a listed asset to a G or M address as a classic payment.
 - A 24-word recovery code that works without the website, through an open-source recovery tool.
 - Sites ask it for an address or a signature through a small SDK with the SEP-43 methods. Each request opens the wallet's own window, where it is shown and confirmed with a passkey.
 - Static front end, no backend.
 
-## Receiving XLM
+## Receiving through the Relay account
 
-Receive shows the smart account by default. Turn on **Sender needs a G address** for the Relay account’s address, QR code and copy button. XLM above the fee balance moves to the wallet automatically.
+Receive shows the smart account by default. Turn on **Sender needs a G address** for the Relay account’s address, QR code and copy button. The list below the address shows which assets it takes. Choose **Add an asset** there or in **Settings → Relay account** before receiving another listed asset.
+
+Each added asset locks 0.5 XLM, reducing the available fee balance. Removing it in Settings moves any remaining balance to the wallet first, then releases the 0.5 XLM. Adding and removing use the Relay account’s signing key without a passkey prompt.
+
+The wallet waits for 24 quiet ledgers (about two minutes) before moving funds in. It checks the account and the individual asset balances, so a payment to an issued asset also restarts the wait. Listed assets move in full. The Relay account keeps the XLM locked by the network plus 1.5 XLM for fees. As before, XLM moves when the excess after fees exceeds 0.1 XLM.
 
 ## Sending from the Relay account
 
-For an XLM payment to a G address, the wallet checks the recipient’s [SEP-29 declaration](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0029.md) through the selected Stellar RPC. If `config.memo_required` is set to `1`, **To an exchange, or with a memo** starts on. Otherwise it starts off, including for M addresses and when the lookup fails. You can always change the switch. The wallet lets you leave the memo blank even if the recipient requires one.
+For a G address, the wallet checks the recipient’s [SEP-29 declaration](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0029.md) through the selected Stellar RPC. If `config.memo_required` is set to `1`, **To an exchange, or with a memo** starts on. Otherwise it starts off, including for M addresses and when the lookup fails. You can always change the switch. The wallet lets you leave the memo blank even if the recipient requires one.
 
-With the switch off, a send goes directly from the smart account. With it on, one passkey confirmation authorizes the transfer into the Relay account. After it lands, the wallet reads the next sequence number and signs a classic payment with the session’s fee key. XLM going to a new account creates it. The optional memo is on this second transaction. A decimal integer is a memo ID. Text and references with leading zeroes are preserved as entered.
+With the switch off, a send goes directly from the smart account. With it on, one passkey confirmation authorizes the transfer into the Relay account. On the first send of a listed asset through this account, the wallet adds the asset after confirmation and before the transfer. After it lands, the wallet reads the next sequence number and signs a classic payment with the session’s fee key. XLM going to a new account creates it. The optional memo is on this second transaction. A decimal integer is a memo ID. Text and references with leading zeroes are preserved as entered.
 
-The wallet saves the signed payment before submitting it. If the network does not answer, it checks the same payment again. If the first transfer lands but the second cannot go through, the wallet moves the excess back automatically after 24 quiet ledgers (about two minutes) while the wallet is open.
+The wallet saves the signed payment before submitting it. If the network does not answer, it checks the same payment again. If the first transfer lands but the classic payment fails or the app closes before signing it, the same automatic return applies. The wallet checks for funds on sign-in and while refreshing balances.
 
 ## Status
 

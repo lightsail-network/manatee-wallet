@@ -216,12 +216,22 @@ export interface TokenBalance {
   readonly archived: boolean;
 }
 
+/** An existing classic asset balance, even when empty. */
+export interface AssetLine {
+  readonly authorized: boolean;
+  readonly balance: bigint;
+  readonly room: bigint;
+  readonly lastModified: number;
+}
+
 export interface BalanceRead {
   /** By token contract, every token asked for: a missing entry is 0. */
   readonly tokens: ReadonlyMap<string, TokenBalance>;
   /** The classic account asked for, read in the same request; null when none was asked for. */
   readonly account: EntryState<ClassicAccount> | null;
   readonly accountModified?: number;
+  /** Existing lines keyed by the listed token contract. */
+  readonly lines: ReadonlyMap<string, AssetLine>;
   readonly latestLedger: number;
 }
 
@@ -233,12 +243,19 @@ export interface BalanceRead {
  */
 export async function readBalances(
   cfg: ChainConfig,
-  params: { readonly holder: string; readonly tokens: readonly string[]; readonly account?: string },
+  params: { readonly holder: string; readonly tokens: readonly string[]; readonly account?: string; readonly accountAssets?: readonly ListedAsset[] },
 ): Promise<BalanceRead> {
   const tokens = [...new Set(params.tokens)];
   const keys = tokens.map((t) => tokenBalanceLedgerKey(t, params.holder));
   const accountKey = params.account === undefined ? null : accountLedgerKey(params.account);
   const all = accountKey === null ? keys : [...keys, accountKey];
+  const lineKeys = new Map<string, string>();
+  for (const asset of params.accountAssets ?? []) {
+    if (!params.account) throw new Error('no account for asset balances');
+    const key = trustlineLedgerKey(params.account, asset);
+    lineKeys.set(asset.contract, key);
+    all.push(key);
+  }
   if (all.length > MAX_LEDGER_KEYS) throw new RangeError(`at most ${MAX_LEDGER_KEYS} ledger keys in one request, not ${all.length}`);
   const r = all.length === 0 ? { entries: [], latestLedger: 0 } : await cfg.rpc.getLedgerEntries(all);
   const entries = r.entries ?? [];
@@ -257,7 +274,12 @@ export async function readBalances(
     accountModified = entry?.lastModifiedLedgerSeq;
     account = entry === null ? { state: 'missing' } : { state: 'live', liveUntilLedger: null, value: classicAccountFromEntry(params.account, entry.xdr) };
   }
-  return { tokens: out, account, latestLedger: r.latestLedger, ...(accountModified === undefined ? {} : { accountModified }) };
+  const lines = new Map<string, AssetLine>();
+  for (const [token, key] of lineKeys) {
+    const line = entryFor(entries, key);
+    if (line) lines.set(token, assetLine(key, line));
+  }
+  return { tokens: out, account, lines, latestLedger: r.latestLedger, ...(accountModified === undefined ? {} : { accountModified }) };
 }
 
 /** The amount in a Stellar Asset Contract's balance entry (`{ amount: i128, authorized, clawback }`), checked to be the entry of `key`. */
@@ -315,6 +337,11 @@ export async function canReceiveAsset(cfg: ChainConfig, params: { readonly accou
   if (entryFor(entries, accountKey) === null) return false;
   const line = entryFor(entries, lineKey);
   if (line === null) return false;
+  const { authorized, room } = assetLine(lineKey, line);
+  return authorized && params.amount <= room;
+}
+
+function assetLine(lineKey: string, line: { xdr: string; lastModifiedLedgerSeq: number }): AssetLine {
   const data = xdr.LedgerEntryData.fromXDR(line.xdr, 'base64').toXdrObject();
   if (data.type !== 1) throw new ManateeError('invalid-value', 'not a trustline entry');
   const t = data.trustLine;
@@ -322,10 +349,10 @@ export async function canReceiveAsset(cfg: ChainConfig, params: { readonly accou
     .fromXdrObject({ type: 1, trustLine: { accountId: t.accountId, asset: t.asset } })
     .toXDR('base64');
   if (own !== lineKey) throw new ManateeError('invalid-value', 'the entry is not this trustline');
-  if ((t.flags & AUTHORIZED) === 0) return false;
+  const authorized = (t.flags & AUTHORIZED) !== 0;
   const balance = BigInt(t.balance);
   const limit = BigInt(t.limit);
   const buying = t.ext.v === 1 ? BigInt(t.ext.v1.liabilities.buying) : 0n;
   if (balance < 0n || limit < 0n || buying < 0n || limit > INT64_MAX) throw new ManateeError('invalid-value', 'the trustline has a negative balance, limit or liability');
-  return params.amount <= limit - balance - buying;
+  return { balance, room: limit - balance - buying, authorized, lastModified: line.lastModifiedLedgerSeq };
 }

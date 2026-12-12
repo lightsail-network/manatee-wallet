@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { muxAddress } from '@manatee/core';
 import { SAMPLE_ACCOUNT, SAMPLE_CONTRACT } from '../../src/wallet/mock/fixtures';
 import { click, heading, renderApp, tapPasskey, type } from '../renderApp';
@@ -154,5 +154,112 @@ describe('sending through the Relay account', () => {
     expect(screen.getByText('Relay account to GDXK…T2LM').className).toBe('failed');
     expect(screen.getByText('The 150.00 XLM is in your Relay account. It returns to your wallet by itself in about 2 minutes.')).toBeTruthy();
     expect(screen.queryByText('Change amount')).toBeNull();
+  });
+});
+
+describe('listed assets in the Relay account', () => {
+  it('adds only after the passkey, including when a first confirmation was cancelled', async () => {
+    const { service } = renderApp('/send', { signedIn: true, assets: { EURC: 200_000_000n } });
+    const change = vi.spyOn(service, 'changeRelayAsset');
+    await click(/^Asset/);
+    await click(/^EURC/);
+    await heading('Send EURC');
+    type('To', SAMPLE_ACCOUNT);
+    fireEvent.click(toggle());
+    type('Amount', '5');
+    await click('Review');
+    await click('Confirm with passkey');
+    await screen.findByRole('button', { name: /Confirm with your passkey/ });
+    service.passkeyPrompt.cancel();
+    await screen.findByRole('button', { name: 'Confirm with passkey' });
+    expect(change).not.toHaveBeenCalled();
+    expect((await service.getBalances()).feeAssets).toEqual([]);
+    await click('Confirm with passkey');
+    await tapPasskey();
+    await heading('Sent');
+    expect(change).toHaveBeenCalledTimes(1);
+    const after = await service.getBalances();
+    expect(after.assets[0]?.balance).toBe(150_000_000n);
+    expect(after.feeAssets).toMatchObject([{ code: 'EURC', balance: 0n }]);
+  });
+
+  it('adds from Receive in one tap, retries a stopped addition, and offers top-up before a third asset', async () => {
+    const { service } = renderApp('/receive', { signedIn: true, flags: { operationStopsOnce: true } });
+    const before = await service.getBalances();
+    const prompt = vi.spyOn(service.passkeyPrompt, 'wait');
+    fireEvent.click(await screen.findByRole('switch'));
+    await click('Add an asset');
+    expect(screen.queryByRole('button', { name: /^XLM/ })).toBeNull();
+    await click(/^USDC/);
+    await heading('Adding USDC did not finish');
+    await click('Try again');
+    await screen.findByText('USDC');
+    await click('Add an asset');
+    expect(screen.queryByRole('button', { name: /^USDC/ })).toBeNull();
+    await click(/^EURC/);
+    await screen.findByText('EURC');
+    await click('Add an asset');
+    await click(/^AQUA/);
+    await heading('Fee balance is too low to add AQUA');
+    expect(within(screen.getByRole('dialog')).getByRole('link', { name: 'Top up fee balance' })).toBeTruthy();
+    await click('Close');
+    const after = await service.getBalances();
+    expect(after.feeLocked - before.feeLocked).toBe(10_000_000n);
+    expect(before.fee - after.fee).toBe(10_000_200n);
+    expect(after.feeState).toBe('low');
+    expect(after.feeAssets.map((a) => a.code)).toEqual(['USDC', 'EURC']);
+    expect(prompt).not.toHaveBeenCalled();
+  });
+
+  it('shows the amount already moved on a stopped removal and retries without moving it twice', async () => {
+    const { service } = renderApp('/settings/fee-account', { signedIn: true, feeAssets: { USDC: 125_000_000n }, flags: { operationStopsOnce: true } });
+    const before = await service.getBalances();
+    const prompt = vi.spyOn(service.passkeyPrompt, 'wait');
+    await click('Remove');
+    await heading('Remove USDC?');
+    await click('Keep it');
+    expect((await service.getBalances()).feeAssets).toEqual(before.feeAssets);
+    await click('Remove');
+    await click('Remove USDC');
+    await heading('Removing USDC did not finish');
+    expect(screen.getByText('12.50 USDC to your wallet').className).toBe('done');
+    expect(screen.getByText('Removing USDC from Relay account').className).toBe('now');
+    await click('Try again');
+    await screen.findByText('USDC removed.');
+    await waitFor(() => expect(screen.queryByText('Remove')).toBeNull());
+    const after = await service.getBalances();
+    expect(after.assets[0]?.balance).toBe(125_000_000n);
+    expect(after.feeLocked).toBe(before.feeLocked - 5_000_000n);
+    expect(after.feeAssets).toEqual([]);
+    await click('Add an asset');
+    await click(/^USDC/);
+    await screen.findByText('USDC added.');
+    expect(prompt).not.toHaveBeenCalled();
+  });
+
+  it('shows four in full on Receive and folds from five, including XLM', async () => {
+    const { unmount } = renderApp('/receive?state=relay', { signedIn: true, feeAssets: { USDC: 0n, AQUA: 0n, BTC: 0n } });
+    expect(await screen.findAllByRole('listitem')).toHaveLength(4);
+    unmount();
+    renderApp('/receive?state=relay', { signedIn: true, feeAssets: { USDC: 0n, AQUA: 42_000_000_000n, EURC: 0n, BTC: 0n } });
+    await screen.findByText('4,200.00 AQUA arrived. Moving into your wallet in about 2 minutes.');
+    expect(screen.queryByText('BTC')).toBeNull();
+    await click('2 more');
+    expect(screen.getAllByRole('listitem')).toHaveLength(5);
+    expect(screen.getByText('BTC')).toBeTruthy();
+  });
+
+  it('names the asset on Home and moves it in full without removing it from the Relay account', async () => {
+    const { service } = renderApp('/home', { signedIn: true, feeAssets: { AQUA: 42_000_000_000n } });
+    await screen.findByText('Moving 4,200.00 AQUA from your Relay account into your wallet');
+    const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 10_000);
+    try {
+      await screen.findByRole('link', { name: /^AQUA/ });
+      const balances = await service.getBalances();
+      expect(balances.feeAssets).toMatchObject([{ code: 'AQUA', balance: 0n }]);
+      expect(balances.assets).toMatchObject([{ code: 'AQUA', balance: 42_000_000_000n }]);
+    } finally {
+      now.mockRestore();
+    }
   });
 });

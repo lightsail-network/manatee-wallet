@@ -241,7 +241,7 @@ export const zh: Messages = {
   home: {
     balance: '余额',
     walletAddress: '钱包地址',
-    incoming: (amount: string) => `正在把 ${amount} XLM 从中转账户转入钱包`,
+    incoming: (amount: string, code: string) => `正在把 ${amount} ${code} 从中转账户转入钱包`,
     send: '转账',
     receive: '收款',
     lowTitle: '手续费余额不足',
@@ -519,12 +519,30 @@ export const zh: Messages = {
 
   feeAccount: {
     title: '中转账户',
-    lead: '这个账户用来支付网络手续费。',
+    lead: '支付网络手续费，也用于和只支持 G 地址的交易所或钱包收发资产。',
     balance: '手续费余额',
     locked: (amount: string) => `另有 ${amount} XLM 被网络锁定。`,
-    addHeading: '补充手续费余额',
-    addLine: '可以从钱包补充，也可以从外部向这个地址转入 XLM。',
-    address: '中转账户地址',
+    address: '地址',
+  },
+
+  relay: {
+    assets: '可接收的资产',
+    assetsHint: '这个地址只能接收列表里的资产。要收其他资产，请在对方转账前先添加。',
+    unknown: '无法查询这个地址能接收哪些资产',
+    onlyXlm: '请暂时只转入 XLM。',
+    add: '添加资产',
+    eachLocks: '每添加一种资产会锁定 0.5 XLM。移除后，这 0.5 XLM 会回到手续费余额中。',
+    addingLocks: '添加一种资产会锁定手续费余额中的 0.5 XLM。',
+    adding: (code: string) => `正在添加 ${code}`,
+    addStep: (code: string) => `将 ${code} 添加到中转账户`,
+    addStopped: (code: string) => `未能添加 ${code}`,
+    low: (code: string) => `手续费余额不足，无法添加 ${code}`,
+    locks: '需要锁定 0.5 XLM。',
+    removeLead: (code: string) => `中转账户将不再接收 ${code}，锁定的 0.5 XLM 会释放出来。`,
+    moveStep: (amount: string, code: string) => `将 ${amount} ${code} 转入钱包`,
+    removeStep: (code: string) => `从中转账户移除 ${code}`,
+    added: (code: string) => `已添加 ${code}。`,
+    removed: (code: string) => `已移除 ${code}。`,
   },
 
   network: {

@@ -1,6 +1,7 @@
 /** Classic operations on the fee account: signers, master weight, payments, merge. */
 import { bytesToHex, decodeAccountAddress, encodeAccountAddress } from '@manatee/core';
 import { Asset, Operation, type xdr } from '@stellar/stellar-sdk/base';
+import type { ClassicAsset } from './assets.ts';
 import type { ChainConfig } from './config.ts';
 import { inclusionFee } from './fees.ts';
 import { type FeePayer, type TxRecord, buildSignedRecord, nextSequence } from './tx.ts';
@@ -39,9 +40,9 @@ export function signerChangeOps(change: SignerChange, account?: string): xdr.Ope
   return ops;
 }
 
-/** A native payment, in stroops. */
-export function paymentOp(destination: string, stroops: bigint): xdr.Operation {
-  return Operation.payment({ destination, asset: Asset.native(), amount: stroopsToAmount(stroops) });
+/** A classic payment, in stroops of XLM or the given asset. */
+export function paymentOp(destination: string, stroops: bigint, asset?: ClassicAsset): xdr.Operation {
+  return Operation.payment({ destination, asset: asset ? new Asset(asset.code, asset.issuer) : Asset.native(), amount: stroopsToAmount(stroops) });
 }
 
 /** Creates `destination` with a starting balance in stroops (what an exchange does when it first pays a new address). */

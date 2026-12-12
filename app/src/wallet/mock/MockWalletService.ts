@@ -10,7 +10,7 @@ import { ML_DSA_REQUEST_PREFIX } from '../../lib/addRequest';
 import { checkDestination, isAccountAddress } from '../../lib/address';
 import { xlm, type Stroops } from '../../lib/amount';
 import { NATIVE, XLM_ASSET, assetInfo, heldAssets, type AssetInfo } from '../../lib/assets';
-import { MAINNET_ASSETS, byOrder } from '@manatee/chain';
+import { MAINNET_ASSETS, BASE_RESERVE, byOrder } from '@manatee/chain';
 import { checkPasskeyName, nextPasskeyName } from '../../lib/names';
 import { checkAskedWords, type WordEntry } from '../../lib/recovery';
 import { checkRpcUrl } from '../../lib/rpc';
@@ -73,6 +73,9 @@ import type {
   RemoveStep,
   ReplaceStep,
   RpcChoice,
+  RelayAssetChange,
+  RelayAssetProgress,
+  RelayAssetResult,
   RelayProgress,
   SendCheck,
   SendDraft,
@@ -214,6 +217,8 @@ export interface MockSetup {
   wallet?: 'established' | 'all-pq' | 'with-custom' | 'with-ml-dsa';
   fee?: 'full' | 'low' | 'empty';
   incoming?: boolean;
+  /** By code. Zero means the relay takes it but holds none. */
+  feeAssets?: Record<string, Stroops>;
   /** The wallet's balance, in place of the established 1,284.50 XLM. */
   balance?: Stroops;
   /** Other assets held, by code (from the mainnet list, which the mock world uses on every network). */
@@ -249,6 +254,8 @@ interface MockWallet {
   balance: Stroops;
   /** Other assets, by token contract. */
   assets: Map<string, Stroops>;
+  feeAssets: Map<string, Stroops>;
+  moveAt: number | null;
   fee: Stroops;
   passkeys: MockPasskey[];
   custom: { id: string; name: string }[];
@@ -335,6 +342,12 @@ export class MockWalletService implements WalletService {
       const listed = LISTED.find((a) => a.code === code);
       if (!listed) throw new Error(`the mock lists no ${code}`);
       this.wallet.assets.set(listed.contract, amount);
+    }
+    for (const [code, amount] of Object.entries(setup.feeAssets ?? {})) {
+      const listed = LISTED.find((a) => a.code === code);
+      if (!listed) throw new Error(`the mock lists no ${code}`);
+      this.wallet.feeAssets.set(listed.contract, amount);
+      if (amount) this.wallet.moveAt = Date.now() + DELAY.incoming * (this.speed || 1);
     }
     if (setup.fee === 'low') this.wallet.fee = xlm(0, 8_200_000);
     if (setup.fee === 'empty') this.wallet.fee = 0n;
@@ -531,6 +544,8 @@ export class MockWalletService implements WalletService {
       feeAccount: FEE_ACCOUNT,
       balance: this.intoWallet(creation.received),
       assets: new Map(),
+      feeAssets: new Map(),
+      moveAt: null,
       fee: this.feeTarget(),
       passkeys: [passkey],
       custom: [],
@@ -644,8 +659,16 @@ export class MockWalletService implements WalletService {
       w.balance += w.incoming.amount;
       w.incoming = null;
     }
+    if (w.moveAt !== null && Date.now() >= w.moveAt) {
+      for (const [id, amount] of w.feeAssets) {
+        w.assets.set(id, (w.assets.get(id) ?? 0n) + amount);
+        w.feeAssets.set(id, 0n);
+      }
+      w.moveAt = null;
+    }
     return {
       wallet: w.balance,
+      feeAssets: byOrder(LISTED).filter((a) => w.feeAssets.has(a.contract)).map((a) => ({ ...assetInfo(a), balance: w.feeAssets.get(a.contract) ?? 0n })),
       assets: heldAssets(LISTED, (c) => w.assets.get(c) ?? 0n),
       fee: w.fee,
       feeLocked: this.feeLocked(),
@@ -657,6 +680,34 @@ export class MockWalletService implements WalletService {
 
   listedAssets(): AssetInfo[] {
     return [XLM_ASSET, ...byOrder(LISTED).map(assetInfo)];
+  }
+
+  async changeRelayAsset(id: string, change: RelayAssetChange, progress?: RelayAssetProgress): Promise<RelayAssetResult> {
+    if (!LISTED.some((a) => a.contract === id)) return 'stopped';
+    const w = this.wallet;
+    const balance = w.feeAssets.get(id);
+    if (change === 'add') {
+      if (balance !== undefined) return 'done';
+      if (w.fee < BASE_RESERVE + 100n) return 'low';
+      await this.wait('step');
+      if (this.takeFlag('operationStopsOnce')) return 'stopped';
+      w.fee -= BASE_RESERVE + 100n;
+      w.feeAssets.set(id, 0n);
+    } else {
+      if (balance === undefined) return 'done';
+      if (balance > 0n) {
+        progress?.('move', balance);
+        await this.wait('step');
+        w.assets.set(id, (w.assets.get(id) ?? 0n) + balance);
+        w.feeAssets.set(id, 0n);
+      }
+      progress?.('remove', balance);
+      await this.wait('step');
+      if (this.takeFlag('operationStopsOnce')) return 'stopped';
+      w.feeAssets.delete(id);
+      w.fee += BASE_RESERVE - 100n;
+    }
+    return 'done';
   }
 
   async memoRequired(_address: string): Promise<boolean> {
@@ -702,6 +753,7 @@ export class MockWalletService implements WalletService {
         authExpiresAtLedger: this.ledger + AUTH_LEDGERS,
         to: review.to,
         ...(review.relay ? { relay: review.relay } : {}),
+        ...(review.relay && review.asset.id !== NATIVE && !this.wallet.feeAssets.has(review.asset.id) ? { addAsset: true } : {}),
         amount: review.amount.toString(),
         ...(review.asset.id === NATIVE ? {} : { asset: { id: review.asset.id, code: review.asset.code } }),
       },
@@ -741,6 +793,10 @@ export class MockWalletService implements WalletService {
     if (!stored) return { status: 'expired' };
     if (stored.settled) return stored.settled;
     const relay = ticket.kind === 'send' && ticket.relay;
+    if (relay && ticket.addAsset && ticket.asset && !this.wallet.feeAssets.has(ticket.asset.id)) {
+      progress?.('add');
+      if (await this.changeRelayAsset(ticket.asset.id, 'add') !== 'done') return this.settle(stored, 'failed');
+    }
     if (relay) progress?.('wallet');
     await this.wait(ticket.kind === 'top-up' ? 'topUp' : 'transaction');
     this.ledger += 1;
@@ -756,7 +812,10 @@ export class MockWalletService implements WalletService {
       await this.wait('transaction');
       if (this.flags.relayPaymentFails) {
         stored.apply();
-        this.wallet.incoming = { amount: BigInt(ticket.amount), until: Date.now() + DELAY.incoming * this.speed };
+        if (ticket.asset) {
+          this.wallet.feeAssets.set(ticket.asset.id, (this.wallet.feeAssets.get(ticket.asset.id) ?? 0n) + BigInt(ticket.amount));
+          this.wallet.moveAt = Date.now() + DELAY.incoming * (this.speed || 1);
+        } else this.wallet.incoming = { amount: BigInt(ticket.amount), until: Date.now() + DELAY.incoming * this.speed };
         stored.settled = { status: 'failed', atRelay: true };
         return stored.settled;
       }
@@ -935,8 +994,9 @@ export class MockWalletService implements WalletService {
 
   /** Ready at once, as the mock has no network to prepare against; unless the switch says otherwise. */
   prepare(_action: PasskeyAction): PreparedAction {
+    const needsAsset = _action.kind === 'send' && _action.review.relay && _action.review.asset.id !== NATIVE && !this.wallet.feeAssets.has(_action.review.asset.id);
     const feeTooHigh = this.takeFlag('preparationFeeTooHighOnce');
-    let state: PreparationState = feeTooHigh ? 'refused' : this.takeFlag('preparationUnavailableOnce') ? 'unavailable' : this.takeFlag('preparationFeeShortOnce') ? 'fee-short' : 'ready';
+    let state: PreparationState = feeTooHigh ? 'refused' : this.takeFlag('preparationUnavailableOnce') ? 'unavailable' : (needsAsset && this.wallet.fee <= BASE_RESERVE + NETWORK_FEE) || this.takeFlag('preparationFeeShortOnce') ? 'fee-short' : 'ready';
     const listeners = new Set<() => void>();
     return {
       state: () => state,
@@ -990,6 +1050,8 @@ export class MockWalletService implements WalletService {
       feeAccount: FEE_ACCOUNT,
       balance: ESTABLISHED_BALANCE,
       assets: new Map(),
+      feeAssets: new Map(),
+      moveAt: null,
       fee: this.feeTarget(),
       passkeys: [
         { id: 'pk-1', name: 'manatee#01', protection: kind === 'all-pq' ? 'post-quantum' : 'standard' },
@@ -1010,7 +1072,7 @@ export class MockWalletService implements WalletService {
   }
 
   private feeLocked(): Stroops {
-    return ACCOUNT_RESERVE + SIGNER_RESERVE * BigInt(this.wallet.passkeys.length);
+    return ACCOUNT_RESERVE + SIGNER_RESERVE * BigInt(this.wallet.passkeys.length) + BASE_RESERVE * BigInt(this.wallet.feeAssets.size);
   }
 
   /** What the fee account passes on: everything above what it keeps. */

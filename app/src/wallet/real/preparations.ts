@@ -35,6 +35,7 @@ export type Built =
   | {
       kind: 'call';
       unsigned: UnsignedCall;
+      addAsset?: boolean;
       /** The rule that signs: its passkey answers the prompt. */
       rule: PasskeyRule;
       label: string;

@@ -11,6 +11,7 @@ import { useNetworkId } from '../../app/network';
 import { usePage } from '../../app/usePage';
 import { useOnce } from '../../app/useOnce';
 import { useSendFlow } from './sendFlow';
+import { useBalances } from './useBalances';
 import { NATIVE } from '../../lib/assets';
 
 type Phase =
@@ -36,7 +37,7 @@ export function SendStatus() {
   const network = useNetworkId();
   const [ticket, setTicket] = useState<SubmissionTicket | null>(flow.result?.kind === 'ticket' ? flow.result.ticket : null);
   const [phase, setPhase] = useState<Phase>(flow.result?.kind === 'new-account-minimum' ? { kind: 'not-found' } : flow.result ? { kind: 'sending' } : { kind: 'loading' });
-  const [step, setStep] = useState<RelayStep>('wallet');
+  const [step, setStep] = useState<RelayStep>(ticket?.kind === 'send' && ticket.addAsset ? 'add' : 'wallet');
   const [attempt, setAttempt] = useState(0);
   const [missing, setMissing] = useState(false);
   const titles = {
@@ -106,7 +107,10 @@ export function SendStatus() {
   const relay = ticket?.kind === 'send' ? ticket.relay : flow.review?.relay;
   const steps = relay && (
     <Checklist items={[
-      { key: 'wallet', label: m.status.toRelay, state: step === 'wallet' ? 'now' : 'done' },
+      ...(ticket?.kind === 'send' && ticket.addAsset ? [{
+        key: 'add', label: m.relay.addStep(code), state: step === 'add' ? 'now' as const : 'done' as const,
+      }] : []),
+      { key: 'wallet', label: m.status.toRelay, state: step === 'add' ? 'todo' : step === 'wallet' ? 'now' : 'done' },
       { key: 'payment', label: m.status.fromRelay(shortAddress(to)), state: phase.kind === 'at-relay' ? 'failed' : step === 'payment' ? 'now' : 'todo' },
     ]} />
   );
@@ -144,7 +148,7 @@ export function SendStatus() {
               <Title>{m.status.notSent}</Title>
               <p className="what">{what}</p>
               {steps}
-              <p className="lead">{m.status.atRelay(fmt(amount), code)}</p>
+              <RelayReturn amount={fmt(amount)} code={code} />
               <div className="stack">
                 <Link className="btn" to={PATHS.home}>{m.common.backToHome}</Link>
               </div>
@@ -212,4 +216,11 @@ export function SendStatus() {
       </Sea>
     </Screen>
   );
+}
+
+/** Keep the return running even if the person stays on this result. */
+function RelayReturn({ amount, code }: { amount: string; code: string }) {
+  const m = useMessages();
+  useBalances({ live: true });
+  return <p className="lead">{m.status.atRelay(amount, code)}</p>;
 }

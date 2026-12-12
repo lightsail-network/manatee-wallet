@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Address, AssetName, BackLink, Bubbles, Coin, CopyButton, QrCode, Screen, Sea, Sheet, Shore, Title } from '../../design/components';
 import { RelaySwitch } from './RelaySwitch';
-import { useBalances } from './useBalances';
-import { XLM_ASSET } from '../../lib/assets';
+import { incomingAssets, useBalances } from './useBalances';
+import { RelayAssets } from './RelayAssets';
 import { useFormatXlm, useMessages } from '../../i18n';
 import { useSession, useWalletService } from '../../wallet/context';
 import { PATHS } from '../../app/paths';
@@ -17,7 +17,7 @@ export function Receive() {
   // Development: ?state=list opens the supported list.
   const dev = useDevState();
   const [listOpen, setListOpen] = useState(dev === 'list');
-  const [relay, setRelay] = useState(dev === 'relay');
+  const [relay, setRelay] = useState(dev === 'relay' || dev === 'add' || dev === 'open');
   const address = relay ? session.feeAccount : session.address;
   usePage(m.receive.title);
   return (
@@ -72,18 +72,24 @@ export function Receive() {
 function RelayReceipts() {
   const m = useMessages();
   const fmt = useFormatXlm();
-  const { value: balances } = useBalances({ live: true });
+  const { read, value: balances, retry } = useBalances({ live: true, dropOnFailure: true });
+  if (read.state === 'unavailable') {
+    return (
+      <div className="notice">
+        <b>{m.relay.unknown}</b>
+        {m.relay.onlyXlm}<br />
+        <button type="button" className="btn small" onClick={retry}>{m.common.tryAgain}</button>
+      </div>
+    );
+  }
   return (
     <>
-      {balances?.incoming != null && (
-        <p className="incoming" role="status">
-          <Bubbles /><span>{m.receive.arrived(fmt(balances.incoming), m.common.xlm)}</span>
+      {incomingAssets(balances).map(({ id, balance, code }) => (
+        <p className="incoming" role="status" key={id}>
+          <Bubbles /><span>{m.receive.arrived(fmt(balance), code)}</span>
         </p>
-      )}
-      <section className="notice takes" aria-labelledby="takes-h">
-        <div className="takes-head"><b id="takes-h">{m.receive.takes}</b></div>
-        <ul><li><Coin asset={XLM_ASSET} size="small" />{m.common.xlm}</li></ul>
-      </section>
+      ))}
+      {balances && <RelayAssets receive accepted={balances.feeAssets} refresh={retry} />}
     </>
   );
 }

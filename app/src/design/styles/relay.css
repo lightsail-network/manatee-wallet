@@ -5,7 +5,7 @@
 :where(.ui-wallet) .info svg { width: 20px; height: 20px; }
 :where(.ui-wallet) .info[aria-expanded="true"] { color: var(--ink); }
 :where(.ui-wallet) .info-text { margin-top: 2px; }
-/* The two steps of a payment that goes through the Relay account. */
+/* The steps of a payment that goes through the Relay account. */
 :where(.ui-wallet) .result .checklist { margin-top: 20px; font-size: 17px; }
 
 /* A step that did not go through: the same list, that step marked. */
@@ -21,6 +21,23 @@
 :where(.ui-wallet) .takes ul { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 10px; padding: 0; list-style: none; }
 :where(.ui-wallet) .takes li { display: flex; align-items: center; gap: 8px; font-weight: 700; }
 /* A payment that has arrived, under the card: Home's line. */
-:where(.ui-wallet) .wallet-card + .incoming { margin-top: 18px; padding: 0 4px; align-items: flex-start; }
-:where(.ui-wallet) .wallet-card + .incoming .bubbles { margin-top: 7px; }
+:where(.ui-wallet) .wallet-card ~ .incoming { margin-top: 18px; padding: 0 4px; align-items: flex-start; }
+:where(.ui-wallet) .wallet-card ~ .incoming .bubbles { margin-top: 7px; }
 :where(.ui-wallet) .foot .link { font-weight: 500; }
+
+:where(.ui-wallet) .takes li .link { padding: 0; font-size: 15px; font-weight: 700; }
+.relay-sheet h2 + .hint { margin-top: 6px; }
+.relay-sheet .checklist { margin-top: 16px; }
+
+/* The same asset rows and fold on the bed, in its colours. */
+:where(.ui-settings) .relay-assets { list-style: none; padding: 0; }
+:where(.ui-settings) .relay-account .note + .relay-assets { margin-top: 12px; }
+:where(.ui-settings) .relay-assets li { display: flex; align-items: center; gap: 14px; padding: 12px 0; border-top: 1.5px dashed rgba(241,251,244,.26); }
+:where(.ui-settings) .relay-assets > li:first-child { border-top: 0; padding-top: 2px; }
+:where(.ui-settings) .bed .asset-name span { color: var(--on-bed-soft); }
+:where(.ui-settings) .relay-assets .link { flex: none; font-size: 15px; }
+:where(.ui-settings) .relay-account .status:empty { display: none; }
+:where(.ui-settings) .relay-account .section .stack { margin-top: 18px; }
+:where(.ui-settings) .fold .relay-assets li:first-child { padding-top: 12px; border-top: 1.5px dashed rgba(241,251,244,.26); }
+:where(.ui-settings) .fold-toggle { padding-bottom: 0; border-top-color: rgba(241,251,244,.26); color: var(--on-bed); }
+:where(.ui-settings) .bed .peek .coin { box-shadow: 0 0 0 2px var(--bed); }

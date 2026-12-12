@@ -167,6 +167,27 @@ describe('reading balances', () => {
     expect(read.account?.state === 'live' && read.account.value.balance).toBe(30_000_000n);
   });
 
+  it('includes empty and funded relay assets in that same read and checks their ledger keys', async () => {
+    const fee = Keypair.random().publicKey();
+    const [a, b, c] = MAINNET_ASSETS;
+    const entries = new Map<string, Entry>([
+      [accountLedgerKey(fee), { xdr: accountEntryXdr(fee, { balance: 30_000_000n, sequence: 1n }) }],
+      [trustlineLedgerKey(fee, a!), { xdr: trustlineEntry(fee, a!, { balance: 123n, limit: 500n, buying: 7n }) }],
+      [trustlineLedgerKey(fee, b!), { xdr: trustlineEntry(fee, b!, { flags: 0 }) }],
+    ]);
+    const { cfg, requests } = rpc(entries);
+    const params = { holder: wallet, tokens, account: fee, accountAssets: [a!, b!, c!] };
+    const read = await readBalances(cfg, params);
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).toHaveLength(9);
+    expect(read.accountModified).toBe(1);
+    expect(read.lines.get(a!.contract)).toEqual({ balance: 123n, room: 370n, authorized: true, lastModified: 1 });
+    expect(read.lines.get(b!.contract)).toMatchObject({ balance: 0n, authorized: false });
+    expect(read.lines.has(c!.contract)).toBe(false);
+    entries.set(trustlineLedgerKey(fee, c!), { xdr: trustlineEntry(fee, b!, {}) });
+    await expect(readBalances(cfg, params)).rejects.toThrow(/not this trustline/);
+  });
+
   it('reports a missing fee account, and asks for nothing more than it needs', async () => {
     const { cfg, requests } = rpc(new Map());
     const read = await readBalances(cfg, { holder: wallet, tokens: [tokens[0]!, tokens[0]!], account: Keypair.random().publicKey() });

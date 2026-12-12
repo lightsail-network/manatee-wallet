@@ -127,8 +127,10 @@ describe('sending another asset', () => {
     await chooseAsset('USDC');
     type('To', SAMPLE_ACCOUNT);
     type('Amount', '100');
+    const review = screen.getByRole('button', { name: 'Review' });
+    await waitFor(() => expect(review.hasAttribute('aria-disabled')).toBe(false));
     // The form's own check passes as Review is tapped; the trustline goes right after.
-    fireEvent.click(screen.getByRole('button', { name: 'Review' }));
+    fireEvent.click(review);
     service.setTrustlines(false);
     await heading('You are sending');
     expect(await screen.findByText('This account can’t receive USDC · circle.com yet.')).toBeTruthy();

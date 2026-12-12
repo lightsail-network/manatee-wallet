@@ -9,10 +9,10 @@
  * trustline for the asset, a trustline its issuer has not authorised, or one
  * without room for the amount.
  */
-import { type Destination, classifyDestination } from '@manatee/core';
+import { type Destination, classifyDestination, prepareAuthEntry, scAddressFromStrKey } from '@manatee/core';
 import { type ClassicAsset, canReceiveAsset, stellarAssetContract } from '../assets.ts';
 import type { ChainConfig } from '../config.ts';
-import { type AccountAuthorization, type PreparedCall, prepareContractCall } from '../invoke.ts';
+import { type AccountAuthorization, type PreparedCall, type UnsignedCall, prepareContractCall, recordContractCall } from '../invoke.ts';
 import { readClassicAccount, readContract, readTokenBalance } from '../read.ts';
 import type { FeePayer } from '../tx.ts';
 import { transferCall } from './money.ts';
@@ -145,4 +145,31 @@ function tokenOf(cfg: ChainConfig, params: { readonly token?: string; readonly a
     throw new Error(`the token ${params.token} is not the contract of ${params.asset?.code}`);
   }
   return params.token ?? fromAsset ?? cfg.nativeToken;
+}
+
+/**
+ * First use of an issued asset. The relay cannot receive it yet. Simulate the
+ * transfer to the checked recipient for balance, archive and fee checks only.
+ * Discard that digest. Prepare the exact wallet-to-relay invocation locally,
+ * with the fresh nonce and credential type of the checked entry. After the
+ * line exists completeContractCall enforces this signed invocation on chain.
+ */
+export async function recordFirstRelayTransfer(cfg: ChainConfig, params: {
+  account: string; source: string; ruleId: number; asset: ClassicAsset; to: string; amount: bigint;
+}): Promise<UnsignedCall> {
+  const { account, source, ruleId, asset, to, amount } = params;
+  const token = stellarAssetContract(asset, cfg.networkPassphrase);
+  const trial = await recordContractCall(cfg, { account, source, ruleId, call: transferCall(token, account, to, amount) });
+  const signer = trial.entries.find((entry) => 'digest' in entry);
+  if (!signer) throw new Error('missing transfer authorization');
+  const call = transferCall(token, account, source, amount);
+  const rootInvocation = {
+    function: { type: 'contractFn' as const, contract: scAddressFromStrKey(token), functionName: call.fn, args: call.args },
+    subInvocations: [],
+  };
+  const entry = prepareAuthEntry({ credentials: signer.entry.credentials, rootInvocation }, {
+    networkPassphrase: cfg.networkPassphrase, account, signatureExpirationLedger: trial.expiresAt,
+    contextRuleIds: [ruleId], expectedInvocation: rootInvocation,
+  });
+  return { ...trial, call, digest: entry.digest, entries: [entry] };
 }

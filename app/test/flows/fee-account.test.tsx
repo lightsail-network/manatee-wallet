@@ -36,7 +36,7 @@ describe('the fee account screen', () => {
 it('switches the receive address, QR code and copy action together, including offline', async () => {
   const copied: string[] = [];
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (value: string) => { copied.push(value); } } });
-  renderApp('/receive', { signedIn: true, flags: { networkDown: true } });
+  const { service } = renderApp('/receive', { signedIn: true, flags: { networkDown: true } });
   const toggle = await screen.findByRole('switch', { name: 'Sender needs a G address' });
   expect(toggle.getAttribute('aria-checked')).toBe('false');
   const qr = () => decodeQr(screen.getByRole('img', { name: 'QR code' }));
@@ -48,6 +48,16 @@ it('switches the receive address, QR code and copy action together, including of
   await heading('Relay account address');
   expect(qr()).toBe(FEE_ACCOUNT);
   expect(screen.getByText(FEE_ACCOUNT)).toBeTruthy();
+  expect(await screen.findByText('Could not check what this address takes')).toBeTruthy();
+  expect(screen.queryByText('Add an asset')).toBeNull();
+  service.setNetworkDown(false);
+  await click('Try again');
+  await screen.findByText('This address takes only');
+  service.setNetworkDown(true);
+  fireEvent(document, new Event('visibilitychange'));
+  await screen.findByText('Could not check what this address takes');
+  expect(screen.queryByText('This address takes only')).toBeNull();
+  expect(qr()).toBe(FEE_ACCOUNT);
   await click('Copy address');
   expect(copied).toEqual([WALLET_ADDRESS, FEE_ACCOUNT]);
   fireEvent.click(toggle);

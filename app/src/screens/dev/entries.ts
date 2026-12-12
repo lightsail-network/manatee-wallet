@@ -36,6 +36,9 @@ const MANY_ASSETS: MockSetup = {
   signedIn: true,
   assets: { yXLM: xlm(500), USDC: xlm(250), AQUA: xlm(18_400), BTC: 41_250n, EURC: xlm(120), CETES: xlm(1520), PYUSD: xlm(75), XRF: xlm(2000), BLND: xlm(312, 5_500_000) },
 };
+const RELAY: MockSetup = { signedIn: true, feeAssets: { USDC: 0n, EURC: 0n } };
+const MANY_RELAY: MockSetup = { signedIn: true, feeAssets: { USDC: 0n, EURC: 0n, AQUA: 0n, yXLM: 0n, BTC: 0n, PYUSD: 0n, XRF: 0n } };
+const ARRIVED: MockSetup = { signedIn: true, feeAssets: { USDC: 0n, AQUA: xlm(4200) } };
 const ACCOUNT = 'GDXKUJZDEGXDNCF32EPF3DHODZDOCIS2ILERNJFDBP4CAZQOIUCMT2LM';
 const CONTRACT = 'CDLZPFT7V4SEH2KVJ72CEUVW75EFR6ED2LMRUL7JZTEKGR4KXPLH4XWA';
 /** An exchange's address with a muxed ID built in, and a smart wallet's. */
@@ -167,6 +170,7 @@ export const DEV_GROUPS: { title: string; screens: DevScreen[] }[] = [
           { label: 'Three other assets', setup: FEW_ASSETS, path: PATHS.home },
           { label: 'Nine other assets, folded', setup: MANY_ASSETS, path: PATHS.home },
           { label: 'Nine other assets, open', setup: MANY_ASSETS, path: at(PATHS.home, 'open') },
+          { label: 'AQUA moving in', setup: ARRIVED, path: PATHS.home },
           { label: 'Network unavailable (5 s)', setup: { ...SIGNED_IN, networkDownForMs: 5000 }, path: PATHS.home },
         ],
       },
@@ -206,6 +210,7 @@ export const DEV_GROUPS: { title: string; screens: DevScreen[] }[] = [
         name: 'Send status',
         states: [
           { label: 'Through Relay account', setup: SIGNED_IN, path: at(PATHS.review, 'waiting'), send: { to: ACCOUNT, amount: '150', memo: '4417229' }, autoConfirm: 1 },
+          { label: 'Adding EURC before sending', setup: MANY_ASSETS, path: at(PATHS.review, 'waiting'), send: { to: ACCOUNT, amount: '100', asset: 'EURC', memo: '' }, autoConfirm: 1, speed: 3 },
           { label: 'Second payment failed', setup: { ...SIGNED_IN, flags: { relayPaymentFails: true } }, path: at(PATHS.review, 'waiting'), send: { to: ACCOUNT, amount: '150', memo: '' }, autoConfirm: 1, speed: 0 },
           { label: 'Sending, then sent', setup: SIGNED_IN, path: at(PATHS.review, 'waiting'), send: { to: ACCOUNT, amount: '40' }, autoConfirm: 1 },
           { label: 'Sent', setup: SIGNED_IN, path: at(PATHS.review, 'waiting'), send: { to: ACCOUNT, amount: '40' }, autoConfirm: 1, speed: 0 },
@@ -223,6 +228,11 @@ export const DEV_GROUPS: { title: string; screens: DevScreen[] }[] = [
           { label: 'Supported assets', setup: SIGNED_IN, path: at(PATHS.receive, 'list') },
           { label: 'Relay address', setup: SIGNED_IN, path: at(PATHS.receive, 'relay') },
           { label: 'XLM arrived', setup: { ...SIGNED_IN, incoming: true }, path: at(PATHS.receive, 'relay') },
+          { label: 'AQUA arrived', setup: ARRIVED, path: at(PATHS.receive, 'relay') },
+          { label: 'Add an asset', setup: RELAY, path: at(PATHS.receive, 'add') },
+          { label: 'Eight assets, folded', setup: MANY_RELAY, path: at(PATHS.receive, 'relay') },
+          { label: 'Eight assets, open', setup: MANY_RELAY, path: at(PATHS.receive, 'open') },
+          { label: 'Unknown assets', setup: { ...SIGNED_IN, flags: { networkDown: true } }, path: at(PATHS.receive, 'relay') },
         ],
       },
       {
@@ -321,7 +331,17 @@ export const DEV_GROUPS: { title: string; screens: DevScreen[] }[] = [
           { label: 'Done', setup: SIGNED_IN, path: at(PATHS.replaceRecovery, 'wait'), autoConfirm: 1, speed: 0 },
         ],
       },
-      { name: 'Relay account', states: [{ label: 'Relay account', setup: SIGNED_IN, path: PATHS.feeAccount }] },
+      {
+        name: 'Relay account',
+        states: [
+          { label: 'Relay account', setup: SIGNED_IN, path: PATHS.feeAccount },
+          { label: 'Takes USDC and EURC', setup: RELAY, path: PATHS.feeAccount },
+          { label: 'Eight assets, folded', setup: MANY_RELAY, path: PATHS.feeAccount },
+          { label: 'Eight assets, open', setup: MANY_RELAY, path: at(PATHS.feeAccount, 'open') },
+          { label: 'Add an asset', setup: RELAY, path: at(PATHS.feeAccount, 'add') },
+          { label: 'Remove USDC', setup: RELAY, path: at(PATHS.feeAccount, 'remove') },
+        ],
+      },
       {
         name: 'Network',
         states: [

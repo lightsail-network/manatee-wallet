@@ -103,6 +103,7 @@ const creation = shape<UnfinishedCreation>({
 const ticket: Check<SubmissionTicket> = oneOf<SubmissionTicket>(
   shape<Extract<SubmissionTicket, { kind: 'send' }>>({
     kind: literal('send'),
+    addAsset: (v): v is boolean | undefined => v === undefined || typeof v === 'boolean',
     relay: (v): v is { memo: string } | undefined => v === undefined || shape<{ memo: string }>({ memo: string })(v),
     hash: hex(32),
     authExpiresAtLedger: number,
@@ -125,6 +126,7 @@ const walletAddress = (v: unknown): v is string | undefined => v === undefined |
 
 const submission = shape<StoredSubmission>({
   walletAddress, ticket, record: txRecord, submittedAt: number,
+  addFee: (v): v is string | undefined => v === undefined || digits(v),
   relayFee: (v): v is string | undefined => v === undefined || digits(v),
 });
 

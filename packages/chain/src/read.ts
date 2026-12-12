@@ -456,6 +456,8 @@ export interface ClassicAccount {
   readonly balance: bigint;
   readonly sequence: bigint;
   readonly numSubEntries: number;
+  /** AUTH_REQUIRED_FLAG for an asset issuer. */
+  readonly authRequired?: boolean;
   readonly masterWeight: number;
   readonly thresholds: { readonly low: number; readonly medium: number; readonly high: number };
   /** Ed25519 signers other than the master key. Other signer kinds are left out. */
@@ -527,6 +529,7 @@ export function classicAccountFromEntry(address: string, entryXdr: string): Clas
     balance: a.balance,
     sequence: a.seqNum,
     numSubEntries: a.numSubEntries,
+    authRequired: (a.flags & 1) !== 0,
     masterWeight: t[0] ?? 0,
     thresholds: { low: t[1] ?? 0, medium: t[2] ?? 0, high: t[3] ?? 0 },
     signers,

@@ -65,7 +65,8 @@ Every export of `src/index.ts`, grouped by task. `test/unit/api.test.ts` fails i
 - `assetInfoOf(instance): ClassicAsset | 'native' | null` — the asset in a Stellar Asset Contract's instance storage: `["AssetInfo"]` → `["Native"]`, or `["AlphaNum4" | "AlphaNum12", { asset_code; issuer }]` with the code's 4 or 12 bytes zero-padded. Proves nothing on its own.
 - `byOrder(assets): T[]` — by `order`, 1 first, ties in list order.
 - `listedAssetsFromJson(value, networkPassphrase): ListedAsset[]` — from a network file's `assets`, each checked; the contract must be the asset's own; `order` places it (missing: after the rest).
-- `readBalances(cfg, { holder; tokens; account? }): Promise<BalanceRead>` — a contract's balances in Stellar Asset Contracts (persistent `["Balance", holder]` entries), and a classic account, in one `getLedgerEntries` request of at most `MAX_LEDGER_KEYS`. A missing entry is 0; an archived one still counts (`archived: true`).
+- `AssetLine` — the balance, available room, authorization and last modification ledger of a listed asset on a classic account.
+- `readBalances(cfg, { holder; tokens; account?; accountAssets? }): Promise<BalanceRead>` — a contract's balances in Stellar Asset Contracts (persistent `["Balance", holder]` entries), and a classic account with its optional asset lines and modification ledger, in one `getLedgerEntries` request of at most `MAX_LEDGER_KEYS`. A missing entry is 0; an archived one still counts (`archived: true`).
 - `tokenBalanceLedgerKey(token, holder): string`, `trustlineLedgerKey(account, asset): string` — base64 `LedgerKey`s.
 - `canReceiveAsset(cfg, { account; asset; amount }): Promise<boolean>` — a `G…` account exists and has a trustline for the asset, authorised by the issuer, with room for the amount (the issuer itself needs none). One request.
 - `MAX_LEDGER_KEYS` — 200.
@@ -100,7 +101,7 @@ The script scripts/refresh-assets.ts (run by hand: npm run refresh-assets) refre
 - `prepareClassic(cfg, { feePayer; operations; label; memo?; validForLedgers?; maxLedger?; maxFee? }): Promise<TxRecord>` — a Relay account transaction.
 - `signerChangeOps(change: SignerChange, account?): xdr.Operation[]` — removals first, then additions, then the master weight. Given the account, its own key goes by the master weight (the network refuses it as a signer).
 - `MAX_ACCOUNT_SIGNERS` — 20.
-- `paymentOp(destination, stroops)`, `createAccountOp(destination, stroops)`, `mergeOp(destination)` — operations.
+- `paymentOp(destination, stroops, asset?)`, `createAccountOp(destination, stroops)`, `mergeOp(destination)` — operations.
 - `changeTrustOp(asset, limitStroops?)` — a trustline for a classic asset on the source account (limit 0 removes it); for tests and tools.
 - `stroopsToAmount(stroops): string` — the SDK's 7-decimal amount.
 - `SignerChange` — `{ remove?; add?; masterWeight? }`.
@@ -183,6 +184,7 @@ What the wallet's authorisation page takes from a site, and checks, before anyth
 ## Sending
 
 - `prepareSend(cfg, { feePayer; authorization; to; amount; token?; asset?; validForLedgers? }): Promise<SendPreparation>` — checks first; nothing is signed when a check fails.
+- `recordFirstRelayTransfer(cfg, { account; source; ruleId; asset; to; amount })` — prepares a transfer to the Relay account before it takes that asset. Only the Relay account is in the authorization. Add the asset after confirmation and before completing the call.
 - `checkSend(cfg, { from; to; amount; token?; asset? }): Promise<SendCheck>` — destination kind, balance, new-account minimum; for `C…`/`W…`, `contractExists`: false means nothing is there and a send is lost, so ask for a confirmation that says so. With `asset` (a classic asset, whose contract must be `token` when both are given), a send to `G…`/`M…` is checked with `canReceiveAsset`: `destinationCanReceive`, and the problem `cannot-receive`.
 - `NEW_ACCOUNT_MINIMUM` — 1 XLM.
 - `SendProblem`, `SendCheck`, `SendPreparation` — types.

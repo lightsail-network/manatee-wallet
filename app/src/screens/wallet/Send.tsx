@@ -89,8 +89,8 @@ export function Send() {
   const available = chosen?.balance ?? null;
   const own = { wallet: session.address, feeAccount: session.feeAccount };
   const addr = checkDestination(to, own);
-  const canRelay = asset.id === NATIVE && addr.ok && (addr.type === 'G' || addr.type === 'M');
-  const checkMemoFor = canRelay && addr.type === 'G' && relayChoice === null ? addr.address : null;
+  const canRelay = addr.ok && (addr.type === 'G' || addr.type === 'M');
+  const checkMemoFor = addr.ok && addr.type === 'G' && relayChoice === null ? addr.address : null;
   useEffect(() => {
     if (!checkMemoFor) return;
     let active = true;

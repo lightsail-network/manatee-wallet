@@ -59,6 +59,8 @@ export interface StoredSubmission {
   ticket: SubmissionTicket;
   /** Present only once record is the signed classic payment, never a new payment on retry. */
   relayFee?: string;
+  /** Classic fee for adding the asset before the first transfer. */
+  addFee?: string;
   /** The signed transaction: resubmitted as it is, never signed again. Replaced when chain rebuilds it on a taken sequence number. */
   record: TxRecord;
   submittedAt: number;

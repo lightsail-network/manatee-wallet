@@ -4,6 +4,7 @@ import { useFormatXlm, useMessages } from '../../i18n';
 import { useSession } from '../../wallet/context';
 import { PATHS } from '../../app/paths';
 import { usePage } from '../../app/usePage';
+import { RelayAssets } from '../wallet/RelayAssets';
 import { useBalances } from '../wallet/useBalances';
 
 /** The G account shared by the wallet’s devices. */
@@ -14,7 +15,7 @@ export function FeeAccount() {
   const { read, value: balances, retry } = useBalances({ live: true });
   usePage(m.feeAccount.title);
   return (
-    <Screen group="settings">
+    <Screen group="settings" className="relay-account">
       <Dive>
         <BackLink to={PATHS.settings} label={m.common.settings} />
       </Dive>
@@ -26,31 +27,28 @@ export function FeeAccount() {
             <NetworkProblem onRetry={retry} />
           ) : (
             <>
+              <div className="section">
+                <h2>{m.feeAccount.balance}</h2>
+                <p className="figure">
+                  {balances ? fmt(balances.fee) : ' '}
+                  <small>{m.common.xlm}</small>
+                </p>
+                {balances && <p className="note">{m.feeAccount.locked(fmt(balances.feeLocked))}</p>}
+                <div className="stack">
+                  <Link className="btn" to={PATHS.topUp}>{m.home.topUp}</Link>
+                </div>
+              </div>
 
-          <div className="section">
-            <h2>{m.feeAccount.balance}</h2>
-            <p className="figure">
-              {balances ? fmt(balances.fee) : ' '}
-              <small>{m.common.xlm}</small>
-            </p>
-            {balances && <p className="note">{m.feeAccount.locked(fmt(balances.feeLocked))}</p>}
-          </div>
+              {balances && <RelayAssets accepted={balances.feeAssets} refresh={retry} />}
 
-          <div className="section">
-            <h2>{m.feeAccount.addHeading}</h2>
-            <p className="para">{m.feeAccount.addLine}</p>
-            <div className="stack">
-              <Link className="btn" to={PATHS.topUp}>
-                {m.home.topUp}
-              </Link>
-            </div>
-            <p className="note addr-label">{m.feeAccount.address}</p>
-            <QrCode className="qr fee-qr" value={session.feeAccount} />
-            <Address value={session.feeAccount} />
-            <div className="acts under-addr">
-              <CopyButton text={session.feeAccount} label={m.common.copyAddress} />
-            </div>
-          </div>
+              <div className="section">
+                <h2>{m.feeAccount.address}</h2>
+                <QrCode className="qr fee-qr" value={session.feeAccount} />
+                <Address value={session.feeAccount} ends />
+                <div className="acts under-addr">
+                  <CopyButton text={session.feeAccount} label={m.common.copyAddress} />
+                </div>
+              </div>
             </>
           )}
         </section>

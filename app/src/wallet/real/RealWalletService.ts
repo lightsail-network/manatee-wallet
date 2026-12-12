@@ -18,6 +18,9 @@
 import {
   type AccountSigner,
   type ChainConfig,
+  type BalanceRead,
+  BASE_RESERVE,
+  recordFirstRelayTransfer,
   type ClassicAccount,
   type ContractCall,
   type Outcome,
@@ -30,6 +33,7 @@ import {
   ArchivedEntriesError,
   AuthorizationExpiredError,
   AuthorizationMismatchError,
+  FeeAccountMissingError,
   FeeTooHighError,
   SharedCodeArchivedError,
   inclusionFee,
@@ -186,6 +190,9 @@ import type {
   RemoveStep,
   ReplaceStep,
   RpcChoice,
+  RelayAssetChange,
+  RelayAssetProgress,
+  RelayAssetResult,
   RelayProgress,
   SendCheck,
   SendDraft,
@@ -208,12 +215,9 @@ import { CeremonyPrompt, type CeremonyStart } from './CeremonyPrompt';
 import { type FeeKey, holdFeeKey } from './feeKey';
 import { type Built, Preparations, SignedNotSentError } from './preparations';
 import type { CeremonyResult, CreatedPasskey, PasskeyAssertion, PasskeyProvider } from './passkeys/PasskeyProvider';
+import { addAsset, canAddAsset, moveReceipts, relayIdle, removeAsset } from './relay';
 import type { DeviceStore } from './storage/DeviceStore';
 import type { StoredOperation, StoredStep, StoredSubmission, UnfinishedCreation } from './storage/records';
-
-function relayIdle(read: { latestLedger: number; accountModified?: number }): boolean {
-  return read.accountModified !== undefined && read.latestLedger - read.accountModified >= FEE_RULES.relayWait;
-}
 
 const XLM = 10_000_000n;
 /** What the review screen shows as the network fee: more than a transfer costs today. */
@@ -267,6 +271,7 @@ function stoppableChainError(error: unknown): boolean {
   return (
     isNetworkFailure(error) ||
     error instanceof ContractCallError ||
+    error instanceof FeeAccountMissingError ||
     error instanceof FeeTooHighError ||
     error instanceof SharedCodeArchivedError ||
     error instanceof AuthorizationMismatchError ||
@@ -402,7 +407,14 @@ export class RealWalletService implements WalletService {
   // reload we can check the first leg or resume a signed payment by hash.
   private readonly relayApprovals = new Map<string, SendReview>();
   private queue: Promise<unknown> = Promise.resolve();
-  private moving: Stroops | null = null;
+  private moving = false;
+  /** Signing precedes adding a new asset. No payment has been submitted at this point. */
+  private firstRelay: {
+    ticket: SubmissionTicket;
+    asset: ListedAsset;
+    unsigned: UnsignedCall;
+    signatures: SignerSignature[];
+  } | null = null;
   /** The creation transaction's fee, estimated once the XLM has arrived. */
   private creationFee: bigint | null = null;
   /** What a transaction the fee account was last found short for needs, spendable. */
@@ -451,6 +463,7 @@ export class RealWalletService implements WalletService {
   }
 
   async getPendingSubmission(): Promise<SubmissionTicket | null> {
+    if (this.firstRelay) return this.firstRelay.ticket;
     const submissions = await this.submissionsHere();
     return submissions.find((s) => s.ticket.kind !== 'account-change')?.ticket ?? null;
   }
@@ -1027,14 +1040,17 @@ export class RealWalletService implements WalletService {
     const cfg = this.requireChain();
     const s = this.requireSession();
     // XLM, every listed asset and the fee account, in one request.
-    const read = await reading(() => readBalances(cfg, { holder: s.account, tokens: [cfg.nativeToken, ...this.network.assets.map((a) => a.contract)], account: s.feeAccount }));
+    const read = await reading(() => readBalances(cfg, { holder: s.account, tokens: [cfg.nativeToken, ...this.network.assets.map((a) => a.contract)], account: s.feeAccount, accountAssets: this.network.assets }));
     const balanceOf = (token: string) => read.tokens.get(token)?.amount ?? 0n;
     const wallet = balanceOf(cfg.nativeToken);
     const fee = read.account ?? { state: 'missing' as const };
     const status = fee.state === 'live' ? feeAccountStatus(fee.value) : null;
     const spendable = status?.spendable ?? 0n;
-    // What the fee account holds above what it keeps moves into the wallet, without asking.
-    if (status?.shouldMoveExcess && relayIdle(read)) this.moveExcess();
+    const feeAssets = byOrder(this.network.assets).flatMap((asset) => {
+      const line = read.lines.get(asset.contract);
+      return line?.authorized ? [{ ...assetInfo(asset), balance: line.balance }] : [];
+    });
+    if ((status?.shouldMoveExcess || feeAssets.some((a) => a.balance > 0n)) && relayIdle(read)) this.moveExcess(s, read);
     return {
       wallet,
       assets: heldAssets(this.network.assets, balanceOf),
@@ -1042,12 +1058,31 @@ export class RealWalletService implements WalletService {
       feeLocked: status?.locked ?? 0n,
       feeTarget: FEE_RULES.keepSpendable,
       feeState: spendable < FEE_EMPTY_BELOW ? 'empty' : spendable < this.network.amounts.feeRemindBelow ? 'low' : 'ok',
-      incoming: this.moving !== null && this.moving > 0n ? this.moving : status?.shouldMoveExcess ? status.excess : null,
+      feeAssets,
+      incoming: status?.shouldMoveExcess ? status.excess : null,
     };
   }
 
   listedAssets(): AssetInfo[] {
     return [XLM_ASSET, ...byOrder(this.network.assets).map(assetInfo)];
+  }
+
+  async changeRelayAsset(id: string, change: RelayAssetChange, progress?: RelayAssetProgress): Promise<RelayAssetResult> {
+    const s = this.requireSession();
+    const asset = this.listedAsset(id);
+    if (!asset) return 'stopped';
+    return this.enqueue(async () => {
+      if (this.session !== s) return 'stopped';
+      const relay = { cfg: this.requireChain(), feePayer: this.payer(s), wallet: s.account };
+      try {
+        if (change === 'remove') return await removeAsset(relay, asset, progress);
+        const result = await addAsset(relay, asset);
+        return typeof result === 'bigint' ? 'done' : result;
+      } catch (error) {
+        if (!stoppableChainError(error)) throw error;
+        return 'stopped';
+      }
+    });
   }
 
   async memoRequired(address: string): Promise<boolean> {
@@ -1089,7 +1124,29 @@ export class RealWalletService implements WalletService {
 
   /** Passkey: the tap starts the prompt with the send prepared while the review showed. */
   async confirmSend(review: SendReview): Promise<PasskeyResult<SubmissionTicket>> {
-    const signed = await this.confirmPrepared({ kind: 'send', review });
+    const action = { kind: 'send', review } as const;
+    const key = actionKey(action);
+    const built = this.preparations.ready(key);
+    if (built?.kind === 'call' && built.addAsset) {
+      const s = this.requireSession();
+      const asset = this.sendAsset(review);
+      if (!asset || !review.relay) throw new Error('missing relay asset');
+      // A signed authorization is enough to leave Review. The first envelope
+      // can be simulated and signed only once the relay accepts this asset.
+      const ceremony = this.startAssertion(action, built);
+      const result = await this.verifiedSignatures(s, built, ceremony);
+      if (!result.ok || this.session !== s) return { ok: false, reason: 'cancelled' };
+      this.preparations.spent(key);
+      const ticket: SubmissionTicket = {
+        kind: 'send', hash: bytesToHex(built.unsigned.digest), authExpiresAtLedger: built.unsigned.expiresAt,
+        to: review.to, amount: review.amount.toString(), asset: { id: asset.contract, code: asset.code },
+        relay: review.relay, addAsset: true,
+      };
+      this.firstRelay = { ticket, asset, unsigned: built.unsigned, signatures: result.signatures };
+      this.relayApprovals.set(ticket.hash, structuredClone(review));
+      return { ok: true, value: ticket };
+    }
+    const signed = await this.confirmPrepared(action);
     if (!signed.ok) return { ok: false, reason: signed.reason === 'network' ? 'network' : 'cancelled' };
     const record = signed.prepared.record;
     const listed = this.sendAsset(review);
@@ -1139,6 +1196,27 @@ export class RealWalletService implements WalletService {
     const cfg = this.requireChain();
     const known = this.settled.get(ticket.hash);
     if (known) return known;
+    const addition = this.firstRelay?.ticket.hash === ticket.hash ? this.firstRelay : null;
+    if (addition) {
+      const s = this.requireSession();
+      const feePayer = this.payer(s);
+      try {
+        progress?.('add');
+        if ((await cfg.rpc.getLatestLedger()).sequence + 2 >= addition.unsigned.expiresAt) return this.settleSubmission(ticket, { status: 'expired' });
+        const cost = await addAsset({ cfg, feePayer, wallet: s.account }, addition.asset);
+        if (typeof cost !== 'bigint' || this.session !== s) return this.settleSubmission(ticket, { status: 'failed' });
+        progress?.('wallet');
+        const { record } = await completeContractCall(cfg, addition.unsigned, addition.signatures, { feePayer, label: 'send' });
+        await this.saveSubmission({ ticket: addition.ticket, record, addFee: cost.toString(), submittedAt: Date.now(), walletAddress: s.account });
+        this.firstRelay = null;
+      } catch (error) {
+        if (!stoppableChainError(error)) throw error;
+        if (error instanceof AuthorizationExpiredError) return this.settleSubmission(ticket, { status: 'expired' });
+        // No wallet transfer has been sent. A retry of this authorization needs
+        // neither another asset nor another passkey confirmation.
+        return { status: 'no-answer' };
+      }
+    }
     const pending = (await this.submissionsHere()).find((s) => s.ticket.hash === ticket.hash);
     if (!pending) return { status: 'expired' };
     let stored = pending;
@@ -1152,7 +1230,7 @@ export class RealWalletService implements WalletService {
     const submit = async () => (await submitRecord(cfg, stored.record, { feePayer, onRecord: persist })).outcome;
     let outcome: Outcome;
     if (ticket.kind === 'send' && ticket.relay && stored.relayFee === undefined) {
-      progress?.('wallet');
+      if (!addition) progress?.('wallet');
       const approved = this.relayApprovals.get(ticket.hash);
       // An interrupted transfer can still land. Never create a fresh payment
       // from a destination or amount read out of local storage.
@@ -1197,7 +1275,7 @@ export class RealWalletService implements WalletService {
       settled = {
         status: 'confirmed',
         hash: outcome.hash,
-        fee: outcome.feeCharged + BigInt(stored.relayFee ?? 0),
+        fee: outcome.feeCharged + BigInt(stored.relayFee ?? 0) + BigInt(stored.addFee ?? 0),
         walletAfter: read.tokens.get(token)?.amount ?? 0n,
         feeBalanceAfter: fee?.state === 'live' ? feeAccountStatus(fee.value).spendable : 0n,
       };
@@ -1215,8 +1293,9 @@ export class RealWalletService implements WalletService {
     const base = dest.kind === 'M' ? dest.base : dest.address;
     const maxLedger = ledger + FEE_RULES.relayWait;
     if ((await cfg.rpc.getLatestLedger()).sequence + 1 >= maxLedger) return null;
-    const exists = (await readClassicAccount(cfg, base)).state === 'live';
-    const operation = exists ? paymentOp(review.to, review.amount) : createAccountOp(base, review.amount);
+    const asset = this.sendAsset(review);
+    const create = !asset && (await readClassicAccount(cfg, base)).state === 'missing';
+    const operation = create ? createAccountOp(base, review.amount) : paymentOp(review.to, review.amount, asset ?? undefined);
     return prepareClassic(cfg, {
       feePayer: this.payer(s), operations: [operation], memo: review.relay.memo, maxLedger, label: 'relay-payment',
     });
@@ -1224,6 +1303,7 @@ export class RealWalletService implements WalletService {
 
   private async settleSubmission(ticket: SubmissionTicket, settled: SubmissionOutcome): Promise<SubmissionOutcome> {
     this.relayApprovals.delete(ticket.hash);
+    if (this.firstRelay?.ticket.hash === ticket.hash) this.firstRelay = null;
     this.settled.set(ticket.hash, settled);
     await this.dropSubmission(ticket.hash);
     return settled;
@@ -1692,8 +1772,9 @@ export class RealWalletService implements WalletService {
       if (data.pendingSignerChange) {
         const pending = (await this.operationsHere()).some((op) => op.kind !== 'protection');
         if (!pending) await this.saveOperation({ kind: 'fee-account', id: newId(), doneSteps: [], pending: [], startedAt: Date.now() });
-      } else if (data.excessToMove) {
-        this.moveExcess();
+      } else {
+        // An issued asset can arrive without changing the account's XLM balance.
+        void this.getBalances().catch(() => undefined);
       }
       this.signalUserName(session);
       return { kind: 'signed-in', passkeyName: this.sessionPasskeyInfo(session).name };
@@ -1730,6 +1811,7 @@ export class RealWalletService implements WalletService {
     this.operations.clear();
     this.settled.clear();
     this.relayApprovals.clear();
+    this.firstRelay = null;
     this.preparations.reset();
     this.additional = null;
     this.replacement = null;
@@ -1917,27 +1999,18 @@ export class RealWalletService implements WalletService {
     return { ok: false, reason: 'failed' };
   }
 
-  private moveExcess(): void {
-    const s = this.session;
-    const cfg = this.chainConfig;
-    if (!s || !cfg || this.moving !== null) return;
-    this.moving = 0n;
+  private moveExcess(s: Session, read: BalanceRead): void {
+    if (this.moving || this.session !== s) return;
+    this.moving = true;
     void this.enqueue(async () => {
       try {
-        if (this.session !== s) return;
-        const payer = this.payer(s);
-        const prepared = await prepareMoveExcess(cfg, { feePayer: payer, wallet: s.account });
-        if (!prepared) return;
-        // Check again after simulation, including when triggered by sign-in.
-        // A later outgoing transfer invalidates this exact sequence number.
-        const read = await readBalances(cfg, { holder: s.account, tokens: [], account: s.feeAccount });
-        if (read.account?.state !== 'live' || !relayIdle(read) || read.account.value.sequence + 1n !== BigInt(prepared.record.sequence)) return;
-        this.moving = feeAccountStatus(read.account.value).excess;
-        await submitRecord(cfg, prepared.record, { feePayer: payer });
+        if (this.session === s) {
+          await moveReceipts({ cfg: this.requireChain(), feePayer: this.payer(s), wallet: s.account }, this.network.assets, read);
+        }
       } catch {
         // Tried again on the next refresh.
       } finally {
-        this.moving = null;
+        this.moving = false;
       }
     });
   }
@@ -2011,7 +2084,8 @@ export class RealWalletService implements WalletService {
       const unsigned = await this.recordCall(cfg, s, call, rule);
       // Before asking for the passkey: can the fee account pay for it? An idle wallet's first
       // transaction also restores what is archived. A top-up is never held back by this.
-      if (action.kind !== 'top-up' && !(await this.feeAccountCovers(cfg, s, unsigned))) return { kind: 'fee-short' };
+      const paymentFee = action.kind === 'send' && action.review.relay ? await inclusionFee(cfg, { soroban: false, operations: 1 }) : 0n;
+      if (action.kind !== 'top-up' && !(await this.feeAccountCovers(cfg, s, unsigned, paymentFee))) return { kind: 'fee-short' };
       return { kind: 'call', unsigned, rule, label, ...(checkPrf ? { checkPrf } : {}) };
     };
     const batch = (rule: PasskeyRule, ops: Op[], label: string, checkPrf?: (prf: Uint8Array) => void) => record(rule, batchCall(s.account, ops, rule.rule.id), label, checkPrf);
@@ -2020,7 +2094,22 @@ export class RealWalletService implements WalletService {
         // The token from this network's list, never from what the screen passed in.
         const listed = this.sendAsset(action.review);
         const review = action.review;
-        if (review.relay && (listed !== null || (review.type !== 'G' && review.type !== 'M'))) throw new Error('invalid relay send');
+        if (review.relay && review.type !== 'G' && review.type !== 'M') throw new Error('invalid relay send');
+        if (listed && review.relay) {
+          const read = await readBalances(cfg, { holder: s.account, tokens: [], account: s.feeAccount, accountAssets: [listed] });
+          const line = read.lines.get(listed.contract);
+          if (!line) {
+            if (!(await canAddAsset(cfg, listed))) throw new Error('issuer approval required');
+            const rule = keeper();
+            const unsigned = await recordFirstRelayTransfer(cfg, {
+              source: s.feeAccount, account: s.account, ruleId: rule.rule.id, asset: listed, to: review.to, amount: review.amount,
+            });
+            const classic = await inclusionFee(cfg, { soroban: false, operations: 1 });
+            if (!(await this.feeAccountCovers(cfg, s, unsigned, BASE_RESERVE + 2n * classic))) return { kind: 'fee-short' };
+            return { kind: 'call', label: 'send', rule, unsigned, addAsset: true };
+          }
+          if (!line.authorized || line.room < review.amount) throw new Error('cannot receive the asset');
+        }
         const destination = review.relay ? s.feeAccount : review.to;
         return record(keeper(), transferCall(listed === null ? cfg.nativeToken : listed.contract, s.account, destination, review.amount), 'send');
       }
@@ -2133,7 +2222,7 @@ export class RealWalletService implements WalletService {
   }
 
   /** Whether the fee account's spendable balance pays for a transaction, with what it restores. */
-  private async feeAccountCovers(cfg: ChainConfig, s: Session, unsigned?: UnsignedCall): Promise<boolean> {
+  private async feeAccountCovers(cfg: ChainConfig, s: Session, unsigned?: UnsignedCall, extra = 0n): Promise<boolean> {
     const fee = await readClassicAccount(cfg, s.feeAccount);
     if (fee.state !== 'live') return false;
     // The call's own first simulation, restores included, when it gave one: a quarter more for the
@@ -2145,6 +2234,7 @@ export class RealWalletService implements WalletService {
       const restore = s.archived.length > 0 ? ((await estimateRestoreFee(cfg, s.feeAccount, s.archived)) ?? 0n) : 0n;
       need = SEND_FEE_ESTIMATE + restore;
     }
+    need += extra;
     const covers = feeAccountStatus(fee.value).spendable >= need;
     // Remembered for the top-up the screen offers next: it brings at least this much.
     this.feeNeed = covers ? null : need;
@@ -2187,18 +2277,19 @@ export class RealWalletService implements WalletService {
     if (!s || !cfg || !built) return Promise.resolve({ ok: false, reason: 'cancelled' });
     if (built.kind === 'key-first') return this.confirmKeyFirst(s, action, built.rule);
     if (built.kind === 'fee-short') return Promise.resolve({ ok: false, reason: 'cancelled' });
-    const { unsigned, rule } = built;
-    const ceremony = this.passkeyPrompt.run('now', (signal) => this.passkeys.get({ challenge: unsigned.digest, credentialIds: [rule.passkey.credentialId], signal, purpose: actionLabel(action), start: 'now' }), lateAssertion);
-    return this.finishPrepared(s, cfg, key, built, ceremony);
+    return this.finishPrepared(s, cfg, key, built, this.startAssertion(action, built));
   }
 
-  private async finishPrepared(
+  private startAssertion(action: PasskeyAction | OperationStep, built: Extract<Built, { kind: 'call' }>) {
+    const { unsigned, rule } = built;
+    return this.passkeyPrompt.run('now', (signal) => this.passkeys.get({ challenge: unsigned.digest, credentialIds: [rule.passkey.credentialId], signal, purpose: actionLabel(action), start: 'now' }), lateAssertion);
+  }
+
+  private async verifiedSignatures(
     s: Session,
-    cfg: ChainConfig,
-    key: string,
     built: Extract<Built, { kind: 'call' }>,
     ceremony: Promise<CeremonyResult<PasskeyAssertion> | 'cancelled'>,
-  ): Promise<Signed> {
+  ): Promise<{ ok: true; signatures: SignerSignature[] } | Extract<Signed, { ok: false }>> {
     const result = await ceremony;
     if (result === 'cancelled' || !result.ok) return { ok: false, reason: 'cancelled' };
     const a = result.value;
@@ -2213,8 +2304,20 @@ export class RealWalletService implements WalletService {
     } finally {
       wipe(a.prf);
     }
+    return { ok: true, signatures };
+  }
+
+  private async finishPrepared(
+    s: Session,
+    cfg: ChainConfig,
+    key: string,
+    built: Extract<Built, { kind: 'call' }>,
+    ceremony: Promise<CeremonyResult<PasskeyAssertion> | 'cancelled'>,
+  ): Promise<Signed> {
+    const signed = await this.verifiedSignatures(s, built, ceremony);
+    if (!signed.ok) return signed;
     try {
-      const prepared = await completeContractCall(cfg, built.unsigned, signatures, { feePayer: this.payer(s), label: built.label });
+      const prepared = await completeContractCall(cfg, built.unsigned, signed.signatures, { feePayer: this.payer(s), label: built.label });
       this.preparations.spent(key);
       return { ok: true, prepared };
     } catch (error) {

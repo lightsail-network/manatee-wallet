@@ -186,6 +186,10 @@ test('create, activate, send, reload and sign in again', async ({ page }) => {
     await page.getByRole('switch', { name: 'Sender needs a G address' }).click();
     await expect(page.locator('.wallet-card .addr-text')).toHaveText(feeAccount);
     await expect(page.locator('.takes li').first()).toHaveText('XLM');
+    await page.getByRole('button', { name: 'Add an asset' }).click();
+    await page.getByRole('button', { name: /^TEST/ }).click();
+    // TEST's icon is the letter T, hidden from assistive technology.
+    await expect(page.locator('.takes li')).toContainText(['XLM', 'TEST'], { timeout: 30_000 });
     await mintTestAsset(local, wallet, 400_000_000n);
     await page.getByRole('link', { name: 'Home' }).click();
     const row = page.getByRole('link', { name: /^TEST/ });
@@ -211,6 +215,14 @@ test('create, activate, send, reload and sign in again', async ({ page }) => {
   await page.getByRole('link', { name: 'Back to home' }).click();
   await page.getByRole('link', { name: 'Manage passkeys and recovery code' }).click();
   await heading(page, 'Settings').waitFor();
+  if (withAsset) {
+    await page.getByRole('link', { name: /^Relay account/ }).click();
+    await page.getByRole('button', { name: 'Remove', exact: true }).click();
+    await page.getByRole('button', { name: 'Remove TEST' }).click();
+    await expect(page.getByRole('status')).toHaveText('TEST removed.', { timeout: 30_000 });
+    await expect(page.locator('.relay-assets li')).toHaveCount(1);
+    await page.getByRole('link', { name: 'Settings' }).click();
+  }
   await page.getByRole('button', { name: 'Rename', exact: true }).first().click();
   await page.getByLabel('Name', { exact: true }).fill('phone');
   await tapWhenReady(page, 'Save name');

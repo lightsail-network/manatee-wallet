@@ -274,6 +274,8 @@ export interface Balances {
   wallet: Stroops;
   /** The network's other listed assets the wallet holds (above zero), in order. */
   assets: HeldAsset[];
+  /** Issued assets the Relay account accepts, including empty balances. */
+  feeAssets: HeldAsset[];
   /** Spendable fee balance: the part not locked by the network. */
   fee: Stroops;
   /** Locked by the network as the fee account's minimum balance. */
@@ -290,7 +292,11 @@ export interface RelaySend {
   memo: string;
 }
 
-export type RelayStep = 'wallet' | 'payment';
+export type RelayAssetChange = 'add' | 'remove';
+export type RelayAssetResult = 'done' | 'low' | 'stopped';
+export type RelayAssetProgress = (step: 'move' | 'remove', amount: Stroops) => void;
+
+export type RelayStep = 'add' | 'wallet' | 'payment';
 export type RelayProgress = (step: RelayStep) => void;
 
 export interface SendDraft {
@@ -338,7 +344,7 @@ export type SendCheck = { ok: true } | { ok: false; reason: 'new-account-minimum
  */
 export type SubmissionTicket =
   /** `asset`: another asset than XLM (absent in tickets stored before assets, all XLM). */
-  | { kind: 'send'; relay?: RelaySend; hash: string; authExpiresAtLedger: number; to: string; amount: string; asset?: { id: string; code: string } }
+  | { kind: 'send'; relay?: RelaySend; addAsset?: boolean; hash: string; authExpiresAtLedger: number; to: string; amount: string; asset?: { id: string; code: string } }
   | { kind: 'top-up'; hash: string; authExpiresAtLedger: number; amount: string }
   | { kind: 'account-change'; hash: string; authExpiresAtLedger: number; change: AccountChange };
 

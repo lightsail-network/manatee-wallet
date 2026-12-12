@@ -245,7 +245,7 @@ export const en = {
   home: {
     balance: 'Balance',
     walletAddress: 'Wallet address',
-    incoming: (amount: string) => `Moving ${amount} XLM from your Relay account into your wallet`,
+    incoming: (amount: string, code: string) => `Moving ${amount} ${code} from your Relay account into your wallet`,
     send: 'Send',
     receive: 'Receive',
     lowTitle: 'Fee balance is low',
@@ -527,12 +527,30 @@ export const en = {
 
   feeAccount: {
     title: 'Relay account',
-    lead: 'This account pays your network fees.',
+    lead: 'Pays your network fees, and sends and receives where only a G address works.',
     balance: 'Fee balance',
     locked: (amount: string) => `Another ${amount} XLM is locked by the network.`,
-    addHeading: 'Add to the fee balance',
-    addLine: 'Top up from your wallet, or send XLM to this address from outside.',
-    address: 'Relay account address',
+    address: 'Address',
+  },
+
+  relay: {
+    assets: 'Assets it takes',
+    assetsHint: 'This address only accepts assets on this list. Add a new asset before anyone sends it to you.',
+    unknown: 'Could not check what this address takes',
+    onlyXlm: 'Send only XLM for now.',
+    add: 'Add an asset',
+    eachLocks: 'Each added asset locks 0.5 XLM. Removing it returns that amount to your fee balance.',
+    addingLocks: 'Adding an asset locks 0.5 XLM of your fee balance.',
+    adding: (code: string) => `Adding ${code}`,
+    addStep: (code: string) => `Adding ${code} to Relay account`,
+    addStopped: (code: string) => `Adding ${code} did not finish`,
+    low: (code: string) => `Fee balance is too low to add ${code}`,
+    locks: 'It locks 0.5 XLM.',
+    removeLead: (code: string) => `Your Relay account will no longer take ${code}. The 0.5 XLM it locks is freed.`,
+    moveStep: (amount: string, code: string) => `${amount} ${code} to your wallet`,
+    removeStep: (code: string) => `Removing ${code} from Relay account`,
+    added: (code: string) => `${code} added.`,
+    removed: (code: string) => `${code} removed.`,
   },
 
   network: {

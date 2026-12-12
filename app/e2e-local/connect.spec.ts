@@ -103,7 +103,9 @@ test('a site has the wallet sign and send a bare transaction in its popup', asyn
     { protocol: 'stellar-wallet-popup', type: 'request', v: 1, id: 'req-1', method: 'signTransaction', params: { xdr, opts: { networkPassphrase: local.networkPassphrase, address: wallet, submit: true } }, sdk: { name: 'test', version: '0' } },
   );
   await page.click('#ask');
-  await heading(popup, 'Contract call').waitFor();
+  // The wallet recognizes the native transfer. The underlying call is expandable.
+  await expect(heading(popup, 'Send')).toBeVisible({ timeout: 30_000 });
+  await expect(popup.getByRole('button', { name: 'Contract call' })).toBeVisible();
   await expect(popup.getByText('site.test')).toBeVisible();
   const confirm = popup.getByRole('button', { name: 'Confirm with passkey' });
   await expect(confirm).not.toHaveAttribute('aria-disabled', 'true', { timeout: 10_000 });

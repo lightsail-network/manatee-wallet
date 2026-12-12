@@ -33,6 +33,9 @@ import type {
   Refused,
   ReplaceStep,
   RpcChoice,
+  RelayAssetChange,
+  RelayAssetProgress,
+  RelayAssetResult,
   RelayProgress,
   SendCheck,
   SendDraft,
@@ -153,6 +156,8 @@ export interface WalletService {
   // ---------- Everyday ----------
 
   getBalances(): Promise<Balances>;
+  /** Signed by the session fee key alone. A removal first returns any balance to this wallet. */
+  changeRelayAsset(id: string, change: RelayAssetChange, progress?: RelayAssetProgress): Promise<RelayAssetResult>;
   /** What the wallet receives on this network: XLM, then the listed assets in order. */
   listedAssets(): AssetInfo[];
   /** The recipient's SEP-29 declaration, used only to set the initial Relay switch. */

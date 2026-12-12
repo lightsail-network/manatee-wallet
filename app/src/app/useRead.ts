@@ -19,12 +19,13 @@ export interface Read<T> {
  * `refreshMs`, when given, also reloads every so often while the page is
  * visible, and at once when it becomes visible again; nothing while it is
  * hidden. Such a refresh is quiet: when it fails for the network, the last
- * value stays on screen and the next one tries again.
+ * value stays on screen and the next one tries again. Set dropOnFailure
+ * when a stale value would be misleading, e.g. a list of accepted assets.
  */
 export function useRead<T>(
   load: () => Promise<T>,
   deps: readonly unknown[],
-  poll?: { pollMs: number; keepPolling: (value: T) => boolean; refreshMs?: number },
+  poll?: { pollMs: number; keepPolling: (value: T) => boolean; refreshMs?: number; dropOnFailure?: boolean },
 ): Read<T> {
   const [read, setRead] = useState<ReadState<T>>({ state: 'loading' });
   const [value, setValue] = useState<T | null>(null);
@@ -65,9 +66,12 @@ export function useRead<T>(
       } catch (error) {
         if (stopped) return;
         if (isNetworkUnavailable(error)) {
-          // A refresh that fails keeps what is on screen and tries again later.
+          if (!quiet || pollRef.current?.dropOnFailure) {
+            last = null;
+            setValue(null);
+            setRead({ state: 'unavailable' });
+          }
           if (quiet) schedule(last);
-          else setRead({ state: 'unavailable' });
         } else setFailure(error);
       } finally {
         busy = false;
