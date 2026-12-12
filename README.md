@@ -44,24 +44,27 @@ Everything below runs today on a local network and on testnet: creating a wallet
 
 ## Run it locally
 
-You need Rust with the `wasm32v1-none` target, the [Stellar CLI](https://developers.stellar.org/docs/tools/cli), Node 22 or later, and Docker.
+You need Rust with the `wasm32v1-none` target, the [Stellar CLI](https://developers.stellar.org/docs/tools/cli), Node 22.18 or later, npm 11.10 or later, and Docker. CI uses Node 26.14.0. Start in the repository root.
 
 ```
 # The contracts, and a local network with them on it (http://localhost:8121)
-cd contracts
-make test
-make local
+make -C contracts test
+make -C contracts local
+
+# Install the six projects from their checked lockfiles
+node scripts/npm-ci.mjs
 
 # The packages
-(cd packages/core && npm install && npm test)
-(cd packages/chain && npm install && npm test && npm run test:e2e)
-(cd packages/sdk && npm install && npm test)
+npm --prefix packages/core test
+npm --prefix packages/chain test
+npm --prefix packages/chain run test:e2e
+npm --prefix packages/sdk test
 
 # The wallet, with a mock wallet behind the screens
-cd app && npm install && npm run dev
+npm --prefix app run dev
 
 # The wallet for real, against the local network
-VITE_WALLET=real VITE_NETWORK=local npm run dev
+VITE_WALLET=real VITE_NETWORK=local npm --prefix app run dev
 ```
 
 With the real wallet, open `http://localhost:5173` in a browser whose password manager supports the WebAuthn PRF extension (iCloud Keychain or 1Password), create a wallet, and when it shows its Relay account address send it XLM from the local faucet:
@@ -70,11 +73,19 @@ With the real wallet, open `http://localhost:5173` in a browser whose password m
 contracts/scripts/local-network.sh fund G...
 ```
 
-To use testnet instead of the local network, run `VITE_WALLET=real VITE_NETWORK=testnet npm run dev` and fund the Relay account from `https://friendbot.stellar.org?addr=G...`. A wallet made this way keeps its passkey under `localhost` and opens only on that machine.
+To use testnet instead of the local network, run `VITE_WALLET=real VITE_NETWORK=testnet npm --prefix app run dev` and fund the Relay account from `https://friendbot.stellar.org?addr=G...`. A wallet made this way keeps its passkey under `localhost` and opens only on that machine.
 
 The recovery tool is built with `npm run build` in `recovery/`, which writes `dist/manatee-recovery.html` and its SHA-256.
 
 The developers page talks to the testnet wallet. To try it against a wallet on this machine instead, build the site with `MANATEE_WALLET_URL=http://localhost:5173 npm run build` in `site/` and serve `site/dist`.
+
+## Dependency policy and CI
+
+Use `node scripts/npm-ci.mjs` after checking out the repository or updating a lockfile. It checks every locked npm version, including transitive and platform-specific dependencies, against the public registry before installing anything. Each version must be at least seven full days old and match its SHA-512 digest. The only local links are the repository's core and chain packages. The installer disables lifecycle scripts and runs [npm's registry signature check](https://docs.npmjs.com/verifying-registry-signatures/) before the build.
+
+When adding or updating a dependency, run npm in the relevant project. Its `.npmrc` sets [`min-release-age=7`](https://docs.npmjs.com/cli/v11/using-npm/config/#min-release-age) for new resolutions. Plain `npm ci` can reuse locked versions without checking their age. Run the checked installer again and review the lockfile changes. The seven-day wait applies to urgent fixes too.
+
+[GitHub Actions](.github/workflows/ci.yml) runs on pull requests, pushes to `main` and `prod`, and manual dispatch. It checks the npm policy, runs unit tests including the contracts, builds the SDK, recovery tool, site and both wallets, and tests the mock wallet in Chrome. Tests that need a running Stellar network stay separate. CI does not publish or deploy.
 
 ## Deploy the contracts
 
@@ -121,6 +132,8 @@ scripts/renew.sh testnet --source manatee-testnet
 ## Build for hosting
 
 Each site is static assets on its own Cloudflare Worker, with no `workers.dev` address; the custom domain is added in the dashboard. The wallets' passkeys are bound to their domain, so each works only when served from there. A production wallet build must name its wallet and network: a plain `npm run build` fails on purpose.
+
+In [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/build-image/), set `SKIP_DEPENDENCY_INSTALL=1` so the build scripts check the lockfiles before any automatic install. Both scripts use the checked installer for the projects they build.
 
 **Testnet wallet.** Worker `manatee-wallet-testnet`, custom domain `testnet.manateewallet.com`, deployed on every push to `main`.
 

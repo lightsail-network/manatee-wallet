@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main, prod]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  node:
+    name: npm dependencies, tests and builds
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26.14.0'
+          package-manager-cache: false
+      - name: Test the lockfile checks
+        run: node --test scripts/npm-locks.test.mjs
+      - name: Check release dates, install and verify npm signatures
+        run: node scripts/npm-ci.mjs
+      - name: Type-check and test all six projects
+        run: |
+          for dir in packages/core packages/chain packages/sdk app recovery site; do
+            (cd "$dir" && npm run typecheck --if-present && npm test)
+          done
+      - name: Build the SDK, recovery tool and website
+        run: |
+          for dir in packages/sdk recovery site; do
+            (cd "$dir" && npm run build)
+          done
+      - name: Build the testnet and mainnet wallets
+        working-directory: app
+        env:
+          VITE_BUILD_COMMIT: ${{ github.sha }}
+        run: |
+          npm run build:testnet
+          npm run build:mainnet
+      - name: Test the wallet in Chrome with the mock network
+        working-directory: app
+        run: npm run test:browser -- --workers=4
+
+  contracts:
+    name: Contract unit tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: cargo test --locked
+        working-directory: contracts
