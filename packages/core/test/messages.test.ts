@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { sha256 } from '@noble/hashes/sha2.js';
-import { Address, Keypair, nativeToScVal, xdr } from '@stellar/stellar-base';
+import { Address, Keypair, nativeToScVal, xdr } from '@stellar/stellar-sdk/base';
 import {
   ManateeError,
   NETWORK_PASSPHRASE,
@@ -22,7 +22,6 @@ import {
 } from '../src/index.ts';
 
 const fill = (b: number) => new Uint8Array(32).fill(b);
-const u8 = (b: Buffer) => new Uint8Array(b);
 const ascii = (s: string) => new TextEncoder().encode(s);
 
 const indexContract = encodeContractAddress(fill(1));
@@ -33,8 +32,8 @@ describe('recovery index registration', () => {
   it('hashes prefix, index contract and account as ScVal XDR', () => {
     const expected = new Uint8Array([
       ...ascii('manatee-wallet/recovery-index/v1'),
-      ...u8(Address.fromString(indexContract).toScVal().toXDR()),
-      ...u8(Address.fromString(account).toScVal().toXDR()),
+      ...Address.fromString(indexContract).toScVal().toXDR(),
+      ...Address.fromString(account).toScVal().toXDR(),
     ]);
     expect(recoveryIndexPreimage(indexContract, account)).toEqual(expected);
     expect(recoveryIndexMessage(indexContract, account)).toEqual(sha256(expected));
@@ -47,8 +46,8 @@ describe('recovery index registration', () => {
     expect(reg.lookupPublicKey).toEqual(ed25519KeyPairFromSeed(lookupSeed).publicKey);
     expect(reg.signature).toHaveLength(64);
     expect(ed25519Verify(reg.signature, reg.message, reg.lookupPublicKey)).toBe(true);
-    const kp = Keypair.fromRawEd25519Seed(Buffer.from(lookupSeed));
-    expect(kp.verify(Buffer.from(reg.message), Buffer.from(reg.signature))).toBe(true);
+    const kp = Keypair.fromRawEd25519Seed(lookupSeed);
+    expect(kp.verify(reg.message, reg.signature)).toBe(true);
     // Bound to both addresses.
     expect(
       ed25519Verify(reg.signature, recoveryIndexMessage(indexContract, deployer), reg.lookupPublicKey),
@@ -78,20 +77,20 @@ describe('deployer', () => {
     deployer,
     ephemeralPublicKey: ephemeral.publicKey,
     wasmHash,
-    constructorArgs: args.map((a) => u8(a.toXDR())),
+    constructorArgs: args.map((a) => a.toXDR()),
   };
 
   it('hashes the constructor arguments as one ScVal vec', () => {
-    expect(constructorArgsHash(params.constructorArgs)).toEqual(sha256(u8(xdr.ScVal.scvVec(args).toXDR())));
+    expect(constructorArgsHash(params.constructorArgs)).toEqual(sha256(xdr.ScVal.scvVec(args).toXDR()));
   });
 
   it('builds the preimage and message', () => {
     const expected = new Uint8Array([
       ...ascii('manatee-wallet/deploy/v1'),
-      ...u8(Address.fromString(deployer).toScVal().toXDR()),
+      ...Address.fromString(deployer).toScVal().toXDR(),
       ...ephemeral.publicKey,
       ...wasmHash,
-      ...sha256(u8(xdr.ScVal.scvVec(args).toXDR())),
+      ...sha256(xdr.ScVal.scvVec(args).toXDR()),
     ]);
     expect(deployPreimage(params)).toEqual(expected);
     expect(deployMessage(params)).toEqual(sha256(expected));

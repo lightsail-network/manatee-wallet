@@ -1,10 +1,9 @@
 /** Deterministic random contract values and invocations for codec tests. */
 import type { AuthorizedInvocation, ContractExecutable, ScAddress, ScVal } from '../../src/index.ts';
 
-// A small deterministic PRNG so failures reproduce.
 /**
- * `current`: also produce the protocol 30 additions that stellar-base 15 cannot
- * read (muxed contract addresses, `SCV_EXECUTABLE_TAG`, external-ref executables).
+ * A deterministic PRNG so failures reproduce. Set `current` to include
+ * protocol 30 muxed contract addresses, executable tags and external references.
  */
 export function rng(seed: number, current = false) {
   let s = seed >>> 0;

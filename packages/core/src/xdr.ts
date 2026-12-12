@@ -1,6 +1,6 @@
 /**
  * The few Stellar XDR encodings the spec hashes. Written out by hand so that
- * the bytes are visible; the tests check them against `@stellar/stellar-base`.
+ * the bytes are visible. The tests check them against the Stellar SDK.
  *
  * XDR (RFC 4506): integers and union discriminants are 4-byte big-endian,
  * fixed-length opaques (Hash, uint256) are written as is, an optional

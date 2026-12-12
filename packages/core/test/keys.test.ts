@@ -2,7 +2,7 @@ import { createPrivateKey, createPublicKey, hkdfSync } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { sha256 } from '@noble/hashes/sha2.js';
-import { Keypair } from '@stellar/stellar-base';
+import { Keypair } from '@stellar/stellar-sdk/base';
 import {
   ManateeError,
   ML_DSA_SIZES,
@@ -117,7 +117,7 @@ describe('Ed25519', () => {
       deriveFeeKeyPair(prf, contractId),
     ]) {
       expect(pair.publicKey).toEqual(nodeEd25519PublicKey(pair.secretKey));
-      const kp = Keypair.fromRawEd25519Seed(Buffer.from(pair.secretKey));
+      const kp = Keypair.fromRawEd25519Seed(pair.secretKey);
       expect(ed25519PublicKeyToAddress(pair.publicKey)).toBe(kp.publicKey());
     }
   });
@@ -135,8 +135,8 @@ describe('Ed25519', () => {
     expect(ed25519Verify(sig, ascii('hellO'), publicKey)).toBe(false);
     expect(ed25519Verify(sig.subarray(1), ascii('hello'), publicKey)).toBe(false);
     expect(ed25519Verify(sig, ascii('hello'), publicKey.subarray(1))).toBe(false);
-    const kp = Keypair.fromRawEd25519Seed(Buffer.from(secretKey));
-    expect(kp.verify(Buffer.from('hello'), Buffer.from(sig))).toBe(true);
+    const kp = Keypair.fromRawEd25519Seed(secretKey);
+    expect(kp.verify(ascii('hello'), sig)).toBe(true);
   });
 
   it('copies the seed and rejects other lengths', () => {

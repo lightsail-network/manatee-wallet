@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Address, xdr } from '@stellar/stellar-base';
+import { Address, xdr } from '@stellar/stellar-sdk/base';
 import {
   type ContextRule,
   type Op,
@@ -40,7 +40,7 @@ import {
 
 const C = (b: number) => encodeContractAddress(new Uint8Array(32).fill(b));
 const G = (b: number) => encodeAccountAddress(new Uint8Array(32).fill(b));
-const sdk = (v: ScVal) => xdr.ScVal.fromXDR(Buffer.from(encodeScVal(v)));
+const sdk = (v: ScVal) => xdr.ScVal.fromXDR(encodeScVal(v));
 const hex = (v: ScVal) => bytesToHex(encodeScVal(v));
 
 const ext = (verifier: number, keyData: number[]): Signer => ({
@@ -92,8 +92,9 @@ describe('section 9 encodings', () => {
     expect(hex(contextRuleTypeToScVal({ type: 'Default' }))).toBe(hex(scvVec([scvSymbol('Default')])));
     // The SDK reads the same bytes back as the same shape.
     const parsed = sdk(signerToScVal(ext(0x44, [1, 2])));
-    expect(parsed.vec()!.map((x) => x.switch().name)).toEqual(['scvSymbol', 'scvAddress', 'scvBytes']);
-    expect(Address.fromScVal(parsed.vec()![1]!).toString()).toBe(C(0x44));
+    if (parsed.type !== 'scvVec' || !parsed.vec) throw new Error('Expected a signer vector');
+    expect(parsed.vec.map((x) => x.type)).toEqual(['scvSymbol', 'scvAddress', 'scvBytes']);
+    expect(Address.fromScVal(parsed.vec[1]!).toString()).toBe(C(0x44));
   });
 
   it('round-trip every operation', () => {
@@ -253,13 +254,13 @@ describe('strict decoders', () => {
           xdr.ScVal.scvVec([
             xdr.ScVal.scvSymbol('External'),
             Address.fromString(C(0x44)).toScVal(),
-            xdr.ScVal.scvBytes(Buffer.from([4])),
+            xdr.ScVal.scvBytes(Uint8Array.of(4)),
           ]),
         ]),
       ),
       field('valid_until', xdr.ScVal.scvU32(99)),
     ]);
-    expect(contextRuleFromScVal(decodeScVal(new Uint8Array(sdkRule.toXDR())))).toEqual(rule);
+    expect(contextRuleFromScVal(decodeScVal(sdkRule.toXDR()))).toEqual(rule);
     expect(hex(ruleScVal())).toBe(bytesToHex(sdkRule.toXDR()));
   });
 

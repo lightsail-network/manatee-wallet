@@ -3,12 +3,12 @@
  * write them) and by the tests (to check the committed files are current).
  *
  * Every fixed input is written out here. Constructor arguments are encoded
- * with @stellar/stellar-base so that the vectors do not depend on this
+ * with the Stellar SDK so that the vectors do not depend on this
  * package for anything but the spec's own formats.
  */
 import { sha256 } from '@noble/hashes/sha2.js';
 import { p256 } from '@noble/curves/nist.js';
-import { Address, xdr } from '@stellar/stellar-base';
+import { Address, xdr } from '@stellar/stellar-sdk/base';
 import {
   INFO,
   ML_DSA_CONTEXT,

@@ -265,7 +265,7 @@ describe('sending another asset to a G account', () => {
 });
 
 describe('ledger keys', () => {
-  it('derive contracts and trustline keys as @stellar/stellar-base does', () => {
+  it('derive contracts and trustline keys as the Stellar SDK does', () => {
     const issuer = Keypair.random().publicKey();
     const account = Keypair.random().publicKey();
     for (const code of ['USDC', 'USDGLO']) {

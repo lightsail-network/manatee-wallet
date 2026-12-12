@@ -1,10 +1,10 @@
 /**
- * The hand-written XDR codec against @stellar/stellar-base: random values
- * encoded by one are decoded and re-encoded by the other, byte for byte.
+ * Compare the hand-written XDR codec with the Stellar SDK. Each decodes and
+ * re-encodes the other's random values byte for byte.
  */
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { Address, StrKey, xdr } from '@stellar/stellar-base';
+import { Address, StrKey, xdr } from '@stellar/stellar-sdk/base';
 import {
   type AuthEntry,
   type AuthorizedInvocation,
@@ -33,14 +33,14 @@ import {
 import { randomAddress, randomInvocation, randomScVal, rng } from './support/random.ts';
 
 describe('SCVal codec', () => {
-  it('round-trips random values through @stellar/stellar-base', () => {
+  it('round-trips random values through the Stellar SDK', () => {
     const r = rng(1);
     for (let i = 0; i < 2000; i++) {
       const v = randomScVal(r);
       const bytes = encodeScVal(v);
-      const sdk = xdr.ScVal.fromXDR(Buffer.from(bytes));
-      expect(new Uint8Array(sdk.toXDR())).toEqual(bytes);
-      expect(encodeScVal(decodeScVal(new Uint8Array(sdk.toXDR())))).toEqual(bytes);
+      const back = xdr.ScVal.fromXDR(bytes).toXDR();
+      expect(back).toEqual(bytes);
+      expect(encodeScVal(decodeScVal(back))).toEqual(bytes);
     }
   });
 
@@ -66,18 +66,14 @@ describe('SCVal codec', () => {
 
   it('formats every address kind as its strkey', () => {
     const k = new Uint8Array(32).fill(7);
-    expect(scAddressToStrKey({ type: 'account', publicKey: k })).toBe(
-      StrKey.encodeEd25519PublicKey(Buffer.from(k)),
-    );
-    expect(scAddressToStrKey({ type: 'contract', contractId: k })).toBe(
-      StrKey.encodeContract(Buffer.from(k)),
-    );
+    expect(scAddressToStrKey({ type: 'account', publicKey: k })).toBe(StrKey.encodeEd25519PublicKey(k));
+    expect(scAddressToStrKey({ type: 'contract', contractId: k })).toBe(StrKey.encodeContract(k));
     for (const a of [
       { type: 'muxedAccount', id: 12345678901234n, publicKey: k },
       { type: 'claimableBalance', balanceId: k },
       { type: 'liquidityPool', poolId: k },
     ] as const) {
-      const sc = xdr.ScAddress.fromXDR(Buffer.from(encodeScVal({ type: 'address', value: a }).subarray(4)));
+      const sc = xdr.ScAddress.fromXDR(encodeScVal({ type: 'address', value: a }).subarray(4));
       expect(scAddressToStrKey(a)).toBe(Address.fromScAddress(sc).toString());
     }
   });
@@ -129,7 +125,7 @@ describe('SCVal order', () => {
 });
 
 describe('authorisation entries', () => {
-  it('round-trip random entries through @stellar/stellar-base', () => {
+  it('round-trip random entries through the Stellar SDK', () => {
     const r = rng(3);
     for (let i = 0; i < 300; i++) {
       const entry: AuthEntry = {
@@ -145,8 +141,8 @@ describe('authorisation entries', () => {
         rootInvocation: randomInvocation(r),
       };
       const bytes = encodeAuthEntry(entry);
-      const sdk = xdr.SorobanAuthorizationEntry.fromXDR(Buffer.from(bytes));
-      expect(new Uint8Array(sdk.toXDR())).toEqual(bytes);
+      const sdk = xdr.SorobanAuthorizationEntry.fromXDR(bytes);
+      expect(sdk.toXDR()).toEqual(bytes);
       expect(encodeAuthEntry(decodeAuthEntry(bytes))).toEqual(bytes);
     }
   });
@@ -158,14 +154,12 @@ describe('authorisation entries', () => {
       const nonce = r.big(64) - (1n << 63n);
       const exp = r.int(2 ** 32);
       const sdkInvocation = xdr.SorobanAuthorizedInvocation.fromXDR(
-        Buffer.from(
-          encodeAuthEntry({ credentials: { type: 'sourceAccount' }, rootInvocation: invocation }).subarray(4),
-        ),
+        encodeAuthEntry({ credentials: { type: 'sourceAccount' }, rootInvocation: invocation }).subarray(4),
       );
       const preimage = xdr.HashIdPreimage.envelopeTypeSorobanAuthorization(
         new xdr.HashIdPreimageSorobanAuthorization({
-          networkId: Buffer.from(networkId(NETWORK_PASSPHRASE.testnet)),
-          nonce: xdr.Int64.fromString(nonce.toString()),
+          networkId: networkId(NETWORK_PASSPHRASE.testnet),
+          nonce,
           signatureExpirationLedger: exp,
           invocation: sdkInvocation,
         }),

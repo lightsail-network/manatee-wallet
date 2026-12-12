@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { p256 } from '@noble/curves/nist.js';
-import { Address, Asset, Keypair, StrKey, hash, nativeToScVal, xdr } from '@stellar/stellar-base';
+import { Address, Asset, Keypair, StrKey, hash, nativeToScVal, xdr } from '@stellar/stellar-sdk/base';
 import {
   stellarAssetContractId,
   classicAssetXdr,
@@ -26,7 +26,6 @@ import {
 } from '../src/index.ts';
 
 const bytes = (n: number, start = 0) => Uint8Array.from({ length: n }, (_, i) => (start + i) & 0xff);
-const u8 = (b: Buffer | Uint8Array) => new Uint8Array(b);
 
 function expectCode(fn: () => unknown, code: ManateeError['code']) {
   try {
@@ -43,8 +42,8 @@ describe('strkey', () => {
   it('matches the Stellar SDK', () => {
     for (const seed of [0, 1, 0x80, 0xff]) {
       const key = bytes(32, seed);
-      expect(encodeAccountAddress(key)).toBe(StrKey.encodeEd25519PublicKey(Buffer.from(key)));
-      expect(encodeContractAddress(key)).toBe(StrKey.encodeContract(Buffer.from(key)));
+      expect(encodeAccountAddress(key)).toBe(StrKey.encodeEd25519PublicKey(key));
+      expect(encodeContractAddress(key)).toBe(StrKey.encodeContract(key));
       expect(decodeAccountAddress(encodeAccountAddress(key))).toEqual(key);
       expect(decodeContractAddress(encodeContractAddress(key))).toEqual(key);
     }
@@ -77,8 +76,8 @@ describe('xdr', () => {
   it('encodes addresses like the Stellar SDK', () => {
     for (const address of [encodeContractAddress(bytes(32, 3)), encodeAccountAddress(bytes(32, 9))]) {
       const sdk = Address.fromString(address);
-      expect(scAddressXdr(address)).toEqual(u8(sdk.toScAddress().toXDR()));
-      expect(scValAddressXdr(address)).toEqual(u8(sdk.toScVal().toXDR()));
+      expect(scAddressXdr(address)).toEqual(sdk.toScAddress().toXDR());
+      expect(scValAddressXdr(address)).toEqual(sdk.toScVal().toXDR());
     }
     expect(scValAddressXdr(encodeContractAddress(bytes(32)))).toHaveLength(40);
     expect(scValAddressXdr(encodeAccountAddress(bytes(32)))).toHaveLength(44);
@@ -90,8 +89,8 @@ describe('xdr', () => {
       nativeToScVal('hi', { type: 'string' }),
       xdr.ScVal.scvVoid(),
     ];
-    expect(scValVecXdr(items.map((v) => u8(v.toXDR())))).toEqual(u8(xdr.ScVal.scvVec(items).toXDR()));
-    expect(scValVecXdr([])).toEqual(u8(xdr.ScVal.scvVec([]).toXDR()));
+    expect(scValVecXdr(items.map((v) => v.toXDR()))).toEqual(xdr.ScVal.scvVec(items).toXDR());
+    expect(scValVecXdr([])).toEqual(xdr.ScVal.scvVec([]).toXDR());
     expectCode(() => scValVecXdr([new Uint8Array(3)]), 'invalid-length');
     expectCode(() => scValVecXdr([new Uint8Array(0)]), 'invalid-length');
   });
@@ -100,19 +99,19 @@ describe('xdr', () => {
     const deployer = encodeContractAddress(bytes(32, 0x40));
     const salt = bytes(32, 0x99);
     for (const passphrase of Object.values(NETWORK_PASSPHRASE)) {
-      expect(networkId(passphrase)).toEqual(u8(hash(Buffer.from(passphrase))));
+      expect(networkId(passphrase)).toEqual(hash(passphrase));
       const preimage = xdr.HashIdPreimage.envelopeTypeContractId(
         new xdr.HashIdPreimageContractId({
-          networkId: hash(Buffer.from(passphrase)),
+          networkId: hash(passphrase),
           contractIdPreimage: xdr.ContractIdPreimage.contractIdPreimageFromAddress(
             new xdr.ContractIdPreimageFromAddress({
               address: Address.fromString(deployer).toScAddress(),
-              salt: Buffer.from(salt),
+              salt,
             }),
           ),
         }),
       );
-      expect(contractIdFromDeployer(passphrase, deployer, salt)).toEqual(u8(hash(preimage.toXDR())));
+      expect(contractIdFromDeployer(passphrase, deployer, salt)).toEqual(hash(preimage.toXDR()));
     }
     expectCode(
       () => contractIdFromDeployer(NETWORK_PASSPHRASE.testnet, encodeAccountAddress(bytes(32)), salt),
@@ -347,7 +346,7 @@ describe('muxed addresses', () => {
       g.slice(0, 55),
       m.slice(0, 56),
       'S' + g.slice(1),
-      StrKey.encodeEd25519SecretSeed(Buffer.from(key)),
+      StrKey.encodeEd25519SecretSeed(key),
       StrKey.encodeMed25519PublicKey(Buffer.alloc(40)).replace(/^M/, 'W'),
       'X'.repeat(56),
     ]) {
@@ -368,12 +367,12 @@ describe('muxed addresses', () => {
 });
 
 describe('Stellar Asset Contract ids', () => {
-  it('match @stellar/stellar-base for 4- and 12-character codes on every network', () => {
+  it('match the Stellar SDK for 4- and 12-character codes on every network', () => {
     const issuer = Keypair.random().publicKey();
     for (const passphrase of Object.values(NETWORK_PASSPHRASE)) {
       for (const code of ['X', 'USDC', 'yUSDC', 'ABCDEFGHIJKL']) {
         const asset = new Asset(code, issuer);
-        expect(classicAssetXdr(code, issuer)).toEqual(u8(asset.toXDRObject().toXDR()));
+        expect(classicAssetXdr(code, issuer)).toEqual(asset.toXDRObject().toXDR());
         expect(encodeContractAddress(stellarAssetContractId(passphrase, code, issuer))).toBe(asset.contractId(passphrase));
       }
     }
