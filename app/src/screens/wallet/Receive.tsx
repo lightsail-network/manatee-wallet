@@ -1,18 +1,24 @@
 import { useState } from 'react';
-import { Address, AssetName, BackLink, Coin, CopyButton, QrCode, Screen, Sea, Sheet, Shore, Title } from '../../design/components';
-import { useMessages } from '../../i18n';
+import { Address, AssetName, BackLink, Bubbles, Coin, CopyButton, QrCode, Screen, Sea, Sheet, Shore, Title } from '../../design/components';
+import { RelaySwitch } from './RelaySwitch';
+import { useBalances } from './useBalances';
+import { XLM_ASSET } from '../../lib/assets';
+import { useFormatXlm, useMessages } from '../../i18n';
 import { useSession, useWalletService } from '../../wallet/context';
 import { PATHS } from '../../app/paths';
 import { usePage } from '../../app/usePage';
 import { useDevState } from '../../app/devState';
 
-/** Only the wallet address (C…). The fee account is not a deposit address. */
+/** Both addresses come from the session and are available even if a balance read fails. */
 export function Receive() {
   const m = useMessages();
   const session = useSession();
   const service = useWalletService();
   // Development: ?state=list opens the supported list.
-  const [listOpen, setListOpen] = useState(useDevState() === 'list');
+  const dev = useDevState();
+  const [listOpen, setListOpen] = useState(dev === 'list');
+  const [relay, setRelay] = useState(dev === 'relay');
+  const address = relay ? session.feeAccount : session.address;
   usePage(m.receive.title);
   return (
     <Screen group="wallet" wide>
@@ -21,24 +27,27 @@ export function Receive() {
       </Shore>
       <Sea>
         <Title>{m.receive.title}</Title>
-        <p className="lead">{m.receive.lead}</p>
+        <RelaySwitch label={m.receive.relay} details={m.receive.relayInfo} about={m.receive.aboutSwitch}
+          checked={relay} onPress={() => setRelay(!relay)} />
 
         <section className="wallet-card" aria-labelledby="wallet-h">
-          <h2 id="wallet-h">{m.receive.walletAddress}</h2>
-          <QrCode value={session.address} />
-          <Address value={session.address} />
-          <CopyButton className="btn" text={session.address} label={m.common.copyWalletAddress} />
+          <h2 id="wallet-h">{relay ? m.activate.feeAddressLabel : m.receive.walletAddress}</h2>
+          <QrCode value={address} />
+          <Address value={address} ends />
+          <CopyButton key={address} className="btn" text={address} label={relay ? m.common.copyAddress : m.common.copyWalletAddress} />
         </section>
 
-        <div className="foot">
-          <p>
-            {m.receive.receives((label) => (
-              <button className="link" type="button" onClick={() => setListOpen(true)}>
-                {label}
-              </button>
-            ))}
-          </p>
-        </div>
+        {relay ? <RelayReceipts /> : (
+          <div className="foot">
+            <p>
+              {m.receive.receives((label) => (
+                <button className="link" type="button" onClick={() => setListOpen(true)}>
+                  {label}
+                </button>
+              ))}
+            </p>
+          </div>
+        )}
       </Sea>
 
       <Sheet open={listOpen} onClose={() => setListOpen(false)} labelledBy="supported-h" className="tall">
@@ -57,5 +66,24 @@ export function Receive() {
         </button>
       </Sheet>
     </Screen>
+  );
+}
+
+function RelayReceipts() {
+  const m = useMessages();
+  const fmt = useFormatXlm();
+  const { value: balances } = useBalances({ live: true });
+  return (
+    <>
+      {balances?.incoming != null && (
+        <p className="incoming" role="status">
+          <Bubbles /><span>{m.receive.arrived(fmt(balances.incoming), m.common.xlm)}</span>
+        </p>
+      )}
+      <section className="notice takes" aria-labelledby="takes-h">
+        <div className="takes-head"><b id="takes-h">{m.receive.takes}</b></div>
+        <ul><li><Coin asset={XLM_ASSET} size="small" />{m.common.xlm}</li></ul>
+      </section>
+    </>
   );
 }

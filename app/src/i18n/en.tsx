@@ -340,7 +340,11 @@ export const en = {
 
   receive: {
     title: 'Receive',
-    lead: 'The sender must be able to send to addresses starting with C.',
+    relay: 'Sender needs a G address',
+    aboutSwitch: 'About this switch',
+    relayInfo: 'Some exchanges and wallets can’t send to your wallet address. Turn this on for an address that works for them. The money still ends up in your wallet.',
+    takes: 'This address takes only',
+    arrived: (amount: string, code: string) => `${amount} ${code} arrived. Moving into your wallet in about 2 minutes.`,
     walletAddress: 'Wallet address',
     receives: (link: Link) => <>Receives XLM and the {link('supported assets')}.</>,
     supported: 'Supported assets',

@@ -13,3 +13,14 @@
 :where(.ui-wallet) .checklist li.failed::before { box-shadow: inset 0 0 0 2px currentColor; background: linear-gradient(currentColor, currentColor) center / 10px 2px no-repeat; }
 :where(.ui-wallet) .result .checklist + .lead { margin-top: 16px; }
 :where(.ui-wallet) .kv .memo { white-space: pre-wrap; }
+
+/* What the Relay account's address takes: the app's notice, with the assets
+   named as Send review names one (a small mark and the code) and a chip to add another. */
+:where(.ui-wallet) .takes-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+:where(.ui-wallet) .takes .chip { flex: none; background: var(--foam); }
+:where(.ui-wallet) .takes ul { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 10px; padding: 0; list-style: none; }
+:where(.ui-wallet) .takes li { display: flex; align-items: center; gap: 8px; font-weight: 700; }
+/* A payment that has arrived, under the card: Home's line. */
+:where(.ui-wallet) .wallet-card + .incoming { margin-top: 18px; padding: 0 4px; align-items: flex-start; }
+:where(.ui-wallet) .wallet-card + .incoming .bubbles { margin-top: 7px; }
+:where(.ui-wallet) .foot .link { font-weight: 500; }

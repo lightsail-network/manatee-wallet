@@ -2,8 +2,9 @@ import { useId, useState } from 'react';
 import { InfoButton, Switch } from '../../design/components';
 import { useMessages } from '../../i18n';
 
-export function RelaySwitch({ label, details, checked, onPress }: {
+export function RelaySwitch({ label, details, checked, onPress, about }: {
   label: string;
+  about?: string;
   details: string;
   checked: boolean;
   onPress: () => void;
@@ -15,7 +16,7 @@ export function RelaySwitch({ label, details, checked, onPress }: {
     <div className="field ask">
       <div className="askrow">
         <span className="q">
-          {label} <InfoButton label={m.common.aboutSwitch} controls={id} open={open} onToggle={() => setOpen(!open)} />
+          {label} <InfoButton label={about ?? m.common.aboutSwitch} controls={id} open={open} onToggle={() => setOpen(!open)} />
         </span>
         <Switch label={label} checked={checked} onPress={onPress} />
       </div>

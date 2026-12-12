@@ -221,6 +221,8 @@ export const DEV_GROUPS: { title: string; screens: DevScreen[] }[] = [
         states: [
           { label: 'Receive', setup: SIGNED_IN, path: PATHS.receive },
           { label: 'Supported assets', setup: SIGNED_IN, path: at(PATHS.receive, 'list') },
+          { label: 'Relay address', setup: SIGNED_IN, path: at(PATHS.receive, 'relay') },
+          { label: 'XLM arrived', setup: { ...SIGNED_IN, incoming: true }, path: at(PATHS.receive, 'relay') },
         ],
       },
       {

@@ -183,6 +183,9 @@ test('create, activate, send, reload and sign in again', async ({ page }) => {
     await page.getByRole('link', { name: 'Receive' }).click();
     const wallet = ((await page.locator('.wallet-card .addr-text').textContent()) ?? '').replace(/\s+/g, '');
     expect(wallet).toMatch(/^C[A-Z2-7]{55}$/);
+    await page.getByRole('switch', { name: 'Sender needs a G address' }).click();
+    await expect(page.locator('.wallet-card .addr-text')).toHaveText(feeAccount);
+    await expect(page.locator('.takes li').first()).toHaveText('XLM');
     await mintTestAsset(local, wallet, 400_000_000n);
     await page.getByRole('link', { name: 'Home' }).click();
     const row = page.getByRole('link', { name: /^TEST/ });

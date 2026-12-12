@@ -334,7 +334,11 @@ export const zh: Messages = {
 
   receive: {
     title: '收款',
-    lead: '付款方需要支持向 C 开头的地址转账。',
+    relay: '付款方需要 G 地址',
+    aboutSwitch: '关于这个开关',
+    relayInfo: '有些交易所和钱包不能直接转到你的钱包地址。打开后会显示它们能用的地址，钱最后还是会进你的钱包。',
+    takes: '这个地址只能接收',
+    arrived: (amount: string, code: string) => `${amount} ${code} 已到账，约 2 分钟后自动转入钱包。`,
     walletAddress: '钱包地址',
     receives: (link: Link) => <>可接收 XLM 和{link('支持的资产')}。</>,
     supported: '支持的资产',

@@ -9,6 +9,10 @@ A passkey-only smart-account wallet for the Stellar network.
 - Sites ask it for an address or a signature through a small SDK with the SEP-43 methods. Each request opens the wallet's own window, where it is shown and confirmed with a passkey.
 - Static front end, no backend.
 
+## Receiving XLM
+
+Receive shows the smart account by default. Turn on **Sender needs a G address** for the Relay account’s address, QR code and copy button. XLM above the fee balance moves to the wallet automatically.
+
 ## Sending from the Relay account
 
 For an XLM payment to a G address, the wallet checks the recipient’s [SEP-29 declaration](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0029.md) through the selected Stellar RPC. If `config.memo_required` is set to `1`, **To an exchange, or with a memo** starts on. Otherwise it starts off, including for M addresses and when the lookup fails. You can always change the switch. The wallet lets you leave the memo blank even if the recipient requires one.

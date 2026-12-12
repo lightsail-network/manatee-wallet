@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 import jsQR from 'jsqr';
-import { FEE_ACCOUNT } from '../../src/wallet/mock/fixtures';
-import { heading, renderApp } from '../renderApp';
+import { FEE_ACCOUNT, WALLET_ADDRESS } from '../../src/wallet/mock/fixtures';
+import { click, heading, renderApp } from '../renderApp';
 
 /** Reads the QrCode SVG (one path of 1x1 modules) back with jsQR. */
 function decodeQr(svg: Element): string | undefined {
@@ -31,4 +31,26 @@ describe('the fee account screen', () => {
     expect(decodeQr(qr)).toBe(FEE_ACCOUNT);
     expect(screen.getByText(FEE_ACCOUNT)).toBeTruthy();
   });
+});
+
+it('switches the receive address, QR code and copy action together, including offline', async () => {
+  const copied: string[] = [];
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (value: string) => { copied.push(value); } } });
+  renderApp('/receive', { signedIn: true, flags: { networkDown: true } });
+  const toggle = await screen.findByRole('switch', { name: 'Sender needs a G address' });
+  expect(toggle.getAttribute('aria-checked')).toBe('false');
+  const qr = () => decodeQr(screen.getByRole('img', { name: 'QR code' }));
+  expect(qr()).toBe(WALLET_ADDRESS);
+  await click('Copy wallet address');
+  await click('About this switch');
+  expect(screen.getByText(/Some exchanges and wallets/).hidden).toBe(false);
+  fireEvent.click(toggle);
+  await heading('Relay account address');
+  expect(qr()).toBe(FEE_ACCOUNT);
+  expect(screen.getByText(FEE_ACCOUNT)).toBeTruthy();
+  await click('Copy address');
+  expect(copied).toEqual([WALLET_ADDRESS, FEE_ACCOUNT]);
+  fireEvent.click(toggle);
+  expect(qr()).toBe(WALLET_ADDRESS);
+  expect(screen.queryByText(FEE_ACCOUNT)).toBeNull();
 });
