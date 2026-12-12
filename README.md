@@ -88,6 +88,8 @@ The developers page talks to the testnet wallet. To try it against a wallet on t
 
 Each project's [`min-release-age=7`](https://docs.npmjs.com/cli/v11/using-npm/config/#min-release-age) setting tells npm to skip versions released in the last seven days when adding or updating dependencies. The root `.npmrc` covers commands run from there, such as `npx wrangler`. `npm ci` uses the versions already in the lockfile and can skip the age check.
 
+[Dependabot](.github/dependabot.yml) checks all six npm projects every Tuesday at 09:00 Taipei time. It groups routine version updates into one pull request after the same seven-day wait.
+
 [GitHub Actions](.github/workflows/ci.yml) verifies [npm registry signatures](https://docs.npmjs.com/verifying-registry-signatures/), runs unit tests, builds the SDK, recovery tool, site and both wallets, and tests the mock wallet in Chrome. It also builds the contracts to Wasm and runs their integration tests in an in-memory ledger. Tests that need a running Stellar network stay separate.
 
 ## Deploy the contracts
