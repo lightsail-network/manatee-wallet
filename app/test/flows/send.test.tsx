@@ -27,6 +27,7 @@ describe('sending XLM', () => {
     await tapPasskey();
     await heading('Sent');
     expect(screen.getByText('40.00 XLM to GDXK…T2LM')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'View on StellarExpert' }).getAttribute('href')).toMatch(/^https:\/\/stellar\.expert\/explorer\/public\/tx\//);
     expect(screen.getByText('1,244.50 XLM')).toBeTruthy();
     await click('Back to home', 'link');
     await heading('Balance');
@@ -179,8 +180,8 @@ describe('topping up the fee balance', () => {
   it('points to the fee account when the fee balance is empty', async () => {
     renderApp('/home', { ...SIGNED_IN, fee: 'empty' });
     expect(await screen.findByText('Fee balance is empty')).toBeTruthy();
-    await click('Show fee account', 'link');
-    await heading('Fee account');
+    await click('Show Relay account', 'link');
+    await heading('Relay account');
   });
 });
 

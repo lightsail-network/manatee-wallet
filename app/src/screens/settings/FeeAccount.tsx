@@ -6,7 +6,7 @@ import { PATHS } from '../../app/paths';
 import { usePage } from '../../app/usePage';
 import { useBalances } from '../wallet/useBalances';
 
-/** The G account that pays network fees. Not a place to keep money. */
+/** The G account shared by the wallet’s devices. */
 export function FeeAccount() {
   const m = useMessages();
   const fmt = useFormatXlm();
@@ -26,7 +26,6 @@ export function FeeAccount() {
             <NetworkProblem onRetry={retry} />
           ) : (
             <>
-          <p className="notice">{m.feeAccount.notice}</p>
 
           <div className="section">
             <h2>{m.feeAccount.balance}</h2>

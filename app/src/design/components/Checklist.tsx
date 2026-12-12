@@ -6,7 +6,7 @@ export type StepState = 'done' | 'now' | 'todo';
  * A progress checklist. The running step shows bubbles; a step that stopped
  * is "now" without them.
  */
-export function Checklist({ items, running = true, className }: { items: { key: string; label: string; state: StepState }[]; running?: boolean; className?: string }) {
+export function Checklist({ items, running = true, className }: { items: { key: string; label: string; state: StepState | 'failed' }[]; running?: boolean; className?: string }) {
   return (
     <ul className={className ? `checklist ${className}` : 'checklist'} aria-live="polite">
       {items.map((item) => (

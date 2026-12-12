@@ -60,7 +60,7 @@ test('recovers a testnet wallet with the built-in Testnet entry', async ({ page 
   console.log(`testnet timings: found ${(found - started) / 1000}s, to review ${(confirmAt - found) / 1000}s (includes typing), confirm to confirmed ${(moved - confirmAt) / 1000}s, total ${(moved - started) / 1000}s`);
   await page.getByRole('button', { name: 'Back to the wallet' }).click();
 
-  await page.getByRole('button', { name: 'Take back the fee account' }).click();
+  await page.getByRole('button', { name: 'Take back the Relay account' }).click();
   await page.getByLabel('To').fill(ex.keypair.publicKey());
   await page.getByRole('button', { name: 'Continue' }).click();
   await expect(page.getByRole('heading', { name: 'Check and confirm' })).toBeVisible({ timeout: 120_000 });

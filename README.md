@@ -4,10 +4,18 @@ A passkey-only smart-account wallet for the Stellar network.
 
 - Your XLM and the wallet's listed assets live in a Soroban smart account (a `C...` address). Every payment is confirmed with a passkey.
 - Post-quantum by default: native ML-DSA passkeys where the password manager supports them (1Password today), otherwise P-256 passkeys with ML-DSA-87 post-quantum protection added. The recovery code is ML-DSA-87.
-- No second wallet to connect. A small built-in fee account pays the network fees.
+- No second wallet to connect. The built-in Relay account pays network fees. On Send, choose **To an exchange, or with a memo** to send XLM to a G or M address as a classic payment.
 - A 24-word recovery code that works without the website, through an open-source recovery tool.
 - Sites ask it for an address or a signature through a small SDK with the SEP-43 methods. Each request opens the wallet's own window, where it is shown and confirmed with a passkey.
 - Static front end, no backend.
+
+## Sending from the Relay account
+
+For an XLM payment to a G address, the wallet checks the recipient’s [SEP-29 declaration](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0029.md) through the selected Stellar RPC. If `config.memo_required` is set to `1`, **To an exchange, or with a memo** starts on. Otherwise it starts off, including for M addresses and when the lookup fails. You can always change the switch. The wallet lets you leave the memo blank even if the recipient requires one.
+
+With the switch off, a send goes directly from the smart account. With it on, one passkey confirmation authorizes the transfer into the Relay account. After it lands, the wallet reads the next sequence number and signs a classic payment with the session’s fee key. XLM going to a new account creates it. The optional memo is on this second transaction. A decimal integer is a memo ID. Text and references with leading zeroes are preserved as entered.
+
+The wallet saves the signed payment before submitting it. If the network does not answer, it checks the same payment again. If the first transfer lands but the second cannot go through, the wallet moves the excess back automatically after 24 quiet ledgers (about two minutes) while the wallet is open.
 
 ## Status
 
@@ -20,7 +28,7 @@ Everything below runs today on a local network and on testnet: creating a wallet
 | [spec](spec) | Data formats, key derivation and test vectors, for anyone who wants to implement recovery independently |
 | [contracts](contracts) | The smart account and the five small contracts around it, with scripts to deploy them, keep them alive and run a local network |
 | [packages/core](packages/core) | What the wallet and the recovery tool share and that needs no network: derivation, encodings, signing |
-| [packages/chain](packages/chain) | What they share that talks to the network: RPC, transactions, the fee account |
+| [packages/chain](packages/chain) | What they share that talks to the network: RPC, transactions, the Relay account |
 | [packages/sdk](packages/sdk) | What a site uses to ask the wallet for an address or a signature: the SEP-43 methods over a popup window, published as `@lightsail-network/manatee-wallet-sdk` |
 | [app](app) | The wallet's web app, in English and Chinese, and the page a site's request opens (`/connect`) |
 | [recovery](recovery) | The recovery tool: one HTML file that works from disk |
@@ -48,13 +56,13 @@ cd app && npm install && npm run dev
 VITE_WALLET=real VITE_NETWORK=local npm run dev
 ```
 
-With the real wallet, open `http://localhost:5173` in a browser whose password manager supports the WebAuthn PRF extension (iCloud Keychain or 1Password), create a wallet, and when it shows its fee account address send it XLM from the local faucet:
+With the real wallet, open `http://localhost:5173` in a browser whose password manager supports the WebAuthn PRF extension (iCloud Keychain or 1Password), create a wallet, and when it shows its Relay account address send it XLM from the local faucet:
 
 ```
 contracts/scripts/local-network.sh fund G...
 ```
 
-To use testnet instead of the local network, run `VITE_WALLET=real VITE_NETWORK=testnet npm run dev` and fund the fee account from `https://friendbot.stellar.org?addr=G...`. A wallet made this way keeps its passkey under `localhost` and opens only on that machine.
+To use testnet instead of the local network, run `VITE_WALLET=real VITE_NETWORK=testnet npm run dev` and fund the Relay account from `https://friendbot.stellar.org?addr=G...`. A wallet made this way keeps its passkey under `localhost` and opens only on that machine.
 
 The recovery tool is built with `npm run build` in `recovery/`, which writes `dist/manatee-recovery.html` and its SHA-256.
 

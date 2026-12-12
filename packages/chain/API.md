@@ -18,7 +18,7 @@ Every export of `src/index.ts`, grouped by task. `test/unit/api.test.ts` fails i
 ## What transactions may cost
 
 - `FeeLimits` — `{ call; creation; inclusion }`, stroops: the most a transaction's total fee, the creation's, and the inclusion part may be.
-- `DEFAULT_FEE_LIMITS` — 1 XLM, 2 XLM (the 5 XLM activation less what the fee account keeps), 0.1 XLM.
+- `DEFAULT_FEE_LIMITS` — 1 XLM, 2 XLM (the 5 XLM activation less what the Relay account keeps), 0.1 XLM.
 - `feeLimits(cfg): FeeLimits` — the defaults with `cfg.feeLimits` over them.
 - `FeeTooHighError` — a transaction would cost more than its limit: `fee`, `limit` (stroops). Nothing was signed by the fee payer. Show the amount; only an explicit yes passes it back as `maxFee`.
 - `inclusionFee(cfg, { soroban; operations }): Promise<bigint>` — the 90th percentile of recent inclusion fees, between `minimumInclusionFee` and `maximumInclusionFee`; the minimum when the RPC cannot say.
@@ -32,6 +32,7 @@ Every export of `src/index.ts`, grouped by task. `test/unit/api.test.ts` fails i
 - `readRules(cfg, account): Promise<ContextRule[]>` — `get_context_rules`, page by page: 32 rules a page, halved down to 1 when a page goes over a network limit (many large custom rules).
 - `readTokenBalance(cfg, token, holder): Promise<bigint>` — any token contract; XLM is `cfg.nativeToken`.
 - `readClassicAccount(cfg, address): Promise<EntryState<ClassicAccount>>` — balance, sequence, signers, thresholds, locked, spendable, `sponsoring?`, `sponsored?`. The entry must be this account's; a negative balance or liability is refused, and the reserves counted are never below zero.
+- `readMemoRequired(cfg, address): Promise<boolean>` — true for a G address with the [SEP-29](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0029.md) entry `config.memo_required` set to the single ASCII character `1`. Other address types skip the lookup.
 - `signsAlone(account, publicKey): boolean` — the key (or the master key) has weight for every threshold of the account, the high one included.
 - `lookupRecoveryIndex(cfg, lookupPublicKey): Promise<string | null>` — the account for a lookup key.
 - `readRegisteredKey(cfg, hash): Promise<EntryState<Uint8Array>>` — an ML-DSA passkey's key from the key registry by its SHA-256, with `getLedgerEntries` (archived entries come back as `archived`); the bytes must be an ML-DSA key hashing to `hash`, else `RegistryKeyMismatchError`. `missing` when not registered or without a registry.
@@ -80,7 +81,7 @@ The script scripts/refresh-assets.ts (run by hand: npm run refresh-assets) refre
 
 ## Fee payers and records
 
-- `softwareFeePayer(address, secretKey): FeePayer` — a fee key or the backup signer signs for the fee account. Uses the key where it is (no copy): wiping it ends the payer.
+- `softwareFeePayer(address, secretKey): FeePayer` — a fee key or the backup signer signs for the Relay account. Uses the key where it is (no copy): wiping it ends the payer.
 - `externalFeePayer(address): FeePayer` — leaves the envelope unsigned, for export.
 - `buildSignedRecord(cfg, params: BuildParams, payer): Promise<TxRecord>` — any transaction; throws `FeeTooHighError` over `params.maxFee` (default `feeLimits(cfg).call`). Records now carry `firstLedger`, `maxFee` and, after a fee raise, `supersedes` (all optional, so stored records still load).
 - `rebuildRecord(cfg, record, sequence, payer, options?: { inclusionFee? }): Promise<TxRecord>` — same operations and authorisation, new sequence number or inclusion fee, same fee limit. Every earlier hash stays in `supersedes` (changed: also across sequence numbers).
@@ -89,12 +90,14 @@ The script scripts/refresh-assets.ts (run by hand: npm run refresh-assets) refre
 - `submitRecord(cfg, record, options?: SubmitOptions): Promise<{ outcome: Outcome; record }>` — idempotent. With a fee payer that signs: a taken sequence number (`txBadSeq`) rebuilds only a call carrying the account's signed authorisation (its nonce), and only while that nonce is unused on the ledger (a used one means an envelope of this record was applied: it waits for it); anything else is watched, never resent, and answers `no-answer` (error `txBadSeq…`) so the caller checks again later and prepares anew once it is `expired`. A fee too low (`txInsufficientFee`) is raised with the same sequence number, within the limits. Network trouble while waiting is retried until the deadline.
 - `checkRecord(cfg, record): Promise<Outcome | { status: 'pending' }>` — after a reload. Looks up every hash (the envelope and `supersedes`): a confirmed one wins; a failed one stays `pending`, within the bounds, while an earlier envelope of an authorised call is not seen, and once they are past it is `no-answer` unless the RPC still keeps every ledger that envelope could be in; the bounds use the most cautious of the answers. `expired` only once the ledger bounds exclude every next ledger and the RPC still keeps the ledgers it could have been in; otherwise `no-answer`.
 - `sendRecord(cfg, record, { feePayer; onRecord?; pollIntervalMs?; maxWaitMs? }): Promise<SendOutcome>` — for a record built a moment ago and never sent: returns as soon as the network takes it (`accepted`), without waiting for a ledger; `refused` with the result codes; `no-answer` when unclear, and for any refusal after a send without a clear answer (that send may have been applied). A taken sequence number or a fee too low is rebuilt (`onRecord` first) only while no earlier envelope can have been taken.
-- `FeeAccountMissingError` — the fee account does not exist yet.
+- `FeeAccountMissingError` — the Relay account does not exist yet.
 - `FeePayer`, `TxRecord`, `BuildParams`, `SubmitOptions`, `Outcome`, `SendOutcome` — types; an outcome is confirmed, failed, expired or no-answer. `BuildParams` and `TxRecord` take optional `timeBounds` and `minLedger` (a site's, kept through a rebuild).
 
-## Classic operations on the fee account
+## Classic operations on the Relay account
 
-- `prepareClassic(cfg, { feePayer; operations; label; validForLedgers?; maxFee? }): Promise<TxRecord>` — a fee account transaction.
+- `validPaymentMemo(memo)` — accepts a decimal uint64 ID or up to 28 UTF-8 bytes. Leading zeroes are preserved as text.
+- `paymentMemoError(memo)` — returns `null` for a valid memo. An oversized ID gives `id-too-large`. For `too-long` text, `end` is the JavaScript string index after the last code point that fits.
+- `prepareClassic(cfg, { feePayer; operations; label; memo?; validForLedgers?; maxLedger?; maxFee? }): Promise<TxRecord>` — a Relay account transaction.
 - `signerChangeOps(change: SignerChange, account?): xdr.Operation[]` — removals first, then additions, then the master weight. Given the account, its own key goes by the master weight (the network refuses it as a signer).
 - `MAX_ACCOUNT_SIGNERS` — 20.
 - `paymentOp(destination, stroops)`, `createAccountOp(destination, stroops)`, `mergeOp(destination)` — operations.
@@ -121,7 +124,7 @@ The script scripts/refresh-assets.ts (run by hand: npm run refresh-assets) refre
 - `SignedAuthorization` — type.
 - `AuthorizationMismatchError` — an entry is not for the call asked for: `reason` is `root`, `sub-invocations` or `count`. Thrown by `prepareContractCall`, `recordContractCall` and the recovery tasks before any signer is asked; treat it like a network that cannot be trusted (offer another RPC).
 - `AuthorizationExpiredError` — the authorisation (or the envelope) is past its last ledger: `ledger`. Record and sign again.
-- `recordOpenCall(cfg, { source; call; account; maxFee? }): Promise<OpenCall>` — a call a site asked for: the account's one entry with whatever sub-invocations the call makes, a nonce of the wallet's own, or none (the fee account only pays). Source-account credentials and entries for any other address are `ForeignAuthorizationError`; two entries for the account, or one for another call, `AuthorizationMismatchError`; the fee limit and shared code as for `recordContractCall`.
+- `recordOpenCall(cfg, { source; call; account; maxFee? }): Promise<OpenCall>` — a call a site asked for: the account's one entry with whatever sub-invocations the call makes, a nonce of the wallet's own, or none (the Relay account only pays). Source-account credentials and entries for any other address are `ForeignAuthorizationError`; two entries for the account, or one for another call, `AuthorizationMismatchError`; the fee limit and shared code as for `recordContractCall`.
 - `openCallToSign(cfg, open, ruleId, expiresAt): UnsignedCall` — local: the entry prepared for a rule and an expiry, for `completeContractCall`. Again with another rule or expiry, same nonce.
 - `completeFeeOnlyCall(cfg, open, { feePayer; label; validForLedgers?; timeBounds?; ledgerBounds? }): Promise<PreparedCall>` — an open call without the account's entry: simulated again (enforced), assembled, signed by the fee payer; 60 ledgers by default.
 - `ContractCall`, `AuthorizationRequest`, `AccountSigner`, `AccountAuthorization`, `PreparedCall`, `RestoreInfo`, `PrepareCallOptions`, `UnsignedCall`, `ExpectedAuthorization`, `OpenCall` — types. `PrepareCallOptions` and `completeContractCall` take `timeBounds?` and `ledgerBounds?`: a site's, kept on the envelope, whose last ledger is then no later than the site's. `PrepareCallOptions` and `recordContractCall` take `expectedSubInvocations?` (default none); pre-signed entries are checked too, and without `validForLedgers` the envelope lasts as long as they do.
@@ -130,13 +133,13 @@ The script scripts/refresh-assets.ts (run by hand: npm run refresh-assets) refre
 
 What the wallet's authorisation page takes from a site, and checks, before anything is shown.
 
-- `readSiteTransaction(envelope, feeAccount): SiteTransaction` — a transaction with the fee account as source, bare or fully prepared: one `InvokeHostFunction` calling a contract, unsigned, no memo, no operation source, only time and ledger bounds; entries already signed by anyone are refused. Keeps the call, the host function's bytes and the bounds; ignores sequence number, fee, resources and unsigned entries.
+- `readSiteTransaction(envelope, feeAccount): SiteTransaction` — a transaction with the Relay account as source, bare or fully prepared: one `InvokeHostFunction` calling a contract, unsigned, no memo, no operation source, only time and ledger bounds; entries already signed by anyone are refused. Keeps the call, the host function's bytes and the bounds; ignores sequence number, fee, resources and unsigned entries.
 - `checkSiteBounds(tx, now: { seconds; ledger }, margin?)` — `expired` when the bounds passed or nearly; `invalid-transaction` when they open later, close before they open, or lie beyond `SITE_TIME_LIMIT`.
 - `readSitePreimage(text, { networkPassphrase; account; latestLedger; marginLedgers? }): SitePreimage` — SEP-43's `signAuthEntry` input: a `HashIdPreimage` of a Soroban authorisation (with or without the address). Anything else, a whole entry included, is `invalid-xdr`; another network `network-mismatch`; another address in it `address-mismatch`; the site's expiry past or nearly `expired`, beyond `SITE_ENTRY_MAX_LEDGERS` `expiry-too-long`. `signaturePayload` is SHA-256 of the bytes, what `__check_auth` receives.
 - `forbiddenContracts(cfg, account, view): Set<string>` — the account, its rules' verifiers and policies, the wallet's public contracts.
 - `checkInvocations(call, roots, forbidden)` — every node a contract function on a contract not forbidden, the call too: else `forbidden-invocation`.
 - `innerInvocations(root): AuthorizedInvocation[]` — the tree after its root, in order.
-- `checkSignedSiteTransaction(record, sent, feeAccount, account)` — before a signed transaction goes back: same host function bytes, fee account source, one operation, no memo, only the account's entries, bounds within the site's. Throws otherwise.
+- `checkSignedSiteTransaction(record, sent, feeAccount, account)` — before a signed transaction goes back: same host function bytes, Relay account source, one operation, no memo, only the account's entries, bounds within the site's. Throws otherwise.
 - `buildSiteTransaction(networkPassphrase, { source; call; sequence?; timeoutSeconds?; auth? }): string` — for tests and tools: a transaction as a site sends it, bare unless given more.
 - `sitePreimageOf(networkPassphrase, entry): string` — for tests and tools: the preimage of an entry with address credentials, as a site sends it to `signAuthEntry`.
 - `SiteRequestError` — a request refused: `reason` is a `SiteRefusal`.
@@ -174,7 +177,7 @@ What the wallet's authorisation page takes from a site, and checks, before anyth
 - `prepareMoveExcess(cfg, { feePayer; wallet; token? }): Promise<PreparedCall | null>` — leaves at least `keep` after its own fee: sized from a pass nobody signs, and sized again if the fee comes out higher. Null when what is left to move is not above 0.1 XLM.
 - `prepareTopUp(cfg, { feePayer; authorization; amount?; token?; validForLedgers? }): Promise<PreparedCall | null>` — from the wallet, back to 1.5 XLM spendable. Without `amount`, at most `FEE_RULES.topUpMost`; more throws before anything is signed.
 - `transferCall(token, from, to, amount): ContractCall` — a token `transfer`.
-- `FEE_RULES` — keep 1.5 XLM, move above 0.1 XLM, top up below 1 XLM, a top-up of its own amount at most 10 XLM (new, `topUpMost`), activation 5 XLM.
+- `FEE_RULES` — wait 24 ledgers before automatic transfers, keep 1.5 XLM, move above 0.1 XLM, top up below 1 XLM, a top-up of its own amount at most 10 XLM (new, `topUpMost`), activation 5 XLM.
 - `FeeAccountStatus` — type.
 
 ## Sending
@@ -187,15 +190,15 @@ What the wallet's authorisation page takes from a site, and checks, before anyth
 ## Account changes
 
 - `prepareBatch(cfg, { feePayer; authorization; ops; label; validForLedgers? }): Promise<PreparedCall>` — any `batch` through the keeper.
-- `prepareFeeSignerChange(cfg, { feePayer; change; label? }): Promise<TxRecord | null>` — the fee account's signers, as they stand now: present keys not added again, absent ones not removed, the account's own key by its master weight. Throws `TooManySignersError` past 20.
-- `TooManySignersError` — the fee account would have more than 20 signers.
+- `prepareFeeSignerChange(cfg, { feePayer; change; label? }): Promise<TxRecord | null>` — the Relay account's signers, as they stand now: present keys not added again, absent ones not removed, the account's own key by its master weight. Throws `TooManySignersError` past 20.
+- `TooManySignersError` — the Relay account would have more than 20 signers.
 - `prepareAddPasskey(cfg, { …BatchParams; name; passkey; hardeningPublicKey? })` — step 2, after its fee signer. An ML-DSA passkey: its key's registration then its rule, one batch; verify its assertion with that key before (core `verifyPasskeyAssertion` or `verifyAddRequest`), and `checkPasskeyRule` after. `hardeningPublicKey` with an ML-DSA passkey throws.
 - `checkPasskeyRule(cfg, { account; passkey: PasskeyPublicKeys }): Promise<PasskeyRuleCheck>` — after adding a passkey: its rule is `Default`, no expiry, no policy, one signer, exactly the computed signer; for ML-DSA also the registry entry read back (`different`, `registry`). `ok` with `ruleId`, `missing` or `different`.
 - `passkeyRuleCheck(rules, contracts, passkey): PasskeyRuleCheck` — the rule part on rules already read.
 - `PasskeyRuleCheck` — type.
 - `prepareRemoveRule(cfg, { …BatchParams; ruleId })` — step 1, then the fee signer.
 - `prepareRename(cfg, { …BatchParams; ruleId; name })` — rename.
-- `prepareRemoveBackupSigner(cfg, { feePayer; feeAccount; backupSignerPublicKey }): Promise<TxRecord | null>` — replacing the recovery code, first: the old code's backup signer off the fee account (fee key only); null when it is not a signer. The fee payer must be the fee account, and its key cannot be the one removed.
+- `prepareRemoveBackupSigner(cfg, { feePayer; feeAccount; backupSignerPublicKey }): Promise<TxRecord | null>` — replacing the recovery code, first: the old code's backup signer off the Relay account (fee key only); null when it is not a signer. The fee payer must be the Relay account, and its key cannot be the one removed.
 - `prepareReplaceRecovery(cfg, { …BatchParams; oldRuleId; recovery; lookupSecretKey })` — add, register, remove in one batch; then the new backup signer on, any stale one off (`feeSignerHousekeeping`).
 - `prepareProtectionOn(cfg, { …BatchParams; name; passkey; hardeningPublicKey })`, `prepareProtectionOnFinish(cfg, { …BatchParams; plainRuleId })` — protection on. P-256 passkeys only: throws for an ML-DSA one (post-quantum already, no hardening).
 - `prepareProtectionOff(cfg, { …BatchParams; name; passkey })`, `prepareProtectionOffFinish(cfg, { …BatchParams; hardenedRuleId })` — protection off. P-256 only, likewise.
@@ -203,13 +206,13 @@ What the wallet's authorisation page takes from a site, and checks, before anyth
 - `checkRecoveryRule(cfg, { account; recovery: RecoveryPublicKeys }): Promise<RecoveryRuleCheck>` — after a creation or replacement confirmed: the code's rule is `Default`, without expiry or policy, with one signer on the known ML-DSA verifier whose `key_data` is byte for byte what the wallet computed. `ok` with `ruleId`, `missing`, or `different` (`key-data`, `context`, `expiry`, `policies`, `signers`). Reads the rules only; the code signs nothing.
 - `recoveryRuleCheck(rules, contracts, recovery): RecoveryRuleCheck` — the same on rules already read.
 - `RecoveryRuleCheck` — type.
-- `feeSignerSteps(view, feeAccount, signer?): SignerChange[]` — the changes that put the fee account's signers right, one transaction each: removals first, additions (within 20 signers), the signing key's own removal last; additions first only when the removals would leave no key that can sign. With custom rules on the account nothing is removed, only added.
+- `feeSignerSteps(view, feeAccount, signer?): SignerChange[]` — the changes that put the Relay account's signers right, one transaction each: removals first, additions (within 20 signers), the signing key's own removal last; additions first only when the removals would leave no key that can sign. With custom rules on the account nothing is removed, only added.
 - `feeSignerHousekeeping(view, feeAccount, signer?): SignerChange | null` — the next of those steps (changed: removals and additions no longer come together; apply it and ask again).
 - `BatchParams` — `{ feePayer; authorization; validForLedgers? }`.
 
 ## Signing in
 
-- `signInData(cfg, { contractId; credentialId; feePublicKey? }): Promise<SignInData>` — the credential's rules, its `publicKey` (new: P-256 from `key_data`, ML-DSA from the key registry, checked against the rule's hash; null with no rule), the fee account, whether this fee key signs, pending signer changes, excess, top-up. New state `key-unavailable` (`reason`: `not-registered` or `different-key`) when an ML-DSA rule's key cannot be read: the passkey is still on the account, never report it as removed.
+- `signInData(cfg, { contractId; credentialId; feePublicKey? }): Promise<SignInData>` — the credential's rules, its `publicKey` (new: P-256 from `key_data`, ML-DSA from the key registry, checked against the rule's hash; null with no rule), the Relay account, whether this fee key signs, pending signer changes, excess, top-up. New state `key-unavailable` (`reason`: `not-registered` or `different-key`) when an ML-DSA rule's key cannot be read: the passkey is still on the account, never report it as removed.
 - `passkeyKeyOf(cfg, rules: PasskeyRule[])` — the key of a credential's rules, as `signInData` reads it: `{ state: 'ok'; publicKey }`, `not-registered` or `different-key`.
 - `ruleIdsOf(rules: PasskeyRule[]): number[]` — rule ids of a credential.
 - `SignInData` — `no-account`, `key-unavailable` or `ready`.
@@ -226,8 +229,8 @@ What the wallet's authorisation page takes from a site, and checks, before anyth
 - `TokenTransfer` — `{ token; amount }`.
 - `exportRecoveryCall(cfg, { found; source; call; validForLedgers?; label? }): Promise<PreparedCall>` — unsigned envelope, authorisation valid an hour.
 - `withSignedEnvelope(record, signedEnvelope): TxRecord` — put back an envelope signed elsewhere: it must be the same transaction, signed; another fee or a fee bump changes the hash, and the old one is kept in `supersedes`.
-- `prepareSweepFeeAccount(cfg, { feePayer; destination }): Promise<TxRecord>` — merges the fee account into an existing account (not itself); `SweepBlockedError` when it holds more than signers, sponsors reserves, or the key cannot sign alone.
-- `SweepBlockedError` — the fee account cannot be merged as it is.
+- `prepareSweepFeeAccount(cfg, { feePayer; destination }): Promise<TxRecord>` — merges the Relay account into an existing account (not itself); `SweepBlockedError` when it holds more than signers, sponsors reserves, or the key cannot sign alone.
+- `SweepBlockedError` — the Relay account cannot be merged as it is.
 - `spendableOf(account: ClassicAccount): bigint` — what the fee balance shows.
 - `EXPORT_VALID_LEDGERS` — one hour of ledgers.
 - `RecoveryCodeKeys`, `RecoveryLookup`, `FeeSource` — types.

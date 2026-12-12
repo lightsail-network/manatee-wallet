@@ -85,7 +85,7 @@ describe('creating a wallet', () => {
     await heading('Your XLM has arrived');
     expect(screen.getByText('≈ 22.00 XLM')).toBeTruthy();
     expect(screen.getByText('25.00 XLM arrived')).toBeTruthy();
-    expect(screen.getByText('The rest stays in your fee account for network fees.')).toBeTruthy();
+    expect(screen.getByText('The rest stays in your Relay account for network fees.')).toBeTruthy();
     // Setup starts by itself; it stops at the fee account once, and trying again finishes it.
     expect(screen.queryByRole('button', { name: 'Set up wallet' })).toBeNull();
     expect((await screen.findByRole('alert')).textContent).toBe('Setup stopped before it finishedYour XLM is safe. Try again to continue.');

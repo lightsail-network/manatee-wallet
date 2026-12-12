@@ -16,6 +16,7 @@ export const en = {
   description: 'A Stellar wallet you open with a passkey.',
 
   common: {
+    aboutSwitch: 'About this question',
     brand: 'Manatee Wallet',
     back: 'Back',
     home: 'Home',
@@ -49,7 +50,7 @@ export const en = {
     useP256: 'Use P-256 instead',
     noMlDsa: 'No post-quantum passkey was created.',
     linkCopied: 'Link copied',
-    settingUpFeeAccount: 'Setting up fee account',
+    settingUpFeeAccount: 'Setting up Relay account',
     addingPasskeyToWallet: 'Adding passkey to wallet',
     networkProblem: 'Could not reach the network.',
     otherRpc: 'Use another RPC server',
@@ -144,7 +145,7 @@ export const en = {
     lead: 'Send XLM to this address from an exchange or another Stellar wallet.',
     waiting: 'Waiting for XLM',
     partial: (arrived: string, more: string) => `${arrived} XLM arrived. Send ${more} XLM more.`,
-    feeAddressLabel: 'Fee account address',
+    feeAddressLabel: 'Relay account address',
     sendAtLeast: 'Send at least',
     exchangeHint: 'From an exchange, choose the Stellar network (XLM).',
     arrivedTitle: 'Your XLM has arrived',
@@ -152,7 +153,7 @@ export const en = {
     arrived: (amount: string) => `${amount} XLM arrived`,
     justNow: 'Just now',
     intoWallet: 'Into your wallet',
-    rest: 'The rest stays in your fee account for network fees.',
+    rest: 'The rest stays in your Relay account for network fees.',
     setUp: 'Set up wallet',
     testLead: 'Send testnet XLM to this address.',
     testHint: 'Testnet only. Do not send real XLM here.',
@@ -169,7 +170,7 @@ export const en = {
     steps: {
       account: 'Creating your wallet account',
       check: 'Checking your passkey and recovery code',
-      'fee-account': 'Setting up fee account',
+      'fee-account': 'Setting up Relay account',
       move: 'Moving XLM into your wallet',
     },
     seeWallet: 'See your wallet',
@@ -191,7 +192,7 @@ export const en = {
     signedIn: 'Signed in',
     unfinishedTitle: 'Your wallet is not activated yet',
     unfinishedLead: (min: string) => `It is waiting for at least ${min} XLM.`,
-    feeAccount: 'Fee account',
+    feeAccount: 'Relay account',
     receivedSoFar: 'Received so far',
     continueActivation: 'Continue activation',
     otherTitle: 'Finish setup on the device where you started',
@@ -244,15 +245,15 @@ export const en = {
   home: {
     balance: 'Balance',
     walletAddress: 'Wallet address',
-    incoming: (amount: string) => `Moving ${amount} XLM from your fee account into your wallet`,
+    incoming: (amount: string) => `Moving ${amount} XLM from your Relay account into your wallet`,
     send: 'Send',
     receive: 'Receive',
     lowTitle: 'Fee balance is low',
     lowLine: (amount: string) => `${amount} XLM left.`,
     topUp: 'Top up fee balance',
     emptyTitle: 'Fee balance is empty',
-    emptyLine: (amount: string) => `Send ${amount} XLM or more to your fee account from an exchange or another wallet.`,
-    showFeeAccount: 'Show fee account',
+    emptyLine: (amount: string) => `Send ${amount} XLM or more to your Relay account from an exchange or another wallet.`,
+    showFeeAccount: 'Show Relay account',
     activity: 'View activity on StellarExpert',
     passkeySection: 'Passkey',
     inUse: 'Passkey in use on this device',
@@ -276,7 +277,17 @@ export const en = {
     max: 'Max',
     available: 'Available',
     review: 'Review',
+    relay: 'To an exchange, or with a memo',
+    relayInfo: 'Exchanges often can’t see a payment sent straight from a smart wallet. Turn this on to send it the way they expect, with a memo if you have one.',
+    memo: 'Memo',
+    memoPlaceholder: 'If you were given one',
     errors: {
+      memo: {
+        'too-long': (limit: number) => limit === 0
+          ? 'The first character is too long for a memo.'
+          : `Memo is too long. Maximum ${limit} ${limit === 1 ? 'character' : 'characters'}.`,
+        'id-too-large': 'Memo ID is too large. Check the number.',
+      },
       to: {
         'secret-key': 'This is a secret key, not an address. Never share it. Ask for an address that starts with G, M, C or W.',
         federation: 'Stellar names like name*example.com are not supported yet. Ask for the address itself.',
@@ -288,7 +299,7 @@ export const en = {
         'too-long': (length: number, expected: number) =>
           `This address is too long: it has ${length} characters, not ${expected}. Copy it again.`,
         'own-wallet': 'This is your own wallet address. Sending to it would do nothing.',
-        'own-fee-account': 'This is your own fee account. Use Top up fee balance instead.',
+        'own-fee-account': 'This is your own Relay account. Use Top up fee balance instead.',
       },
       amount: {
         empty: (code: string) => `Enter how much ${code} to send.`,
@@ -312,6 +323,9 @@ export const en = {
 
   status: {
     sending: 'Sending',
+    toRelay: 'Wallet to Relay account',
+    fromRelay: (to: string) => `Relay account to ${to}`,
+    atRelay: (amount: string, code: string) => `The ${amount} ${code} is in your Relay account. It returns to your wallet by itself in about 2 minutes.`,
     sent: 'Sent',
     notSent: 'Not sent',
     notConfirmed: 'Not confirmed yet',
@@ -341,7 +355,7 @@ export const en = {
     wallet: 'Wallet',
     now: (amount: string) => `${amount} XLM now`,
     after: (amount: string) => `${amount} XLM after`,
-    about: 'About the fee account',
+    about: 'About the Relay account',
     moving: 'Topping up',
     movingWhat: (amount: string) => `${amount} XLM to your fee balance`,
     done: 'Fee balance topped up',
@@ -368,7 +382,7 @@ export const en = {
     recoveryNote: 'The only way back in if every passkey is lost.',
     replace: 'Replace recovery code',
     other: 'Other',
-    feeAccount: 'Fee account',
+    feeAccount: 'Relay account',
     feeValue: (short: string, amount: string) => `${short}, fee balance ${amount} XLM`,
     network: 'RPC server',
     language: 'Language',
@@ -499,7 +513,7 @@ export const en = {
     stopsWorking: 'Stops working',
     confirmWith: 'Confirm with',
     progress: 'Replacing your recovery code',
-    retiring: 'Removing old code from fee account',
+    retiring: 'Removing old code from Relay account',
     replacing: 'Replacing recovery code',
     stopped: 'Replacing the recovery code did not finish',
     doneTitle: 'New recovery code is active',
@@ -508,14 +522,13 @@ export const en = {
   },
 
   feeAccount: {
-    title: 'Fee account',
+    title: 'Relay account',
     lead: 'This account pays your network fees.',
-    notice: 'Not a place to keep money: it is not protected by your passkey.',
     balance: 'Fee balance',
     locked: (amount: string) => `Another ${amount} XLM is locked by the network.`,
     addHeading: 'Add to the fee balance',
     addLine: 'Top up from your wallet, or send XLM to this address from outside.',
-    address: 'Fee account address',
+    address: 'Relay account address',
   },
 
   network: {

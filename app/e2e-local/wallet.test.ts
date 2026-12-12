@@ -144,6 +144,32 @@ describe('a wallet on the local network', () => {
     expect(afterMuxed.value.balance - beforeMuxed.value.balance).toBe(XLM);
   });
 
+  it('relays XLM with one confirmation, including a fresh account and an M destination', async () => {
+    for (const [to, memo] of [[newAccountAddress(), '你好'], [muxAddress(exchange.address, 18n), '4417229']] as const) {
+      const start = phonePasskeys.ceremonies;
+      const account = to.startsWith('M') ? exchange.address : to;
+      const before = await readClassicAccount(cfg, account);
+      const source = await readClassicAccount(cfg, session.feeAccount);
+      const p = await phone.service.prepareSend({ to, amount: '1', relay: { memo } });
+      if (!p.ok || source.state !== 'live') throw new Error('not ready');
+      const signed = await phone.confirm({ kind: 'send', review: p.review }, (s) => s.confirmSend(p.review));
+      if (!signed.ok) throw new Error('cancelled');
+      const steps: string[] = [];
+      const result = await phone.service.waitForSubmission(signed.value, (step) => steps.push(step));
+      if (result.status !== 'confirmed') throw new Error(result.status);
+      expect(result.hash).not.toBe(signed.value.hash);
+      expect(steps).toEqual(['wallet', 'payment']);
+      expect(await phone.service.resubmit(signed.value)).toEqual(result);
+      const after = await readClassicAccount(cfg, account);
+      const fee = await readClassicAccount(cfg, session.feeAccount);
+      if (after.state !== 'live' || fee.state !== 'live') throw new Error('missing account');
+      expect(after.value.balance).toBe((before.state === 'live' ? before.value.balance : 0n) + XLM);
+      expect(fee.value.sequence).toBe(source.value.sequence + 2n);
+      expect(fee.value.balance).toBe(source.value.balance - result.fee);
+      expect(phonePasskeys.ceremonies - start).toBe(1);
+    }
+  });
+
   it('refuses a send that cannot go through, before asking for the passkey', async () => {
     const before = phonePasskeys.ceremonies;
     const tooSmall = await review(phone, newAccountAddress(), '0.5');
@@ -206,8 +232,10 @@ describe('a wallet on the local network', () => {
     await exchange.pay(session.feeAccount, 2n * XLM, false);
     const first = await phone.service.getBalances();
     expect(first.incoming).not.toBeNull();
+    await sleep(2500);
+    expect((await phone.service.getBalances()).wallet).toBe(first.wallet);
     let balances = first;
-    for (let i = 0; i < 30 && (balances.incoming !== null || balances.wallet <= first.wallet); i += 1) {
+    for (let i = 0; i < 55 && (balances.incoming !== null || balances.wallet <= first.wallet); i += 1) {
       await new Promise((r) => setTimeout(r, 1000));
       balances = await phone.service.getBalances();
     }

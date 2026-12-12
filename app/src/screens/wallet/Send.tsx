@@ -13,6 +13,8 @@ import { isNetworkUnavailable } from '../../wallet/errors';
 import { PATHS } from '../../app/paths';
 import { usePage } from '../../app/usePage';
 import { useDevState } from '../../app/devState';
+import { paymentMemoError } from '@manatee/chain';
+import { RelaySwitch } from './RelaySwitch';
 import { useBalances } from './useBalances';
 import { useSendFlow } from './sendFlow';
 import { PendingSendNotice, usePendingSend } from './PendingSend';
@@ -44,7 +46,19 @@ export function Send() {
   const chosen = balances ? (held.find((a) => a.id === assetId) ?? held[0] ?? null) : null;
   const asset: AssetInfo = chosen ?? service.listedAssets().find((a) => a.id === assetId) ?? XLM_ASSET;
   usePage(m.send.title(asset.code));
-  const [to, setTo] = useState(back?.to ?? '');
+  const [to, setAddress] = useState(back?.to ?? '');
+  // Only a new destination needs a default. Keep the choice when returning from Review.
+  const [relayChoice, setRelayChoice] = useState<boolean | null>(back ? !!back.relay : null);
+  const relay = relayChoice ?? false;
+  const [memo, setMemo] = useState(back?.relay?.memo ?? '');
+  const memoRef = useRef<HTMLInputElement>(null);
+  function setTo(value: string) {
+    if (normalizeAddress(value) !== normalizeAddress(to)) {
+      setRelayChoice(null);
+      setMemo('');
+    }
+    setAddress(value);
+  }
   const [amount, setAmount] = useState(back?.amount ?? '');
   const [showAll, setShowAll] = useState(back !== null);
   const [toTouched, setToTouched] = useState(false);
@@ -75,6 +89,18 @@ export function Send() {
   const available = chosen?.balance ?? null;
   const own = { wallet: session.address, feeAccount: session.feeAccount };
   const addr = checkDestination(to, own);
+  const canRelay = asset.id === NATIVE && addr.ok && (addr.type === 'G' || addr.type === 'M');
+  const checkMemoFor = canRelay && addr.type === 'G' && relayChoice === null ? addr.address : null;
+  useEffect(() => {
+    if (!checkMemoFor) return;
+    let active = true;
+    // A missing or unreadable declaration leaves the switch off. A manual choice always wins.
+    void service.memoRequired(checkMemoFor).catch(() => false).then((required) => {
+      if (active) setRelayChoice((choice) => choice ?? required);
+    });
+    return () => { active = false; };
+  }, [service, checkMemoFor]);
+  const memoError = canRelay && relay ? memoMessage(m, memo) : null;
   const amountCheck = parseXlm(amount);
   const overBalance = amountCheck.ok && available !== null && amountCheck.stroops > available;
 
@@ -85,12 +111,15 @@ export function Send() {
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (checkMemoFor) return;
     setShowAll(true);
     setToTouched(true);
     if (!addr.ok) return toRef.current?.focus();
+    if (memoError) return memoRef.current?.focus();
     if (!amountCheck.ok || overBalance) return amountRef.current?.focus();
     const draft: SendDraft = {
       to: addr.address,
+      ...(canRelay && relay ? { relay: { memo } } : {}),
       amount,
       ...(asset.id === NATIVE ? {} : { asset: asset.id }),
     };
@@ -203,6 +232,19 @@ export function Send() {
             <ScanBox purpose="address" hint={m.scan.title} onStart={scan} whileScanning />
           </div>
 
+          {canRelay && (
+            <RelaySwitch label={m.send.relay} details={m.send.relayInfo} checked={relay} onPress={() => setRelayChoice(!relay)} />
+          )}
+          {canRelay && relay && (
+            <div className={cx('field', memoError && 'invalid')}>
+              <label htmlFor="memo">{m.send.memo}</label>
+              <input ref={memoRef} className="input" id="memo" autoComplete="off" autoCapitalize="none" spellCheck={false}
+                placeholder={m.send.memoPlaceholder} value={memo} onChange={(e) => setMemo(e.target.value)}
+                aria-describedby="memo-msg" aria-invalid={memoError ? true : undefined} />
+              <p id="memo-msg" className="error form-msg" aria-live="polite">{memoError}</p>
+            </div>
+          )}
+
           <div className={cx('field', amountError && 'invalid')}>
             <label htmlFor="amount">{m.send.amount}</label>
             <div className="amount-box">
@@ -243,7 +285,7 @@ export function Send() {
             </p>
           )}
           <div className="stack">
-            <button className="btn" type="submit" aria-busy={busy || undefined} disabled={busy}>
+            <button className="btn" type="submit" aria-busy={busy || !!checkMemoFor || undefined} aria-disabled={!!checkMemoFor || undefined} disabled={busy}>
               {m.send.review}
             </button>
           </div>
@@ -294,9 +336,25 @@ function destinationError(m: Messages, check: DestinationCheck, showErrors: bool
   return errors[check.reason];
 }
 
+/** Count whole characters in the original text, including emoji made of multiple code points. */
+function memoMessage(m: Messages, memo: string): string | null {
+  const error = paymentMemoError(memo);
+  if (!error) return null;
+  const messages = m.send.errors.memo;
+  if (error.reason === 'id-too-large') return messages['id-too-large'];
+  if (typeof Intl.Segmenter === 'undefined') return messages['too-long'](Array.from(memo.slice(0, error.end)).length);
+  let limit = 0;
+  for (const { index, segment } of new Intl.Segmenter().segment(memo)) {
+    if (index + segment.length > error.end) break;
+    limit++;
+  }
+  return messages['too-long'](limit);
+}
+
 /** What the service found wrong when it checked the send again. */
 function sendErrorMessage(m: Messages, error: SendFieldError | undefined, fmt: (s: bigint) => string, code: string): string {
   if (!error) return m.common.networkProblem;
+  if (error.field === 'memo') return m.common.refused;
   if (error.field === 'asset') return m.send.notListed;
   if (error.field === 'amount') return error.reason === 'over-balance' ? m.send.errors.amount['over-balance'](fmt(error.available), code) : amountMessage(m, { ok: false, reason: error.reason }, '', code);
   if (error.reason === 'too-short' || error.reason === 'too-long') return m.send.errors.to[error.reason](error.length, error.expected);

@@ -104,9 +104,9 @@ describe('a top-up the wallet cannot cover', () => {
   it('shows the empty-fee line with the amount to send to the fee account, and no confirm button', async () => {
     renderApp('/top-up', { signedIn: true, fee: 'low', flags: { feeNeedsOutsideXlm: true } });
     await heading('Top up fee balance');
-    expect(await screen.findByText('Send 2.00 XLM or more to your fee account from an exchange or another wallet.')).toBeTruthy();
+    expect(await screen.findByText('Send 2.00 XLM or more to your Relay account from an exchange or another wallet.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Confirm with passkey' })).toBeNull();
-    await click('Show fee account', 'link');
+    await click('Show Relay account', 'link');
   });
 });
 

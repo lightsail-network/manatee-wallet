@@ -81,7 +81,7 @@ test('recovers a wallet from 24 words, from a page opened from disk', async ({ p
   await page.getByRole('button', { name: 'Back to the wallet' }).click();
 
   // The fee account emptied into an existing account.
-  await page.getByRole('button', { name: 'Take back the fee account' }).click();
+  await page.getByRole('button', { name: 'Take back the Relay account' }).click();
   await page.getByLabel('To').fill(ex.keypair.publicKey());
   await page.getByRole('button', { name: 'Continue' }).click();
   await confirmAndFinish();

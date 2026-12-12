@@ -22,7 +22,7 @@ All use HKDF-SHA-512 (RFC 5869) with `ikm = seed64`, an empty salt and a 32-byte
 |---|---|---|---|
 | Recovery signing key | `"manatee-wallet/recovery/ml-dsa-87/v1"` | ML-DSA-87, FIPS 204 `KeyGen_internal` | a signer on the smart account |
 | Lookup key | `"manatee-wallet/recovery/index-ed25519/v1"` | Ed25519, RFC 8032 | the key of the recovery index entry |
-| Backup fee signer | `"manatee-wallet/recovery/fee-signer-ed25519/v1"` | Ed25519, RFC 8032 | a signer on the fee account |
+| Backup fee signer | `"manatee-wallet/recovery/fee-signer-ed25519/v1"` | Ed25519, RFC 8032 | a signer on the Relay account |
 
 Only the hash of the recovery signing key's public key is on chain (section 5); the key itself travels only in `sig_data` (section 6). A wallet keeps it to itself until the code signs a real transaction: it checks a new code's keys locally, each signing a message and verifying it, not with a signature the network sees.
 
@@ -35,9 +35,9 @@ Both use HKDF-SHA-512 with `ikm = prf`, an empty salt and a 32-byte output.
 | Key | `info` | Seed for | Used as |
 |---|---|---|---|
 | Hardening key | `"manatee-wallet/hardening/ml-dsa-87/v1" \|\| contract_id` | ML-DSA-87 | the second signer of a P-256 passkey with post-quantum protection |
-| Fee key | `"manatee-wallet/fee/ed25519/v1" \|\| contract_id \|\| index(1)` | Ed25519 | a signer on the fee account |
+| Fee key | `"manatee-wallet/fee/ed25519/v1" \|\| contract_id \|\| index(1)` | Ed25519 | a signer on the Relay account |
 
-`index` is `0x00`. The fee account's address is the fee key public key of the wallet's first passkey.
+`index` is `0x00`. The Relay account's address is the fee key public key of the wallet's first passkey.
 
 ## 4. Passkey `user.id`
 

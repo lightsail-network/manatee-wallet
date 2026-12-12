@@ -235,7 +235,7 @@ for (const [lang, htmlLang] of Object.entries(LANGS)) {
 test.describe('reduced motion', () => {
   test('the manatee, the bubbles and the switches stand still when asked', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.goto(`${BASE}/dev?go=${encodeURIComponent('home/moving-in-from-fee-account')}`);
+    await page.goto(`${BASE}/dev?go=${encodeURIComponent('home/moving-in-from-relay-account')}`);
     await settle(page);
     const still = await page.evaluate(() => ({
       manatee: getComputedStyle(document.querySelector('.manatee') as Element).animationName,

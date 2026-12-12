@@ -221,6 +221,7 @@ export interface BalanceRead {
   readonly tokens: ReadonlyMap<string, TokenBalance>;
   /** The classic account asked for, read in the same request; null when none was asked for. */
   readonly account: EntryState<ClassicAccount> | null;
+  readonly accountModified?: number;
   readonly latestLedger: number;
 }
 
@@ -250,11 +251,13 @@ export async function readBalances(
     out.set(token, { amount: balanceFromEntry(entry.xdr, key), archived: until !== undefined && until < r.latestLedger });
   });
   let account: EntryState<ClassicAccount> | null = null;
+  let accountModified: number | undefined;
   if (accountKey !== null && params.account !== undefined) {
     const entry = entryFor(entries, accountKey);
+    accountModified = entry?.lastModifiedLedgerSeq;
     account = entry === null ? { state: 'missing' } : { state: 'live', liveUntilLedger: null, value: classicAccountFromEntry(params.account, entry.xdr) };
   }
-  return { tokens: out, account, latestLedger: r.latestLedger };
+  return { tokens: out, account, latestLedger: r.latestLedger, ...(accountModified === undefined ? {} : { accountModified }) };
 }
 
 /** The amount in a Stellar Asset Contract's balance entry (`{ amount: i128, authorized, clawback }`), checked to be the entry of `key`. */

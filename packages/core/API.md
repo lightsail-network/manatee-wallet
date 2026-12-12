@@ -21,7 +21,7 @@ Every export of `src/index.ts`, grouped by task. `test/api.test.ts` fails if thi
 - `deriveLookupSeed(seed64: Uint8Array): Uint8Array` — HKDF seed of the lookup key.
 - `deriveLookupKeyPair(seed64: Uint8Array): Ed25519KeyPair` — recovery index lookup key.
 - `deriveBackupFeeSignerSeed(seed64: Uint8Array): Uint8Array` — HKDF seed of the backup fee signer.
-- `deriveBackupFeeSignerKeyPair(seed64: Uint8Array): Ed25519KeyPair` — backup signer of the fee account.
+- `deriveBackupFeeSignerKeyPair(seed64: Uint8Array): Ed25519KeyPair` — backup signer of the Relay account.
 - `deriveHardeningSeed(prf: Uint8Array, contractId: Uint8Array): Uint8Array` — HKDF seed of the hardening key.
 - `deriveHardeningKeyPair(prf: Uint8Array, contractId: Uint8Array): MlDsaKeyPair` — ML-DSA-87 hardening key.
 - `deriveFeeSeed(prf: Uint8Array, contractId: Uint8Array, index?: number): Uint8Array` — HKDF seed of a fee key (index 0..255, default 0).
@@ -77,7 +77,7 @@ Every export of `src/index.ts`, grouped by task. `test/api.test.ts` fails if thi
 - `signerFromScVal(v: ScVal): Signer` — strict.
 - `classifyRule(rule: ContextRule, verifiers: KnownVerifiers): ClassifiedRule` — `p256`, `p256-hardened`, `ml-dsa-passkey` (new: `Default`, no expiry, no policy, one signer on `verifiers.mlDsaPasskey` with exactly the section 5 layout), `recovery` or `custom` with a reason. Without `verifiers.mlDsaPasskey` such a rule is custom.
 - `ruleProtection(rule: ClassifiedRule): ProtectionLevel` — level of one rule; an ML-DSA passkey rule is `post-quantum`.
-- `accountView(rules: ContextRule[], verifiers: KnownVerifiers): AccountView` — passkeys, recovery, custom rules, fee account, weakest level.
+- `accountView(rules: ContextRule[], verifiers: KnownVerifiers): AccountView` — passkeys, recovery, custom rules, Relay account, weakest level.
 - `rulesForCredential(view: AccountView, credentialId: Uint8Array): PasskeyRule[]` — any algorithm; two while a protection switch is half done.
 - `batchResults(ops: Op[], result: ScVal): OpResult[]` — typed result per operation of a `batch` call.
 - `opFromScVal(v: ScVal): Op` — strict.

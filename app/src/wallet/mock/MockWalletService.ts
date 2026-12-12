@@ -73,6 +73,7 @@ import type {
   RemoveStep,
   ReplaceStep,
   RpcChoice,
+  RelayProgress,
   SendCheck,
   SendDraft,
   SendPreparation,
@@ -138,7 +139,7 @@ export interface MockFlags {
   sendNoAnswerOnce: boolean;
   /** The next submission gets no answer and its authorisation then expires. */
   submissionExpiresOnce: boolean;
-  /** Add, remove and replace stop at "Setting up fee account" once. */
+  /** Add, remove and replace stop at "Setting up Relay account" once. */
   operationStopsOnce: boolean;
   /** A step is refused for good once: the operation cannot finish. */
   operationRefusedOnce: boolean;
@@ -170,6 +171,7 @@ export interface MockFlags {
   feeNeedsOutsideXlm: boolean;
   /** No G or M address can receive an asset other than XLM (no trustline). */
   noTrustline: boolean;
+  relayPaymentFails: boolean;
 }
 
 const DEFAULT_FLAGS: MockFlags = {
@@ -203,6 +205,7 @@ const DEFAULT_FLAGS: MockFlags = {
   preparationFeeShortOnce: false,
   feeNeedsOutsideXlm: false,
   noTrustline: false,
+  relayPaymentFails: false,
 };
 
 /** A starting point for the mock, used by the dev page and the tests. */
@@ -656,6 +659,10 @@ export class MockWalletService implements WalletService {
     return [XLM_ASSET, ...byOrder(LISTED).map(assetInfo)];
   }
 
+  async memoRequired(_address: string): Promise<boolean> {
+    return false;
+  }
+
   async prepareSend(draft: SendDraft): Promise<SendPreparation> {
     const listed = draft.asset === undefined || draft.asset === NATIVE ? null : LISTED.find((a) => a.contract === draft.asset);
     if (listed === undefined) return { ok: false, errors: [{ field: 'asset', reason: 'not-listed' }] };
@@ -694,6 +701,7 @@ export class MockWalletService implements WalletService {
         hash: this.hash(),
         authExpiresAtLedger: this.ledger + AUTH_LEDGERS,
         to: review.to,
+        ...(review.relay ? { relay: review.relay } : {}),
         amount: review.amount.toString(),
         ...(review.asset.id === NATIVE ? {} : { asset: { id: review.asset.id, code: review.asset.code } }),
       },
@@ -728,10 +736,12 @@ export class MockWalletService implements WalletService {
     return { ok: true, value: ticket };
   }
 
-  async waitForSubmission(ticket: SubmissionTicket): Promise<SubmissionOutcome> {
+  async waitForSubmission(ticket: SubmissionTicket, progress?: RelayProgress): Promise<SubmissionOutcome> {
     const stored = this.submissions.get(ticket.hash);
     if (!stored) return { status: 'expired' };
     if (stored.settled) return stored.settled;
+    const relay = ticket.kind === 'send' && ticket.relay;
+    if (relay) progress?.('wallet');
     await this.wait(ticket.kind === 'top-up' ? 'topUp' : 'transaction');
     this.ledger += 1;
     if (stored.noAnswer || stored.expires) {
@@ -741,10 +751,20 @@ export class MockWalletService implements WalletService {
       return { status: 'no-answer' };
     }
     if (stored.refused) return this.settle(stored, 'failed');
+    if (relay) {
+      progress?.('payment');
+      await this.wait('transaction');
+      if (this.flags.relayPaymentFails) {
+        stored.apply();
+        this.wallet.incoming = { amount: BigInt(ticket.amount), until: Date.now() + DELAY.incoming * this.speed };
+        stored.settled = { status: 'failed', atRelay: true };
+        return stored.settled;
+      }
+    }
     return this.settle(stored, 'confirmed');
   }
 
-  async resubmit(ticket: SubmissionTicket): Promise<SubmissionOutcome> {
+  async resubmit(ticket: SubmissionTicket, progress?: RelayProgress): Promise<SubmissionOutcome> {
     const stored = this.submissions.get(ticket.hash);
     if (!stored) return { status: 'expired' };
     if (stored.settled) return stored.settled;
@@ -753,7 +773,7 @@ export class MockWalletService implements WalletService {
       await this.wait('quick');
       return this.settle(stored, 'expired');
     }
-    return this.waitForSubmission(ticket);
+    return this.waitForSubmission(ticket, progress);
   }
 
   // ---------- Passkeys and other rules ----------
@@ -1025,7 +1045,7 @@ export class MockWalletService implements WalletService {
     return operation;
   }
 
-  /** Steps that can stop at "Setting up fee account" and pick up again, also after a reload. */
+  /** Steps that can stop at "Setting up Relay account" and pick up again, also after a reload. */
   private operation<S extends string>(steps: readonly S[], apply: (step: S) => void): PendingOperation<S> {
     const done: S[] = [];
     const operation: PendingOperation<S> = {

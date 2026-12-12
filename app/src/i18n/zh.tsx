@@ -1,5 +1,5 @@
 // 简体中文。与 en.tsx 同一结构（Messages 类型保证一一对应），措辞按中文习惯，
-// 不逐字翻译。术语：通行密钥、恢复码（不用"助记词"）、钱包地址、手续费账户、
+// 不逐字翻译。术语：通行密钥、恢复码（不用"助记词"）、钱包地址、中转账户、
 // 手续费余额、网络手续费、后量子保护、标准 / 后量子、激活。
 
 import type { ReactNode } from 'react';
@@ -14,6 +14,7 @@ export const zh: Messages = {
   description: '用通行密钥打开的 Stellar 钱包。',
 
   common: {
+    aboutSwitch: '关于这个选项',
     brand: '海牛钱包',
     back: '返回',
     home: '首页',
@@ -46,7 +47,7 @@ export const zh: Messages = {
     useP256: '改用 P-256',
     noMlDsa: '没有创建后量子通行密钥。',
     linkCopied: '链接已复制',
-    settingUpFeeAccount: '正在设置手续费账户',
+    settingUpFeeAccount: '正在设置中转账户',
     addingPasskeyToWallet: '正在把通行密钥加入钱包',
     networkProblem: '连不上网络。',
     otherRpc: '换一个 RPC 服务器',
@@ -140,7 +141,7 @@ export const zh: Messages = {
     lead: '从交易所或其他 Stellar 钱包向这个地址转入 XLM。',
     waiting: '等待 XLM 到账',
     partial: (arrived: string, more: string) => `已到账 ${arrived} XLM，还需 ${more} XLM。`,
-    feeAddressLabel: '手续费账户地址',
+    feeAddressLabel: '中转账户地址',
     sendAtLeast: '最少转入',
     exchangeHint: '从交易所提币时，请选择 Stellar 网络（XLM）。',
     arrivedTitle: 'XLM 已到账',
@@ -148,7 +149,7 @@ export const zh: Messages = {
     arrived: (amount: string) => `已到账 ${amount} XLM`,
     justNow: '刚刚',
     intoWallet: '转入钱包',
-    rest: '其余的留在手续费账户里，用来付网络手续费。',
+    rest: '其余的留在中转账户里，用来付网络手续费。',
     setUp: '设置钱包',
     testLead: '向这个地址转入测试网 XLM。',
     testHint: '仅限测试网。不要转入真实的 XLM。',
@@ -165,7 +166,7 @@ export const zh: Messages = {
     steps: {
       account: '正在创建钱包账户',
       check: '正在检查通行密钥和恢复码',
-      'fee-account': '正在设置手续费账户',
+      'fee-account': '正在设置中转账户',
       move: '正在把 XLM 转入钱包',
     },
     seeWallet: '查看钱包',
@@ -187,7 +188,7 @@ export const zh: Messages = {
     signedIn: '已登录',
     unfinishedTitle: '钱包还没有激活',
     unfinishedLead: (min: string) => `需要至少 ${min} XLM 才能激活。`,
-    feeAccount: '手续费账户',
+    feeAccount: '中转账户',
     receivedSoFar: '已到账',
     continueActivation: '继续激活',
     otherTitle: '请在开始创建的那台设备上完成设置',
@@ -240,15 +241,15 @@ export const zh: Messages = {
   home: {
     balance: '余额',
     walletAddress: '钱包地址',
-    incoming: (amount: string) => `正在把 ${amount} XLM 从手续费账户转入钱包`,
+    incoming: (amount: string) => `正在把 ${amount} XLM 从中转账户转入钱包`,
     send: '转账',
     receive: '收款',
     lowTitle: '手续费余额不足',
     lowLine: (amount: string) => `剩余 ${amount} XLM。`,
     topUp: '补充手续费余额',
     emptyTitle: '手续费余额已用完',
-    emptyLine: (amount: string) => `请从交易所或其他钱包向手续费账户转入至少 ${amount} XLM。`,
-    showFeeAccount: '查看手续费账户',
+    emptyLine: (amount: string) => `请从交易所或其他钱包向中转账户转入至少 ${amount} XLM。`,
+    showFeeAccount: '查看中转账户',
     activity: '在 StellarExpert 上查看记录',
     passkeySection: '通行密钥',
     inUse: '这台设备正在使用的通行密钥',
@@ -272,7 +273,17 @@ export const zh: Messages = {
     max: '全部',
     available: '可用',
     review: '下一步',
+    relay: '转到交易所，或需要填写 Memo',
+    relayInfo: '从智能钱包直接转账，交易所往往看不到。打开后会按交易所支持的方式转出，如果有 Memo 也可以填上。',
+    memo: 'Memo',
+    memoPlaceholder: '对方有提供才填',
     errors: {
+      memo: {
+        'too-long': (limit: number) => limit === 0
+          ? 'Memo 的第一个字符超出了长度限制，请核对。'
+          : `Memo 太长，最多可输入 ${limit} 个字符。`,
+        'id-too-large': 'Memo 数字过大，请核对。',
+      },
       to: {
         'secret-key': '这是私钥，不是地址，千万不要发给别人。请向对方要 G、M、C 或 W 开头的地址。',
         federation: '暂不支持 name*example.com 这类 Stellar 名称，请向对方要地址本身。',
@@ -282,7 +293,7 @@ export const zh: Messages = {
         'too-short': (length: number, expected: number) => `地址不完整：只有 ${length} 位，应为 ${expected} 位。请重新完整复制。`,
         'too-long': (length: number, expected: number) => `地址太长：有 ${length} 位，应为 ${expected} 位。请重新复制。`,
         'own-wallet': '这是你自己的钱包地址，转给自己没有意义。',
-        'own-fee-account': '这是你自己的手续费账户，请改用"补充手续费余额"。',
+        'own-fee-account': '这是你自己的中转账户，请改用"补充手续费余额"。',
       },
       amount: {
         empty: (code: string) => `请输入要转出的 ${code} 金额。`,
@@ -306,6 +317,9 @@ export const zh: Messages = {
 
   status: {
     sending: '正在转出',
+    toRelay: '钱包转到中转账户',
+    fromRelay: (to: string) => `中转账户转到 ${to}`,
+    atRelay: (amount: string, code: string) => `这笔 ${amount} ${code} 在你的中转账户里，约 2 分钟后会自动转回钱包。`,
     sent: '已转出',
     notSent: '未转出',
     notConfirmed: '尚未确认',
@@ -335,7 +349,7 @@ export const zh: Messages = {
     wallet: '钱包',
     now: (amount: string) => `当前 ${amount} XLM`,
     after: (amount: string) => `补充后 ${amount} XLM`,
-    about: '关于手续费账户',
+    about: '关于中转账户',
     moving: '正在补充',
     movingWhat: (amount: string) => `${amount} XLM 转入手续费余额`,
     done: '手续费余额已补充',
@@ -362,7 +376,7 @@ export const zh: Messages = {
     recoveryNote: '所有通行密钥都丢失时，唯一的找回方式。',
     replace: '更换恢复码',
     other: '其他',
-    feeAccount: '手续费账户',
+    feeAccount: '中转账户',
     feeValue: (short: string, amount: string) => `${short}，手续费余额 ${amount} XLM`,
     network: 'RPC 服务器',
     language: '语言',
@@ -491,7 +505,7 @@ export const zh: Messages = {
     stopsWorking: '将失效',
     confirmWith: '确认用',
     progress: '正在更换恢复码',
-    retiring: '正在从手续费账户移除旧恢复码',
+    retiring: '正在从中转账户移除旧恢复码',
     replacing: '正在更换恢复码',
     stopped: '更换恢复码没有完成',
     doneTitle: '新恢复码已生效',
@@ -500,14 +514,13 @@ export const zh: Messages = {
   },
 
   feeAccount: {
-    title: '手续费账户',
+    title: '中转账户',
     lead: '这个账户用来支付网络手续费。',
-    notice: '不要在这里存钱：它不受通行密钥保护。',
     balance: '手续费余额',
     locked: (amount: string) => `另有 ${amount} XLM 被网络锁定。`,
     addHeading: '补充手续费余额',
     addLine: '可以从钱包补充，也可以从外部向这个地址转入 XLM。',
-    address: '手续费账户地址',
+    address: '中转账户地址',
   },
 
   network: {

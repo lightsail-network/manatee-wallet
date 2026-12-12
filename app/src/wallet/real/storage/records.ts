@@ -57,6 +57,8 @@ export interface StoredSubmission {
   /** The wallet it belongs to: only that wallet's session sees it. Missing in records from before; those are left alone. */
   walletAddress?: string;
   ticket: SubmissionTicket;
+  /** Present only once record is the signed classic payment, never a new payment on retry. */
+  relayFee?: string;
   /** The signed transaction: resubmitted as it is, never signed again. Replaced when chain rebuilds it on a taken sequence number. */
   record: TxRecord;
   submittedAt: number;

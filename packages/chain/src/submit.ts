@@ -224,7 +224,10 @@ export async function submitRecord(
         const code = res.codes[0];
         if (code === 'txBadSeq') {
           if (payer === undefined || !nonceProtected || rebuilds >= 5) {
-            // Maybe this envelope itself, not visible yet: watch, never send another.
+            // Another device can take the Relay account's sequence just before
+            // the second payment is submitted. The payment itself may also
+            // have landed before the RPC shows it. Signing with a new sequence
+            // could pay twice, so watch the original until it lands or expires.
             taken = true;
             lastError = 'txBadSeq: the sequence number was used, perhaps by this transaction';
             continue;

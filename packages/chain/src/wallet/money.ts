@@ -18,6 +18,8 @@ const XLM = 10_000_000n;
 export const FEE_RULES = {
   /** Spendable balance the fee account keeps above what is locked. */
   keepSpendable: (15n * XLM) / 10n,
+  /** A classic payment must finish within this window after the wallet transfer. */
+  relayWait: 24,
   /** Excess smaller than this stays. */
   moveThreshold: XLM / 10n,
   /** Below this spendable balance, top up. */

@@ -33,6 +33,7 @@ import type {
   Refused,
   ReplaceStep,
   RpcChoice,
+  RelayProgress,
   SendCheck,
   SendDraft,
   SendPreparation,
@@ -154,6 +155,8 @@ export interface WalletService {
   getBalances(): Promise<Balances>;
   /** What the wallet receives on this network: XLM, then the listed assets in order. */
   listedAssets(): AssetInfo[];
+  /** The recipient's SEP-29 declaration, used only to set the initial Relay switch. */
+  memoRequired(address: string): Promise<boolean>;
   /** Validates a send and works out what the review screen shows. */
   prepareSend(draft: SendDraft): Promise<SendPreparation>;
   /** Tries the send out, before any passkey. */
@@ -164,12 +167,12 @@ export interface WalletService {
   /** Passkey. Moves XLM from the wallet to the fee account. */
   confirmTopUp(quote: TopUpQuote): Promise<PasskeyResult<SubmissionTicket>>;
   /** Waits for a submitted transaction, also one found after a reload. */
-  waitForSubmission(ticket: SubmissionTicket): Promise<SubmissionOutcome>;
+  waitForSubmission(ticket: SubmissionTicket, progress?: RelayProgress): Promise<SubmissionOutcome>;
   /**
    * Submits the same signed transaction again (a send, a top-up or an account
    * change); never signs anew. "expired" once its authorisation has passed.
    */
-  resubmit(ticket: SubmissionTicket): Promise<SubmissionOutcome>;
+  resubmit(ticket: SubmissionTicket, progress?: RelayProgress): Promise<SubmissionOutcome>;
 
   // ---------- Passkeys and other rules ----------
 

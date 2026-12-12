@@ -31,7 +31,7 @@ describe('message catalogues', () => {
   it('use the agreed Chinese terms and never 助记词', () => {
     const text = JSON.stringify(zh);
     expect(text).not.toContain('助记词');
-    for (const term of ['通行密钥', '恢复码', '手续费账户', '手续费余额', '网络手续费', '后量子保护']) expect(text).toContain(term);
+    for (const term of ['通行密钥', '恢复码', '中转账户', '手续费余额', '网络手续费', '后量子保护']) expect(text).toContain(term);
   });
 });
 

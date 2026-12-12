@@ -89,7 +89,7 @@ const MESSAGES: Record<Reason, string> = {
   'user-rejected': 'The request was rejected.',
   'unsupported-method': 'Manatee Wallet does not support this method.',
   'unsupported-option': 'Manatee Wallet does not support this option.',
-  'unsupported-source': 'Manatee Wallet signs transactions whose source is its fee account (sourceAccount from getAddress). Use signAuthEntry to pay yourself.',
+  'unsupported-source': 'Manatee Wallet signs transactions whose source is its Relay account (sourceAccount from getAddress). Use signAuthEntry to pay yourself.',
   'network-mismatch': 'The request is for another network.',
   'address-mismatch': 'The request is for another wallet than the one on this device.',
   'invalid-xdr': 'The XDR could not be read.',

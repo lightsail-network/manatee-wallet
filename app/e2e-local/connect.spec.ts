@@ -78,7 +78,7 @@ test('a site has the wallet sign and send a bare transaction in its popup', asyn
   }
   await popup.getByRole('button', { name: 'Check words' }).click();
   await heading(popup, 'Activate your wallet').waitFor();
-  const feeAccount = ((await popup.getByLabel('Fee account address').locator('.addr-text').textContent()) ?? '').replace(/\s+/g, '');
+  const feeAccount = ((await popup.getByLabel('Relay account address').locator('.addr-text').textContent()) ?? '').replace(/\s+/g, '');
   await friendbot(feeAccount);
   const setUp = popup.getByRole('button', { name: 'Set up wallet' });
   const ready = heading(popup, 'Your wallet is ready');

@@ -108,6 +108,12 @@ export function SendReview() {
         </section>
 
         <dl className="kv">
+          {review.relay?.memo && (
+            <>
+              <dt>{m.send.memo}</dt>
+              <dd className="memo">{review.relay.memo}</dd>
+            </>
+          )}
           <dt>{m.review.networkFee}</dt>
           <dd>{m.review.about(fmt(review.feeEstimate))}</dd>
           <dt>{m.review.walletAfter}</dt>

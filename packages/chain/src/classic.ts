@@ -74,6 +74,9 @@ export async function prepareClassic(
     readonly feePayer: FeePayer;
     readonly operations: readonly xdr.Operation[];
     readonly label: string;
+    readonly memo?: string;
+    /** Absolute upper bound, e.g. before a relay transfer may be swept back. */
+    readonly maxLedger?: number;
     /** Default 60 ledgers (about five minutes). */
     readonly validForLedgers?: number;
     /** The most it may cost, stroops. Default `feeLimits(cfg).call`. */
@@ -93,7 +96,8 @@ export async function prepareClassic(
       sequence,
       inclusionFee: fee,
       operations: params.operations,
-      maxLedger: latest.sequence + (params.validForLedgers ?? 60),
+      ...(params.memo ? { memo: params.memo } : {}),
+      maxLedger: params.maxLedger ?? latest.sequence + (params.validForLedgers ?? 60),
       firstLedger: latest.sequence,
       ...(params.maxFee === undefined ? {} : { maxFee: params.maxFee }),
       label: params.label,

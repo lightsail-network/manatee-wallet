@@ -478,6 +478,21 @@ export async function readClassicAccount(cfg: ChainConfig, address: string): Pro
   return { state: 'live', liveUntilLedger: null, value: classicAccountFromEntry(address, entry.xdr) };
 }
 
+/** SEP-29 applies to G addresses only. A multiplexed destination already carries its own ID. */
+export async function readMemoRequired(cfg: ChainConfig, address: string): Promise<boolean> {
+  if (!address.startsWith('G')) return false;
+  const accountId = Keypair.fromPublicKey(address).xdrAccountId();
+  const key = xdr.LedgerKey.data(new xdr.LedgerKeyData({ accountId, dataName: 'config.memo_required' })).toXDR('base64');
+  const { entry } = await readEntry(cfg, key);
+  if (!entry) return false;
+  const data = xdr.LedgerEntryData.fromXDR(entry.xdr, 'base64');
+  if (data.type !== 'data' || xdr.LedgerKey.data(new xdr.LedgerKeyData(data.data)).toXDR('base64') !== key) {
+    throw new ManateeError('invalid-value', 'the entry is not this account’s memo requirement');
+  }
+  const value = data.data.dataValue.toBytes();
+  return value.length === 1 && value[0] === 0x31; // The single ASCII character "1".
+}
+
 /** A classic account from its base64 `LedgerEntryData`, checked to be the entry of `address`. */
 export function classicAccountFromEntry(address: string, entryXdr: string): ClassicAccount {
   const data = xdr.LedgerEntryData.fromXDR(entryXdr, 'base64').toXdrObject();

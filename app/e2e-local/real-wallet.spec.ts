@@ -136,7 +136,7 @@ test('create, activate, send, reload and sign in again', async ({ page }) => {
   mark('recovery code');
 
   // The address as screen readers get it (the cells beside it are hidden from them).
-  const feeAccount = ((await page.getByLabel('Fee account address').locator('.addr-text').textContent()) ?? '').replace(/\s+/g, '');
+  const feeAccount = ((await page.getByLabel('Relay account address').locator('.addr-text').textContent()) ?? '').replace(/\s+/g, '');
   expect(feeAccount).toMatch(/^G[A-Z2-7]{55}$/);
   await friendbot(feeAccount);
   mark('funded');
@@ -158,15 +158,20 @@ test('create, activate, send, reload and sign in again', async ({ page }) => {
   await page.getByRole('link', { name: 'Send' }).waitFor();
   await expect(page.locator('.balance .amount')).toHaveText(/^[\d,]+\.\d+/);
 
-  // Send 25 XLM to a new account.
+  // Two transactions with a memo and a single passkey prompt (counted below).
   const seed = crypto.getRandomValues(new Uint8Array(32));
   const to = encodeAccountAddress(ed25519KeyPairFromSeed(seed).publicKey);
   await friendbot(to);
   await page.getByRole('link', { name: 'Send' }).click();
   await heading(page, 'Send XLM').waitFor();
-  await page.getByLabel('To').fill(to);
+  await page.getByLabel('To', { exact: true }).fill(to);
+  const relay = page.getByRole('switch', { name: 'To an exchange, or with a memo' });
+  await expect(relay).not.toBeChecked();
+  await relay.click();
+  await page.getByLabel('Memo', { exact: true }).fill('4417229');
   await page.getByLabel('Amount').fill('25');
   await page.getByRole('button', { name: 'Review' }).click();
+  await expect(page.getByText('4417229')).toBeVisible();
   await tapWhenReady(page, 'Confirm with passkey');
   await heading(page, 'Sent').waitFor({ timeout: 90_000 });
 
@@ -186,11 +191,11 @@ test('create, activate, send, reload and sign in again', async ({ page }) => {
     await row.click();
     await heading(page, 'Send TEST').waitFor();
     // The XLM recipient has no trustline for TEST.
-    await page.getByLabel('To').fill(to);
+    await page.getByLabel('To', { exact: true }).fill(to);
     await page.getByLabel('Amount').fill('10');
     await page.getByRole('button', { name: 'Review' }).click();
     await page.getByText('This account can’t receive TEST · localhost yet.').waitFor();
-    await page.getByLabel('To').fill(local.contracts.recoveryIndex);
+    await page.getByLabel('To', { exact: true }).fill(local.contracts.recoveryIndex);
     await page.getByRole('button', { name: 'Review' }).click();
     await heading(page, 'You are sending').waitFor();
     await expect(page.locator('.review-asset > span:not(.coin)')).toHaveText('TEST · localhost');

@@ -6,7 +6,7 @@
  * rebuild the envelope with a new sequence number. It holds no secret.
  */
 import { bytesToHex, ed25519KeyPairFromSeed, ed25519Sign, wipe } from '@manatee/core';
-import { Account, TransactionBuilder, xdr } from '@stellar/stellar-sdk/base';
+import { Account, Memo, TransactionBuilder, xdr } from '@stellar/stellar-sdk/base';
 import { type ChainConfig, feeLimits } from './config.ts';
 import { FeeTooHighError } from './fees.ts';
 import { readClassicAccount } from './read.ts';
@@ -57,6 +57,8 @@ export interface TxRecord {
   readonly sequence: string;
   /** Inclusion fee per operation in stroops, decimal. A contract call adds its `sorobanData` resource fee on top. */
   readonly inclusionFee: string;
+  /** A classic payment's memo. Rebuilds must carry it too. */
+  readonly memo?: string;
   /** Base64 `Operation`s. */
   readonly operations: readonly string[];
   /** Base64 `SorobanTransactionData`, for a contract call. */
@@ -90,6 +92,7 @@ export interface BuildParams {
   readonly sequence: bigint;
   /** Per operation, stroops. */
   readonly inclusionFee: bigint;
+  readonly memo?: string;
   readonly operations: readonly xdr.Operation[];
   readonly sorobanData?: string | null;
   readonly maxLedger: number;
@@ -110,12 +113,33 @@ export interface BuildParams {
 /** Time bounds are kept as JavaScript numbers by the builder. */
 const MAX_SAFE = BigInt(Number.MAX_SAFE_INTEGER);
 
+const isMemoId = (memo: string) => /^(0|[1-9][0-9]*)$/.test(memo);
+
+/** For text, end is the string index after the last code point that fits. */
+export function paymentMemoError(memo: string): { reason: 'id-too-large' } | { reason: 'too-long'; end: number } | null {
+  if (isMemoId(memo)) {
+    return memo.length > 20 || BigInt(memo) >= (1n << 64n) ? { reason: 'id-too-large' } : null;
+  }
+  const { read } = new TextEncoder().encodeInto(memo, new Uint8Array(28));
+  return read === memo.length ? null : { reason: 'too-long', end: read };
+}
+
+/** An optional unsigned 64-bit ID or at most 28 UTF-8 bytes of text. */
+export function validPaymentMemo(memo: string): boolean {
+  return paymentMemoError(memo) === null;
+}
+
 function build(cfg: ChainConfig, p: BuildParams) {
   // TransactionBuilder increments the account's sequence number, so start one lower.
   const builder = new TransactionBuilder(new Account(p.source, (p.sequence - 1n).toString()), {
     fee: p.inclusionFee.toString(),
     networkPassphrase: cfg.networkPassphrase,
   });
+  if (p.memo) {
+    if (p.sorobanData || !validPaymentMemo(p.memo)) throw new RangeError('invalid payment memo');
+    // Preserve leading zeroes in a reference exactly as entered.
+    builder.addMemo(isMemoId(p.memo) ? Memo.id(p.memo) : Memo.text(p.memo));
+  }
   for (const op of p.operations) builder.addOperation(op);
   if (p.timeBounds === undefined) builder.setTimeout(0);
   else builder.setTimebounds(Number(p.timeBounds.minTime), Number(p.timeBounds.maxTime));
@@ -150,6 +174,7 @@ export async function buildSignedRecord(cfg: ChainConfig, p: BuildParams, payer:
     source: p.source,
     sequence: p.sequence.toString(),
     inclusionFee: p.inclusionFee.toString(),
+    ...(p.memo ? { memo: p.memo } : {}),
     operations: p.operations.map((op) => op.toXDR('base64')),
     sorobanData: p.sorobanData ?? null,
     maxLedger: p.maxLedger,
@@ -186,6 +211,7 @@ export async function rebuildRecord(
       source: record.source,
       sequence,
       inclusionFee: options.inclusionFee ?? BigInt(record.inclusionFee),
+      ...(record.memo ? { memo: record.memo } : {}),
       operations: record.operations.map((o) => xdr.Operation.fromXDR(o, 'base64')),
       sorobanData: record.sorobanData,
       maxLedger: record.maxLedger,

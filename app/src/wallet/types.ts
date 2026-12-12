@@ -285,7 +285,16 @@ export interface Balances {
   incoming: Stroops | null;
 }
 
+/** Absent for a direct send. An empty memo still requests classic payment. */
+export interface RelaySend {
+  memo: string;
+}
+
+export type RelayStep = 'wallet' | 'payment';
+export type RelayProgress = (step: RelayStep) => void;
+
 export interface SendDraft {
+  relay?: RelaySend;
   to: string;
   amount: string;
   /** A listed asset's id (its token contract); undefined for XLM. */
@@ -293,6 +302,7 @@ export interface SendDraft {
 }
 
 export type SendFieldError =
+  | { field: 'memo'; reason: 'invalid' }
   | { field: 'to'; reason: 'empty' | 'secret-key' | 'federation' | 'other-chain' | 'wrong-start' | 'bad-characters' | 'own-wallet' | 'own-fee-account' }
   /** A G or M address whose account cannot hold the asset: no account, no trustline, or one not authorised. */
   | { field: 'to'; reason: 'cannot-receive' }
@@ -303,6 +313,7 @@ export type SendFieldError =
   | { field: 'amount'; reason: 'over-balance'; available: Stroops };
 
 export interface SendReview {
+  relay?: RelaySend;
   /** The address the payment goes to, as pasted: G, M, C or W. */
   to: string;
   type: DestinationType;
@@ -327,7 +338,7 @@ export type SendCheck = { ok: true } | { ok: false; reason: 'new-account-minimum
  */
 export type SubmissionTicket =
   /** `asset`: another asset than XLM (absent in tickets stored before assets, all XLM). */
-  | { kind: 'send'; hash: string; authExpiresAtLedger: number; to: string; amount: string; asset?: { id: string; code: string } }
+  | { kind: 'send'; relay?: RelaySend; hash: string; authExpiresAtLedger: number; to: string; amount: string; asset?: { id: string; code: string } }
   | { kind: 'top-up'; hash: string; authExpiresAtLedger: number; amount: string }
   | { kind: 'account-change'; hash: string; authExpiresAtLedger: number; change: AccountChange };
 
@@ -352,7 +363,7 @@ export type SubmissionOutcome =
   /** The authorisation expired before the network took it: nothing was sent. */
   | { status: 'expired' }
   /** The network refused it: nothing was sent. */
-  | { status: 'failed' };
+  | { status: 'failed'; atRelay?: boolean };
 
 export interface TopUpQuote {
   move: Stroops;

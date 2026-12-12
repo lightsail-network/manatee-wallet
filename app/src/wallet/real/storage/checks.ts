@@ -43,6 +43,7 @@ const txRecordFields = {
   source: string,
   sequence: digits,
   inclusionFee: digits,
+  memo: (v: unknown): v is string | undefined => v === undefined || string(v),
   operations: arrayOf(base64),
   sorobanData: nullable(base64),
   maxLedger: number,
@@ -102,6 +103,7 @@ const creation = shape<UnfinishedCreation>({
 const ticket: Check<SubmissionTicket> = oneOf<SubmissionTicket>(
   shape<Extract<SubmissionTicket, { kind: 'send' }>>({
     kind: literal('send'),
+    relay: (v): v is { memo: string } | undefined => v === undefined || shape<{ memo: string }>({ memo: string })(v),
     hash: hex(32),
     authExpiresAtLedger: number,
     to: string,
@@ -121,7 +123,10 @@ const ticket: Check<SubmissionTicket> = oneOf<SubmissionTicket>(
 /** Newer records name their wallet; older ones did not, and still read. */
 const walletAddress = (v: unknown): v is string | undefined => v === undefined || string(v);
 
-const submission = shape<StoredSubmission>({ walletAddress, ticket, record: txRecord, submittedAt: number });
+const submission = shape<StoredSubmission>({
+  walletAddress, ticket, record: txRecord, submittedAt: number,
+  relayFee: (v): v is string | undefined => v === undefined || digits(v),
+});
 
 function stepOf<S extends string>(step: Check<S>): Check<StoredStep<S>> {
   return shape<StoredStep<S>>({ step, record: txRecord });

@@ -14,7 +14,7 @@ export interface DevEntry {
   /** Ceremonies the mock confirms without a tap, to land past them. */
   autoConfirm?: number;
   /** Send screens start from this form (and its review, on the review path). `asset`: a listed asset's code. */
-  send?: { to: string; amount: string; asset?: string };
+  send?: { to: string; amount: string; asset?: string; memo?: string };
   /** Overrides the speed of the mock's waits: 0 lands on a result at once, 3 holds a progress step. */
   speed?: number;
 }
@@ -128,7 +128,7 @@ export const DEV_GROUPS: { title: string; screens: DevScreen[] }[] = [
           { label: 'Another device, move out gets no answer', setup: { flags: { signIn: 'other-device', moveOutNoAnswerOnce: true } }, path: at(PATHS.signIn, 'waiting'), autoConfirm: 1 },
           { label: 'No wallet', setup: { flags: { signIn: 'no-wallet' } }, path: at(PATHS.signIn, 'waiting'), autoConfirm: 1 },
           { label: 'Passkey removed', setup: { flags: { signIn: 'removed' } }, path: at(PATHS.signIn, 'waiting'), autoConfirm: 1 },
-          { label: 'Fee key not on the fee account', setup: { flags: { signIn: 'fee-key-missing' } }, path: at(PATHS.signIn, 'waiting'), autoConfirm: 1 },
+          { label: 'Fee key not on the Relay account', setup: { flags: { signIn: 'fee-key-missing' } }, path: at(PATHS.signIn, 'waiting'), autoConfirm: 1 },
           { label: 'ML-DSA passkey key unavailable', setup: { flags: { signIn: 'key-unavailable' } }, path: at(PATHS.signIn, 'waiting'), autoConfirm: 1 },
           { label: 'Browser not supported', setup: { flags: { signIn: 'unsupported' } }, path: at(PATHS.signIn, 'waiting'), autoConfirm: 1 },
           { label: 'Protection switch stopped half way', setup: { flags: { signIn: 'protection-half-done' } }, path: at(PATHS.signIn, 'waiting'), autoConfirm: 1 },
@@ -160,7 +160,7 @@ export const DEV_GROUPS: { title: string; screens: DevScreen[] }[] = [
           { label: 'Normal', setup: SIGNED_IN, path: PATHS.home },
           { label: 'Fee balance low', setup: { ...SIGNED_IN, fee: 'low' }, path: PATHS.home },
           { label: 'Fee balance empty', setup: { ...SIGNED_IN, fee: 'empty' }, path: PATHS.home },
-          { label: 'Moving in from fee account', setup: { ...SIGNED_IN, incoming: true }, path: PATHS.home },
+          { label: 'Moving in from Relay account', setup: { ...SIGNED_IN, incoming: true }, path: PATHS.home },
           { label: 'Balance with seven decimals', setup: { ...SIGNED_IN, balance: 99_968_034_848n }, path: PATHS.home },
           { label: 'Very large balance', setup: { ...SIGNED_IN, balance: 123_456_789_012_345_678n }, path: PATHS.home },
           { label: 'Unknown account code', setup: { ...SIGNED_IN, unknownCode: true }, path: PATHS.home },
@@ -175,6 +175,7 @@ export const DEV_GROUPS: { title: string; screens: DevScreen[] }[] = [
         states: [
           { label: 'Empty', setup: SIGNED_IN, path: PATHS.send },
           { label: 'To an account', setup: SIGNED_IN, path: PATHS.send, send: { to: ACCOUNT, amount: '40' } },
+          { label: 'With a memo', setup: SIGNED_IN, path: PATHS.send, send: { to: ACCOUNT, amount: '150', memo: '4417229' } },
           { label: 'To an M address', setup: SIGNED_IN, path: PATHS.send, send: { to: MUXED_ACCOUNT, amount: '150' } },
           { label: 'To a smart wallet', setup: SIGNED_IN, path: PATHS.send, send: { to: CONTRACT, amount: '25' } },
           { label: 'To a W address', setup: SIGNED_IN, path: PATHS.send, send: { to: MUXED_CONTRACT, amount: '25' } },
@@ -190,12 +191,13 @@ export const DEV_GROUPS: { title: string; screens: DevScreen[] }[] = [
         name: 'Review send',
         states: [
           { label: 'To an account', setup: SIGNED_IN, path: PATHS.review, send: { to: ACCOUNT, amount: '40' } },
+          { label: 'With a memo', setup: SIGNED_IN, path: PATHS.review, send: { to: ACCOUNT, amount: '150', memo: '4417229' } },
           { label: 'To an M address', setup: SIGNED_IN, path: PATHS.review, send: { to: MUXED_ACCOUNT, amount: '150' } },
           { label: 'To a smart wallet', setup: SIGNED_IN, path: PATHS.review, send: { to: CONTRACT, amount: '25' } },
           { label: 'To a W address', setup: SIGNED_IN, path: PATHS.review, send: { to: MUXED_CONTRACT, amount: '25' } },
           { label: 'Waiting for passkey', setup: SIGNED_IN, path: at(PATHS.review, 'waiting'), send: { to: ACCOUNT, amount: '40' } },
           { label: 'Network unavailable while preparing', setup: { ...SIGNED_IN, flags: { preparationUnavailableOnce: true } }, path: PATHS.review, send: { to: ACCOUNT, amount: '40' } },
-          { label: 'Fee account too low (idle wallet)', setup: { ...SIGNED_IN, flags: { preparationFeeShortOnce: true } }, path: PATHS.review, send: { to: ACCOUNT, amount: '40' } },
+          { label: 'Relay account too low (idle wallet)', setup: { ...SIGNED_IN, flags: { preparationFeeShortOnce: true } }, path: PATHS.review, send: { to: ACCOUNT, amount: '40' } },
           { label: 'USDC to an account', setup: FEW_ASSETS, path: PATHS.review, send: { to: ACCOUNT, amount: '100', asset: 'USDC' } },
           { label: 'XRF to a smart wallet', setup: MANY_ASSETS, path: PATHS.review, send: { to: CONTRACT, amount: '20', asset: 'XRF' } },
         ],
@@ -203,6 +205,8 @@ export const DEV_GROUPS: { title: string; screens: DevScreen[] }[] = [
       {
         name: 'Send status',
         states: [
+          { label: 'Through Relay account', setup: SIGNED_IN, path: at(PATHS.review, 'waiting'), send: { to: ACCOUNT, amount: '150', memo: '4417229' }, autoConfirm: 1 },
+          { label: 'Second payment failed', setup: { ...SIGNED_IN, flags: { relayPaymentFails: true } }, path: at(PATHS.review, 'waiting'), send: { to: ACCOUNT, amount: '150', memo: '' }, autoConfirm: 1, speed: 0 },
           { label: 'Sending, then sent', setup: SIGNED_IN, path: at(PATHS.review, 'waiting'), send: { to: ACCOUNT, amount: '40' }, autoConfirm: 1 },
           { label: 'Sent', setup: SIGNED_IN, path: at(PATHS.review, 'waiting'), send: { to: ACCOUNT, amount: '40' }, autoConfirm: 1, speed: 0 },
           { label: 'Sent USDC', setup: FEW_ASSETS, path: at(PATHS.review, 'waiting'), send: { to: ACCOUNT, amount: '100', asset: 'USDC' }, autoConfirm: 1, speed: 0 },
@@ -315,7 +319,7 @@ export const DEV_GROUPS: { title: string; screens: DevScreen[] }[] = [
           { label: 'Done', setup: SIGNED_IN, path: at(PATHS.replaceRecovery, 'wait'), autoConfirm: 1, speed: 0 },
         ],
       },
-      { name: 'Fee account', states: [{ label: 'Fee account', setup: SIGNED_IN, path: PATHS.feeAccount }] },
+      { name: 'Relay account', states: [{ label: 'Relay account', setup: SIGNED_IN, path: PATHS.feeAccount }] },
       {
         name: 'Network',
         states: [

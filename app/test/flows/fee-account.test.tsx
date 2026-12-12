@@ -26,7 +26,7 @@ function decodeQr(svg: Element): string | undefined {
 describe('the fee account screen', () => {
   it('shows a QR code of the fee account address', async () => {
     renderApp('/settings/fee-account', { signedIn: true });
-    await heading('Fee account');
+    await heading('Relay account');
     const qr = await screen.findByRole('img', { name: 'QR code' });
     expect(decodeQr(qr)).toBe(FEE_ACCOUNT);
     expect(screen.getByText(FEE_ACCOUNT)).toBeTruthy();

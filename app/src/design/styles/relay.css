@@ -1,0 +1,15 @@
+/* The line with the switch, as on Send: the words and the "i" on the left, the switch on the right. */
+:where(.ui-wallet) .ask > .askrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; }
+:where(.ui-wallet) .ask .q { font-size: 15px; font-weight: 700; }
+:where(.ui-wallet) .info { display: inline-grid; place-items: center; width: 36px; height: 36px; margin: -9px -8px -9px -4px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ink-soft); vertical-align: middle; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+:where(.ui-wallet) .info svg { width: 20px; height: 20px; }
+:where(.ui-wallet) .info[aria-expanded="true"] { color: var(--ink); }
+:where(.ui-wallet) .info-text { margin-top: 2px; }
+/* The two steps of a payment that goes through the Relay account. */
+:where(.ui-wallet) .result .checklist { margin-top: 20px; font-size: 17px; }
+
+/* A step that did not go through: the same list, that step marked. */
+:where(.ui-wallet) .checklist li.failed { color: var(--coral); font-weight: 700; }
+:where(.ui-wallet) .checklist li.failed::before { box-shadow: inset 0 0 0 2px currentColor; background: linear-gradient(currentColor, currentColor) center / 10px 2px no-repeat; }
+:where(.ui-wallet) .result .checklist + .lead { margin-top: 16px; }
+:where(.ui-wallet) .kv .memo { white-space: pre-wrap; }

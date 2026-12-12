@@ -100,8 +100,8 @@ test('leaving clears new words shown on the page; the fee account signers are pu
   await page.getByRole('button', { name: 'Continue' }).click();
 
   // Design 2: the fee account is too low to pay; the page asks for a few XLM there, then goes on.
-  await page.getByRole('button', { name: 'Update the fee account' }).click();
-  await expect(page.getByRole('heading', { name: 'Send a few XLM to the fee account' })).toBeVisible();
+  await page.getByRole('button', { name: 'Update the Relay account' }).click();
+  await expect(page.getByRole('heading', { name: 'Send a few XLM to the Relay account' })).toBeVisible();
   await expect(page.locator('.addr')).toHaveText(w.plan.feeAccount);
   await confirm(await prepareClassic(cfg, { feePayer: ex.payer, operations: [paymentOp(w.plan.feeAccount, XLM)], label: 'top up' }), ex.payer);
   await expect(page.getByRole('heading', { name: 'Check and confirm' })).toBeVisible({ timeout: 60_000 });
@@ -163,10 +163,10 @@ test("the recovery code's public key reaches the RPC only in a transaction it si
   expect(sent(oldKey)).toEqual([]);
 
   // The fee account tasks: signed by the backup key only.
-  await page.getByRole('button', { name: 'Update the fee account' }).click();
+  await page.getByRole('button', { name: 'Update the Relay account' }).click();
   await finish();
   await page.getByRole('button', { name: 'Back to the wallet' }).click();
-  await page.getByRole('button', { name: 'Take back the fee account' }).click();
+  await page.getByRole('button', { name: 'Take back the Relay account' }).click();
   await page.getByLabel('To').fill(ex.keypair.publicKey());
   await page.getByRole('button', { name: 'Continue' }).click();
   await finish();

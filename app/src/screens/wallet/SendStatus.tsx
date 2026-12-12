@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate } from 'react-router';
 import { shortAddress } from '../../lib/address';
-import { Brand, NetworkProblem, ResultMark, Screen, Sea, Shore, Title } from '../../design/components';
+import { Brand, Checklist, NetworkProblem, ResultMark, Screen, Sea, Shore, Title } from '../../design/components';
 import { useFormatXlm, useMessages } from '../../i18n';
 import { useWalletService } from '../../wallet/context';
 import { isNetworkUnavailable } from '../../wallet/errors';
-import type { SubmissionOutcome, SubmissionTicket } from '../../wallet/types';
+import type { RelayStep, SubmissionOutcome, SubmissionTicket } from '../../wallet/types';
 import { explorerTx, PATHS } from '../../app/paths';
 import { useNetworkId } from '../../app/network';
 import { usePage } from '../../app/usePage';
@@ -20,6 +20,7 @@ type Phase =
   | { kind: 'no-answer' }
   | { kind: 'expired' }
   | { kind: 'failed' }
+  | { kind: 'at-relay' }
   | { kind: 'not-found' }
   | { kind: 'unavailable' };
 
@@ -35,6 +36,7 @@ export function SendStatus() {
   const network = useNetworkId();
   const [ticket, setTicket] = useState<SubmissionTicket | null>(flow.result?.kind === 'ticket' ? flow.result.ticket : null);
   const [phase, setPhase] = useState<Phase>(flow.result?.kind === 'new-account-minimum' ? { kind: 'not-found' } : flow.result ? { kind: 'sending' } : { kind: 'loading' });
+  const [step, setStep] = useState<RelayStep>('wallet');
   const [attempt, setAttempt] = useState(0);
   const [missing, setMissing] = useState(false);
   const titles = {
@@ -44,6 +46,7 @@ export function SendStatus() {
     'no-answer': m.status.notConfirmed,
     expired: m.status.notSent,
     failed: m.status.notSent,
+    'at-relay': m.status.notSent,
     'not-found': m.status.notSent,
     unavailable: m.status.sending,
   };
@@ -73,13 +76,14 @@ export function SendStatus() {
     if (!ticket) return;
     const key = `${ticket.hash}:${attempt}`;
     if (pending.current?.key !== key) {
-      pending.current = { key, promise: attempt === 0 ? service.waitForSubmission(ticket) : service.resubmit(ticket) };
+      pending.current = { key, promise: attempt === 0 ? service.waitForSubmission(ticket, setStep) : service.resubmit(ticket, setStep) };
     }
     let active = true;
     pending.current.promise.then(
       (outcome) => {
         if (!active) return;
         if (outcome.status === 'confirmed') setPhase({ kind: 'sent', outcome });
+        else if (outcome.status === 'failed' && outcome.atRelay) setPhase({ kind: 'at-relay' });
         else setPhase({ kind: outcome.status });
       },
       (error: unknown) => {
@@ -99,6 +103,13 @@ export function SendStatus() {
   // Tickets of XLM sends carry no asset.
   const asset = ticket?.kind === 'send' ? (ticket.asset ?? null) : flow.review && flow.review.asset.id !== NATIVE ? flow.review.asset : null;
   const code = asset?.code ?? m.common.xlm;
+  const relay = ticket?.kind === 'send' ? ticket.relay : flow.review?.relay;
+  const steps = relay && (
+    <Checklist items={[
+      { key: 'wallet', label: m.status.toRelay, state: step === 'wallet' ? 'now' : 'done' },
+      { key: 'payment', label: m.status.fromRelay(shortAddress(to)), state: phase.kind === 'at-relay' ? 'failed' : step === 'payment' ? 'now' : 'todo' },
+    ]} />
+  );
   const what = m.status.what(fmt(amount), code, shortAddress(to));
   const tryAgain = () => {
     setPhase({ kind: 'sending' });
@@ -106,7 +117,7 @@ export function SendStatus() {
   };
   // Changing the amount starts from the same form, also after a reload.
   const changeDraft = () => {
-    if (!flow.draft && to) flow.setDraft({ to, amount: fmt(amount, { group: '' }), ...(asset ? { asset: asset.id } : {}) });
+    if (!flow.draft && to) flow.setDraft({ to, ...(relay ? { relay } : {}), amount: fmt(amount, { group: '' }), ...(asset ? { asset: asset.id } : {}) });
   };
 
   return (
@@ -123,6 +134,20 @@ export function SendStatus() {
               <ResultMark kind="wait" />
               <Title>{m.status.sending}</Title>
               <p className="what">{what}</p>
+              {steps}
+            </section>
+          )}
+
+          {phase.kind === 'at-relay' && (
+            <section className="result">
+              <ResultMark kind="bad" />
+              <Title>{m.status.notSent}</Title>
+              <p className="what">{what}</p>
+              {steps}
+              <p className="lead">{m.status.atRelay(fmt(amount), code)}</p>
+              <div className="stack">
+                <Link className="btn" to={PATHS.home}>{m.common.backToHome}</Link>
+              </div>
             </section>
           )}
 

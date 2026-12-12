@@ -11,11 +11,12 @@ import {
   type AddRequestProblem,
   type PairingCode,
 } from '@manatee/core';
+import { validPaymentMemo } from '@manatee/chain';
 import { checkDestination, type OwnAddresses } from '../lib/address';
 import { parseXlm, type Stroops } from '../lib/amount';
 import type { AssetInfo } from '../lib/assets';
 import { checkAskedWords } from '../lib/recovery';
-import type { PairingCodeCheck, RecoveryCheck, RecoveryInput, RequestCheckItem, SendFieldError, SendPreparation } from './types';
+import type { PairingCodeCheck, RecoveryCheck, RecoveryInput, RequestCheckItem, SendDraft, SendFieldError, SendPreparation } from './types';
 
 /** The recovery code typed back: the words at the asked positions, every one of them. */
 export function checkRecoveryInput(code: readonly string[], asked: readonly number[], input: RecoveryInput): RecoveryCheck {
@@ -27,7 +28,7 @@ export function checkRecoveryInput(code: readonly string[], asked: readonly numb
 
 /** Validates a send and works out the review. */
 export function prepareSendDraft(
-  draft: { to: string; amount: string },
+  draft: SendDraft,
   context: { own: OwnAddresses; asset: AssetInfo; balance: Stroops; feeEstimate: Stroops },
 ): SendPreparation {
   const errors: SendFieldError[] = [];
@@ -39,6 +40,9 @@ export function prepareSendDraft(
       errors.push({ field: 'to', reason: destination.reason });
     }
   }
+  if (draft.relay && (!validPaymentMemo(draft.relay.memo) || (destination.ok && destination.type !== 'G' && destination.type !== 'M'))) {
+    errors.push({ field: 'memo', reason: 'invalid' });
+  }
   const amount = parseXlm(draft.amount);
   if (!amount.ok) errors.push({ field: 'amount', reason: amount.reason });
   else if (amount.stroops > context.balance) errors.push({ field: 'amount', reason: 'over-balance', available: context.balance });
@@ -48,6 +52,7 @@ export function prepareSendDraft(
     review: {
       to: destination.address,
       type: destination.type,
+      ...(draft.relay ? { relay: { memo: draft.relay.memo } } : {}),
       asset: context.asset,
       amount: amount.stroops,
       feeEstimate: context.feeEstimate,
