@@ -44,7 +44,7 @@ Everything below runs today on a local network and on testnet: creating a wallet
 
 ## Run it locally
 
-You need Rust with the `wasm32v1-none` target, the [Stellar CLI](https://developers.stellar.org/docs/tools/cli), Node 22.18 or later, npm 11.10 or later, and Docker. CI uses Node 26.14.0. Start in the repository root.
+We use Node 26 for development. You also need npm 11.10 or later, Rust with the `wasm32v1-none` target, the [Stellar CLI](https://developers.stellar.org/docs/tools/cli), and Docker. Start in the repository root.
 
 ```
 # The contracts, and a local network with them on it (http://localhost:8121)
