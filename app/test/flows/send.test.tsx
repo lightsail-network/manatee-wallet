@@ -212,6 +212,7 @@ describe('topping up the fee balance', () => {
     await heading('Fee balance topped up');
     expect(await screen.findByText('2.00 XLM')).toBeTruthy();
     expect(screen.getByText('1,283.32 XLM')).toBeTruthy();
+    expect(screen.queryByText('-')).toBeNull();
     await click('Back to home', 'link');
     await heading('Balance');
     await screen.findByText('1,283.32');
@@ -228,12 +229,14 @@ describe('topping up the fee balance', () => {
     await tapPasskey();
     await heading('Fee balance topped up');
     expect(read).toHaveBeenCalledTimes(1);
+    expect(screen.getAllByText('-')).toHaveLength(2);
     expect(screen.queryByText('2.00 XLM')).toBeNull();
     expect(screen.getByRole('link', { name: 'Back to home' })).toBeTruthy();
 
     await act(async () => fail());
     expect(screen.getByRole('heading', { name: 'Fee balance topped up' })).toBeTruthy();
     expect(screen.queryByText('Fee balance')).toBeNull();
+    expect(screen.queryByText('-')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
     expect(await service.getPendingSubmission()).toBeNull();
     await click('Back to home', 'link');

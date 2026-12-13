@@ -224,9 +224,9 @@ function TopUpBalances() {
   return (
     <dl className="kv" aria-busy={balances === null || undefined}>
       <dt>{m.topUp.feeBalance}</dt>
-      <dd>{balances && m.common.amountXlm(fmt(balances.fee))}</dd>
+      <dd>{balances ? m.common.amountXlm(fmt(balances.fee)) : '-'}</dd>
       <dt>{m.topUp.wallet}</dt>
-      <dd>{balances && m.common.amountXlm(fmt(balances.wallet))}</dd>
+      <dd>{balances ? m.common.amountXlm(fmt(balances.wallet)) : '-'}</dd>
     </dl>
   );
 }
