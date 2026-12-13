@@ -31,9 +31,9 @@
     "@scure/bip39": "2.4.0"
   },
   "devDependencies": {
-    "@stellar/stellar-sdk": "17.4.0",
-    "@types/node": "22.20.5",
+    "@stellar/stellar-sdk": "17.5.0",
+    "@types/node": "26.6.11",
     "typescript": "7.0.2",
-    "vitest": "5.1.1"
+    "vitest": "5.1.2"
   }
 }
