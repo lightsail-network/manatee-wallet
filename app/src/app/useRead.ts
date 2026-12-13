@@ -11,6 +11,18 @@ export interface Read<T> {
   retry: () => void;
 }
 
+interface ReadOptions<T> {
+  initial?: T | null;
+  pollMs?: number;
+  keepPolling?: (value: T) => boolean;
+  refreshMs?: number;
+  dropOnFailure?: boolean;
+}
+
+function initialRead<T>(deps: readonly unknown[], value: T | null): { deps: readonly unknown[]; read: ReadState<T>; value: T | null } {
+  return { deps, read: value === null ? { state: 'loading' } : { state: 'ready', value }, value };
+}
+
 /**
  * Loads data from the wallet and turns NetworkUnavailable into a state the
  * screen shows with <NetworkProblem>. Any other error is a bug and is
@@ -18,37 +30,42 @@ export interface Read<T> {
  *
  * `refreshMs`, when given, also reloads every so often while the page is
  * visible, and at once when it becomes visible again; nothing while it is
- * hidden. Such a refresh is quiet: when it fails for the network, the last
+ * hidden. With an initial value the first read is also a refresh.
+ * Such a refresh is quiet: when it fails for the network, the last
  * value stays on screen and the next one tries again. Set dropOnFailure
  * when a stale value would be misleading, e.g. a list of accepted assets.
  */
 export function useRead<T>(
   load: () => Promise<T>,
   deps: readonly unknown[],
-  poll?: { pollMs: number; keepPolling: (value: T) => boolean; refreshMs?: number; dropOnFailure?: boolean },
+  options?: ReadOptions<T>,
 ): Read<T> {
-  const [read, setRead] = useState<ReadState<T>>({ state: 'loading' });
-  const [value, setValue] = useState<T | null>(null);
+  const [result, setResult] = useState(() => initialRead<T>(deps, options?.initial ?? null));
+  // Discard the old source's value before painting, even if its read just finished.
+  if (deps.length !== result.deps.length || deps.some((dep, i) => !Object.is(dep, result.deps[i]))) {
+    setResult(initialRead<T>(deps, options?.initial ?? null));
+  }
+  const { read, value } = result;
   const [attempt, setAttempt] = useState(0);
   const [failure, setFailure] = useState<unknown>(null);
   const loadRef = useRef(load);
   loadRef.current = load;
-  const pollRef = useRef(poll);
-  pollRef.current = poll;
+  const pollRef = useRef(options);
+  pollRef.current = options;
 
   useEffect(() => {
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let busy = false;
-    let loaded = false;
-    let last: T | null = null;
+    let last: T | null = read.state === 'ready' ? read.value : null;
+    let loaded = last !== null;
     const visible = () => typeof document === 'undefined' || document.visibilityState !== 'hidden';
     // The next read: soon while something is moving in, else the live refresh while visible.
     const schedule = (next: T | null) => {
       clearTimeout(timer);
       timer = undefined;
       const p = pollRef.current;
-      if (next !== null && p?.keepPolling(next)) timer = setTimeout(() => void run(), p.pollMs);
+      if (next !== null && p?.pollMs !== undefined && p.keepPolling?.(next)) timer = setTimeout(() => void run(), p.pollMs);
       else if (p?.refreshMs !== undefined && visible()) timer = setTimeout(() => void run(), p.refreshMs);
     };
     const run = async () => {
@@ -60,16 +77,14 @@ export function useRead<T>(
         if (stopped) return;
         loaded = true;
         last = next;
-        setValue(next);
-        setRead({ state: 'ready', value: next });
+        setResult({ deps, read: { state: 'ready', value: next }, value: next });
         schedule(next);
       } catch (error) {
         if (stopped) return;
         if (isNetworkUnavailable(error)) {
           if (!quiet || pollRef.current?.dropOnFailure) {
             last = null;
-            setValue(null);
-            setRead({ state: 'unavailable' });
+            setResult({ deps, read: { state: 'unavailable' }, value: null });
           }
           if (quiet) schedule(last);
         } else setFailure(error);
@@ -100,7 +115,7 @@ export function useRead<T>(
   if (failure) throw failure;
 
   const retry = useCallback(() => {
-    setRead({ state: 'loading' });
+    setResult((current) => ({ ...current, read: { state: 'loading' } }));
     setAttempt((n) => n + 1);
   }, []);
 

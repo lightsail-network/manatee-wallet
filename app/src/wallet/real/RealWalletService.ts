@@ -26,6 +26,7 @@ import {
   type Outcome,
   type PreparedCall,
   type PresignedCheck,
+  type SubmitOptions,
   type TxRecord,
   ContractCallError,
   FEE_RULES,
@@ -151,6 +152,7 @@ import { checkPasskeyName, nextPasskeyName } from '../../lib/names';
 import { checkAskedWords, type WordEntry } from '../../lib/recovery';
 import { checkRpcUrl } from '../../lib/rpc';
 import type { NetworkConfig } from '../../config/networks';
+import { BalanceCache } from '../BalanceCache';
 import { TOP_UP_FEE_ALLOWANCE, actionKey, checkRecoveryInput, prepareSendDraft, topUpPlan, randomCheckPositions, readPairingText, sortAddRequestCheck } from '../common';
 import { NetworkUnavailable } from '../errors';
 import type { WalletService } from '../WalletService';
@@ -215,7 +217,7 @@ import { CeremonyPrompt, type CeremonyStart } from './CeremonyPrompt';
 import { type FeeKey, holdFeeKey } from './feeKey';
 import { type Built, Preparations, SignedNotSentError } from './preparations';
 import type { CeremonyResult, CreatedPasskey, PasskeyAssertion, PasskeyProvider } from './passkeys/PasskeyProvider';
-import { addAsset, canAddAsset, moveReceipts, relayIdle, removeAsset } from './relay';
+import { addAsset, canAddAsset, moveReceipts, relayIdle, removeAsset, type RelayAccount } from './relay';
 import type { DeviceStore } from './storage/DeviceStore';
 import type { StoredOperation, StoredStep, StoredSubmission, UnfinishedCreation } from './storage/records';
 
@@ -380,6 +382,7 @@ export class RealWalletService implements WalletService {
   private readonly rpcLoaded: Promise<void>;
 
   private session: Session | null = null;
+  readonly balanceSource = new BalanceCache();
   private draft: Draft | null = null;
   private creationKey: CreationKey | null = null;
   /** The stored creation as last read or written: sign-in needs it before its first await. */
@@ -1036,7 +1039,15 @@ export class RealWalletService implements WalletService {
 
   // ---------- Everyday ----------
 
-  async getBalances(): Promise<Balances> {
+  lastBalances(): Balances | null {
+    return this.balanceSource.last;
+  }
+
+  getBalances(): Promise<Balances> {
+    return this.balanceSource.read(() => this.loadBalances());
+  }
+
+  private async loadBalances(): Promise<Balances> {
     const cfg = this.requireChain();
     const s = this.requireSession();
     // XLM, every listed asset and the fee account, in one request.
@@ -1050,7 +1061,7 @@ export class RealWalletService implements WalletService {
       const line = read.lines.get(asset.contract);
       return line?.authorized ? [{ ...assetInfo(asset), balance: line.balance }] : [];
     });
-    if ((status?.shouldMoveExcess || feeAssets.some((a) => a.balance > 0n)) && relayIdle(read)) this.moveExcess(s, read);
+    if ((status?.shouldMoveExcess || feeAssets.some((a) => a.balance > 0n)) && relayIdle(read)) this.moveExcess(s, cfg, read);
     return {
       wallet,
       assets: heldAssets(this.network.assets, balanceOf),
@@ -1073,7 +1084,7 @@ export class RealWalletService implements WalletService {
     if (!asset) return 'stopped';
     return this.enqueue(async () => {
       if (this.session !== s) return 'stopped';
-      const relay = { cfg: this.requireChain(), feePayer: this.payer(s), wallet: s.account };
+      const relay = this.relayAccount(s, this.requireChain());
       try {
         if (change === 'remove') return await removeAsset(relay, asset, progress);
         const result = await addAsset(relay, asset);
@@ -1199,14 +1210,14 @@ export class RealWalletService implements WalletService {
     const addition = this.firstRelay?.ticket.hash === ticket.hash ? this.firstRelay : null;
     if (addition) {
       const s = this.requireSession();
-      const feePayer = this.payer(s);
+      const relay = this.relayAccount(s, cfg);
       try {
         progress?.('add');
         if ((await cfg.rpc.getLatestLedger()).sequence + 2 >= addition.unsigned.expiresAt) return this.settleSubmission(ticket, { status: 'expired' });
-        const cost = await addAsset({ cfg, feePayer, wallet: s.account }, addition.asset);
+        const cost = await addAsset(relay, addition.asset);
         if (typeof cost !== 'bigint' || this.session !== s) return this.settleSubmission(ticket, { status: 'failed' });
         progress?.('wallet');
-        const { record } = await completeContractCall(cfg, addition.unsigned, addition.signatures, { feePayer, label: 'send' });
+        const { record } = await completeContractCall(cfg, addition.unsigned, addition.signatures, { feePayer: relay.feePayer, label: 'send' });
         await this.saveSubmission({ ticket: addition.ticket, record, addFee: cost.toString(), submittedAt: Date.now(), walletAddress: s.account });
         this.firstRelay = null;
       } catch (error) {
@@ -1227,7 +1238,7 @@ export class RealWalletService implements WalletService {
       stored = { ...stored, record };
       await this.saveSubmission(stored);
     };
-    const submit = async () => (await submitRecord(cfg, stored.record, { feePayer, onRecord: persist })).outcome;
+    const submit = () => this.submitInQueue(cfg, stored.record, { feePayer, onRecord: persist });
     let outcome: Outcome;
     if (ticket.kind === 'send' && ticket.relay && stored.relayFee === undefined) {
       if (!addition) progress?.('wallet');
@@ -1302,6 +1313,8 @@ export class RealWalletService implements WalletService {
   }
 
   private async settleSubmission(ticket: SubmissionTicket, settled: SubmissionOutcome): Promise<SubmissionOutcome> {
+    // On resume the wallet leg may have landed without a submission in this session.
+    if (settled.status === 'failed' && settled.atRelay) this.balanceSource.invalidate();
     this.relayApprovals.delete(ticket.hash);
     if (this.firstRelay?.ticket.hash === ticket.hash) this.firstRelay = null;
     this.settled.set(ticket.hash, settled);
@@ -1832,6 +1845,7 @@ export class RealWalletService implements WalletService {
       view: p.view,
       archived: p.archived ?? [],
     };
+    this.balanceSource.reset();
     return this.session;
   }
 
@@ -1972,10 +1986,28 @@ export class RealWalletService implements WalletService {
     return s.feeKey.payer(s.feeAccount);
   }
 
+  private relayAccount(s: Session, cfg: ChainConfig): RelayAccount {
+    const feePayer = this.payer(s);
+    return { cfg, feePayer, wallet: s.account, submit: (record) => this.submitInQueue(cfg, record, { feePayer }) };
+  }
+
+  /**
+   * Called inside the transaction queue. A confirmed step or a charged fee
+   * makes the snapshot stale even if the next step or balance read fails.
+   */
+  private async submitInQueue(cfg: ChainConfig, record: TxRecord, options: SubmitOptions): Promise<Outcome> {
+    const source = this.balanceSource.key();
+    const { outcome } = await submitRecord(cfg, record, options);
+    if (this.chainConfig !== cfg || this.balanceSource.key() !== source) return outcome;
+    const charged = outcome.status === 'failed' && (outcome.ledger !== null || (outcome.feeCharged ?? 0n) > 0n);
+    if (outcome.status === 'confirmed' || charged) this.balanceSource.invalidate();
+    return outcome;
+  }
+
   /** Submits a stored record, one transaction of this device at a time. */
   private submit(record: TxRecord, payer: ReturnType<FeeKey['payer']> | undefined, onRecord?: (record: TxRecord) => Promise<void>): Promise<Outcome> {
     const cfg = this.requireChain();
-    return this.enqueue(async () => (await submitRecord(cfg, record, { ...(payer ? { feePayer: payer } : {}), ...(onRecord ? { onRecord } : {}) })).outcome);
+    return this.enqueue(() => this.submitInQueue(cfg, record, { ...(payer ? { feePayer: payer } : {}), ...(onRecord ? { onRecord } : {}) }));
   }
 
   private enqueue<T>(run: () => Promise<T>): Promise<T> {
@@ -1999,13 +2031,13 @@ export class RealWalletService implements WalletService {
     return { ok: false, reason: 'failed' };
   }
 
-  private moveExcess(s: Session, read: BalanceRead): void {
-    if (this.moving || this.session !== s) return;
+  private moveExcess(s: Session, cfg: ChainConfig, read: BalanceRead): void {
+    if (this.moving || this.session !== s || this.chainConfig !== cfg) return;
     this.moving = true;
     void this.enqueue(async () => {
       try {
-        if (this.session === s) {
-          await moveReceipts({ cfg: this.requireChain(), feePayer: this.payer(s), wallet: s.account }, this.network.assets, read);
+        if (this.session === s && this.chainConfig === cfg) {
+          await moveReceipts(this.relayAccount(s, cfg), this.network.assets, read);
         }
       } catch {
         // Tried again on the next refresh.
@@ -2695,6 +2727,7 @@ export class RealWalletService implements WalletService {
   private applyRpc(choice: RpcChoice): void {
     this.rpcChoice = choice;
     this.chainConfig = chainConfigFor(this.network, choice.mode === 'custom' ? choice.url : this.network.rpcUrl);
+    this.balanceSource.reset();
     // What was prepared against the endpoint before is prepared again against this one.
     this.preparations.reset();
   }

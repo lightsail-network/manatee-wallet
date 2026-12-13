@@ -4,13 +4,14 @@ import { shortAddress } from '../../lib/address';
 import { BackLink, Bed, ChevronRight, Dive, InfoButton, MoreLink, NetworkProblem, Screen, Switch, Title } from '../../design/components';
 import { useFormatXlm, useI18n } from '../../i18n';
 import { useSession, useWalletService, useWalletState } from '../../wallet/context';
-import type { AccountRule, Balances, CustomRule, NetworkSettings, PasskeyInfo, PendingOperation, ProtectionChange, RemoveStep } from '../../wallet/types';
+import type { AccountRule, CustomRule, NetworkSettings, PasskeyInfo, PendingOperation, ProtectionChange, RemoveStep } from '../../wallet/types';
 import { isNetworkUnavailable } from '../../wallet/errors';
 import { useOnce } from '../../app/useOnce';
 import { GITHUB_URL, PATHS } from '../../app/paths';
 import { buildCommit } from '../../app/build';
 import { usePage } from '../../app/usePage';
 import { useDevState } from '../../app/devState';
+import { useBalances } from '../wallet/useBalances';
 import { algorithmLabel, LevelTag, levelLabel, overallProtection, passkeysOf } from './levels';
 import { RenameSheet } from './sheets/RenameSheet';
 import { RemoveSheet } from './sheets/RemoveSheet';
@@ -40,7 +41,7 @@ export function Settings() {
   const [resumeRemove, setResumeRemove] = useState<{ name: string; operation: PendingOperation<RemoveStep> } | null>(null);
   /** A post-quantum switch stopped after step 1: its passkey's switch goes on to step 2. */
   const [halfway, setHalfway] = useState<{ passkeyId: string; change: ProtectionChange } | null>(null);
-  const [balances, setBalances] = useState<Balances | null>(null);
+  const { read, value: balances, retry: retryBalances } = useBalances();
   const [network, setNetwork] = useState<NetworkSettings | null>(null);
   const [sheet, setSheet] = useState<OpenSheet>(null);
   const [status, setStatus] = useState('');
@@ -51,10 +52,9 @@ export function Settings() {
 
   const load = useCallback(async (): Promise<PasskeyInfo[] | null> => {
     try {
-      const [list, b, n] = await Promise.all([service.listRules(), service.getBalances(), service.getNetwork()]);
+      const [list, n] = await Promise.all([service.listRules(), service.getNetwork()]);
       setUnavailable(false);
       setRules(list);
-      setBalances(b);
       setNetwork(n);
       return passkeysOf(list);
     } catch (error) {
@@ -63,6 +63,11 @@ export function Settings() {
       return null;
     }
   }, [service]);
+
+  function reload() {
+    retryBalances();
+    void load();
+  }
 
   // A removal that did not finish (also after a reload) opens on its steps.
   useOnce(() => {
@@ -99,8 +104,8 @@ export function Settings() {
       <Bed>
         <Title>{m.settings.title}</Title>
 
-        {unavailable ? (
-          <NetworkProblem onRetry={() => void load()} />
+        {unavailable || read.state === 'unavailable' ? (
+          <NetworkProblem onRetry={reload} />
         ) : (
         <div className="split">
           <div className="col-keys">
@@ -247,7 +252,7 @@ export function Settings() {
             onDone={(name) => {
               setSheet(null);
               setStatus(m.settings.nameSaved(name));
-              void load();
+              reload();
               // Home shows the passkey in use by name: read it again.
               void refresh();
             }}
@@ -259,13 +264,13 @@ export function Settings() {
             onClose={() => {
               setSheet(null);
               setResumeRemove(null);
-              void load();
+              reload();
             }}
             onDone={(name) => {
               setSheet(null);
               setResumeRemove(null);
               setStatus(m.settings.removed(name));
-              void load();
+              reload();
             }}
           />
           <SelfSheet

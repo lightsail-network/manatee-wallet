@@ -33,6 +33,20 @@ describe('the fee account screen', () => {
   });
 });
 
+it('drops cached Relay assets on Receive if the first refresh fails', async () => {
+  const { service } = renderApp('/receive', { signedIn: true, feeAssets: { USDC: 0n } });
+  await service.getBalances();
+  service.setNetworkDown(true);
+  fireEvent.click(await screen.findByRole('switch'));
+  await screen.findByText('Could not check what this address takes');
+  expect(screen.queryByText('USDC')).toBeNull();
+  expect(screen.queryByText('Add an asset')).toBeNull();
+  expect(service.lastBalances()?.feeAssets[0]?.code).toBe('USDC');
+  service.setNetworkDown(false);
+  await click('Try again');
+  expect(await screen.findByText('USDC')).toBeTruthy();
+});
+
 it('switches the receive address, QR code and copy action together, including offline', async () => {
   const copied: string[] = [];
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (value: string) => { copied.push(value); } } });

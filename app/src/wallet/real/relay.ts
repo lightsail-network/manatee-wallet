@@ -1,7 +1,7 @@
 import {
   BASE_RESERVE, ContractCallError, FEE_RULES, FeeTooHighError, changeTrustOp, feeAccountStatus, prepareClassic, prepareContractCall, prepareMoveExcess,
-  readBalances, readClassicAccount, recordFee, submitRecord, transferCall,
-  type BalanceRead, type ChainConfig, type FeePayer, type ListedAsset,
+  readBalances, readClassicAccount, recordFee, transferCall,
+  type BalanceRead, type ChainConfig, type FeePayer, type ListedAsset, type Outcome, type TxRecord,
 } from '@manatee/chain';
 import type { RelayAssetProgress, RelayAssetResult } from '../types';
 
@@ -9,6 +9,7 @@ export interface RelayAccount {
   cfg: ChainConfig;
   feePayer: FeePayer;
   wallet: string;
+  submit(record: TxRecord): Promise<Outcome>;
 }
 
 function readRelay({ cfg, wallet, feePayer }: RelayAccount, assets: readonly ListedAsset[]) {
@@ -36,7 +37,7 @@ export async function addAsset(relay: RelayAccount, asset: ListedAsset): Promise
   if (read.account?.state !== 'live' || !(await canAddAsset(cfg, asset))) return 'stopped';
   const record = await prepareClassic(cfg, { feePayer, operations: [changeTrustOp(asset)], label: 'add-relay-asset' });
   if (read.account.value.spendable < BASE_RESERVE + recordFee(record)) return 'low';
-  const { outcome } = await submitRecord(cfg, record, { feePayer });
+  const outcome = await relay.submit(record);
   if (outcome.status !== 'confirmed') return 'stopped';
   return (await readRelay(relay, [asset])).lines.get(asset.contract)?.authorized ? outcome.feeCharged : 'stopped';
 }
@@ -48,8 +49,8 @@ export async function removeAsset(relay: RelayAccount, asset: ListedAsset, progr
   if (line.balance > 0n) {
     progress?.('move', line.balance);
     const transfer = await moveAsset(relay, asset, line.balance);
-    const moved = await submitRecord(cfg, transfer.record, { feePayer });
-    if (moved.outcome.status !== 'confirmed') return 'stopped';
+    const moved = await relay.submit(transfer.record);
+    if (moved.status !== 'confirmed') return 'stopped';
     const after = (await readRelay(relay, [asset])).lines.get(asset.contract);
     if (!after) return 'done';
     if (after.balance !== 0n) return 'stopped';
@@ -57,7 +58,7 @@ export async function removeAsset(relay: RelayAccount, asset: ListedAsset, progr
   progress?.('remove', line.balance);
   // The network also rejects a zero limit if another deposit races this read.
   const record = await prepareClassic(cfg, { feePayer, operations: [changeTrustOp(asset, 0n)], label: 'remove-relay-asset' });
-  const { outcome } = await submitRecord(cfg, record, { feePayer });
+  const outcome = await relay.submit(record);
   return outcome.status === 'confirmed' ? 'done' : 'stopped';
 }
 
@@ -103,7 +104,7 @@ export async function moveReceipts(relay: RelayAccount, assets: readonly ListedA
     const current = await readRelay(relay, assets);
     if (current.account?.state !== 'live' || !relayIdle(current, ownLedger) ||
         current.account.value.sequence !== source.sequence || BigInt(transfer.record.sequence) !== source.sequence + 1n) return;
-    const { outcome } = await submitRecord(cfg, transfer.record, { feePayer });
+    const outcome = await relay.submit(transfer.record);
     if (outcome.status !== 'confirmed' || !asset) return;
     ownLedger = outcome.ledger;
     snapshot = await readRelay(relay, assets);

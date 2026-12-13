@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { screen } from '@testing-library/react';
 import { SAMPLE_ACCOUNT, SAMPLE_CONTRACT } from '../../src/wallet/mock/fixtures';
 import { muxAddress } from '@manatee/core';
@@ -17,6 +17,24 @@ async function fillSend(to: string, amount: string) {
 }
 
 describe('sending XLM', () => {
+  it('does not poll Send while funds are moving in from Relay', async () => {
+    vi.useFakeTimers();
+    try {
+      const { service } = renderApp('/send', { ...SIGNED_IN, feeAssets: { USDC: 10n } });
+      const read = vi.spyOn(service, 'getBalances');
+      await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+      expect(screen.getByText('1,284.50 XLM')).toBeTruthy();
+      type('Amount', '40');
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(30_000);
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      expect(read).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('sends with one passkey confirmation', async () => {
     renderApp('/send', SIGNED_IN);
     await fillSend(SAMPLE_ACCOUNT, '40');
@@ -32,6 +50,26 @@ describe('sending XLM', () => {
     await click('Back to home', 'link');
     await heading('Balance');
     expect(await screen.findByText('1,244.50')).toBeTruthy();
+  });
+
+  it('never shows the pre-send balance on the way back from Sent to Home', async () => {
+    const { service } = renderApp('/send', SIGNED_IN);
+    await fillSend(SAMPLE_ACCOUNT, '150');
+    await click('Confirm with passkey');
+    await tapPasskey();
+    await heading('Sent');
+
+    // Keep Home's first render visible until the new balance is available.
+    let release!: () => void;
+    const wait = new Promise<void>((resolve) => { release = resolve; });
+    const getBalances = service.getBalances.bind(service);
+    vi.spyOn(service, 'getBalances').mockImplementationOnce(() => wait.then(getBalances));
+    await click('Back to home', 'link');
+    await heading('Balance');
+    expect(screen.queryByText('1,284.50')).toBeNull();
+    expect(screen.queryByText('1,134.50')).toBeNull();
+    await act(async () => release());
+    expect(await screen.findByText('1,134.50')).toBeTruthy();
   });
 
   it('cannot be confirmed again through the back button once sent', async () => {

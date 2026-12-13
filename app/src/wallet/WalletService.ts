@@ -155,6 +155,10 @@ export interface WalletService {
 
   // ---------- Everyday ----------
 
+  /** Changes only when the session or RPC changes. */
+  readonly balanceSource: { key(): symbol; subscribe(listener: () => void): () => void };
+  /** Last successful read for display while refreshing. Cleared by transactions and session or RPC changes. */
+  lastBalances(): Balances | null;
   getBalances(): Promise<Balances>;
   /** Signed by the session fee key alone. A removal first returns any balance to this wallet. */
   changeRelayAsset(id: string, change: RelayAssetChange, progress?: RelayAssetProgress): Promise<RelayAssetResult>;

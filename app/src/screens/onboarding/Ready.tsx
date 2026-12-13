@@ -1,18 +1,17 @@
 import { Link } from 'react-router';
 import { Address, Brand, CopyButton, cx, Manatee, Screen, Sea, Shore, Title } from '../../design/components';
 import { useFormatXlm, useMessages } from '../../i18n';
-import { useSession, useWalletService } from '../../wallet/context';
+import { useSession } from '../../wallet/context';
 import { PATHS } from '../../app/paths';
 import { usePage } from '../../app/usePage';
-import { useRead } from '../../app/useRead';
+import { useBalances } from '../wallet/useBalances';
 
 /** The account is deployed and checked: only now is its address handed out. */
 export function Ready() {
   const m = useMessages();
   const fmt = useFormatXlm();
-  const service = useWalletService();
   const session = useSession();
-  const { value: balances } = useRead(() => service.getBalances(), [service]);
+  const { value: balances } = useBalances();
   const amount = balances ? fmt(balances.wallet) : '';
   usePage(m.ready.title);
 

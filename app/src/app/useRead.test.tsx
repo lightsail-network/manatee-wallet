@@ -38,6 +38,20 @@ afterEach(() => {
 describe('useRead with a live refresh', () => {
   const never = () => false;
 
+  it('shows the initial value immediately and keeps polling incoming funds after a failed first refresh', async () => {
+    const load = vi.fn<() => Promise<number>>().mockRejectedValueOnce(new NetworkUnavailable()).mockResolvedValue(2);
+    const { result } = renderHook(() => useRead(load, [], { initial: 1, pollMs: 10, keepPolling: (n) => n === 1, refreshMs: 15_000 }));
+    expect(result.current.read).toEqual({ state: 'ready', value: 1 });
+    await settle();
+    expect(result.current.value).toBe(1);
+    await advance(10);
+    expect(result.current.value).toBe(2);
+    await advance(14_999);
+    expect(load).toHaveBeenCalledTimes(2);
+    await advance(1);
+    expect(load).toHaveBeenCalledTimes(3);
+  });
+
   it('reads again every refreshMs while the page is visible', async () => {
     let n = 0;
     const load = vi.fn(async () => ++n);

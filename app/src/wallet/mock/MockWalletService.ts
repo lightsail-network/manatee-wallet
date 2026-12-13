@@ -27,6 +27,7 @@ import {
   type PairingCode,
   PASSKEY_ALGORITHMS_OFFERED,
 } from '@manatee/core';
+import { BalanceCache } from '../BalanceCache';
 import { TOP_UP_FEE_ALLOWANCE, checkRecoveryInput, prepareSendDraft, readPairingText, sortAddRequestCheck } from '../common';
 import { MAINNET, type NetworkConfig } from '../../config/networks';
 import { SoftPasskeyProvider } from '../real/passkeys/SoftPasskeyProvider';
@@ -299,6 +300,7 @@ export class MockWalletService implements WalletService {
   private flags: MockFlags = { ...DEFAULT_FLAGS };
   private wallet: MockWallet;
   private sessionPasskeyId: string | null = null;
+  readonly balanceSource = new BalanceCache();
   private creation: MockCreation | null = null;
   private network: RpcChoice = { mode: 'default' };
   private counter = 0;
@@ -356,7 +358,7 @@ export class MockWalletService implements WalletService {
       this.wallet.balance -= amount;
       this.wallet.incoming = { amount, until: Date.now() + DELAY.incoming * this.speed };
     }
-    this.sessionPasskeyId = setup.signedIn ? (this.wallet.passkeys[0]?.id ?? null) : null;
+    this.setSession(setup.signedIn ? (this.wallet.passkeys[0]?.id ?? null) : null);
     this.creation = setup.creation ? creationAt(setup.creation.stage, setup.creation.received ?? 0n, this.config) : null;
     this.network = { mode: 'default' };
     this.submissions.clear();
@@ -378,7 +380,7 @@ export class MockWalletService implements WalletService {
 
   /** Ends the session but keeps stored work, as a real reload does. */
   endSessionForTest(): void {
-    this.sessionPasskeyId = null;
+    this.setSession(null);
   }
 
   /** Tests: the trustlines go (or come back) while a send is under way. */
@@ -553,7 +555,7 @@ export class MockWalletService implements WalletService {
       incoming: null,
       unknownCode: false,
     };
-    this.sessionPasskeyId = passkey.id;
+    this.setSession(passkey.id);
     this.creation = null;
     return { ok: true };
   }
@@ -594,7 +596,7 @@ export class MockWalletService implements WalletService {
         break;
       case 'protection-half-done':
         if (passkey) {
-          this.sessionPasskeyId = passkey.id;
+          this.setSession(passkey.id);
           this.unfinished = { kind: 'protection', passkeyId: passkey.id, passkeyName: passkey.name, change: 'on' };
           return { kind: 'protection-half-done', passkeyId: passkey.id, passkeyName: passkey.name, change: 'on' };
         }
@@ -603,7 +605,7 @@ export class MockWalletService implements WalletService {
         break;
     }
     if (!passkey) return { kind: 'no-wallet' };
-    this.sessionPasskeyId = passkey.id;
+    this.setSession(passkey.id);
     return { kind: 'signed-in', passkeyName: passkey.name };
   }
 
@@ -646,15 +648,23 @@ export class MockWalletService implements WalletService {
     const name = nextPasskeyName(this.wallet.passkeys.map((p) => p.name));
     const passkey: MockPasskey = this.joinMlDsa ? { id: this.nextId('pk'), name, protection: 'post-quantum', key: 'ml-dsa-87' } : { id: this.nextId('pk'), name, protection: 'standard' };
     this.wallet.passkeys.push(passkey);
-    this.sessionPasskeyId = passkey.id;
+    this.setSession(passkey.id);
     return { passkey: this.info(passkey), walletAddress: this.wallet.address };
   }
 
   // ---------- Everyday ----------
 
-  async getBalances(): Promise<Balances> {
-    await this.read('quick');
+  lastBalances(): Balances | null {
+    return this.balanceSource.last;
+  }
+
+  getBalances(): Promise<Balances> {
+    return this.balanceSource.read(() => this.loadBalances());
+  }
+
+  private async loadBalances(): Promise<Balances> {
     const w = this.wallet;
+    await this.read('quick');
     if (w.incoming && Date.now() >= w.incoming.until) {
       w.balance += w.incoming.amount;
       w.incoming = null;
@@ -671,7 +681,7 @@ export class MockWalletService implements WalletService {
       feeAssets: byOrder(LISTED).filter((a) => w.feeAssets.has(a.contract)).map((a) => ({ ...assetInfo(a), balance: w.feeAssets.get(a.contract) ?? 0n })),
       assets: heldAssets(LISTED, (c) => w.assets.get(c) ?? 0n),
       fee: w.fee,
-      feeLocked: this.feeLocked(),
+      feeLocked: this.feeLocked(w),
       feeTarget: this.feeTarget(),
       feeState: w.fee < NETWORK_FEE ? 'empty' : w.fee < this.config.amounts.feeRemindBelow ? 'low' : 'ok',
       incoming: w.incoming?.amount ?? null,
@@ -700,6 +710,7 @@ export class MockWalletService implements WalletService {
         await this.wait('step');
         w.assets.set(id, (w.assets.get(id) ?? 0n) + balance);
         w.feeAssets.set(id, 0n);
+        this.balanceSource.invalidate();
       }
       progress?.('remove', balance);
       await this.wait('step');
@@ -707,6 +718,7 @@ export class MockWalletService implements WalletService {
       w.feeAssets.delete(id);
       w.fee += BASE_RESERVE - 100n;
     }
+    this.balanceSource.invalidate();
     return 'done';
   }
 
@@ -812,6 +824,7 @@ export class MockWalletService implements WalletService {
       await this.wait('transaction');
       if (this.flags.relayPaymentFails) {
         stored.apply();
+        this.balanceSource.invalidate();
         if (ticket.asset) {
           this.wallet.feeAssets.set(ticket.asset.id, (this.wallet.feeAssets.get(ticket.asset.id) ?? 0n) + BigInt(ticket.amount));
           this.wallet.moveAt = Date.now() + DELAY.incoming * (this.speed || 1);
@@ -1023,6 +1036,7 @@ export class MockWalletService implements WalletService {
   async saveNetwork(choice: RpcChoice): Promise<NetworkSaveOutcome> {
     if (choice.mode === 'default') {
       this.network = choice;
+      this.balanceSource.reset();
       return { ok: true, checked: false };
     }
     const checked = checkRpcUrl(choice.url, { allowLocalHttp: import.meta.env.DEV });
@@ -1033,10 +1047,16 @@ export class MockWalletService implements WalletService {
     if (others.some((n) => new RegExp(n === 'mainnet' ? 'mainnet|public' : n, 'i').test(choice.url))) return { ok: false, reason: 'other-network' };
     if (checked.url.hostname.endsWith('.invalid')) return { ok: false, reason: 'no-answer' };
     this.network = { mode: 'custom', url: checked.url.href.replace(/\/$/, '') };
+    this.balanceSource.reset();
     return { ok: true, checked: true };
   }
 
   // ---------- Internals ----------
+
+  private setSession(passkeyId: string | null): void {
+    this.sessionPasskeyId = passkeyId;
+    this.balanceSource.reset();
+  }
 
   /** A read: rejects with NetworkUnavailable while the network is down. */
   private async read(kind: keyof typeof DELAY): Promise<void> {
@@ -1071,8 +1091,8 @@ export class MockWalletService implements WalletService {
     return this.config.amounts.feeAccountKeeps - ACCOUNT_RESERVE - SIGNER_RESERVE;
   }
 
-  private feeLocked(): Stroops {
-    return ACCOUNT_RESERVE + SIGNER_RESERVE * BigInt(this.wallet.passkeys.length) + BASE_RESERVE * BigInt(this.wallet.feeAssets.size);
+  private feeLocked(wallet: MockWallet): Stroops {
+    return ACCOUNT_RESERVE + SIGNER_RESERVE * BigInt(wallet.passkeys.length) + BASE_RESERVE * BigInt(wallet.feeAssets.size);
   }
 
   /** What the fee account passes on: everything above what it keeps. */
@@ -1138,6 +1158,7 @@ export class MockWalletService implements WalletService {
           if (step === 'fee-account' && this.takeFlag('operationStopsOnce')) return { ok: false, stoppedAt: step };
           if (step === 'fee-account' && this.takeFlag('operationRefusedOnce')) return { ok: false, stoppedAt: step, gone: true };
           apply(step);
+          this.balanceSource.invalidate();
           done.push(step);
         }
         if (this.unfinished && 'operation' in this.unfinished && this.unfinished.operation === operation) this.unfinished = null;
@@ -1170,6 +1191,7 @@ export class MockWalletService implements WalletService {
     const expires = this.takeFlag('accountChangeExpiresOnce');
     if (!noAnswer && !expires) {
       apply();
+      this.balanceSource.invalidate();
       return null;
     }
     const ticket: SubmissionTicket = { kind: 'account-change', hash: this.hash(), authExpiresAtLedger: this.ledger + AUTH_LEDGERS, change };
@@ -1180,7 +1202,10 @@ export class MockWalletService implements WalletService {
   }
 
   private settle(stored: StoredSubmission, status: 'confirmed' | 'expired' | 'failed'): SubmissionOutcome {
-    if (status === 'confirmed') stored.apply();
+    if (status === 'confirmed') {
+      stored.apply();
+      this.balanceSource.invalidate();
+    }
     const settled: SubmissionOutcome =
       status === 'confirmed'
         ? { status, hash: stored.ticket.hash, fee: stored.fee, walletAfter: this.balanceAfter(stored.ticket), feeBalanceAfter: this.wallet.fee }

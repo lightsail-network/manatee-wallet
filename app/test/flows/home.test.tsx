@@ -1,10 +1,47 @@
-import { describe, expect, it } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { Coin } from '../../src/design/components';
 import { fallbackColour } from '../../src/lib/assets';
-import { heading, renderApp } from '../renderApp';
+import { NetworkUnavailable } from '../../src/wallet/errors';
+import { click, heading, renderApp, tapPasskey } from '../renderApp';
 
 describe('the balance on home', () => {
+  it('keeps the balance when returning from Settings and opening Send while offline', async () => {
+    const { service } = renderApp('/signin');
+    await click('Sign in with a passkey');
+    await tapPasskey();
+    await screen.findByText('1,284.50');
+    await click('Settings', 'link');
+    await screen.findByText('manatee#01');
+
+    // Hold the refresh open so a fast response cannot hide a blank first render.
+    let fail!: (error: Error) => void;
+    const read = vi.spyOn(service, 'getBalances').mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }));
+    await click('Home', 'link');
+    await heading('Balance');
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('1,284.50').hasAttribute('aria-busy')).toBe(false);
+    await act(async () => fail(new NetworkUnavailable()));
+    expect(screen.getByText('1,284.50')).toBeTruthy();
+
+    service.setNetworkDown(true);
+    await click('Send', 'link');
+    await heading('Send XLM');
+    expect(screen.getByText('1,284.50 XLM')).toBeTruthy();
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  it('discards the displayed balance if an RPC change finishes while Home is open', async () => {
+    const { service } = renderApp('/home', { signedIn: true });
+    await screen.findByText('1,284.50');
+    service.setNetworkDown(true);
+    await act(async () => {
+      await service.saveNetwork({ mode: 'custom', url: 'https://rpc.example.org' });
+    });
+    expect(screen.queryByText('1,284.50')).toBeNull();
+    expect(await screen.findByText('Could not reach the network.')).toBeTruthy();
+  });
+
   it('shows two decimals, rounded toward zero, and sizes itself by its length', async () => {
     renderApp('/home', { signedIn: true, balance: 99_968_034_848n });
     await heading('Balance');
