@@ -18,7 +18,8 @@ describe("the build's network", () => {
   it('names testnet in the header of every kind of screen, and links to the testnet explorer', async () => {
     renderApp('/home', SIGNED_IN, 'en', undefined, 'testnet');
     await heading('Balance');
-    expect(screen.getByText('Testnet').className).toContain('tag');
+    // Beside the brand, not beside Settings.
+    expect(screen.getByText('Testnet').closest('.brand-line')?.textContent).toBe('Manatee WalletTestnet');
     expect(screen.getByRole('link', { name: 'View activity on StellarExpert' }).getAttribute('href')).toMatch(/^https:\/\/stellar\.expert\/explorer\/testnet\/contract\//);
     await click('Manage passkeys and recovery code', 'link');
     await heading('Settings');
@@ -47,7 +48,7 @@ describe("the build's network", () => {
     expect(screen.getByText('Send testnet XLM to this address.')).toBeTruthy();
     expect(screen.getByText('Testnet only. Do not send real XLM here.')).toBeTruthy();
     expect(screen.queryByText(/exchange/)).toBeNull();
-    expect(screen.getByText('Testnet').className).toContain('tag');
+    expect(screen.getByText('Testnet').className).toBe('network-name');
     await click('Get test XLM');
     await heading('Your XLM has arrived');
     expect(screen.getByText('10,000.00 XLM arrived')).toBeTruthy();

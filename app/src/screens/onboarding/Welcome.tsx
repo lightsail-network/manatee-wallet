@@ -64,9 +64,9 @@ export function Welcome() {
 
   return (
     <Screen group="onboarding" wide className="welcome">
-      <Shore network={false}>
+      <Shore network={networkLabel !== null}>
         <Brand />
-        <span className="beta">{networkLabel ?? m.welcome.beta}</span>
+        {networkLabel === null && <span className="beta">{m.welcome.beta}</span>}
       </Shore>
       <Sea>
         <Manatee />

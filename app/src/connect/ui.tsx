@@ -34,8 +34,10 @@ export function Popup({ children, decide }: { children: ReactNode; decide?: Reac
     <div className="ui-wallet ui-popup">
       <div className="app">
         <header className="shore">
-          <span className="brand">{m.common.brand}</span>
-          {tag && <span className="tag network">{tag}</span>}
+          <span className="brand-line">
+            <span className="brand">{m.common.brand}</span>
+            {tag && <span className="network-name">{tag}</span>}
+          </span>
         </header>
         <main id="main" className="sea">
           <Waterline />

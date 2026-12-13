@@ -48,10 +48,12 @@ a[target="_blank"] { text-underline-offset: 4px; }
 /* Chinese: avoid a single character left alone on the last line. */
 :lang(zh) :is(.title, .lead, .error, .hint, .notice, .para, .note) { text-wrap: pretty; }
 
-/* The network's name in the header of testnet and local builds (mainnet shows none). */
+/* The network's name in the header of testnet and local builds (mainnet shows
+   none): quiet capitals beside the brand, or at the end after a back link. */
 .head-end { display: inline-flex; align-items: center; gap: 10px; flex-wrap: nowrap; }
 .dive.with-network { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.tag.network { white-space: nowrap; }
+.brand-line { display: inline-flex; align-items: baseline; gap: 10px; min-width: 0; }
+.network-name { font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-soft); white-space: nowrap; }
 /* A narrow header with both the step trail and the network's tag: the trail
    keeps its pips and its words are read out only, so nothing is cut off. */
 @media (max-width: 460px) {

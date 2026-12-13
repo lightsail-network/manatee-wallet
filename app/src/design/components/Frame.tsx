@@ -3,7 +3,7 @@
 //                            <Shore/> <Sea toBed/> <Bed/> water page ending on the bed
 //                            <Dive/> <Bed as="main"/>   bed page (settings and keys)
 
-import { Children, createContext, useContext, type ReactNode } from 'react';
+import { Children, createContext, isValidElement, useContext, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { cx } from './cx';
 import { ChevronLeft } from './Icons';
@@ -26,16 +26,31 @@ export function Screen({ group, wide, className, children }: { group: Group; wid
 /** The network's name for the header: set on testnet and local builds, null on mainnet. */
 export const NetworkLabelContext = createContext<string | null>(null);
 
-/** The header's first item, then the rest with the network's tag after it, at the header's end. */
+/**
+ * The network's name, in quiet capitals: beside the brand, as part of the
+ * name, or at the header's end when the header starts with a back link.
+ */
 function withNetwork(children: ReactNode, label: string | null): ReactNode {
   if (!label) return children;
+  const name = <span className="network-name">{label}</span>;
   const [first, ...rest] = Children.toArray(children);
+  if (isValidElement(first) && first.type === Brand) {
+    return (
+      <>
+        <span className="brand-line">
+          {first}
+          {name}
+        </span>
+        {rest.length > 0 && <span className="head-end">{rest}</span>}
+      </>
+    );
+  }
   return (
     <>
       {first}
       <span className="head-end">
         {rest}
-        <span className="tag network">{label}</span>
+        {name}
       </span>
     </>
   );
