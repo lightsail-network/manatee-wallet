@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import { BackLink, Brand, NetworkProblem, PasskeyPanel, ResultMark, Screen, Sea, Shore, Title } from '../../design/components';
 import { useFormatXlm, useMessages } from '../../i18n';
 import { useWalletService } from '../../wallet/context';
-import type { Stroops, SubmissionTicket, TopUpQuote } from '../../wallet/types';
+import type { SubmissionTicket, TopUpQuote } from '../../wallet/types';
 import { isNetworkUnavailable } from '../../wallet/errors';
 import { PATHS } from '../../app/paths';
 import { usePage } from '../../app/usePage';
@@ -11,12 +11,13 @@ import { useDevState } from '../../app/devState';
 import { useOnce } from '../../app/useOnce';
 import { PreparationProblem } from '../../app/PreparationProblem';
 import { usePrepared } from '../../app/usePrepared';
+import { useBalances } from './useBalances';
 
 type Phase =
   | { kind: 'review' }
   | { kind: 'waiting' }
   | { kind: 'moving'; ticket: SubmissionTicket }
-  | { kind: 'done'; feeAfter: Stroops; walletAfter: Stroops }
+  | { kind: 'done' }
   | { kind: 'no-answer'; ticket: SubmissionTicket }
   | { kind: 'expired' }
   | { kind: 'failed' }
@@ -62,7 +63,7 @@ export function TopUp() {
   async function follow(ticket: SubmissionTicket, again: boolean) {
     setPhase({ kind: 'moving', ticket });
     const outcome = again ? await service.resubmit(ticket) : await service.waitForSubmission(ticket);
-    if (outcome.status === 'confirmed') setPhase({ kind: 'done', feeAfter: outcome.feeBalanceAfter, walletAfter: outcome.walletAfter });
+    if (outcome.status === 'confirmed') setPhase({ kind: 'done' });
     else if (outcome.status === 'no-answer') setPhase({ kind: 'no-answer', ticket });
     else setPhase({ kind: outcome.status });
   }
@@ -184,12 +185,7 @@ export function TopUp() {
           <section className="result" aria-live="polite">
             <ResultMark kind="done" />
             <Title>{m.topUp.done}</Title>
-            <dl className="kv">
-              <dt>{m.topUp.feeBalance}</dt>
-              <dd>{m.common.amountXlm(fmt(phase.feeAfter))}</dd>
-              <dt>{m.topUp.wallet}</dt>
-              <dd>{m.common.amountXlm(fmt(phase.walletAfter))}</dd>
-            </dl>
+            <TopUpBalances />
             <div className="stack">
               <Link className="btn" to={PATHS.home}>
                 {m.common.backToHome}
@@ -217,5 +213,20 @@ export function TopUp() {
         )}
       </Sea>
     </Screen>
+  );
+}
+
+function TopUpBalances() {
+  const m = useMessages();
+  const fmt = useFormatXlm();
+  const { read, value: balances } = useBalances();
+  if (read.state === 'unavailable') return null;
+  return (
+    <dl className="kv" aria-busy={balances === null || undefined}>
+      <dt>{m.topUp.feeBalance}</dt>
+      <dd>{balances && m.common.amountXlm(fmt(balances.fee))}</dd>
+      <dt>{m.topUp.wallet}</dt>
+      <dd>{balances && m.common.amountXlm(fmt(balances.wallet))}</dd>
+    </dl>
   );
 }

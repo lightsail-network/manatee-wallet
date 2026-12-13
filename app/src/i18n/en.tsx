@@ -332,7 +332,6 @@ export const en = {
     newAccount: (to: string) => `${to} is a new account, which needs at least 1 XLM. Nothing was sent.`,
     noAnswer: 'The network did not answer in time. Trying again is safe and cannot send twice.',
     expired: 'It was not confirmed in time. Nothing was sent.',
-    walletBalance: 'Wallet balance',
     explorer: 'View on StellarExpert',
     changeAmount: 'Change amount',
   },

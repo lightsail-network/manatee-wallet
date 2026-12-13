@@ -163,8 +163,6 @@ export function SendStatus() {
               <dl className="kv">
                 <dt>{m.review.networkFee}</dt>
                 <dd>{m.common.amountXlm(fmt(phase.outcome.fee))}</dd>
-                <dt>{m.status.walletBalance}</dt>
-                <dd>{m.common.amountOf(fmt(phase.outcome.walletAfter), code)}</dd>
               </dl>
               {explorerTx(network, phase.outcome.hash) !== null && (
                 <a className="explorer" href={explorerTx(network, phase.outcome.hash) ?? undefined} target="_blank" rel="noopener noreferrer">

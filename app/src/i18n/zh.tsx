@@ -326,7 +326,6 @@ export const zh: Messages = {
     newAccount: (to: string) => `${to} 是新账户，至少需要转入 1 XLM。这笔没有转出。`,
     noAnswer: '网络没有及时响应。重试是安全的，不会重复转出。',
     expired: '没有及时确认，这笔没有转出。',
-    walletBalance: '钱包余额',
     explorer: '在 StellarExpert 上查看',
     changeAmount: '修改金额',
   },

@@ -1270,25 +1270,11 @@ export class RealWalletService implements WalletService {
     if (outcome.status === 'no-answer') return { status: 'no-answer' };
     let settled: SubmissionOutcome;
     if (outcome.status === 'confirmed') {
-      const s = this.requireSession();
-      // The wallet's balance of what was sent (XLM for a top-up), and the fee account, in one request.
-      const listed = ticket.kind === 'send' && ticket.asset !== undefined ? this.listedAsset(ticket.asset.id) : null;
-      const token = listed ? listed.contract : cfg.nativeToken;
-      let read: Awaited<ReturnType<typeof readBalances>>;
-      try {
-        read = await readBalances(cfg, { holder: s.account, tokens: [token], account: s.feeAccount });
-      } catch (error) {
-        // Landed, but the balances after it cannot be read yet: asking again finds it landed.
-        if (isNetworkFailure(error)) return { status: 'no-answer' };
-        throw error;
-      }
-      const fee = read.account;
+      // Settle the final transaction even if a later balance refresh fails.
       settled = {
         status: 'confirmed',
         hash: outcome.hash,
         fee: outcome.feeCharged + BigInt(stored.relayFee ?? 0) + BigInt(stored.addFee ?? 0),
-        walletAfter: read.tokens.get(token)?.amount ?? 0n,
-        feeBalanceAfter: fee?.state === 'live' ? feeAccountStatus(fee.value).spendable : 0n,
       };
     } else if (stored.relayFee !== undefined) {
       settled = { status: 'failed', atRelay: true };

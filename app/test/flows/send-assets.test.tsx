@@ -93,7 +93,7 @@ describe('sending another asset', () => {
     await tapPasskey();
     await heading('Sent');
     expect(screen.getByText(/^100\.00 USDC to C/)).toBeTruthy();
-    expect(screen.getByText('150.00 USDC')).toBeTruthy();
+    expect(screen.queryByText('150.00 USDC')).toBeNull();
     const balances = await service.getBalances();
     expect(balances.wallet).toBe(12_845_000_000n);
     expect(balances.assets.find((a) => a.code === 'USDC')?.balance).toBe(1_500_000_000n);

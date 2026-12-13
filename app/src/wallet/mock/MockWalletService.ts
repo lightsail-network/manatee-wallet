@@ -1206,18 +1206,9 @@ export class MockWalletService implements WalletService {
       stored.apply();
       this.balanceSource.invalidate();
     }
-    const settled: SubmissionOutcome =
-      status === 'confirmed'
-        ? { status, hash: stored.ticket.hash, fee: stored.fee, walletAfter: this.balanceAfter(stored.ticket), feeBalanceAfter: this.wallet.fee }
-        : { status };
+    const settled: SubmissionOutcome = status === 'confirmed' ? { status, hash: stored.ticket.hash, fee: stored.fee } : { status };
     stored.settled = settled;
     return settled;
-  }
-
-  /** The wallet's balance of what a ticket moved: XLM, or the asset sent. */
-  private balanceAfter(ticket: SubmissionTicket): Stroops {
-    if (ticket.kind === 'send' && ticket.asset !== undefined) return this.wallet.assets.get(ticket.asset.id) ?? 0n;
-    return this.wallet.balance;
   }
 
   private takeFlag(

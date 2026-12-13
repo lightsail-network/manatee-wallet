@@ -99,7 +99,7 @@ describe('after a reload', () => {
 
     renderApp('/home', {}, 'en', first.service);
     await heading('Fee balance topped up');
-    expect(screen.getByText('2.00 XLM')).toBeTruthy();
+    expect(await screen.findByText('2.00 XLM')).toBeTruthy();
   });
 
   it('shows an unfinished addition with its steps, and finishes it', async () => {

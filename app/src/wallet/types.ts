@@ -362,8 +362,7 @@ export type NoAnswer = { ok: false; reason: 'no-answer'; ticket: SubmissionTicke
 export type Refused = { ok: false; reason: 'failed' };
 
 export type SubmissionOutcome =
-  /** `walletAfter`: of the asset sent (XLM for a top-up). */
-  | { status: 'confirmed'; hash: string; fee: Stroops; walletAfter: Stroops; feeBalanceAfter: Stroops }
+  | { status: 'confirmed'; hash: string; fee: Stroops }
   /** The network did not answer in time. Resubmitting is safe. */
   | { status: 'no-answer' }
   /** The authorisation expired before the network took it: nothing was sent. */

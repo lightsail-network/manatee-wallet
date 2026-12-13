@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import { screen } from '@testing-library/react';
+import { act, screen } from '@testing-library/react';
+import { NetworkUnavailable } from '../../src/wallet/errors';
 import { SAMPLE_ACCOUNT, SAMPLE_CONTRACT } from '../../src/wallet/mock/fixtures';
 import { muxAddress } from '@manatee/core';
-import { act } from '@testing-library/react';
 import { click, heading, history, renderApp, tapPasskey, type } from '../renderApp';
 
 const SIGNED_IN = { signedIn: true } as const;
@@ -36,17 +36,20 @@ describe('sending XLM', () => {
   });
 
   it('sends with one passkey confirmation', async () => {
-    renderApp('/send', SIGNED_IN);
+    const { service } = renderApp('/send', SIGNED_IN);
     await fillSend(SAMPLE_ACCOUNT, '40');
     expect(document.querySelector('.to .addr-text')?.textContent).toBe(SAMPLE_ACCOUNT);
     expect(screen.getByText('about 0.01 XLM')).toBeTruthy();
     expect(screen.getByText('1,244.50 XLM')).toBeTruthy();
+    const read = vi.spyOn(service, 'getBalances');
     await click('Confirm with passkey');
     await tapPasskey();
     await heading('Sent');
     expect(screen.getByText('40.00 XLM to GDXK…T2LM')).toBeTruthy();
+    expect(screen.getByText('0.01 XLM')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'View on StellarExpert' }).getAttribute('href')).toMatch(/^https:\/\/stellar\.expert\/explorer\/public\/tx\//);
-    expect(screen.getByText('1,244.50 XLM')).toBeTruthy();
+    expect(screen.queryByText('1,244.50 XLM')).toBeNull();
+    expect(read).not.toHaveBeenCalled();
     await click('Back to home', 'link');
     await heading('Balance');
     expect(await screen.findByText('1,244.50')).toBeTruthy();
@@ -207,12 +210,34 @@ describe('topping up the fee balance', () => {
     await click('Confirm with passkey');
     await tapPasskey();
     await heading('Fee balance topped up');
-    expect(screen.getByText('2.00 XLM')).toBeTruthy();
+    expect(await screen.findByText('2.00 XLM')).toBeTruthy();
     expect(screen.getByText('1,283.32 XLM')).toBeTruthy();
     await click('Back to home', 'link');
     await heading('Balance');
     await screen.findByText('1,283.32');
     expect(screen.queryByText('Fee balance is low')).toBeNull();
+  });
+
+  it('shows the confirmed top-up while balances load and keeps it confirmed if the read fails', async () => {
+    const { service } = renderApp('/top-up', { ...SIGNED_IN, fee: 'low' });
+    await screen.findByText('1.18 XLM');
+    let fail!: () => void;
+    const waiting = new Promise<never>((_, reject) => { fail = () => reject(new NetworkUnavailable()); });
+    const read = vi.spyOn(service, 'getBalances').mockReturnValueOnce(waiting);
+    await click('Confirm with passkey');
+    await tapPasskey();
+    await heading('Fee balance topped up');
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('2.00 XLM')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Back to home' })).toBeTruthy();
+
+    await act(async () => fail());
+    expect(screen.getByRole('heading', { name: 'Fee balance topped up' })).toBeTruthy();
+    expect(screen.queryByText('Fee balance')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    expect(await service.getPendingSubmission()).toBeNull();
+    await click('Back to home', 'link');
+    expect(await screen.findByText('1,283.32')).toBeTruthy();
   });
 
   it('points to the fee account when the fee balance is empty', async () => {

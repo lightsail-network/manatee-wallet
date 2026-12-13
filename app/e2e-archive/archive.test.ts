@@ -65,7 +65,7 @@ describe('a wallet left idle until the network archives it', () => {
     if (!signed.ok) throw new Error('not signed');
     const outcome = await laptop.service.waitForSubmission(signed.value);
     if (outcome.status !== 'confirmed') throw new Error(`send: ${outcome.status}`);
-    expect(outcome.walletAfter).toBe(before.wallet - 2n * XLM);
+    expect((await laptop.service.getBalances()).wallet).toBe(before.wallet - 2n * XLM);
     // The fee account paid for the restore too.
     expect(outcome.fee).toBeGreaterThan(0n);
     console.log(`first send of an archived wallet: fee ${outcome.fee} stroops`);

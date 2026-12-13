@@ -86,9 +86,13 @@ describe('balances in a wallet session', () => {
     await service.getBalances();
     rpc.mockReturnValueOnce(old.promise);
     const previous = service.getBalances();
-    expect((await service.waitForSubmission(ticket)).status).toBe('confirmed');
+    // The next read will fail. Confirmation must settle and clear the ticket first.
+    rpc.mockRejectedValueOnce(new chain.NetworkError('offline'));
+    expect(await service.waitForSubmission(ticket)).toEqual({ status: 'confirmed', hash: ticket.hash, fee: 100n });
+    expect(await store.read('submissions')).toBeNull();
     expect(service.balanceSource.key()).toBe(source);
     expect(service.lastBalances()).toBeNull();
+    await expect(service.getBalances()).rejects.toBeInstanceOf(NetworkUnavailable);
     rpc.mockReturnValueOnce(fresh.promise);
     const current = service.getBalances();
     expect(current).not.toBe(previous);
@@ -99,6 +103,36 @@ describe('balances in a wallet session', () => {
     fresh.finish(emptyLedger);
     const balances = await current;
     expect(service.lastBalances()).toBe(balances);
+  });
+
+  it('keeps a Relay send pending until the payment confirms, then reports its hash and all fees', async () => {
+    const { service, store } = await wallet();
+    const first = SAMPLE_SUBMISSIONS[0]!;
+    if (first.ticket.kind !== 'send') throw new Error('expected a send');
+    const asset = TESTNET.assets[0]!;
+    const ticket = { ...first.ticket, relay: { memo: '123' }, addAsset: true, asset: { id: asset.contract, code: asset.code } };
+    const record = { ...first.record, hash: 'cd'.repeat(32), label: 'relay-payment', sorobanData: null, authExpirationLedger: null };
+    await store.write('submissions', [{ ...first, walletAddress: WALLET_ADDRESS, ticket, record, relayFee: '300', addFee: '100' }]);
+    vi.spyOn(chain, 'submitRecord')
+      .mockResolvedValueOnce({ record, outcome: { status: 'no-answer', hash: record.hash, error: 'timeout' } })
+      .mockResolvedValueOnce({ record, outcome: { status: 'confirmed', hash: record.hash, ledger: 1001, feeCharged: 120n, returnValue: null } });
+    const read = vi.spyOn(chain, 'readBalances').mockRejectedValue(new chain.NetworkError('offline'));
+
+    expect(await service.waitForSubmission(ticket)).toEqual({ status: 'no-answer' });
+    expect(await service.getPendingSubmission()).toEqual(ticket);
+    expect(await service.resubmit(ticket)).toEqual({ status: 'confirmed', hash: record.hash, fee: 520n });
+    expect(await service.getPendingSubmission()).toBeNull();
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('reports an interrupted send at Relay when only the wallet transfer was confirmed', async () => {
+    const { service, store } = await wallet();
+    const first = SAMPLE_SUBMISSIONS[0]!;
+    if (first.ticket.kind !== 'send') throw new Error('expected a send');
+    const ticket = { ...first.ticket, relay: { memo: '123' } };
+    await store.write('submissions', [{ ...first, walletAddress: WALLET_ADDRESS, ticket }]);
+    vi.spyOn(chain, 'checkRecord').mockResolvedValue({ status: 'confirmed', hash: ticket.hash, ledger: 1000, feeCharged: 300n, returnValue: null });
+    expect(await service.waitForSubmission(ticket)).toEqual({ status: 'failed', atRelay: true });
   });
 
   it('discards the accepted assets and fee balance when a Relay asset is removed', async () => {
