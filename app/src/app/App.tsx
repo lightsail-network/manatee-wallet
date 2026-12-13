@@ -42,7 +42,6 @@ import { Network } from '../screens/settings/Network';
 const DevPage = import.meta.env.DEV ? lazy(() => import('../screens/dev/DevPage')) : null;
 
 export function AppRoutes() {
-  const wallet = (screen: ReactNode) => <RequireWallet>{screen}</RequireWallet>;
   return (
     <>
       {/* Before <Routes>: see CancelPasskeyOnLeave. */}
@@ -54,29 +53,38 @@ export function AppRoutes() {
           <Route path={PATHS.welcome} element={<Welcome />} />
           <Route path={PATHS.unsupported} element={<Unsupported />} />
           <Route path={PATHS.create} element={<CreatePasskey />} />
-          <Route path={PATHS.recoveryCode} element={<RequireCreation stages={['recovery-code']}><RecoveryCode /></RequireCreation>} />
-          <Route path={PATHS.verify} element={<RequireCreation stages={['recovery-code']}><RecoveryVerify /></RequireCreation>} />
-          <Route path={PATHS.activate} element={<RequireCreation stages={['activate', 'setup']}><Activate /></RequireCreation>} />
-          <Route path={PATHS.settingUp} element={<RequireCreation stages={['setup']}><SettingUp /></RequireCreation>} />
-          <Route path={PATHS.ready} element={wallet(<Ready />)} />
           <Route path={PATHS.signIn} element={<SignIn />} />
           <Route path={PATHS.join} element={<Join />} />
-
-          <Route path={PATHS.home} element={wallet(<Home />)} />
-          <Route path={PATHS.send} element={wallet(<Send />)} />
-          <Route path={PATHS.review} element={wallet(<SendReview />)} />
-          <Route path={PATHS.status} element={wallet(<SendStatus />)} />
-          <Route path={PATHS.receive} element={wallet(<Receive />)} />
-          <Route path={PATHS.topUp} element={wallet(<TopUp />)} />
-
-          <Route path={PATHS.settings} element={wallet(<Settings />)} />
-          <Route path={PATHS.addPasskey} element={wallet(<AddPasskey />)} />
-          <Route path={PATHS.addDevice} element={wallet(<PairDevice />)} />
-          <Route path="/settings/protection/:id" element={wallet(<Protection />)} />
-          <Route path={PATHS.replaceRecovery} element={wallet(<ReplaceRecovery />)} />
-          <Route path={PATHS.feeAccount} element={wallet(<FeeAccount />)} />
-          {/* Reachable signed out too: the way around an RPC server that is down or blocked. */}
+          {/* People can switch RPC servers before signing in. */}
           <Route path={PATHS.network} element={<Network />} />
+
+          <Route element={<RequireCreation stages={['recovery-code']} />}>
+            <Route path={PATHS.recoveryCode} element={<RecoveryCode />} />
+            <Route path={PATHS.verify} element={<RecoveryVerify />} />
+          </Route>
+          <Route element={<RequireCreation stages={['activate', 'setup']} />}>
+            <Route path={PATHS.activate} element={<Activate />} />
+          </Route>
+          <Route element={<RequireCreation stages={['setup']} />}>
+            <Route path={PATHS.settingUp} element={<SettingUp />} />
+          </Route>
+
+          <Route element={<RequireWallet />}>
+            <Route path={PATHS.ready} element={<Ready />} />
+            <Route path={PATHS.home} element={<Home />} />
+            <Route path={PATHS.send} element={<Send />} />
+            <Route path={PATHS.review} element={<SendReview />} />
+            <Route path={PATHS.status} element={<SendStatus />} />
+            <Route path={PATHS.receive} element={<Receive />} />
+            <Route path={PATHS.topUp} element={<TopUp />} />
+
+            <Route path={PATHS.settings} element={<Settings />} />
+            <Route path={PATHS.addPasskey} element={<AddPasskey />} />
+            <Route path={PATHS.addDevice} element={<PairDevice />} />
+            <Route path="/settings/protection/:id" element={<Protection />} />
+            <Route path={PATHS.replaceRecovery} element={<ReplaceRecovery />} />
+            <Route path={PATHS.feeAccount} element={<FeeAccount />} />
+          </Route>
 
           {DevPage && (
             <Route

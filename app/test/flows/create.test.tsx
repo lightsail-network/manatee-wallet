@@ -277,9 +277,18 @@ describe('creating a wallet', () => {
     expect(await screen.findByRole('button', { name: 'Create passkey' })).toBeTruthy();
   });
 
-  it('sends people without a wallet to the welcome screen', async () => {
-    renderApp('/home');
+  it.each([
+    '/create/ready', '/home', '/send', '/send/review', '/send/status', '/receive', '/top-up',
+    '/settings', '/settings/add-passkey', '/settings/add-device', '/settings/protection/pk-1?turn=on',
+    '/settings/recovery-code', '/settings/fee-account',
+  ])('redirects signed-out visitors from %s to the welcome screen', async (path) => {
+    renderApp(path);
     await heading('A Stellar wallet you open with a passkey');
+  });
+
+  it('resumes the current creation stage when a later step is opened directly', async () => {
+    renderApp('/create/activate', { creation: { stage: 'recovery-code' } });
+    await heading('Save your recovery code');
   });
 });
 
