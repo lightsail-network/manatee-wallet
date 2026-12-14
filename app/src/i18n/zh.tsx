@@ -274,10 +274,17 @@ export const zh: Messages = {
     review: '下一步',
     relay: '转到交易所，或需要填写 Memo',
     relayInfo: '从智能钱包直接转账，交易所往往看不到。打开后会按交易所支持的方式转出，如果有 Memo 也可以填上。',
+    exchangeIcon: '交易所',
+    exchangeRelay: '转到交易所',
+    exchangeRelayInfo: '向这个地址转账时，钱包会自动使用中转账户。请核对交易所充值页上的地址和 Memo。',
+    muxedRelayInfo: '这个 M 地址已包含收款 ID。请核对交易所充值页上的完整地址。',
     memo: 'Memo',
     memoPlaceholder: '对方有提供才填',
+    required: '必填',
+    depositMemo: (name: string) => `粘贴 ${name} 提供的 Memo`,
     errors: {
       memo: {
+        required: '请填写交易所充值页上的 Memo。',
         'too-long': (limit: number) => limit === 0
           ? 'Memo 的第一个字符超出了长度限制，请核对。'
           : `Memo 太长，最多可输入 ${limit} 个字符。`,

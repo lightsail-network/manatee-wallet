@@ -731,7 +731,9 @@ export class MockWalletService implements WalletService {
     if (listed === undefined) return { ok: false, errors: [{ field: 'asset', reason: 'not-listed' }] };
     const asset = listed === null ? XLM_ASSET : assetInfo(listed);
     const balance = listed === null ? this.wallet.balance : (this.wallet.assets.get(listed.contract) ?? 0n);
-    const prepared = prepareSendDraft(draft, { own: { wallet: this.wallet.address, feeAccount: this.wallet.feeAccount }, asset, balance, feeEstimate: NETWORK_FEE });
+    const prepared = prepareSendDraft(draft, {
+      network: this.config.id, own: { wallet: this.wallet.address, feeAccount: this.wallet.feeAccount }, asset, balance, feeEstimate: NETWORK_FEE,
+    });
     if (prepared.ok && this.cannotReceive(prepared.review)) {
       await this.read('quick');
       return { ok: false, errors: [{ field: 'to', reason: 'cannot-receive' }] };

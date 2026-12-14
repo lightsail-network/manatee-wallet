@@ -12,9 +12,11 @@ import {
   type PairingCode,
 } from '@manatee/core';
 import { validPaymentMemo } from '@manatee/chain';
+import type { NetworkId } from '../config/networks';
 import { checkDestination, type OwnAddresses } from '../lib/address';
 import { parseXlm, type Stroops } from '../lib/amount';
 import type { AssetInfo } from '../lib/assets';
+import { exchangeDeposit } from '../lib/exchanges';
 import { checkAskedWords } from '../lib/recovery';
 import type { PairingCodeCheck, RecoveryCheck, RecoveryInput, RequestCheckItem, SendDraft, SendFieldError, SendPreparation } from './types';
 
@@ -29,7 +31,7 @@ export function checkRecoveryInput(code: readonly string[], asked: readonly numb
 /** Validates a send and works out the review. */
 export function prepareSendDraft(
   draft: SendDraft,
-  context: { own: OwnAddresses; asset: AssetInfo; balance: Stroops; feeEstimate: Stroops },
+  context: { network: NetworkId; own: OwnAddresses; asset: AssetInfo; balance: Stroops; feeEstimate: Stroops },
 ): SendPreparation {
   const errors: SendFieldError[] = [];
   const destination = checkDestination(draft.to, context.own);
@@ -40,7 +42,9 @@ export function prepareSendDraft(
       errors.push({ field: 'to', reason: destination.reason });
     }
   }
-  if (draft.relay && (!validPaymentMemo(draft.relay.memo) || (destination.ok && destination.type !== 'G' && destination.type !== 'M'))) {
+  if (destination.ok && exchangeDeposit(context.network, destination.address)?.memoRequired && !draft.relay?.memo.trim()) {
+    errors.push({ field: 'memo', reason: 'required' });
+  } else if (draft.relay && (!validPaymentMemo(draft.relay.memo) || (destination.ok && destination.type !== 'G' && destination.type !== 'M'))) {
     errors.push({ field: 'memo', reason: 'invalid' });
   }
   const amount = parseXlm(draft.amount);

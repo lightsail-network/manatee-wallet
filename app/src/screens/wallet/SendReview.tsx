@@ -3,14 +3,17 @@ import { FeeShort } from '../../app/FeeShort';
 import { Link, Navigate, useNavigate } from 'react-router';
 import { Address, BackLink, Coin, PasskeyPanel, Screen, Sea, Shore, Title } from '../../design/components';
 import { useFormatXlm, useMessages } from '../../i18n';
+import { exchangeDeposit } from '../../lib/exchanges';
 import { useWalletService } from '../../wallet/context';
 import type { SendCheck, SendReview as Review } from '../../wallet/types';
 import { isNetworkUnavailable } from '../../wallet/errors';
 import { PATHS } from '../../app/paths';
+import { useNetworkId } from '../../app/network';
 import { usePage } from '../../app/usePage';
 import { useDevState } from '../../app/devState';
 import { usePrepared } from '../../app/usePrepared';
 import { PreparationProblem } from '../../app/PreparationProblem';
+import { ExchangeTag } from './ExchangeTag';
 import { useSendFlow } from './sendFlow';
 
 /** What will happen, then one passkey confirmation. */
@@ -18,6 +21,7 @@ export function SendReview() {
   const m = useMessages();
   const fmt = useFormatXlm();
   const service = useWalletService();
+  const network = useNetworkId();
   const flow = useSendFlow();
   const navigate = useNavigate();
   const dev = useDevState();
@@ -83,6 +87,7 @@ export function SendReview() {
   });
 
   if (!review) return <Navigate to={PATHS.send} replace />;
+  const exchange = exchangeDeposit(network, review.to);
 
   return (
     <Screen group="wallet">
@@ -103,7 +108,10 @@ export function SendReview() {
         </p>
 
         <section className="to" aria-labelledby="to-h">
-          <h2 id="to-h">{m.review.to}</h2>
+          <div className="field-heading">
+            <h2 id="to-h">{m.review.to}</h2>
+            {exchange && <ExchangeTag name={exchange.name} />}
+          </div>
           <Address value={review.to} ends />
         </section>
 

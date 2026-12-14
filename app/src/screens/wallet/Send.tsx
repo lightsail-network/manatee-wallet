@@ -4,6 +4,7 @@ import { checkDestination, normalizeAddress, type DestinationCheck } from '../..
 import { formatXlm, parseXlm, type AmountParse } from '../../lib/amount';
 import { NATIVE, XLM_ASSET, type AssetInfo, type HeldAsset } from '../../lib/assets';
 import { readText } from '../../lib/clipboard';
+import { exchangeDeposit } from '../../lib/exchanges';
 import { AssetName, BackLink, ChevronDown, Coin, cx, NetworkProblem, PasteIcon, ScanIcon, Screen, Sea, Sheet, Shore, Title } from '../../design/components';
 import { useFormatXlm, useMessages, type Messages } from '../../i18n';
 import { useSession, useWalletService } from '../../wallet/context';
@@ -11,9 +12,11 @@ import { ScanBox, useScanner } from '../../device/scanner';
 import type { SendDraft, SendFieldError } from '../../wallet/types';
 import { isNetworkUnavailable } from '../../wallet/errors';
 import { PATHS } from '../../app/paths';
+import { useNetworkId } from '../../app/network';
 import { usePage } from '../../app/usePage';
 import { useDevState } from '../../app/devState';
 import { paymentMemoError } from '@manatee/chain';
+import { ExchangeTag } from './ExchangeTag';
 import { RelaySwitch } from './RelaySwitch';
 import { useBalances } from './useBalances';
 import { useSendFlow } from './sendFlow';
@@ -24,6 +27,7 @@ export function Send() {
   const m = useMessages();
   const fmt = useFormatXlm();
   const service = useWalletService();
+  const network = useNetworkId();
   const scanner = useScanner();
   const session = useSession();
   const { read, value: balances, retry } = useBalances();
@@ -49,7 +53,6 @@ export function Send() {
   const [to, setAddress] = useState(back?.to ?? '');
   // Only a new destination needs a default. Keep the choice when returning from Review.
   const [relayChoice, setRelayChoice] = useState<boolean | null>(back ? !!back.relay : null);
-  const relay = relayChoice ?? false;
   const [memo, setMemo] = useState(back?.relay?.memo ?? '');
   const memoRef = useRef<HTMLInputElement>(null);
   function setTo(value: string) {
@@ -90,7 +93,11 @@ export function Send() {
   const own = { wallet: session.address, feeAccount: session.feeAccount };
   const addr = checkDestination(to, own);
   const canRelay = addr.ok && (addr.type === 'G' || addr.type === 'M');
-  const checkMemoFor = addr.ok && addr.type === 'G' && relayChoice === null ? addr.address : null;
+  const exchange = canRelay ? exchangeDeposit(network, addr.address) : null;
+  const memoRequired = exchange?.memoRequired ?? false;
+  // A known G deposit must go through Relay. For M deposits it is the default.
+  const relay = canRelay && (memoRequired || (relayChoice ?? !!exchange));
+  const checkMemoFor = addr.ok && addr.type === 'G' && !exchange && relayChoice === null ? addr.address : null;
   useEffect(() => {
     if (!checkMemoFor) return;
     let active = true;
@@ -100,7 +107,8 @@ export function Send() {
     });
     return () => { active = false; };
   }, [service, checkMemoFor]);
-  const memoError = canRelay && relay ? memoMessage(m, memo) : null;
+  const memoError = relay ? memoMessage(m, memo, memoRequired) : null;
+  const showMemoError = !!memoError && (showAll || memo !== '');
   const amountCheck = parseXlm(amount);
   const overBalance = amountCheck.ok && available !== null && amountCheck.stroops > available;
 
@@ -119,7 +127,7 @@ export function Send() {
     if (!amountCheck.ok || overBalance) return amountRef.current?.focus();
     const draft: SendDraft = {
       to: addr.address,
-      ...(canRelay && relay ? { relay: { memo } } : {}),
+      ...(relay ? { relay: { memo } } : {}),
       amount,
       ...(asset.id === NATIVE ? {} : { asset: asset.id }),
     };
@@ -183,7 +191,10 @@ export function Send() {
           )}
 
           <div className={cx('field', toError !== null && 'invalid')}>
-            <label htmlFor="to">{m.send.to}</label>
+            <div className="field-heading">
+              <label htmlFor="to">{m.send.to}</label>
+              <span id="to-exchange" aria-live="polite">{exchange && <ExchangeTag name={exchange.name} />}</span>
+            </div>
             <textarea
               ref={toRef}
               className="input address"
@@ -193,7 +204,7 @@ export function Send() {
               autoComplete="off"
               autoCapitalize="characters"
               placeholder={m.send.toPlaceholder}
-              aria-describedby="to-msg"
+              aria-describedby="to-exchange to-msg"
               aria-invalid={toError !== null || undefined}
               value={to}
               onChange={(e) => setTo(e.target.value)}
@@ -233,15 +244,25 @@ export function Send() {
           </div>
 
           {canRelay && (
-            <RelaySwitch label={m.send.relay} details={m.send.relayInfo} checked={relay} onPress={() => setRelayChoice(!relay)} />
+            <RelaySwitch
+              label={exchange ? m.send.exchangeRelay : m.send.relay}
+              details={!exchange ? m.send.relayInfo : memoRequired ? m.send.exchangeRelayInfo : m.send.muxedRelayInfo}
+              checked={relay}
+              locked={memoRequired}
+              onPress={() => setRelayChoice(!relay)}
+            />
           )}
-          {canRelay && relay && (
-            <div className={cx('field', memoError && 'invalid')}>
-              <label htmlFor="memo">{m.send.memo}</label>
-              <input ref={memoRef} className="input" id="memo" autoComplete="off" autoCapitalize="none" spellCheck={false}
-                placeholder={m.send.memoPlaceholder} value={memo} onChange={(e) => setMemo(e.target.value)}
-                aria-describedby="memo-msg" aria-invalid={memoError ? true : undefined} />
-              <p id="memo-msg" className="error form-msg" aria-live="polite">{memoError}</p>
+          {relay && (
+            <div className={cx('field', showMemoError && 'invalid')}>
+              <div className="field-heading">
+                <label htmlFor="memo">{m.send.memo}</label>
+                {memoRequired && <span className="required">{m.send.required}</span>}
+              </div>
+              <input ref={memoRef} className="input" id="memo" required={memoRequired} autoComplete="off" autoCapitalize="none" spellCheck={false}
+                placeholder={exchange?.memoRequired ? m.send.depositMemo(exchange.name) : m.send.memoPlaceholder}
+                value={memo} onChange={(e) => setMemo(e.target.value)}
+                aria-describedby="memo-msg" aria-invalid={showMemoError || undefined} />
+              <p id="memo-msg" className="error form-msg" aria-live="polite">{showMemoError && memoError}</p>
             </div>
           )}
 
@@ -336,12 +357,13 @@ function destinationError(m: Messages, check: DestinationCheck, showErrors: bool
   return errors[check.reason];
 }
 
-/** Count whole characters in the original text, including emoji made of multiple code points. */
-function memoMessage(m: Messages, memo: string): string | null {
+function memoMessage(m: Messages, memo: string, required: boolean): string | null {
+  const messages = m.send.errors.memo;
+  if (required && !memo.trim()) return messages.required;
   const error = paymentMemoError(memo);
   if (!error) return null;
-  const messages = m.send.errors.memo;
   if (error.reason === 'id-too-large') return messages['id-too-large'];
+  // Count whole characters, including emoji made of multiple code points.
   if (typeof Intl.Segmenter === 'undefined') return messages['too-long'](Array.from(memo.slice(0, error.end)).length);
   let limit = 0;
   for (const { index, segment } of new Intl.Segmenter().segment(memo)) {
@@ -354,7 +376,7 @@ function memoMessage(m: Messages, memo: string): string | null {
 /** What the service found wrong when it checked the send again. */
 function sendErrorMessage(m: Messages, error: SendFieldError | undefined, fmt: (s: bigint) => string, code: string): string {
   if (!error) return m.common.networkProblem;
-  if (error.field === 'memo') return m.common.refused;
+  if (error.field === 'memo') return error.reason === 'required' ? m.send.errors.memo.required : m.common.refused;
   if (error.field === 'asset') return m.send.notListed;
   if (error.field === 'amount') return error.reason === 'over-balance' ? m.send.errors.amount['over-balance'](fmt(error.available), code) : amountMessage(m, { ok: false, reason: error.reason }, '', code);
   if (error.reason === 'too-short' || error.reason === 'too-long') return m.send.errors.to[error.reason](error.length, error.expected);

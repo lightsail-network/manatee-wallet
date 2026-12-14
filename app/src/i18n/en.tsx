@@ -278,10 +278,17 @@ export const en = {
     review: 'Review',
     relay: 'To an exchange, or with a memo',
     relayInfo: 'Exchanges often can’t see a payment sent straight from a smart wallet. Turn this on to send it the way they expect, with a memo if you have one.',
+    exchangeIcon: 'Exchange',
+    exchangeRelay: 'Send to an exchange',
+    exchangeRelayInfo: 'The wallet always uses the Relay account for this address. Check that the address and memo match those on your exchange’s deposit page.',
+    muxedRelayInfo: 'This M address includes the recipient ID. Check that the full address matches the one on your exchange’s deposit page.',
     memo: 'Memo',
     memoPlaceholder: 'If you were given one',
+    required: 'Required',
+    depositMemo: (name: string) => `Paste your ${name} memo`,
     errors: {
       memo: {
+        required: 'Enter the memo from your deposit page.',
         'too-long': (limit: number) => limit === 0
           ? 'The first character is too long for a memo.'
           : `Memo is too long. Maximum ${limit} ${limit === 1 ? 'character' : 'characters'}.`,

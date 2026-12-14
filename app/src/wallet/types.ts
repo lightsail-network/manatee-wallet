@@ -308,7 +308,7 @@ export interface SendDraft {
 }
 
 export type SendFieldError =
-  | { field: 'memo'; reason: 'invalid' }
+  | { field: 'memo'; reason: 'required' | 'invalid' }
   | { field: 'to'; reason: 'empty' | 'secret-key' | 'federation' | 'other-chain' | 'wrong-start' | 'bad-characters' | 'own-wallet' | 'own-fee-account' }
   /** A G or M address whose account cannot hold the asset: no account, no trustline, or one not authorised. */
   | { field: 'to'; reason: 'cannot-receive' }

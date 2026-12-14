@@ -6,6 +6,141 @@ import { click, heading, renderApp, tapPasskey, type } from '../renderApp';
 
 const toggle = () => screen.getByRole('switch', { name: 'To an exchange, or with a memo' });
 
+describe('listed exchange deposits', () => {
+  const binance = 'GABFQIK63R2NETJM7T673EAMZN4RJLLGP3OFUEJU5SZVTGWUKULZJNL6';
+  const coinbase = 'GDZHDOITT5W2S35LVJZRLUAUXLU7UEDEAN4R7O4VA5FFGKG7RHC4NPSC';
+  const kraken = 'GA5XIGA5C7QTPTWXQHY6MCJRMTRZDOSHR6EFIBNDQTCQHG262N4GGKTM';
+  const testExchange = 'GATESTEXCHANGEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEWLZ';
+
+  it.each([
+    ['Binance', binance, 'mainnet'],
+    ['MEXC', 'GCDBX7GTQWJFTAJCJUGV4KXJZE6Q527YRLW75GYDJ2ODSVBOXCS4W7VS', 'mainnet'],
+    ['Test', testExchange, 'testnet'],
+  ] as const)('locks Relay, requires a nonblank memo and preserves the %s details on review and back', async (name, address, network) => {
+    const { service } = renderApp('/send', { signedIn: true }, 'en', undefined, network);
+    const lookup = vi.spyOn(service, 'memoRequired');
+    const prepare = vi.spyOn(service, 'prepareSend');
+    await screen.findByText('1,284.50 XLM');
+    type('To', ` ${address.toLowerCase()}\n`);
+    const relay = screen.getByRole('switch', { name: 'Send to an exchange' });
+    expect(relay.getAttribute('aria-checked')).toBe('true');
+    expect(relay.hasAttribute('disabled')).toBe(true);
+    expect(screen.getByRole('textbox', { name: 'To', description: new RegExp(name) })).toBeTruthy();
+    expect(within(screen.getByText(name)).getByRole('img', { name: 'Exchange' })).toBeTruthy();
+    const memo = screen.getByLabelText('Memo');
+    expect(memo.hasAttribute('required')).toBe(true);
+    expect(memo.hasAttribute('aria-invalid')).toBe(false);
+    type('Amount', '40');
+    await click('Review');
+    expect(document.activeElement).toBe(memo);
+    expect(memo.getAttribute('aria-invalid')).toBe('true');
+    expect(screen.getByText('Enter the memo from your deposit page.')).toBeTruthy();
+    type('Memo', '   ');
+    await click('Review');
+    expect(prepare).not.toHaveBeenCalled();
+    type('Memo', '0042');
+    await click('Review');
+    await heading('You are sending');
+    expect(prepare).toHaveBeenCalledWith({ to: address, amount: '40', relay: { memo: '0042' } });
+    expect(screen.getByText(name)).toBeTruthy();
+    expect(screen.getByText('0042')).toBeTruthy();
+    await click('Back', 'link');
+    await screen.findByDisplayValue('0042');
+    expect(screen.getByRole('switch').hasAttribute('disabled')).toBe(true);
+    expect(lookup).not.toHaveBeenCalled();
+  });
+
+  it('requires a fresh memo when switching between the two Bybit deposit accounts', async () => {
+    renderApp('/send', { signedIn: true });
+    await screen.findByText('1,284.50 XLM');
+    type('To', 'GDT7ARDYZRBXXYOCSQ3MUMISTITSSRWZI6KR2A5L5Q3KB4QIZHGYMTIH');
+    expect(screen.getByText('Bybit')).toBeTruthy();
+    expect(screen.getByLabelText('Memo').hasAttribute('required')).toBe(true);
+    type('Memo', '00123456');
+    type('Amount', '40');
+    type('To', 'GC7IYMZAKIPQSS7XX5DADZLZ3NZBRPTYA3ZADOFYOX3SGR5LVGDQTOSF');
+    expect(screen.getByText('Bybit')).toBeTruthy();
+    expect(screen.getByRole('switch').hasAttribute('disabled')).toBe(true);
+    expect(screen.queryByDisplayValue('00123456')).toBeNull();
+    await click('Review');
+    expect(screen.getByText('Enter the memo from your deposit page.')).toBeTruthy();
+  });
+
+  it.each([
+    ['Kraken', kraken, 'mainnet'],
+    ['Test', testExchange, 'testnet'],
+  ] as const)('requires a memo for the shared %s address and preserves the full M address without a memo', async (name, address, network) => {
+    const { service } = renderApp('/send', { signedIn: true }, 'en', undefined, network);
+    const prepare = vi.spyOn(service, 'prepareSend');
+    const muxed = muxAddress(address, 4417229n);
+    await screen.findByText('1,284.50 XLM');
+    type('To', address);
+    expect(screen.getByText(name)).toBeTruthy();
+    expect(screen.getByRole('switch').hasAttribute('disabled')).toBe(true);
+    expect(screen.getByLabelText('Memo').hasAttribute('required')).toBe(true);
+    type('Memo', '123');
+    type('To', muxed);
+    const relay = screen.getByRole('switch');
+    expect(relay.getAttribute('aria-checked')).toBe('true');
+    expect(relay.hasAttribute('disabled')).toBe(false);
+    expect(screen.getByLabelText('Memo').hasAttribute('required')).toBe(false);
+    type('Amount', '40');
+    await click('Review');
+    await heading('You are sending');
+    expect(prepare).toHaveBeenCalledWith({ to: muxed, amount: '40', relay: { memo: '' } });
+    expect(screen.getByText(name)).toBeTruthy();
+    expect(document.querySelector('.to .addr-text')?.textContent).toBe(muxed);
+    expect(screen.queryByText('Memo')).toBeNull();
+  });
+
+  it('clears the memo and updates the Chinese label and switch when scanning or changing recipients', async () => {
+    const { scanner } = renderApp('/send', { signedIn: true }, 'zh');
+    vi.spyOn(scanner, 'scan').mockResolvedValue(coinbase);
+    await screen.findByLabelText('收款地址');
+    type('收款地址', binance);
+    type('Memo', '123');
+    await click('扫码');
+    const tag = await screen.findByText('Coinbase');
+    expect(within(tag).getByRole('img', { name: '交易所' })).toBeTruthy();
+    expect(screen.getByText('必填')).toBeTruthy();
+    expect(screen.queryByDisplayValue('123')).toBeNull();
+    await click('下一步');
+    expect(screen.getByText('请填写交易所充值页上的 Memo。')).toBeTruthy();
+    type('收款地址', SAMPLE_ACCOUNT);
+    await waitFor(() => expect(screen.getByRole('button', { name: '下一步' }).hasAttribute('aria-disabled')).toBe(false));
+    expect(screen.getByRole('switch').getAttribute('aria-checked')).toBe('false');
+    expect(screen.queryByLabelText('Memo')).toBeNull();
+    expect(screen.queryByText('Coinbase')).toBeNull();
+  });
+
+  it.each([
+    ['mainnet', binance],
+    ['testnet', testExchange],
+  ] as const)('rejects direct and blank-memo drafts on %s even if the form was bypassed', async (network, address) => {
+    const { service } = renderApp('/send', { signedIn: true }, 'en', undefined, network);
+    await screen.findByText('1,284.50 XLM');
+    for (const relay of [undefined, { memo: '' }, { memo: '  ' }]) {
+      expect(await service.prepareSend({ to: address.toLowerCase(), amount: '1', relay })).toEqual({
+        ok: false, errors: [{ field: 'memo', reason: 'required' }],
+      });
+    }
+  });
+
+  it.each([
+    ['testnet', binance],
+    ['mainnet', testExchange],
+    ['local', testExchange],
+  ] as const)('does not label or restrict another network’s deposit address on %s', async (network, address) => {
+    const { service } = renderApp('/send', { signedIn: true }, 'en', undefined, network);
+    await screen.findByText('1,284.50 XLM');
+    type('To', address);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Review' }).hasAttribute('aria-disabled')).toBe(false));
+    expect(toggle().getAttribute('aria-checked')).toBe('false');
+    expect(screen.queryByRole('img', { name: 'Exchange' })).toBeNull();
+    expect((await service.prepareSend({ to: address, amount: '1' })).ok).toBe(true);
+  });
+});
+
 describe('sending through the Relay account', () => {
   it('defaults to Relay for a G address declaring SEP-29, with an optional memo and a reversible choice', async () => {
     const { service } = renderApp('/send', { signedIn: true });

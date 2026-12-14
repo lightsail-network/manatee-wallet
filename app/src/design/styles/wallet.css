@@ -59,6 +59,10 @@
 /* ---------- Send ---------- */
 
 :where(.ui-wallet) .form-title { margin-top: 4px; }
+:where(.ui-wallet) .field-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; font-size: 15px; font-weight: 700; }
+:where(.ui-wallet) .field-heading .required { font-size: 13px; color: var(--ink-soft); }
+:where(.ui-wallet) .exchange-tag { display: inline-flex; align-items: center; gap: 6px; vertical-align: middle; }
+:where(.ui-wallet) .exchange-tag svg { width: 15px; height: 15px; }
 :where(.ui-wallet) textarea.input.address { min-height: 0; resize: none; overflow: hidden; letter-spacing: .03em; line-height: 1.45; overflow-wrap: anywhere; }
 :where(.ui-wallet) .tools { display: flex; flex-wrap: wrap; gap: 8px; }
 :where(.ui-wallet) .invalid .input, :where(.ui-wallet) .invalid .amount-box { box-shadow: inset 0 0 0 2px var(--coral); }

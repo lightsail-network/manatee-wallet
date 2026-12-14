@@ -19,9 +19,13 @@ The wallet waits for 24 quiet ledgers (about two minutes) before moving funds in
 
 ## Sending from the Relay account
 
-For a G address, the wallet checks the recipient’s [SEP-29 declaration](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0029.md) through the selected Stellar RPC. If `config.memo_required` is set to `1`, **To an exchange, or with a memo** starts on. Otherwise it starts off, including for M addresses and when the lookup fails. You can always change the switch. The wallet lets you leave the memo blank even if the recipient requires one.
+Send and Review show the exchange name for [deposit accounts listed on the selected network](app/src/lib/exchanges.ts). For a listed G address, **Send to an exchange** stays on and a memo is required. Copy it from the exchange’s deposit page. For an M address based on a listed account, the switch starts on and can be changed. The wallet keeps the full M address, including its ID, and a separate memo is optional.
 
-With the switch off, a send goes directly from the smart account. With it on, one passkey confirmation authorizes the transfer into the Relay account. On the first send of a listed asset through this account, the wallet adds the asset after confirmation and before the transfer. After it lands, the wallet reads the next sequence number and signs a classic payment with the session’s fee key. XLM going to a new account creates it. The optional memo is on this second transaction. A decimal integer is a memo ID. Text and references with leading zeroes are preserved as entered.
+On Testnet, paste `GATESTEXCHANGEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEWLZ` into **To** to try the **Test** exchange. Use a sample memo such as `123456` and review the transfer without signing. This address has no known signing key. Never send real funds to it.
+
+For other G addresses, the wallet checks the recipient’s [SEP-29 declaration](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0029.md) through the selected Stellar RPC. If `config.memo_required` is set to `1`, **To an exchange, or with a memo** starts on. Otherwise it starts off, including for other M addresses and when the lookup fails. The switch and memo remain optional for these addresses.
+
+With the switch off, a send goes directly from the smart account. With it on, one passkey confirmation authorizes the transfer into the Relay account. On the first send of a listed asset through this account, the wallet adds the asset after confirmation and before the transfer. After it lands, the wallet reads the next sequence number and signs a classic payment with the session’s fee key. XLM going to a new account creates it. The memo goes on this second transaction. A decimal integer is a memo ID. Text and references with leading zeroes are preserved as entered.
 
 The wallet saves the signed payment before submitting it. If the network does not answer, it checks the same payment again. If the first transfer lands but the classic payment fails or the app closes before signing it, the same automatic return applies. The wallet checks for funds on sign-in and while refreshing balances.
 

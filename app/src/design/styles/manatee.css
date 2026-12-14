@@ -184,6 +184,8 @@ textarea.input { resize: vertical; min-height: 96px; }
 .bed .switch::after { background: var(--on-bed); }
 .switch[aria-checked="true"], .bed .switch[aria-checked="true"] { background: var(--sun); }
 .switch[aria-checked="true"]::after, .bed .switch[aria-checked="true"]::after { transform: translateX(22px); background: var(--ink); }
+.switch:disabled { cursor: default; color: var(--ink); opacity: 1; }
+.switch svg { position: absolute; width: 16px; height: 16px; top: 8px; left: 6px; }
 .switch:focus-visible { border-radius: 999px; }
 
 /* Tiled edges for full-width bands. The landing page uses them at every

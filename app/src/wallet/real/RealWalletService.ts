@@ -1109,7 +1109,9 @@ export class RealWalletService implements WalletService {
     const read = await reading(() => readBalances(cfg, { holder: s.account, tokens: [token] }));
     const balance = read.tokens.get(token)?.amount ?? 0n;
     const asset = listed === null ? XLM_ASSET : assetInfo(listed);
-    const prepared = prepareSendDraft(draft, { own: { wallet: s.account, feeAccount: s.feeAccount }, asset, balance, feeEstimate: SEND_FEE_ESTIMATE });
+    const prepared = prepareSendDraft(draft, {
+      network: this.network.id, own: { wallet: s.account, feeAccount: s.feeAccount }, asset, balance, feeEstimate: SEND_FEE_ESTIMATE,
+    });
     // Another asset to a G or M address: the account must be able to hold it, or nothing is sent.
     if (prepared.ok && listed !== null && (prepared.review.type === 'G' || prepared.review.type === 'M')) {
       const destination = classifyDestination(prepared.review.to);
