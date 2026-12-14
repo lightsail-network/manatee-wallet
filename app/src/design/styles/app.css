@@ -99,7 +99,8 @@ a[target="_blank"] { text-underline-offset: 4px; }
 .scanner p { position: relative; max-width: 150px; text-align: center; font-size: 14px; color: var(--on-bed-soft); }
 /* The camera inside the box, under the corner marks; the hint and "Stop camera" just under it */
 .scanner::before { z-index: 1; }
-.scanner video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; background: #000; }
+.scanner video, .scanner canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
+.scanner canvas { background: inherit; }
 .scanner.live { cursor: default; }
 .scan-live { display: grid; justify-items: center; gap: 6px; margin-top: 12px; text-align: center; }
 .scan-live p { font-size: 14px; color: var(--ink-soft); }

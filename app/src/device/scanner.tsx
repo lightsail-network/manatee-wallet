@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
 import { useMessages } from '../i18n';
 
 /** What a scan is for, so a scanner can tell the person what to point at. */
@@ -84,6 +84,55 @@ function useScanSession(scanner: QrScanner): ScanSession | null {
   );
 }
 
+/** iOS can briefly letterbox the native video as the camera opens. Draw the
+ * centre square ourselves from the first frame. The decoder still sees the
+ * entire video, which also serves as a fallback if canvas is unavailable. */
+function CameraPreview({ session }: { session: ScanSession }) {
+  const source = useRef<HTMLVideoElement>(null);
+  const preview = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const video = source.current!;
+    const canvas = preview.current!;
+    const pixels = Math.round(canvas.clientWidth * window.devicePixelRatio);
+    const byFrame = typeof video.requestVideoFrameCallback === 'function';
+    let frame: number | undefined;
+    const start = () => {
+      const context = canvas.getContext('2d');
+      if (!context) {
+        canvas.hidden = true;
+        return;
+      }
+      const paint = () => {
+        const { videoWidth: width, videoHeight: height } = video;
+        const side = Math.min(width, height);
+        if (side > 0 && video.readyState >= video.HAVE_CURRENT_DATA) {
+          const size = Math.min(side, pixels || side);
+          if (canvas.width !== size || canvas.height !== size) canvas.width = canvas.height = size;
+          context.drawImage(video, (width - side) / 2, (height - side) / 2, side, side, 0, 0, size, size);
+        }
+        frame = byFrame ? video.requestVideoFrameCallback(paint) : requestAnimationFrame(paint);
+      };
+      paint();
+    };
+    video.addEventListener('playing', start, { once: true });
+    session.attach(video);
+    return () => {
+      video.removeEventListener('playing', start);
+      if (frame !== undefined) {
+        if (byFrame) video.cancelVideoFrameCallback(frame);
+        else cancelAnimationFrame(frame);
+      }
+      session.attach(null);
+    };
+  }, [session]);
+  return (
+    <>
+      <video ref={source} aria-hidden="true" muted playsInline />
+      <canvas ref={preview} aria-hidden="true" />
+    </>
+  );
+}
+
 /**
  * The scanner box: the camera runs inside it, under the corner marks, in the
  * page. A tap starts it (`onStart` scans); "Stop camera" stops it; without a
@@ -97,7 +146,6 @@ export function ScanBox({ purpose, hint, onStart, whileScanning = false }: { pur
   const session = useScanSession(scanner);
   const mine = session?.purpose === purpose ? session : null;
   const live = mine !== null && !mine.problem;
-  const attach = useCallback((video: HTMLVideoElement | null) => scanner.session?.()?.attach(video), [scanner, mine?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(
     () => () => {
       const current = scanner.session?.();
@@ -109,7 +157,7 @@ export function ScanBox({ purpose, hint, onStart, whileScanning = false }: { pur
   return (
     <>
       <button className={live ? 'scanner live' : 'scanner'} type="button" aria-label={hint} onClick={live ? undefined : onStart}>
-        {live && <video ref={attach} aria-hidden="true" muted playsInline />}
+        {live && <CameraPreview key={mine.id} session={mine} />}
         {!live && <p>{mine?.problem ? m.scan.noCamera : hint}</p>}
       </button>
       {live && (

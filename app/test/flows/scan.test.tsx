@@ -99,6 +99,31 @@ describe("the camera for Send's address", () => {
     expect(camera.track.stop).toHaveBeenCalled();
   });
 
+  it('fills the preview from the first portrait frame, recentres after rotation and stops drawing on close', async () => {
+    await openSend(fakeCamera());
+    await cameraInBox();
+    const video = document.querySelector<HTMLVideoElement>('.scanner video')!;
+    const canvas = document.querySelector<HTMLCanvasElement>('.scanner canvas')!;
+    const drawImage = vi.fn();
+    Object.assign(canvas, { getContext: () => ({ drawImage }) });
+    Object.defineProperty(video, 'readyState', { value: video.HAVE_CURRENT_DATA });
+    let width = 360;
+    let height = 640;
+    Object.defineProperties(video, { videoWidth: { get: () => width }, videoHeight: { get: () => height } });
+    // jsdom has no video frame callbacks, so the preview uses animation frames.
+    const frame = vi.spyOn(window, 'requestAnimationFrame').mockReturnValue(42);
+    const cancel = vi.spyOn(window, 'cancelAnimationFrame');
+    video.dispatchEvent(new Event('playing'));
+    expect([canvas.width, canvas.height]).toEqual([360, 360]);
+    expect(drawImage).toHaveBeenCalledWith(video, 0, 140, 360, 360, 0, 0, 360, 360);
+
+    [width, height] = [height, width];
+    frame.mock.calls[0]![0](0);
+    expect(drawImage).toHaveBeenLastCalledWith(video, 140, 0, 360, 360, 0, 0, 360, 360);
+    await click('Stop camera');
+    expect(cancel).toHaveBeenCalledWith(42);
+  });
+
   it('stops with Stop camera, the address left as it was', async () => {
     const camera = fakeCamera();
     await openSend(camera);
