@@ -705,7 +705,6 @@ function ReviewBody({ review, site, names }: { review: Review; site: string; nam
   return (
     <>
       {review.kind === 'entry' && review.minutes !== null && <p className="notice">{m.connect.entryNotice(site, review.minutes)}</p>}
-      {review.feeOnly && <p className="notice">{m.connect.feeOnly}</p>}
       {review.token ? (
         <>
           <TokenCard token={review.token} />

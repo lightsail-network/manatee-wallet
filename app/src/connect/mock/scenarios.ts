@@ -131,7 +131,7 @@ const FUNCTIONS: ReadonlyMap<string, ContractFunctions | 'stellar-asset'> = new 
 ]);
 
 const FEE = 100_000n;
-const call = (over: Partial<Review> = {}): Review => ({ kind: 'transaction', call: BURN, token: null, inner: [], feeOnly: false, fee: FEE, minutes: null, submit: false, ...over });
+const call = (over: Partial<Review> = {}): Review => ({ kind: 'transaction', call: BURN, token: null, inner: [], fee: FEE, minutes: null, submit: false, ...over });
 
 // Token calls, on mainnet's assets: a listed one, XLM, one the wallet does not list.
 const LEDGER = 65_919_060;
@@ -193,8 +193,8 @@ export const CONNECT_STATES: readonly ConnectState[] = [
   { id: 'passkey', label: 'Waiting for the passkey', setup: { review: call() }, request: signTransaction(), dev: { autoApprove: true } },
   { id: 'nested', label: 'A call with a list and a map', setup: { review: call({ call: ORDER }), functions: FUNCTIONS }, request: signTransaction(), origin: EARN },
   { id: 'inner', label: 'A call that makes another', setup: { review: call({ call: DEPOSIT, inner: [TRANSFER] }), functions: FUNCTIONS }, request: signTransaction(), origin: EARN },
-  { id: 'feeonly', label: 'Only the fee is the wallet’s', setup: { review: call({ call: MINT, feeOnly: true }), functions: FUNCTIONS }, request: signTransaction() },
-  { id: 'entry', label: 'Approve for a site that pays (signAuthEntry)', setup: { review: { kind: 'entry', call: BURN, token: null, inner: [], feeOnly: false, fee: null, minutes: 10, submit: false }, functions: FUNCTIONS }, request: signAuthEntry },
+  { id: 'feeonly', label: 'No authorisation from the wallet', setup: { review: call({ call: MINT }), functions: FUNCTIONS }, request: signTransaction() },
+  { id: 'entry', label: 'Approve for a site that pays (signAuthEntry)', setup: { review: { kind: 'entry', call: BURN, token: null, inner: [], fee: null, minutes: 10, submit: false }, functions: FUNCTIONS }, request: signAuthEntry },
   { id: 'token', label: 'Token: send a listed asset', setup: { review: SEND }, request: signTransaction() },
   { id: 'token-xlm', label: 'Token: send XLM', setup: { review: token(XLM_TOKEN, 'transfer', [scvAddress(MOCK_WALLET), scvAddress(SPENDER), scvI128(12_000_000_000n)]) }, request: signTransaction() },
   { id: 'token-unlisted', label: 'Token: an asset the wallet does not list', setup: { review: token(CORAL, 'transfer', [scvAddress(MOCK_WALLET), scvAddress(ALICE), scvI128(75_000_000_000n)]) }, request: signTransaction() },

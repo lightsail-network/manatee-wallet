@@ -446,7 +446,7 @@ describe('the authorisation page', () => {
     const { site, service } = open({ ...(entry ? { review: entry } : {}) });
     site.ask({ id: 'r1', method: 'signAuthEntry', authEntry: 'AAAA', opts: { networkPassphrase: null, address: MOCK_WALLET } });
     await settle(100);
-    expect(screen.getByText('Your wallet only approves this call. It doesn’t send it or pay a fee. The approval goes to site.example and lasts about 10 minutes.')).toBeTruthy();
+    expect(screen.getByText('The approval goes to site.example and lasts about 10 minutes.')).toBeTruthy();
     await armed();
     fireEvent.click(screen.getByRole('button', { name: 'Confirm with passkey' }));
     act(() => service.passkeyPrompt.activate());

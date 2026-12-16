@@ -169,7 +169,7 @@ export class MockConnectService implements ConnectService {
 function readReview(request: SigningRequest, networkPassphrase: string): Review {
   if (request.kind === 'transaction') {
     const sent = readSiteTransaction(request.xdr, MOCK_FEE_ACCOUNT);
-    return { kind: 'transaction', call: describeCall(sent.call, request.account), token: null, inner: [], feeOnly: false, fee: 100_000n, minutes: null, submit: request.submit };
+    return { kind: 'transaction', call: describeCall(sent.call, request.account), token: null, inner: [], fee: 100_000n, minutes: null, submit: request.submit };
   }
   // No ledger here: the preimage's own expiry, less about ten minutes, stands for now.
   const bytes = typeof request.preimage === 'string' ? safeDecode(request.preimage) : null;
@@ -180,7 +180,6 @@ function readReview(request: SigningRequest, networkPassphrase: string): Review 
     call: describeInvocation(preimage.invocation, request.account),
     token: null,
     inner: innerInvocations(preimage.invocation).map((i) => describeInvocation(i, request.account)),
-    feeOnly: false,
     fee: null,
     minutes: 10,
     submit: false,

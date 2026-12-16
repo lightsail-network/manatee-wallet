@@ -19,8 +19,6 @@ export interface Review {
   readonly token: TokenView | null;
   /** Calls it may make as the wallet: the authorisation tree after its root, flat. */
   readonly inner: readonly CallView[];
-  /** The call needs no authorisation from the wallet: the wallet only pays the fee. */
-  readonly feeOnly: boolean;
   /** The network fee, estimated, stroops; null for an entry (the site pays). */
   readonly fee: bigint | null;
   /** For an authorisation (signAuthEntry): about how long it lasts, in minutes. */

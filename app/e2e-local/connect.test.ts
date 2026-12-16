@@ -127,7 +127,7 @@ describe('the authorisation page on the local network', () => {
     const sequence = await sequenceOf(session.feeAccount);
     const walletBefore = await xlmOf(session.address);
     const review = (await prepared(service, { kind: 'transaction', xdr: bare(send(site, XLM)), submit: false, account: session.address })).review;
-    expect(review).toMatchObject({ kind: 'transaction', feeOnly: false, inner: [], call: { fn: 'transfer', contract: cfg.nativeToken } });
+    expect(review).toMatchObject({ kind: 'transaction', inner: [], call: { fn: 'transfer', contract: cfg.nativeToken } });
     expect(review.fee).toBeGreaterThan(0n);
     const before = passkeys.ceremonies;
     const signed = await approved(service);
@@ -192,8 +192,7 @@ describe('the authorisation page on the local network', () => {
   it('pays for a call that needs nothing from the wallet', async () => {
     const service = page();
     const call: ContractCall = { contract: cfg.nativeToken, fn: 'balance', args: [scvAddress(session.address)] };
-    const review = (await prepared(service, { kind: 'transaction', xdr: bare(call), submit: true, account: session.address })).review;
-    expect(review.feeOnly).toBe(true);
+    await prepared(service, { kind: 'transaction', xdr: bare(call), submit: true, account: session.address });
     await approved(service);
     const out = await service.send(() => undefined);
     expect(out.status).toBe('success');
