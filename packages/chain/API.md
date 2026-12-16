@@ -74,6 +74,15 @@ Every export of `src/index.ts`, grouped by task. `test/unit/api.test.ts` fails i
 
 The script scripts/refresh-assets.ts (run by hand: npm run refresh-assets) refreshes domains and icons from the issuers' stellar.toml for review. It keeps our order; StellarExpert's current rank is printed beside each asset as information only.
 
+## Contract interfaces
+
+What a contract says its functions take ([SEP-48](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0048.md)): only to name a call's arguments; the description is the contract's own word.
+
+- `readContractFunctions(cfg, contract): Promise<ContractFunctions | 'stellar-asset' | null>` — the functions a contract's Wasm describes, in two `getLedgerEntries` requests (instance, then code, which must hash to what the instance names); `stellar-asset` for a Stellar Asset Contract (built in, no Wasm). Null for anything else; throws only when the network cannot be read.
+- `contractFunctionsFromWasm(wasm): ContractFunctions | null` — local: the functions in the Wasm's one `contractspecv0` section, each input's name and outer type. A function given twice is left out. Null for no description or one that does not read; never throws.
+- `contractCodeLedgerKey(wasmHash): string` — the base64 `LedgerKey` of contract code.
+- `ContractFunctions`, `FunctionInput`, `Accepts` — types: functions by name, each input `{ name; accepts }`, `accepts` the ScVal types its value may be (`any` for `Val`; an Option adds `void`; a struct `map` or `vec`, a union `vec`, an enum `u32`, an error enum `error`, a MuxedAddress `address`).
+
 ## Network limits
 
 - `readTransactionLimits(cfg): Promise<TransactionLimits>` — one transaction's limits from the network's configuration entries, in one request.

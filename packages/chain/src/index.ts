@@ -12,6 +12,7 @@ export * from './tx.ts';
 export * from './submit.ts';
 export * from './classic.ts';
 export * from './assets.ts';
+export * from './spec.ts';
 export * from './limits.ts';
 export * from './invoke.ts';
 export * from './signers.ts';
