@@ -4,7 +4,7 @@ Status: **draft v1**. Everything here can still change until the mainnet launch.
 
 Notation: `a || b` is byte concatenation. Lengths in parentheses are in bytes. Strings in quotes are their ASCII bytes with no terminator. `XDR(x)` is the Stellar XDR encoding of the `ScVal` `x`. `Address(c)` is the `ScVal` of type address. `contract_id` is the 32-byte id of the wallet's smart-account contract.
 
-Sections 1 to 8 are what a wallet derives and signs. Sections 9 to 13 are the contracts' interfaces: what a wallet sends to them and reads back. Section 14 is what two devices exchange to add a passkey. Test vectors are in `spec/vectors/`, and `spec/derivation.md` says how to reproduce them.
+Sections 1 to 8 are what a wallet derives and signs. Sections 9 to 13 are the contracts' interfaces: what a wallet sends to them and reads back. Section 14 is what two devices exchange to add a passkey, section 15 how a long text travels by QR code, and section 16 how saved addresses move between devices. Test vectors are in `spec/vectors/`, and `spec/derivation.md` says how to reproduce them.
 
 ## 1. Recovery code
 
@@ -407,7 +407,7 @@ With a P-256 passkey the text is usually 500 to 600 characters, which one QR cod
 
 ## 15. A text too long for one QR code
 
-A long text is shown as a series of QR codes, one after another and over again, until the other device has read them all. The layout says nothing about what the text is: an add request (section 14) is the first use.
+A long text is shown as a series of QR codes, one after another and over again, until the other device has read them all. The layout says nothing about what the text is: an add request (section 14) and a list of contacts (section 16) use it.
 
 ```
 part = "MANATEE-PART-1." || check || "." || index || "." || total || "." || piece
@@ -424,6 +424,44 @@ The text is printable ASCII without spaces (`0x21` to `0x7E`), so a character is
 
 The reader collects parts in any order and ignores those it has. Parts belong together when `check` and `total` are the same; a part of another series starts the collection again. When it has all of them it joins them and compares `check`: if that differs, it drops them and starts again.
 
-`check` finds mixed-up parts and reading errors. It protects against nobody: what the text says is checked as if it had been pasted, for an add request by section 14.
+`check` finds mixed-up parts and reading errors. It protects against nobody: what the text says is checked as if it had been pasted, for an add request by section 14 and for contacts by section 16.
 
-The wallet shows a text of up to 800 characters as one code, and a longer one in parts of up to 480 characters, each code at error correction level L and all of one size. It shows each for 200 ms, and changes the order on every round, so that a camera that keeps missing the same moment does not keep missing the same part. These are the wallet's choices, not part of the layout.
+The wallet shows a text of up to 800 characters as one code, and a longer one in parts of up to 480 characters, or longer parts where 480 would take more than 100, each code at error correction level L and all of one size. It shows each for 200 ms, and changes the order on every round, so that a camera that keeps missing the same moment does not keep missing the same part. These are the wallet's choices, not part of the layout.
+
+## 16. Contacts
+
+Saved addresses stay on one device, in the browser's storage, and never go on the network: a name there would be public. They move to another device as a file or by QR code, both carrying the same JSON, in UTF-8:
+
+```json
+{
+  "format": "manatee-contacts",
+  "version": 1,
+  "network": "Public Global Stellar Network ; September 2015",
+  "contacts": [
+    { "name": "Alice", "address": "GDXK…T2LM" },
+    { "name": "My Binance", "address": "GABF…JNL6", "relay": true, "memo": "104472291" }
+  ]
+}
+```
+
+| Member | Value |
+|---|---|
+| `format` | `"manatee-contacts"` |
+| `version` | `1` |
+| `network` | the network passphrase |
+| `contacts` | 0 to 200 contacts |
+| `name` | 1 to 40 code points, without control characters (Unicode `Cc`) or white space at either end |
+| `address` | a G, M, C or W address, in capitals, with a valid checksum |
+| `relay` | optional, `true` or `false` (the default); `true` only for a G or M address. The payment goes through the Relay account, as a classic payment that can carry a memo |
+| `memo` | optional, only with `relay` `true`: an ID memo, decimal digits without leading zeros below 2^64, or else a text memo of 1 to 28 UTF-8 bytes |
+
+Two contacts are the same when their `address` and `memo` (absent counting as empty) are the same; a list holds each once. Members not named here are ignored, in the object and in each contact. Anything else that does not match, from the `format` to one contact, makes the whole list unreadable: a reader refuses it rather than take part of it. A wallet also refuses a list for another network.
+
+```
+file = JSON                                          named manatee-contacts.json
+text = "MANATEE-CONTACTS-1." || base64url(JSON)      shown as a QR code, in parts by section 15 when long
+```
+
+`base64url` is read strictly, as in section 14. Nothing is signed or encrypted: anyone who sees the code or has the file can read the names and addresses, and a reader checks every address and memo as if it had been typed.
+
+Importing, the wallet adds what it does not have and leaves what it has, names included: it never overwrites or deletes. A new contact whose name is already used for another address is pointed out, and is still added unless the person leaves it out. These are the wallet's choices, not part of the format. At 200 contacts the text is at most about 82,000 characters, within the 90,000 of section 15.
