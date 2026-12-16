@@ -3,6 +3,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { decodeContractAddress, makePairingCode, parsePairingCode } from '@manatee/core';
 import { WALLET_ADDRESS } from '../../src/wallet/mock/fixtures';
 import { MockWalletService, type MockSetup } from '../../src/wallet/mock/MockWalletService';
+import { shortAddress } from '../../src/lib/address';
 import { TESTNET } from '../../src/config/networks';
 import { click, heading, history, renderApp, tapPasskey, type } from '../renderApp';
 
@@ -45,6 +46,8 @@ describe('adding another device', () => {
     const { service } = renderApp('/settings/add-device', SIGNED_IN);
     await heading('Show this to your new device');
     await screen.findByRole('img', { name: 'QR code' });
+    // The same short address the new device asks to compare.
+    expect(screen.getByText(shortAddress(WALLET_ADDRESS))).toBeTruthy();
     // A new device's request, signed against the code this page shows.
     const request = await service.sampleQr('add-request');
     expect(request).toMatch(/^MANATEE-ADD-1\./);
@@ -87,6 +90,7 @@ describe('adding another device', () => {
     await click('Scan instead');
     await click('Point the camera at the pairing code');
     await heading('Create a passkey on this device');
+    expect(screen.getByText(shortAddress(WALLET_ADDRESS))).toBeTruthy();
     // No choice of type: ML-DSA first, the password manager picks.
     expect(screen.queryByRole('radio')).toBeNull();
     await click('Create passkey');

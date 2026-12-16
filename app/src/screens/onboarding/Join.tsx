@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { shortAddress } from '../../lib/address';
-import { Address, BackLink, Bed, CopyButton, Dive, DoneMark, NetworkProblem, PasskeyPanel, QrCode, Screen, Title, WaitingPanel } from '../../design/components';
+import { BackLink, Bed, CopyButton, Dive, DoneMark, NetworkProblem, PasskeyPanel, QrCode, Screen, Title, WaitingPanel, WalletTag } from '../../design/components';
 import { useMessages } from '../../i18n';
 import { useWalletService, useWalletState } from '../../wallet/context';
 import { ScanBox, useAutoScan, useScanner } from '../../device/scanner';
@@ -180,7 +180,7 @@ export function Join() {
             <p className="steps">{m.common.stepOf(2, 3)}</p>
             <Title>{m.join.createTitle}</Title>
             <p className="lead">{m.join.createLead}</p>
-            <Address value={phase.pairing.walletAddress} />
+            <WalletTag address={phase.pairing.walletAddress} />
             {mlDsaFailed && <p className="lead">{m.common.noMlDsa}</p>}
             <div className="stack">
               <button className="btn" type="button" onClick={() => void createPasskey(phase.pairing)}>

@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { FeeShort } from '../../app/FeeShort';
 import { Link } from 'react-router';
 import { checkPasskeyName } from '../../lib/names';
-import { BackLink, Bed, Checklist, CopyButton, Dive, DoneMark, NetworkProblem, PasskeyPanel, QrCode, Screen, stepStates, Title } from '../../design/components';
+import { BackLink, Bed, Checklist, CopyButton, Dive, DoneMark, NetworkProblem, PasskeyPanel, QrCode, Screen, stepStates, Title, WalletTag } from '../../design/components';
 import { useMessages, type Messages } from '../../i18n';
-import { useWalletService } from '../../wallet/context';
+import { useSession, useWalletService } from '../../wallet/context';
 import { ScanBox, useAutoScan, useScanner } from '../../device/scanner';
 import type { AddRequestCheck, AddStep, RequestCheckItem } from '../../wallet/types';
 import { PATHS } from '../../app/paths';
@@ -37,6 +37,7 @@ const STEPS = ['fee-account', 'add'] as const;
 export function PairDevice() {
   const m = useMessages();
   const service = useWalletService();
+  const session = useSession();
   const scanner = useScanner();
   const dev = useDevState();
   const [phase, setPhase] = useState<Phase>({ kind: 'code' });
@@ -157,6 +158,7 @@ export function PairDevice() {
             <p className="lead">{m.pair.codeLead}</p>
             <div className="qr-block aside">
               {pairingCode && <QrCode value={pairingCode} />}
+              <WalletTag address={session.address} />
               <CopyButton text={pairingCode} label={m.pair.copyCode} />
             </div>
             <div className="stack">

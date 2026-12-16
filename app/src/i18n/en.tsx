@@ -227,7 +227,7 @@ export const en = {
     otherNetwork: 'This pairing code is for another network.',
     scanInstead: 'Scan instead',
     createTitle: 'Create a passkey on this device',
-    createLead: 'Check that this matches the wallet address on your other device.',
+    createLead: 'Check that your other device shows the same wallet address.',
     createButton: 'Create passkey',
     notMine: 'This is not my wallet',
     requestTitle: 'Scan this with your other device',

@@ -15,4 +15,5 @@ export { Sheet } from './Sheet';
 export { Switch } from './Switch';
 export { Title } from './Title';
 export { usePageFocus } from './usePageFocus';
+export { WalletTag } from './WalletTag';
 export { Words } from './Words';

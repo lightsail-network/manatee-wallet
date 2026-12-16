@@ -127,6 +127,10 @@ a[target="_blank"] { text-underline-offset: 4px; }
 .wordbar .print svg { flex: none; width: 18px; height: 18px; }
 
 /* The address under the words, with the line that asks to keep them together. */
+.wallet-tag { text-align: center; }
+.wallet-tag span { display: block; font-size: 13px; font-weight: 400; letter-spacing: 0; color: var(--ink-soft); }
+.bed .wallet-tag span { color: var(--on-bed-soft); }
+.wallet-tag code { font-size: 20px; font-weight: 700; }
 .keep-addr .addr { margin-top: 0; }
 .keep-addr .link { margin-top: 8px; }
 :where(.ui-settings) .bed .keep-addr .link { color: var(--on-bed); }

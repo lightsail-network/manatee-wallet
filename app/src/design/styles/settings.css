@@ -90,6 +90,7 @@
 /* QR on the bed with its copy link */
 :where(.ui-settings) .qr-block { text-align: center; }
 :where(.ui-settings) .qr-block .qr { width: 220px; }
+:where(.ui-settings) .qr-block .wallet-tag { width: 220px; margin: 12px auto 0; }
 :where(.ui-settings) .qr-block .link { margin-top: 12px; }
 /* Tested setups (add passkey, a passkey that cannot be used) */
 :where(.ui-settings) .works { list-style: none; padding: 0; margin-top: 12px; }
@@ -187,4 +188,5 @@
 
   /* Pages with a code: the code on the right */
   :where(.ui-settings) .two .qr-block .qr { width: 260px; margin-top: 6px; }
+  :where(.ui-settings) .two .qr-block .wallet-tag { width: 260px; }
 }
