@@ -9,6 +9,7 @@
 //   tokenAssetOf    which asset the contract is: the configuration, else the ledger
 //   tokenView       what the page shows (pure)
 
+import type { ContractFunctions } from '@manatee/chain';
 import { type ScAddress, type ScVal, encodeAccountAddress, encodeContractAddress, scAddressToStrKey } from '@manatee/core';
 
 /** Seconds per ledger, for "about N minutes" and "in about N days". */
@@ -52,6 +53,25 @@ const SIGNATURES: Readonly<Record<TokenFn, readonly ('Address' | 'MuxedAddress' 
 };
 
 const isTokenFn = (fn: string): fn is TokenFn => Object.hasOwn(SIGNATURES, fn);
+
+/** What a value of each type above may be, as a ScVal. */
+const ACCEPTS = { Address: ['address'], MuxedAddress: ['address'], i128: ['i128'], u32: ['u32'], bool: ['bool'] } as const;
+const inputs = (names: readonly string[], types: readonly (keyof typeof ACCEPTS)[]) => names.map((name, i) => ({ name, accepts: ACCEPTS[types[i] ?? 'Address'] }));
+
+/**
+ * A Stellar Asset Contract's functions that change something, with their
+ * arguments as its built-in interface names them (soroban-sdk's
+ * StellarAssetInterface): the token interface's five, then the admin's. It
+ * has no Wasm to describe itself.
+ */
+export const STELLAR_ASSET_FUNCTIONS: ContractFunctions = new Map([
+  ...(Object.keys(SIGNATURES) as TokenFn[]).map((fn) => [fn, inputs(ARGUMENT_NAMES[fn], SIGNATURES[fn])] as const),
+  ['mint', inputs(['to', 'amount'], ['Address', 'i128'])],
+  ['clawback', inputs(['from', 'amount'], ['Address', 'i128'])],
+  ['set_admin', inputs(['new_admin'], ['Address'])],
+  ['set_authorized', inputs(['id', 'authorize'], ['Address', 'bool'])],
+  ['trust', inputs(['addr'], ['Address'])],
+]);
 
 /** A plain address (an account or a contract), or null. */
 function plain(v: ScVal | undefined): string | null {

@@ -42,7 +42,8 @@ const MAX_VALUES = 4000;
 /** Above this many bytes, only the two ends are shown, and the length. */
 const BYTES_IN_FULL = 48;
 
-const TYPE: Record<ScVal['type'], string> = {
+/** Each ScVal type's name, as written in contracts. */
+export const TYPE: Record<ScVal['type'], string> = {
   bool: 'bool',
   void: 'Void',
   error: 'Error',
