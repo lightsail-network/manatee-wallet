@@ -42,7 +42,7 @@
 :where(.ui-popup) .fn { font-size: 22px; font-weight: 800; line-height: 1.25; overflow-wrap: anywhere; }
 :where(.ui-popup) .callcard .addr { margin-top: 2px; padding: 0; border-radius: 0; background: none; font-size: 15px; font-weight: 500; line-height: 1.55; }
 :where(.ui-popup) .callcard .addr .cells { max-width: calc(20 * var(--cell) + 4 * .5em + 1px); }
-:where(.ui-popup) .args { list-style: none; padding: 0; margin: 8px 0 0; counter-reset: arg; display: grid; gap: 14px; }
+:where(.ui-popup) .args { list-style: none; padding: 0; margin: 8px 0 0; counter-reset: arg; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 :where(.ui-popup) .args li { counter-increment: arg; position: relative; padding-left: 26px; }
 :where(.ui-popup) .args li::before { content: counter(arg); position: absolute; left: 0; top: 0; font-size: 13px; font-weight: 700; line-height: 1.6; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
 /* A list or a map: the same list one step in, behind a line. A list's values
@@ -57,6 +57,11 @@
 :where(.ui-popup) .hex { margin-top: 2px; font-size: 14px; font-weight: 500; line-height: 1.6; }
 :where(.ui-popup) .hex code { display: block; letter-spacing: 0; }
 :where(.ui-popup) .hex .cells { --cell: .62em; display: grid; grid-template-columns: repeat(4, calc(8 * var(--cell))); column-gap: .7em; justify-content: start; }
+/* Two groups to a row where four do not fit: a narrow window, or a value inside another. */
+:where(.ui-popup) .hex { container-type: inline-size; }
+@container (max-width: 22em) {
+  :where(.ui-popup) .hex .cells { grid-template-columns: repeat(2, calc(8 * var(--cell))); }
+}
 :where(.ui-popup) .hex .group { display: block; white-space: nowrap; }
 :where(.ui-popup) .hex .group > span { display: inline-block; width: var(--cell); text-align: center; }
 :where(.ui-popup) .hex .gap { grid-column: 1 / -1; color: var(--ink-soft); line-height: 1.1; }
@@ -91,7 +96,7 @@
 
 /* What a muxed address is made of: the account and the muxed ID, one step in,
    behind the line a list's values sit behind. */
-:where(.ui-popup) .made { margin: 8px 0 2px; padding-left: 12px; border-left: 2px solid rgba(15,76,92,.16); display: grid; gap: 8px; }
+:where(.ui-popup) .made { margin: 8px 0 2px; padding-left: 12px; border-left: 2px solid rgba(15,76,92,.16); display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 /* A label and its value on one line, inside a token card's part. */
 :where(.ui-popup) .callcard.token .fact { padding: 0; }
 
