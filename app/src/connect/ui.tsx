@@ -190,7 +190,7 @@ function Value({ arg }: { arg: ArgView }) {
 }
 
 /** The call as it is: function, contract, arguments in order; with `names`, each argument's name before its type. */
-export function CallCard({ call, names, className, id, hidden }: { call: CallView; names?: readonly string[]; className?: string; id?: string; hidden?: boolean }) {
+export function CallCard({ call, names, className, id, hidden }: { call: CallView; names?: readonly string[] | undefined; className?: string; id?: string; hidden?: boolean }) {
   const m = useMessages();
   return (
     <section className={className ? `callcard ${className}` : 'callcard'} id={id} hidden={hidden}>

@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest';
 import { scvAddress, scvBytes, scvMap, scvString, scvSymbol, scvU32, scvVec, scvVoid } from '@manatee/core';
 import { I18nProvider } from '../i18n';
-import { describeCall } from './describe';
+import { type CallView, describeCall } from './describe';
 import { NetworkUnavailable } from '../wallet/errors';
 import { ConnectApp, type ConnectDev } from './ConnectApp';
 import { MOCK_FEE_ACCOUNT, MOCK_OTHER_FEE_ACCOUNT, MOCK_OTHER_WALLET, MOCK_WALLET, MockConnectService, type MockConnectSetup } from './mock/MockConnectService';
@@ -670,6 +670,145 @@ describe('a token call', () => {
     expect(document.querySelector('.callcard.token')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Contract call' })).toBeNull();
     expect(screen.getByText('transfer')).toBeTruthy();
+    vi.useRealTimers();
+  });
+});
+
+describe('the arguments’ names', () => {
+  /** A mock wallet whose names come only when the test gives them. */
+  class NamesLater extends MockConnectService {
+    readonly asked: { call: CallView; give: (names: readonly string[] | null) => void; fail: () => void }[] = [];
+    override argumentNames(call: CallView): Promise<readonly string[] | null> {
+      return new Promise((resolve, reject) => this.asked.push({ call, give: resolve, fail: () => reject(new Error('unreachable')) }));
+    }
+  }
+  const INNER = (): Review => {
+    const r = CONNECT_STATES.find((s) => s.id === 'inner')?.setup.review;
+    if (!r) throw new Error('no inner fixture');
+    return r;
+  };
+  function openWith(service: MockConnectService, dev?: ConnectDev) {
+    const site = new FakeSite();
+    render(
+      <I18nProvider locale="en">
+        <ConnectApp service={service} transport={site} networkName="Testnet" {...(dev ? { dev } : {})} />
+      </I18nProvider>,
+    );
+    site.ask(signTx());
+    return site;
+  }
+  /** Each call card's argument labels, the call first, then the calls it makes. */
+  const labels = () => [...document.querySelectorAll('.callcard')].map((card) => [...card.querySelectorAll(':scope > .part > .args > li > .ty')].map((t) => t.textContent));
+  const POSITIONAL = [
+    ['AddressYour wallet', 'i128', 'i128'],
+    ['AddressYour wallet', 'Address', 'i128'],
+  ];
+  const give = async (asked: NamesLater['asked'][number] | undefined, names: readonly string[] | null) => {
+    await act(async () => asked?.give(names));
+  };
+
+  it('shows the call at once by position, then each call’s names as they come, without holding Confirm back', async () => {
+    vi.useFakeTimers();
+    const service = new NamesLater(PASSPHRASE, { speed: 0, review: INNER() });
+    openWith(service);
+    await settle(50);
+    expect(labels()).toEqual(POSITIONAL);
+    expect(service.asked.map((a) => a.call.fn)).toEqual(['deposit', 'transfer']);
+    // Names that come before the button is live do not start its wait again.
+    await settle(450);
+    await give(service.asked[1], ['from', 'to', 'amount']);
+    expect(labels()).toEqual([POSITIONAL[0], ['fromAddressYour wallet', 'toAddress', 'amounti128']]);
+    await settle(200);
+    const confirm = screen.getByRole('button', { name: 'Confirm with passkey' });
+    expect(confirm.getAttribute('aria-disabled')).toBeNull();
+    await give(service.asked[0], ['from', 'amount', 'min_shares']);
+    expect(labels()).toEqual([
+      ['fromAddressYour wallet', 'amounti128', 'min_sharesi128'],
+      ['fromAddressYour wallet', 'toAddress', 'amounti128'],
+    ]);
+    expect(confirm.getAttribute('aria-disabled')).toBeNull();
+    fireEvent.click(confirm);
+    expect(screen.getByText('Confirm with your passkey')).toBeTruthy();
+    act(() => service.passkeyPrompt.cancel());
+    vi.useRealTimers();
+  });
+
+  it('stays by position, with nothing said, when names fail or do not come; Confirm and Reject work meanwhile', async () => {
+    vi.useFakeTimers();
+    const service = new NamesLater(PASSPHRASE, { speed: 0, review: INNER() });
+    const site = openWith(service);
+    await settle(50);
+    await act(async () => service.asked[0]?.fail());
+    await give(service.asked[1], null);
+    expect(labels()).toEqual(POSITIONAL);
+    expect(document.querySelectorAll('.notice')).toHaveLength(0);
+    expect(site.heard).toEqual([]);
+    cleanup();
+    // Never answered: the passkey signs all the same.
+    const waiting = new NamesLater(PASSPHRASE, { speed: 0, review: INNER() });
+    const other = openWith(waiting);
+    await settle(50);
+    await armed();
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm with passkey' }));
+    act(() => waiting.passkeyPrompt.activate());
+    await settle(100);
+    expect(other.heard).toEqual([{ result: { signedTxXdr: 'AAAA', signerAddress: MOCK_WALLET } }]);
+    cleanup();
+    const rejected = openWith(new NamesLater(PASSPHRASE, { speed: 0, review: INNER() }));
+    await settle(50);
+    fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
+    expect(rejected.heard).toEqual([{ error: expect.objectContaining({ code: -4 }) }]);
+    vi.useRealTimers();
+  });
+
+  it('lets no late answer land: after the call is decided, timed out, or released', async () => {
+    vi.useFakeTimers();
+    const service = new NamesLater(PASSPHRASE, { speed: 0, review: INNER() });
+    openWith(service);
+    await settle(50);
+    await armed();
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm with passkey' }));
+    act(() => service.passkeyPrompt.activate());
+    await settle(100);
+    expect(screen.getByRole('heading', { name: 'Confirmed' })).toBeTruthy();
+    await give(service.asked[0], ['from', 'amount', 'min_shares']);
+    expect(document.querySelector('.callcard')).toBeNull();
+    cleanup();
+    const slow = new NamesLater(PASSPHRASE, { speed: 0, review: INNER() });
+    openWith(slow, { decisionMs: 1_000 });
+    await settle(50);
+    await settle(1_100);
+    expect(screen.getByRole('heading', { name: 'Not confirmed in time' })).toBeTruthy();
+    await give(slow.asked[0], ['from', 'amount', 'min_shares']);
+    expect(document.querySelector('.callcard')).toBeNull();
+    cleanup();
+    // The mock wallet's own lookup, released by Reject before it ends: names nothing.
+    const state = CONNECT_STATES.find((s) => s.id === 'inner');
+    openWith(new MockConnectService(PASSPHRASE, { ...state?.setup, speed: 1 }));
+    await settle(800);
+    expect(labels()).toEqual(POSITIONAL);
+    fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
+    await settle(1_000);
+    expect(labels()).toEqual(POSITIONAL);
+    vi.useRealTimers();
+  });
+
+  it('names the development states’ calls that have a description, and only those', async () => {
+    vi.useFakeTimers();
+    const state = CONNECT_STATES.find((s) => s.id === 'inner');
+    openWith(new MockConnectService(PASSPHRASE, { ...state?.setup, speed: 1 }));
+    await settle(800);
+    expect(labels()).toEqual(POSITIONAL);
+    await settle(800);
+    expect(labels()).toEqual([
+      ['fromAddressYour wallet', 'amounti128', 'min_sharesi128'],
+      ['fromAddressYour wallet', 'toAddress', 'amounti128'],
+    ]);
+    cleanup();
+    const nested = CONNECT_STATES.find((s) => s.id === 'nested');
+    openWith(new MockConnectService(PASSPHRASE, { ...nested?.setup, speed: 1 }));
+    await settle(2_000);
+    expect(labels()).toEqual([['AddressYour wallet', 'Vec (2)', 'Map (5)', 'bool']]);
     vi.useRealTimers();
   });
 });

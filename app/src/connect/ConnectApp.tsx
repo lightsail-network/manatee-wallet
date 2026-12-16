@@ -21,6 +21,7 @@ import { usePageFocus } from '../design/components/usePageFocus';
 import { useFormatXlm, useMessages, type Messages } from '../i18n';
 import { shortAddress } from '../lib/address';
 import { isNetworkUnavailable } from '../wallet/errors';
+import type { CallView } from './describe';
 import { type Answer, type ProtocolError, type Request, protocolError, siteName } from './protocol';
 import type { ConnectService, Review, Signed, Stop } from './service';
 import { stopError } from './stops';
@@ -394,6 +395,27 @@ export function ConnectApp({
     goToWallet();
   }, [answer, goToWallet, transport]);
 
+  // The arguments' names, asked for once the call is on screen; each call's filled in when it comes,
+  // kept with its review only, so an answer that comes late lands nowhere else.
+  const [names, setNames] = useState<{ review: Review; byCall: ReadonlyMap<CallView, readonly string[]> } | null>(null);
+  const shown = screen.name === 'confirm' || screen.name === 'passkey' ? screen.review : null;
+  useEffect(() => {
+    if (!shown) return;
+    let live = true;
+    // A token call on a known asset keeps the token interface's names; its inner calls are asked for.
+    for (const call of [...(shown.token ? [] : [shown.call]), ...shown.inner]) {
+      service.argumentNames(call).then(
+        (found) => {
+          if (live && found) setNames((n) => ({ review: shown, byCall: new Map(n?.review === shown ? n.byCall : []).set(call, found) }));
+        },
+        () => undefined,
+      );
+    }
+    return () => {
+      live = false;
+    };
+  }, [shown, service]);
+
   // Development: confirm as soon as the button is live.
   const armedForDev = useArmed(ARM_MS);
   const devStarted = useRef(false);
@@ -499,7 +521,7 @@ export function ConnectApp({
         >
           {asker}
           <Title>{review.token ? tokenTitle(m, review.token) : m.connect.callTitle}</Title>
-          {screen.name === 'passkey' ? <Brief call={review.call} token={review.token} /> : <ReviewBody review={review} site={site} />}
+          {screen.name === 'passkey' ? <Brief call={review.call} token={review.token} /> : <ReviewBody review={review} site={site} names={names?.review === review ? names.byCall : null} />}
         </Popup>
       );
     }
@@ -668,7 +690,7 @@ function ManateeGreeting() {
  * The call, what else it may do as the wallet, and the fee. A token call:
  * what it does, with the call as it is behind a link beside the fee.
  */
-function ReviewBody({ review, site }: { review: Review; site: string }) {
+function ReviewBody({ review, site, names }: { review: Review; site: string; names: ReadonlyMap<CallView, readonly string[]> | null }) {
   const m = useMessages();
   const fmt = useFormatXlm();
   const [open, setOpen] = useState(false);
@@ -691,13 +713,13 @@ function ReviewBody({ review, site }: { review: Review; site: string }) {
           <CallCard call={review.call} names={review.token.names} className="raw" id={rawId} hidden={!open} />
         </>
       ) : (
-        <CallCard call={review.call} />
+        <CallCard call={review.call} names={names?.get(review.call)} />
       )}
       {review.inner.length > 0 && (
         <div className="inner">
           <h2>{m.connect.inner(review.inner.length)}</h2>
           {review.inner.map((call, i) => (
-            <CallCard key={i} call={call} />
+            <CallCard key={i} call={call} names={names?.get(call)} />
           ))}
         </div>
       )}

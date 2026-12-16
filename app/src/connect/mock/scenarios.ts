@@ -2,7 +2,7 @@
 // wallet set up a certain way and a request already made by a fixed site.
 // Opened as /connect?state=<id> from the screen picker.
 
-import { MAINNET_ASSETS, stellarAssetContract } from '@manatee/chain';
+import { type ContractFunctions, MAINNET_ASSETS, stellarAssetContract } from '@manatee/chain';
 import {
   type ScVal,
   NETWORK_PASSPHRASE,
@@ -90,6 +90,46 @@ const MINT = describeCall(
   MOCK_WALLET,
 );
 
+/**
+ * Contracts that describe themselves: the messenger as mainnet's does, the
+ * vault made up, USDC as a Stellar Asset Contract. The router and the
+ * forwarder have no description: their calls stay by position.
+ */
+const FUNCTIONS: ReadonlyMap<string, ContractFunctions | 'stellar-asset'> = new Map<string, ContractFunctions | 'stellar-asset'>([
+  [
+    MESSENGER,
+    new Map([
+      [
+        'deposit_for_burn',
+        [
+          { name: 'caller', accepts: ['address'] },
+          { name: 'amount', accepts: ['i128'] },
+          { name: 'destination_domain', accepts: ['u32'] },
+          { name: 'mint_recipient', accepts: ['bytes'] },
+          { name: 'burn_token', accepts: ['address'] },
+          { name: 'destination_caller', accepts: ['bytes'] },
+          { name: 'max_fee', accepts: ['i128'] },
+          { name: 'min_finality_threshold', accepts: ['u32'] },
+        ],
+      ],
+    ]),
+  ],
+  [
+    VAULT,
+    new Map([
+      [
+        'deposit',
+        [
+          { name: 'from', accepts: ['address'] },
+          { name: 'amount', accepts: ['i128'] },
+          { name: 'min_shares', accepts: ['i128'] },
+        ],
+      ],
+    ]),
+  ],
+  [USDC, 'stellar-asset'],
+]);
+
 const FEE = 100_000n;
 const call = (over: Partial<Review> = {}): Review => ({ kind: 'transaction', call: BURN, token: null, inner: [], feeOnly: false, fee: FEE, minutes: null, submit: false, ...over });
 
@@ -149,12 +189,12 @@ export const CONNECT_STATES: readonly ConnectState[] = [
   { id: 'anotherwallet', label: 'Connect: another wallet chosen', setup: { signIn: 'other' }, request: getAddress, dev: { autoAnotherWallet: true }, autoConfirm: 1 },
   { id: 'anotherwallet-notready', label: 'Connect: another wallet, not set up', setup: { signIn: 'not-ready' }, request: getAddress, dev: { autoAnotherWallet: true }, autoConfirm: 1 },
   { id: 'checking', label: 'Checking the request', setup: { prepare: 'hold' }, request: signTransaction() },
-  { id: 'call', label: 'A contract call', setup: { review: call() }, request: signTransaction() },
+  { id: 'call', label: 'A contract call', setup: { review: call(), functions: FUNCTIONS }, request: signTransaction() },
   { id: 'passkey', label: 'Waiting for the passkey', setup: { review: call() }, request: signTransaction(), dev: { autoApprove: true } },
-  { id: 'nested', label: 'A call with a list and a map', setup: { review: call({ call: ORDER }) }, request: signTransaction(), origin: EARN },
-  { id: 'inner', label: 'A call that makes another', setup: { review: call({ call: DEPOSIT, inner: [TRANSFER] }) }, request: signTransaction(), origin: EARN },
-  { id: 'feeonly', label: 'Only the fee is the wallet’s', setup: { review: call({ call: MINT, feeOnly: true }) }, request: signTransaction() },
-  { id: 'entry', label: 'Approve for a site that pays (signAuthEntry)', setup: { review: { kind: 'entry', call: BURN, token: null, inner: [], feeOnly: false, fee: null, minutes: 10, submit: false } }, request: signAuthEntry },
+  { id: 'nested', label: 'A call with a list and a map', setup: { review: call({ call: ORDER }), functions: FUNCTIONS }, request: signTransaction(), origin: EARN },
+  { id: 'inner', label: 'A call that makes another', setup: { review: call({ call: DEPOSIT, inner: [TRANSFER] }), functions: FUNCTIONS }, request: signTransaction(), origin: EARN },
+  { id: 'feeonly', label: 'Only the fee is the wallet’s', setup: { review: call({ call: MINT, feeOnly: true }), functions: FUNCTIONS }, request: signTransaction() },
+  { id: 'entry', label: 'Approve for a site that pays (signAuthEntry)', setup: { review: { kind: 'entry', call: BURN, token: null, inner: [], feeOnly: false, fee: null, minutes: 10, submit: false }, functions: FUNCTIONS }, request: signAuthEntry },
   { id: 'token', label: 'Token: send a listed asset', setup: { review: SEND }, request: signTransaction() },
   { id: 'token-xlm', label: 'Token: send XLM', setup: { review: token(XLM_TOKEN, 'transfer', [scvAddress(MOCK_WALLET), scvAddress(SPENDER), scvI128(12_000_000_000n)]) }, request: signTransaction() },
   { id: 'token-unlisted', label: 'Token: an asset the wallet does not list', setup: { review: token(CORAL, 'transfer', [scvAddress(MOCK_WALLET), scvAddress(ALICE), scvI128(75_000_000_000n)]) }, request: signTransaction() },

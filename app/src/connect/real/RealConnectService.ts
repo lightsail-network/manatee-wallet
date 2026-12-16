@@ -12,6 +12,7 @@ import {
   type ChainConfig,
   type ClassicAccount,
   type ContractCall,
+  type ContractFunctions,
   type OpenCall,
   type SitePreimage,
   type SiteTransaction,
@@ -31,6 +32,7 @@ import {
   passkeyKeyOf,
   passkeySignature,
   readClassicAccount,
+  readContractFunctions,
   readSitePreimage,
   readSiteTransaction,
   readStellarAsset,
@@ -72,7 +74,8 @@ import { chainConfigFor, isNetworkFailure } from '../../wallet/real/chainConfig'
 import { type FeeKey, holdFeeKey } from '../../wallet/real/feeKey';
 import type { CeremonyResult, PasskeyAssertion, PasskeyProvider } from '../../wallet/real/passkeys/PasskeyProvider';
 import type { DeviceStore } from '../../wallet/real/storage/DeviceStore';
-import { describeCall, describeInvocation } from '../describe';
+import { type CallView, describeCall, describeInvocation } from '../describe';
+import { argumentNamesOf } from '../names';
 import { stopOf } from '../stops';
 import type { Approval, Chosen, ConnectService, Prepared, Review, Sending, SignInResult, SigningRequest, WalletAddress } from '../service';
 import { type TokenView, LEDGER_SECONDS, readTokenCall, tokenAssetOf, tokenView } from '../token';
@@ -134,6 +137,8 @@ export class RealConnectService implements ConnectService {
   private readonly chosen = new Map<string, Uint8Array>();
   private pending: Pending | null = null;
   private refresh: ReturnType<typeof setInterval> | null = null;
+  /** Contracts' descriptions read for this request, by contract. */
+  private functions = new Map<string, Promise<ContractFunctions | 'stellar-asset' | null>>();
 
   constructor(options: RealConnectOptions) {
     this.networkPassphrase = options.network.networkPassphrase;
@@ -292,6 +297,22 @@ export class RealConnectService implements ConnectService {
     } catch {
       return null;
     }
+  }
+
+  async argumentNames(call: CallView): Promise<readonly string[] | null> {
+    const cfg = this.cfg;
+    if (!cfg) return null;
+    // This request's reads: one that ends after release() names nothing, here or in another request.
+    const functions = this.functions;
+    const names = await argumentNamesOf(call, (contract) => {
+      let read = functions.get(contract);
+      if (!read) {
+        read = readContractFunctions(cfg, contract);
+        functions.set(contract, read);
+      }
+      return read;
+    });
+    return functions === this.functions ? names : null;
   }
 
   // ---------- The tap ----------
@@ -470,6 +491,7 @@ export class RealConnectService implements ConnectService {
     const p = this.pending;
     if (p?.kind === 'transaction' && p.done) p.done.feeKey.forget();
     this.pending = null;
+    this.functions = new Map();
   }
 
   // ---------- Helpers ----------

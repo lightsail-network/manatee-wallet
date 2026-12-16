@@ -104,6 +104,12 @@ export interface ConnectService {
 
   /** Reads, checks and tries the request out, before any passkey. */
   prepare(request: SigningRequest): Promise<Prepared>;
+  /**
+   * The arguments' names of a call in what prepare() gave, from its
+   * contract's description; null: by position. Never rejects; each contract
+   * is read once a request. Nothing waits for it.
+   */
+  argumentNames(call: CallView): Promise<readonly string[] | null>;
   /** Tap. The passkey signs what prepare() prepared. */
   approve(): Promise<Approval>;
   /** After approve(), for a transaction the wallet sends: `signed` hears of every envelope before it goes out. Waits for the outcome on the ledger. */

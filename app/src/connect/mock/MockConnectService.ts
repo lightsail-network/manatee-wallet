@@ -4,12 +4,13 @@
 // authorisation with an empty signature. The panel's tap stands in for the
 // passkey. Development states use fixed calls instead (see scenarios.ts).
 
-import { innerInvocations, readSitePreimage, readSiteTransaction } from '@manatee/chain';
+import { type ContractFunctions, innerInvocations, readSitePreimage, readSiteTransaction } from '@manatee/chain';
 import { authPayload, base64Decode, base64Encode, bytesToHex, encodeAccountAddress, encodeContractAddress, encodeScVal, secureRandomBytes } from '@manatee/core';
 import { TapPrompt } from '../../wallet/mock/TapPrompt';
 import { sleep, DELAY } from '../../wallet/mock/delay';
 import { NetworkUnavailable } from '../../wallet/errors';
-import { describeCall, describeInvocation } from '../describe';
+import { type CallView, describeCall, describeInvocation } from '../describe';
+import { argumentNamesOf } from '../names';
 import type { Approval, Chosen, ConnectService, Prepared, Review, Sending, SignInResult, SigningRequest, Stop, WalletAddress } from '../service';
 import { stopOf } from '../stops';
 
@@ -26,6 +27,8 @@ export interface MockConnectSetup {
   lastWallet?: string | null;
   /** A fixed call to show, in place of reading the request. */
   review?: Review;
+  /** Contracts' descriptions, by contract, given a network's wait after the page asks; any other contract has none. */
+  functions?: ReadonlyMap<string, ContractFunctions | 'stellar-asset'>;
   prepare?: 'ok' | 'hold' | 'unavailable' | Stop;
   approve?: 'ok' | 'network' | 'cancelled' | Stop;
   /** How a transaction the wallet sends ends; default success. */
@@ -102,6 +105,16 @@ export class MockConnectService implements ConnectService {
     }
     this.pending = { request, review };
     return { ok: true, review };
+  }
+
+  async argumentNames(call: CallView): Promise<readonly string[] | null> {
+    const p = this.pending;
+    const names = await argumentNamesOf(call, async (contract) => {
+      await this.wait(DELAY.network);
+      return this.setup.functions?.get(contract) ?? null;
+    });
+    // Released, or another request since: nothing.
+    return p !== null && p === this.pending ? names : null;
   }
 
   approve(): Promise<Approval> {
