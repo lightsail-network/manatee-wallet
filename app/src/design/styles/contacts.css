@@ -12,6 +12,19 @@
 .contact-text span { display: block; font-size: 13px; font-weight: 400; color: var(--ink-soft); overflow-wrap: anywhere; }
 .bed .contact-text span { color: var(--on-bed-soft); }
 
+/* Send: the line of "To" is as tall as the exchange tag, with or without it,
+   so nothing below moves when the tag or the saved name comes and goes. The
+   tag sits by "To", the name at the end of the line. */
+:where(.ui-wallet) .to-heading { flex-wrap: nowrap; height: 25.5px; } /* .tag: 13px × 1.5 + 3px above and below */
+:where(.ui-wallet) .to-heading .exchange-tag { white-space: nowrap; }
+:where(.ui-wallet) .to-heading .saved-as { display: flex; align-items: center; gap: 6px; min-width: 0; margin-left: auto; }
+:where(.ui-wallet) .to-heading .saved-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:where(.ui-wallet) .sheet .contact-search { margin-top: 12px; }
+
+/* Review: the name above the full address. */
+:where(.ui-wallet) .to .saved-name { display: flex; align-items: center; gap: 10px; margin-top: 10px; font-size: 17px; font-weight: 700; overflow-wrap: anywhere; }
+:where(.ui-wallet) .to .saved-name + .addr { margin-top: 8px; }
+
 /* The add and edit sheet, on Send's sheets and on settings' alike: fields on mist, Send's switch line. */
 .contact-sheet { max-height: 92vh; overflow-y: auto; }
 .contact-sheet h2 + .field { margin-top: 14px; }

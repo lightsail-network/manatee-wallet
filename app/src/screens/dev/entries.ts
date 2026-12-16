@@ -47,6 +47,8 @@ const MUXED_ACCOUNT = muxAddress(ACCOUNT, 4417229n);
 const MUXED_CONTRACT = muxAddress(CONTRACT, 58210n);
 /** Saved addresses (lib/contacts.ts): Alice is ACCOUNT, My Binance an exchange with its memo, Bob a smart wallet. */
 const CONTACTS: MockSetup = { signedIn: true, contacts: SAMPLE_CONTACTS };
+const BINANCE = 'GABFQIK63R2NETJM7T673EAMZN4RJLLGP3OFUEJU5SZVTGWUKULZJNL6';
+const BOB = 'CBQHNAXSI55GX2GN6D67GK7BHVPSLJUGZQEU7WJ5LKR5PNUCGLIMAO4K';
 const SECRET = 'SADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQP54X';
 
 const at = (path: string, state?: string) => (state ? `${path}${path.includes('?') ? '&' : '?'}state=${state}` : path);
@@ -192,6 +194,13 @@ export const DEV_GROUPS: { title: string; screens: DevScreen[] }[] = [
           { label: 'Choosing the asset', setup: MANY_ASSETS, path: at(PATHS.send, 'pick') },
           { label: 'USDC to an account', setup: FEW_ASSETS, path: PATHS.send, send: { to: ACCOUNT, amount: '100', asset: 'USDC' } },
           { label: "Account can't receive USDC", setup: { ...FEW_ASSETS, flags: { noTrustline: true } }, path: at(PATHS.send, 'submit'), send: { to: ACCOUNT, amount: '100', asset: 'USDC' } },
+          { label: 'Choosing a contact', setup: CONTACTS, path: at(PATHS.send, 'contacts') },
+          { label: 'Contacts, none saved', setup: SIGNED_IN, path: at(PATHS.send, 'contacts') },
+          { label: 'Contacts, with search', setup: { ...CONTACTS, contacts: sampleContacts(24) }, path: at(PATHS.send, 'contacts') },
+          { label: 'A contact chosen', setup: CONTACTS, path: PATHS.send, send: { to: ACCOUNT, amount: '40' } },
+          { label: 'An exchange contact chosen', setup: CONTACTS, path: PATHS.send, send: { to: BINANCE, amount: '150', memo: '104472291' } },
+          { label: 'A saved smart wallet typed', setup: CONTACTS, path: PATHS.send, send: { to: BOB, amount: '25' } },
+          { label: 'A saved exchange without its memo', setup: CONTACTS, path: PATHS.send, send: { to: BINANCE, amount: '150', memo: '' } },
         ],
       },
       {
@@ -207,6 +216,8 @@ export const DEV_GROUPS: { title: string; screens: DevScreen[] }[] = [
           { label: 'Relay account too low (idle wallet)', setup: { ...SIGNED_IN, flags: { preparationFeeShortOnce: true } }, path: PATHS.review, send: { to: ACCOUNT, amount: '40' } },
           { label: 'USDC to an account', setup: FEW_ASSETS, path: PATHS.review, send: { to: ACCOUNT, amount: '100', asset: 'USDC' } },
           { label: 'XRF to a smart wallet', setup: MANY_ASSETS, path: PATHS.review, send: { to: CONTRACT, amount: '20', asset: 'XRF' } },
+          { label: 'To a contact', setup: CONTACTS, path: PATHS.review, send: { to: ACCOUNT, amount: '40' } },
+          { label: 'To an exchange contact', setup: CONTACTS, path: PATHS.review, send: { to: BINANCE, amount: '150', memo: '104472291' } },
         ],
       },
       {

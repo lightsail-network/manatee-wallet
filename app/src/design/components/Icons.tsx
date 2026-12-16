@@ -36,6 +36,17 @@ export function PasteIcon() {
   );
 }
 
+export function PersonIcon() {
+  return (
+    <svg viewBox="0 0 20 20" aria-hidden="true">
+      <g fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <circle cx="10" cy="7" r="3.2" />
+        <path d="M3.8 17c.8-3.1 3.2-4.8 6.2-4.8s5.4 1.7 6.2 4.8" />
+      </g>
+    </svg>
+  );
+}
+
 export function ScanIcon() {
   return (
     <svg viewBox="0 0 20 20" aria-hidden="true">

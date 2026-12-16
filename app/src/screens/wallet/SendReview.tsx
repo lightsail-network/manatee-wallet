@@ -13,6 +13,9 @@ import { usePage } from '../../app/usePage';
 import { useDevState } from '../../app/devState';
 import { usePrepared } from '../../app/usePrepared';
 import { PreparationProblem } from '../../app/PreparationProblem';
+import { matchContact } from '../../lib/contacts';
+import { ContactMark } from '../contacts/ContactParts';
+import { useContacts } from '../contacts/useContacts';
 import { ExchangeTag } from './ExchangeTag';
 import { useSendFlow } from './sendFlow';
 
@@ -30,6 +33,7 @@ export function SendReview() {
   const [attempt, setAttempt] = useState(0);
   usePage(m.review.title, phase === 'waiting' ? 'waiting' : 'review');
   const review = flow.review;
+  const contacts = useContacts().list;
 
   // Tried out while the review shows: a send that would fail never asks for
   // the passkey, and one that would go through is prepared before the tap.
@@ -88,6 +92,8 @@ export function SendReview() {
 
   if (!review) return <Navigate to={PATHS.send} replace />;
   const exchange = exchangeDeposit(network, review.to);
+  // The saved name goes above the address, never in its place.
+  const saved = contacts ? matchContact(contacts, { address: review.to, relay: !!review.relay, memo: review.relay?.memo ?? '' }) : null;
 
   return (
     <Screen group="wallet">
@@ -112,6 +118,12 @@ export function SendReview() {
             <h2 id="to-h">{m.review.to}</h2>
             {exchange && <ExchangeTag name={exchange.name} />}
           </div>
+          {saved && (
+            <p className="saved-name">
+              <ContactMark name={saved.name} size="small" />
+              {saved.name}
+            </p>
+          )}
           <Address value={review.to} ends />
         </section>
 

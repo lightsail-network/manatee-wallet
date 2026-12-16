@@ -5,7 +5,8 @@ import { formatXlm, parseXlm, type AmountParse } from '../../lib/amount';
 import { NATIVE, XLM_ASSET, type AssetInfo, type HeldAsset } from '../../lib/assets';
 import { readText } from '../../lib/clipboard';
 import { exchangeDeposit } from '../../lib/exchanges';
-import { AssetName, BackLink, ChevronDown, Coin, cx, NetworkProblem, PasteIcon, ScanIcon, Screen, Sea, Sheet, Shore, Title } from '../../design/components';
+import { byName, matchContact, takesRelay, type Contact } from '../../lib/contacts';
+import { AssetName, BackLink, ChevronDown, Coin, cx, NetworkProblem, PasteIcon, PersonIcon, ScanIcon, Screen, Sea, Sheet, Shore, Title } from '../../design/components';
 import { useFormatXlm, useMessages, type Messages } from '../../i18n';
 import { useSession, useWalletService } from '../../wallet/context';
 import { ScanBox, useScanner } from '../../device/scanner';
@@ -21,6 +22,8 @@ import { useBalances } from './useBalances';
 import { useSendFlow } from './sendFlow';
 import { PendingSendNotice, usePendingSend } from './PendingSend';
 import { destinationError, memoMessage } from './fieldMessages';
+import { ContactMark, ContactText } from '../contacts/ContactParts';
+import { useContacts } from '../contacts/useContacts';
 
 /** The send form. Checks as the person types; the wallet checks again on Review. */
 export function Send() {
@@ -42,8 +45,10 @@ export function Send() {
   // The asset: as it was, or the one tapped on home; XLM otherwise.
   const [assetId, setAssetId] = useState<string>(back?.asset ?? assetFromState(location.state) ?? NATIVE);
   const dev = useDevState();
-  // Development: ?state=pick opens the asset sheet; ?state=submit taps Review once the balances are in.
+  // Development: ?state=pick opens the asset sheet, ?state=contacts the contacts; ?state=submit taps Review once the balances are in.
   const [pickOpen, setPickOpen] = useState(dev === 'pick');
+  const [contactsOpen, setContactsOpen] = useState(dev === 'contacts');
+  const contacts = useContacts().list;
   // What the wallet holds: XLM first, then the other assets in order.
   const held: HeldAsset[] = balances ? [{ ...XLM_ASSET, balance: balances.wallet }, ...balances.assets] : [];
   // One no longer held falls back to XLM; before the balances arrive, the listed one names the form.
@@ -61,6 +66,13 @@ export function Send() {
       setMemo('');
     }
     setAddress(value);
+  }
+  /** A contact chosen: its address, switch and memo, as saved. */
+  function pickContact(contact: Contact) {
+    setAddress(contact.address);
+    setRelayChoice(takesRelay(contact.address) ? contact.relay : null);
+    setMemo(contact.memo);
+    setContactsOpen(false);
   }
   const [amount, setAmount] = useState(back?.amount ?? '');
   const [showAll, setShowAll] = useState(back !== null);
@@ -108,6 +120,8 @@ export function Send() {
     return () => { active = false; };
   }, [service, checkMemoFor]);
   const memoError = relay ? memoMessage(m, memo, memoRequired) : null;
+  // The name of a saved address, once the address is complete: never a guess from part of it, and never a memo filled in.
+  const saved = contacts ? matchContact(contacts, { address: addr.ok ? addr.address : null, relay, memo }) : null;
   const showMemoError = !!memoError && (showAll || memo !== '');
   const amountCheck = parseXlm(amount);
   const overBalance = amountCheck.ok && available !== null && amountCheck.stroops > available;
@@ -191,9 +205,18 @@ export function Send() {
           )}
 
           <div className={cx('field', toError !== null && 'invalid')}>
-            <div className="field-heading">
+            {/* As tall as the exchange tag, with or without it and the saved name: nothing below moves when they come and go. */}
+            <div className="field-heading to-heading">
               <label htmlFor="to">{m.send.to}</label>
               <span id="to-exchange" aria-live="polite">{exchange && <ExchangeTag name={exchange.name} />}</span>
+              <span id="to-contact" className="saved-as" aria-live="polite">
+                {saved && (
+                  <>
+                    <ContactMark name={saved.name} size="tiny" />
+                    <span className="saved-name">{saved.name}</span>
+                  </>
+                )}
+              </span>
             </div>
             <textarea
               ref={toRef}
@@ -204,7 +227,7 @@ export function Send() {
               autoComplete="off"
               autoCapitalize="characters"
               placeholder={m.send.toPlaceholder}
-              aria-describedby="to-exchange to-msg"
+              aria-describedby="to-exchange to-contact to-msg"
               aria-invalid={toError !== null || undefined}
               value={to}
               onChange={(e) => setTo(e.target.value)}
@@ -235,6 +258,10 @@ export function Send() {
               >
                 <ScanIcon />
                 {m.send.scan}
+              </button>
+              <button className="chip" type="button" aria-haspopup="dialog" onClick={() => setContactsOpen(true)}>
+                <PersonIcon />
+                {m.contacts.title}
               </button>
             </div>
             <div id="to-msg" aria-live="polite">
@@ -339,7 +366,47 @@ export function Send() {
           {m.common.close}
         </button>
       </Sheet>
+
+      <Sheet open={contactsOpen} onClose={() => setContactsOpen(false)} labelledBy="contacts-h" className="tall">
+        <ContactPicker contacts={contacts ?? []} onPick={pickContact} onClose={() => setContactsOpen(false)} />
+      </Sheet>
     </Screen>
+  );
+}
+
+/** With more contacts than this, a search field joins the list. */
+const SEARCH_FROM = 8;
+
+/** The saved addresses: one tap fills the form and closes the sheet. */
+function ContactPicker({ contacts, onPick, onClose }: { contacts: readonly Contact[]; onPick: (contact: Contact) => void; onClose: () => void }) {
+  const m = useMessages();
+  const [search, setSearch] = useState('');
+  const words = search.trim().toLowerCase();
+  const shown = byName(contacts).filter((c) => !words || c.name.toLowerCase().includes(words) || c.address.toLowerCase().includes(words) || c.memo.toLowerCase().includes(words));
+  return (
+    <>
+      <h2 id="contacts-h">{m.contacts.title}</h2>
+      {contacts.length > SEARCH_FROM && (
+        <input className="input contact-search" type="search" aria-label={m.contacts.search} placeholder={m.contacts.search} autoComplete="off" value={search} onChange={(e) => setSearch(e.target.value)} />
+      )}
+      {contacts.length === 0 ? (
+        <p className="lead">{m.contacts.none}</p>
+      ) : (
+        <ul className="picks" aria-labelledby="contacts-h">
+          {shown.map((contact) => (
+            <li key={`${contact.address} ${contact.memo}`}>
+              <button className="pick" type="button" onClick={() => onPick(contact)}>
+                <ContactMark name={contact.name} />
+                <ContactText contact={contact} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <button className="link close" type="button" onClick={onClose}>
+        {m.common.close}
+      </button>
+    </>
   );
 }
 

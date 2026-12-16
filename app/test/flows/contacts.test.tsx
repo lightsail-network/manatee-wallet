@@ -7,10 +7,13 @@ import { qrTexts } from '../../src/design/components/QrCode';
 import { click, heading, renderApp, type } from '../renderApp';
 
 const BINANCE = 'GABFQIK63R2NETJM7T673EAMZN4RJLLGP3OFUEJU5SZVTGWUKULZJNL6';
+const BOB = 'CBQHNAXSI55GX2GN6D67GK7BHVPSLJUGZQEU7WJ5LKR5PNUCGLIMAO4K';
 const WITH_CONTACTS = { signedIn: true, contacts: SAMPLE_CONTACTS } as const;
 
 afterEach(() => vi.restoreAllMocks());
 
+/** The name at the end of the To line on Send. */
+const savedName = () => document.querySelector('#to-contact')?.textContent ?? '';
 const sheet = () => within(screen.getByRole('dialog'));
 
 describe('Settings → Contacts', () => {
@@ -71,6 +74,53 @@ describe('Settings → Contacts', () => {
     await heading('Contacts');
     expect(((await screen.findByRole('button', { name: 'Add an address' })) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText('200 contacts is the limit.')).toBeTruthy();
+  });
+});
+
+describe('contacts on Send', () => {
+  it('fills the address, the switch and the memo from one tap, and names the contact on Send and Review', async () => {
+    renderApp('/send', WITH_CONTACTS);
+    await heading('Send XLM');
+    await click('Contacts');
+    await sheet().findByRole('heading', { name: 'Contacts' });
+    fireEvent.click(sheet().getByRole('button', { name: /My Binance/ }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect((screen.getByLabelText('To') as HTMLTextAreaElement).value).toBe(BINANCE);
+    expect(screen.getByRole('switch').getAttribute('aria-checked')).toBe('true');
+    expect((screen.getByLabelText(/^Memo/) as HTMLInputElement).value).toBe('104472291');
+    expect(savedName()).toBe('MMy Binance');
+    // The exchange tag stays by "To".
+    expect(document.querySelector('.to-heading .exchange-tag')?.textContent).toBe('Binance');
+
+    type('Amount', '150');
+    await click('Review');
+    await heading('You are sending');
+    await waitFor(() => expect(document.querySelector('.to .saved-name')?.textContent).toBe('MMy Binance'));
+    expect(document.querySelector('.to .addr-text')?.textContent).toBe(BINANCE);
+  });
+
+  it('names a saved address typed in full, and never fills in a memo', async () => {
+    renderApp('/send', WITH_CONTACTS);
+    await heading('Send XLM');
+    type('To', BOB.slice(0, 40));
+    expect(savedName()).toBe('');
+    type('To', BOB);
+    expect(savedName()).toBe('BBob');
+    // An exchange saved with its memo: the address alone is not the contact.
+    type('To', BINANCE);
+    expect(savedName()).toBe('');
+    expect((screen.getByLabelText(/^Memo/) as HTMLInputElement).value).toBe('');
+    type('Memo', '104472291');
+    expect(savedName()).toBe('MMy Binance');
+    type('Memo', '1044722');
+    expect(savedName()).toBe('');
+  });
+
+  it('says so when nothing is saved yet', async () => {
+    renderApp('/send', { signedIn: true });
+    await heading('Send XLM');
+    await click('Contacts');
+    expect(await sheet().findByText('No saved addresses yet.')).toBeTruthy();
   });
 });
 

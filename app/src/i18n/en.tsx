@@ -269,7 +269,7 @@ export const en = {
     to: 'To',
     toPlaceholder: 'Address starting with G, M, C or W',
     paste: 'Paste',
-    scan: 'Scan QR code',
+    scan: 'Scan',
     amount: 'Amount',
     max: 'Max',
     available: 'Available',

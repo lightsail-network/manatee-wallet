@@ -85,7 +85,7 @@ describe("the camera for Send's address", () => {
     renderApp('/send', { signedIn: true }, 'en', undefined, 'mainnet', undefined, camera.scanner);
     await heading('Send XLM');
     expect(document.querySelector('.scanner')).toBeNull();
-    await click('Scan QR code');
+    await click('Scan');
   }
 
   it('shows the camera in the form, under the address, and fills the address from the code', async () => {
