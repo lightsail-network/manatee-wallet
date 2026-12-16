@@ -194,9 +194,10 @@ export function Settings() {
 
             <section className="section" aria-labelledby="other">
               <h2 id="other">{m.settings.other}</h2>
-              <MoreLink className="first" to={PATHS.feeAccount}>
-                {m.settings.feeAccount}
+              <MoreLink className="first" to={PATHS.contacts}>
+                {m.contacts.title}
               </MoreLink>
+              <MoreLink to={PATHS.feeAccount}>{m.settings.feeAccount}</MoreLink>
               <MoreLink to={PATHS.network}>{m.settings.network}</MoreLink>
               <button className="more" type="button" aria-haspopup="dialog" onClick={() => setSheet({ kind: 'language' })}>
                 {m.settings.language}

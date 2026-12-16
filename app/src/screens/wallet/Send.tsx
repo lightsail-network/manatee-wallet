@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { checkDestination, normalizeAddress, type DestinationCheck } from '../../lib/address';
+import { checkDestination, normalizeAddress } from '../../lib/address';
 import { formatXlm, parseXlm, type AmountParse } from '../../lib/amount';
 import { NATIVE, XLM_ASSET, type AssetInfo, type HeldAsset } from '../../lib/assets';
 import { readText } from '../../lib/clipboard';
@@ -15,12 +15,12 @@ import { PATHS } from '../../app/paths';
 import { useNetworkId } from '../../app/network';
 import { usePage } from '../../app/usePage';
 import { useDevState } from '../../app/devState';
-import { paymentMemoError } from '@manatee/chain';
 import { ExchangeTag } from './ExchangeTag';
 import { RelaySwitch } from './RelaySwitch';
 import { useBalances } from './useBalances';
 import { useSendFlow } from './sendFlow';
 import { PendingSendNotice, usePendingSend } from './PendingSend';
+import { destinationError, memoMessage } from './fieldMessages';
 
 /** The send form. Checks as the person types; the wallet checks again on Review. */
 export function Send() {
@@ -347,30 +347,6 @@ export function Send() {
 function assetFromState(state: unknown): string | undefined {
   if (typeof state !== 'object' || state === null || !('asset' in state)) return undefined;
   return typeof state.asset === 'string' ? state.asset : undefined;
-}
-
-/** What is wrong with the address, once it is worth saying; nothing is said about one that is right. */
-function destinationError(m: Messages, check: DestinationCheck, showErrors: boolean): string | null {
-  if (check.ok || check.reason === 'empty' || !showErrors) return null;
-  const errors = m.send.errors.to;
-  if (check.reason === 'too-short' || check.reason === 'too-long') return errors[check.reason](check.length, check.expected);
-  return errors[check.reason];
-}
-
-function memoMessage(m: Messages, memo: string, required: boolean): string | null {
-  const messages = m.send.errors.memo;
-  if (required && !memo.trim()) return messages.required;
-  const error = paymentMemoError(memo);
-  if (!error) return null;
-  if (error.reason === 'id-too-large') return messages['id-too-large'];
-  // Count whole characters, including emoji made of multiple code points.
-  if (typeof Intl.Segmenter === 'undefined') return messages['too-long'](Array.from(memo.slice(0, error.end)).length);
-  let limit = 0;
-  for (const { index, segment } of new Intl.Segmenter().segment(memo)) {
-    if (index + segment.length > error.end) break;
-    limit++;
-  }
-  return messages['too-long'](limit);
 }
 
 /** What the service found wrong when it checked the send again. */

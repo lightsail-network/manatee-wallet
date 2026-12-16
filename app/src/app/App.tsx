@@ -37,6 +37,10 @@ import { Protection } from '../screens/settings/Protection';
 import { ReplaceRecovery } from '../screens/settings/ReplaceRecovery';
 import { FeeAccount } from '../screens/settings/FeeAccount';
 import { Network } from '../screens/settings/Network';
+import { Contacts } from '../screens/contacts/Contacts';
+import { ContactsQr } from '../screens/contacts/ContactsQr';
+import { ContactsScan } from '../screens/contacts/ContactsScan';
+import { ContactsImport } from '../screens/contacts/ContactsImport';
 
 // The screen picker exists only in development builds.
 const DevPage = import.meta.env.DEV ? lazy(() => import('../screens/dev/DevPage')) : null;
@@ -84,6 +88,10 @@ export function AppRoutes() {
             <Route path="/settings/protection/:id" element={<Protection />} />
             <Route path={PATHS.replaceRecovery} element={<ReplaceRecovery />} />
             <Route path={PATHS.feeAccount} element={<FeeAccount />} />
+            <Route path={PATHS.contacts} element={<Contacts />} />
+            <Route path={PATHS.contactsQr} element={<ContactsQr />} />
+            <Route path={PATHS.contactsScan} element={<ContactsScan />} />
+            <Route path={PATHS.contactsImport} element={<ContactsImport />} />
           </Route>
 
           {DevPage && (

@@ -6,6 +6,7 @@ import { xlm } from '../../lib/amount';
 import type { MockSetup } from '../../wallet/mock/MockWalletService';
 import { PATHS } from '../../app/paths';
 import { CONNECT_STATES } from '../../connect/mock/scenarios';
+import { SAMPLE_CONTACTS, sampleContacts } from '../../wallet/mock/fixtures';
 
 export interface DevEntry {
   label: string;
@@ -44,6 +45,8 @@ const CONTRACT = 'CDLZPFT7V4SEH2KVJ72CEUVW75EFR6ED2LMRUL7JZTEKGR4KXPLH4XWA';
 /** An exchange's address with a muxed ID built in, and a smart wallet's. */
 const MUXED_ACCOUNT = muxAddress(ACCOUNT, 4417229n);
 const MUXED_CONTRACT = muxAddress(CONTRACT, 58210n);
+/** Saved addresses (lib/contacts.ts): Alice is ACCOUNT, My Binance an exchange with its memo, Bob a smart wallet. */
+const CONTACTS: MockSetup = { signedIn: true, contacts: SAMPLE_CONTACTS };
 const SECRET = 'SADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQP54X';
 
 const at = (path: string, state?: string) => (state ? `${path}${path.includes('?') ? '&' : '?'}state=${state}` : path);
@@ -341,6 +344,27 @@ export const DEV_GROUPS: { title: string; screens: DevScreen[] }[] = [
           { label: 'Eight assets, open', setup: MANY_RELAY, path: at(PATHS.feeAccount, 'open') },
           { label: 'Add an asset', setup: RELAY, path: at(PATHS.feeAccount, 'add') },
           { label: 'Remove USDC', setup: RELAY, path: at(PATHS.feeAccount, 'remove') },
+        ],
+      },
+      {
+        name: 'Contacts',
+        states: [
+          { label: 'Contacts', setup: CONTACTS, path: PATHS.contacts },
+          { label: 'None yet', setup: SIGNED_IN, path: PATHS.contacts },
+          { label: 'At the limit', setup: { ...CONTACTS, contacts: sampleContacts(200) }, path: PATHS.contacts },
+          { label: 'Add an address', setup: CONTACTS, path: at(PATHS.contacts, 'add') },
+          { label: 'Edit', setup: CONTACTS, path: at(PATHS.contacts, 'edit') },
+          { label: 'Delete', setup: CONTACTS, path: at(PATHS.contacts, 'delete') },
+          { label: 'Export', setup: CONTACTS, path: at(PATHS.contacts, 'export') },
+          { label: 'Export: QR code', setup: CONTACTS, path: PATHS.contactsQr },
+          { label: 'Export: QR code of 200 contacts', setup: { ...CONTACTS, contacts: sampleContacts(200) }, path: PATHS.contactsQr },
+          { label: 'Export: file saved', setup: CONTACTS, path: at(PATHS.contacts, 'file-saved') },
+          { label: 'Import', setup: CONTACTS, path: at(PATHS.contacts, 'import') },
+          { label: 'Import: not a contacts file', setup: CONTACTS, path: at(PATHS.contacts, 'bad-file') },
+          { label: 'Import: scan (tap the camera box)', setup: CONTACTS, path: PATHS.contactsScan },
+          { label: 'Import: review', setup: CONTACTS, path: at(PATHS.contactsScan, 'review') },
+          { label: 'Import: over the limit', setup: { ...CONTACTS, contacts: sampleContacts(198) }, path: at(PATHS.contactsScan, 'review') },
+          { label: 'Import: added, two only here', setup: CONTACTS, path: at(PATHS.contactsScan, 'added') },
         ],
       },
       {

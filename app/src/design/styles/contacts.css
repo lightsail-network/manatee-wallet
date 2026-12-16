@@ -1,0 +1,56 @@
+/* Saved addresses: the mark and row of a contact, the name on Send and
+   Review, the add and edit sheet, and Settings → Contacts. */
+
+/* A contact's mark: the name's first letter in a circle, as an asset without an icon. */
+.contact-mark { flex: none; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: var(--c, var(--ink)); color: var(--foam); font-size: 17px; font-weight: 800; line-height: 1; }
+.contact-mark.small { width: 26px; height: 26px; font-size: 13px; }
+.contact-mark.tiny { width: 20px; height: 20px; font-size: 11px; }
+
+/* A contact's row: the name over the short address, and the memo when there is one. */
+.contact-text { flex: 1; min-width: 0; }
+.contact-text b { display: block; font-size: 17px; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+.contact-text span { display: block; font-size: 13px; font-weight: 400; color: var(--ink-soft); overflow-wrap: anywhere; }
+.bed .contact-text span { color: var(--on-bed-soft); }
+
+/* The add and edit sheet, on Send's sheets and on settings' alike: fields on mist, Send's switch line. */
+.contact-sheet { max-height: 92vh; overflow-y: auto; }
+.contact-sheet h2 + .field { margin-top: 14px; }
+.contact-sheet .field > label { color: var(--ink); }
+.contact-sheet .input { background: var(--foam); box-shadow: inset 0 0 0 1.5px rgba(15,76,92,.25); }
+.contact-sheet .invalid .input { box-shadow: inset 0 0 0 2px var(--coral); }
+.contact-sheet textarea.input { min-height: 0; resize: none; overflow: hidden; letter-spacing: .03em; line-height: 1.45; overflow-wrap: anywhere; }
+.contact-sheet .ask > .askrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; }
+.contact-sheet .ask .q { font-size: 15px; font-weight: 700; }
+.contact-sheet .info { display: inline-grid; place-items: center; width: 36px; height: 36px; margin: -9px -8px -9px -4px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ink-soft); vertical-align: middle; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.contact-sheet .info svg { width: 20px; height: 20px; }
+.contact-sheet .info[aria-expanded="true"] { color: var(--ink); }
+.contact-sheet .info-text { margin-top: 2px; }
+.contact-sheet .link { color: var(--ink); }
+.contact-sheet .link.danger { color: var(--coral); }
+.contact-sheet .stack > .link { justify-self: center; }
+
+/* Settings → Contacts: the list on the bed, Import and Export under it. */
+:where(.ui-settings) .contact-list { list-style: none; padding: 0; margin-top: 18px; }
+:where(.ui-settings) .contact-list li { display: flex; align-items: center; gap: 14px; padding: 12px 0; border-top: 1.5px dashed rgba(241,251,244,.26); }
+:where(.ui-settings) .contact-list li:first-child { border-top: 0; padding-top: 2px; }
+:where(.ui-settings) .contact-list .link { flex: none; font-size: 15px; }
+:where(.ui-settings) .contact-list .contact-mark { box-shadow: 0 0 0 2px rgba(241,251,244,.12); }
+:where(.ui-settings) .contact-moves { margin-top: 26px; }
+:where(.ui-settings) .contact-moves .more { margin-top: 0; padding: 14px 0; color: var(--on-bed); font-size: 17px; font-weight: 700; }
+:where(.ui-settings) .contact-moves .more:first-child { border-top: 0; }
+
+/* What just happened, under the title; a list already at the limit. */
+:where(.ui-settings) .contacts-page .hint.done { margin-top: 8px; color: var(--on-bed); font-weight: 700; }
+:where(.ui-settings) .contacts-page .hint.done:empty { display: none; }
+:where(.ui-settings) .contacts-page .notice .link { display: block; margin-top: 6px; padding: 0; font-size: 15px; }
+:where(.ui-settings) .contacts-page .hint.limit { margin-top: 10px; text-align: center; }
+:where(.ui-settings) .contacts-page .scanner + .error { margin-top: 14px; }
+
+/* Importing: a box to leave a contact out; a name already used here for another address, in sun. */
+:where(.ui-settings) .contacts-page .error.over { margin-top: 14px; }
+:where(.ui-settings) .contacts-page .error.over:empty { display: none; }
+:where(.ui-settings) .kv + .error.over:empty + .contact-list, :where(.ui-settings) .kv + .contact-list { margin-top: 14px; }
+:where(.ui-settings) .contact-list.incoming li { display: block; }
+:where(.ui-settings) .contact-list.incoming label { display: flex; align-items: center; gap: 14px; cursor: pointer; }
+:where(.ui-settings) .contact-list.incoming input { flex: none; width: 22px; height: 22px; margin: 0; accent-color: var(--sun); }
+:where(.ui-settings) .contact-list.incoming .clash { width: fit-content; margin: 8px 0 0 52px; padding: 4px 10px; border-radius: 10px; background: var(--sun); color: var(--ink); font-size: 13.5px; font-weight: 700; }

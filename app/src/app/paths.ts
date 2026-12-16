@@ -24,6 +24,10 @@ export const PATHS = {
   protection: (id: string, turn: 'on' | 'off') => `/settings/protection/${encodeURIComponent(id)}?turn=${turn}`,
   replaceRecovery: '/settings/recovery-code',
   feeAccount: '/settings/fee-account',
+  contacts: '/settings/contacts',
+  contactsQr: '/settings/contacts/qr',
+  contactsScan: '/settings/contacts/scan',
+  contactsImport: '/settings/contacts/import',
   network: '/settings/network',
   dev: '/dev',
 } as const;
