@@ -707,6 +707,8 @@ export interface OpenCall {
   readonly archivedEntries: readonly string[];
   /** The fee limit the call was checked against, and is completed under. */
   readonly maxFee: bigint;
+  /** The recording simulation's base64 `DiagnosticEvent`s, for `readTrace`. */
+  readonly events: readonly string[];
 }
 
 /**
@@ -739,7 +741,15 @@ export async function recordOpenCall(
   }
   const maxFee = params.maxFee ?? feeLimits(cfg).call;
   const look = await firstLook(cfg, sim, maxFee);
-  return { call: params.call, source: params.source, account: params.account, entry, resourceFee: look.resourceFee, archivedEntries: look.archivedEntries, maxFee };
+  return { call: params.call, source: params.source, account: params.account, entry, resourceFee: look.resourceFee, archivedEntries: look.archivedEntries, maxFee, events: sim.events ?? [] };
+}
+
+/** The decimals a token contract gives for itself, `source` the account simulated from; null for an answer that is not a u32 of at most 38 (an i128 holds no more digits). */
+export async function readTokenDecimals(cfg: ChainConfig, source: string, contract: string): Promise<number | null> {
+  const sim = await simulate(cfg, source, 1n, invokeOp({ contract, fn: 'decimals', args: [] }, []), 'decimals');
+  const result = sim.results?.[0]?.xdr;
+  const value = result ? fromSdkScVal(xdr.ScVal.fromXDR(result, 'base64')) : null;
+  return value?.type === 'u32' && value.value <= 38 ? value.value : null;
 }
 
 /**

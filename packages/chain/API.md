@@ -83,6 +83,15 @@ What a contract says its functions take ([SEP-48](https://github.com/stellar/ste
 - `contractCodeLedgerKey(wasmHash): string` — the base64 `LedgerKey` of contract code.
 - `ContractFunctions`, `FunctionInput`, `Accepts` — types: functions by name, each input `{ name; accepts }`, `accepts` the ScVal types its value may be (`any` for `Val`; an Option adds `void`; a struct `map` or `vec`, a union `vec`, an enum `u32`, an error enum `error`, a MuxedAddress `address`).
 
+## Inside a call
+
+What a simulated call does inside, from the simulation's own diagnostic events; local, nothing is asked of the network. One trial run: on the ledger the call may do something else.
+
+- `readTrace(events): Trace` — from base64 `DiagnosticEvent`s (`OpenCall.events`): `calls`, every call made inside in order with its depth, as the host recorded them (null when the events do not tell them), and `tokenEvents`, the `transfer`, `mint`, `burn` and `clawback` events of contracts. A token event is the word of the contract that emits it: rely only on a Stellar Asset Contract's. Never throws.
+- `tracedArgs(args): readonly ScVal[]` — a call's arguments as `TracedCall.args` has them, to find it in a trace: the host writes one Vec argument as several, and a single Void as none.
+- `readTokenDecimals(cfg, source, contract): Promise<number | null>` — what a token contract gives as its `decimals`, by simulation from `source`: its own word. Null unless a u32 of at most 38; throws when the call fails or the network cannot be read.
+- `Trace`, `TracedCall`, `TokenEvent` — types.
+
 ## Network limits
 
 - `readTransactionLimits(cfg): Promise<TransactionLimits>` — one transaction's limits from the network's configuration entries, in one request.
@@ -134,7 +143,7 @@ What a contract says its functions take ([SEP-48](https://github.com/stellar/ste
 - `SignedAuthorization` — type.
 - `AuthorizationMismatchError` — an entry is not for the call asked for: `reason` is `root`, `sub-invocations` or `count`. Thrown by `prepareContractCall`, `recordContractCall` and the recovery tasks before any signer is asked; treat it like a network that cannot be trusted (offer another RPC).
 - `AuthorizationExpiredError` — the authorisation (or the envelope) is past its last ledger: `ledger`. Record and sign again.
-- `recordOpenCall(cfg, { source; call; account; maxFee? }): Promise<OpenCall>` — a call a site asked for: the account's one entry with whatever sub-invocations the call makes, a nonce of the wallet's own, or none (the Relay account only pays). Source-account credentials and entries for any other address are `ForeignAuthorizationError`; two entries for the account, or one for another call, `AuthorizationMismatchError`; the fee limit and shared code as for `recordContractCall`.
+- `recordOpenCall(cfg, { source; call; account; maxFee? }): Promise<OpenCall>` — a call a site asked for: the account's one entry with whatever sub-invocations the call makes, a nonce of the wallet's own, or none (the Relay account only pays). Source-account credentials and entries for any other address are `ForeignAuthorizationError`; two entries for the account, or one for another call, `AuthorizationMismatchError`; the fee limit and shared code as for `recordContractCall`. `events` is the simulation's, for `readTrace`.
 - `openCallToSign(cfg, open, ruleId, expiresAt): UnsignedCall` — local: the entry prepared for a rule and an expiry, for `completeContractCall`. Again with another rule or expiry, same nonce.
 - `completeFeeOnlyCall(cfg, open, { feePayer; label; validForLedgers?; timeBounds?; ledgerBounds? }): Promise<PreparedCall>` — an open call without the account's entry: simulated again (enforced), assembled, signed by the fee payer; 60 ledgers by default.
 - `ContractCall`, `AuthorizationRequest`, `AccountSigner`, `AccountAuthorization`, `PreparedCall`, `RestoreInfo`, `PrepareCallOptions`, `UnsignedCall`, `ExpectedAuthorization`, `OpenCall` — types. `PrepareCallOptions` and `completeContractCall` take `timeBounds?` and `ledgerBounds?`: a site's, kept on the envelope, whose last ledger is then no later than the site's. `PrepareCallOptions` and `recordContractCall` take `expectedSubInvocations?` (default none); pre-signed entries are checked too, and without `validForLedgers` the envelope lasts as long as they do.
