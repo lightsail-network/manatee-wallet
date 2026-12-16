@@ -1,8 +1,10 @@
 // Reads a QR code with the camera. BarcodeDetector where the browser has it;
 // elsewhere jsQR (Apache-2.0), bundled with the app and loaded only then, so
 // nothing comes from another origin. The camera stops as soon as a code is
-// read, the scan is cancelled, or the screen that asked is left.
+// read, or the last part of a series of codes, the scan is cancelled, or the
+// screen that asked is left.
 
+import { isPart, PartCollector } from '../lib/qrParts';
 import type { QrScanner, ScanPurpose, ScanSession } from './scanner';
 
 /** Finds the text of a QR code in the current video frame, or null. */
@@ -15,6 +17,8 @@ export interface CameraScannerOptions {
   decoder?: () => Promise<FrameDecoder>;
   /** How often a frame is looked at, ms. */
   intervalMs?: number;
+  /** How often once the first part of a series is read, ms: each part shows only briefly. */
+  partIntervalMs?: number;
 }
 
 interface BarcodeDetectorLike {
@@ -55,11 +59,13 @@ export class CameraScanner implements QrScanner {
   private readonly getUserMedia: (constraints: MediaStreamConstraints) => Promise<MediaStream>;
   private readonly decoder: () => Promise<FrameDecoder>;
   private readonly intervalMs: number;
+  private readonly partIntervalMs: number;
 
   constructor(options: CameraScannerOptions = {}) {
     this.getUserMedia = options.getUserMedia ?? ((c) => navigator.mediaDevices.getUserMedia(c));
     this.decoder = options.decoder ?? defaultDecoder;
     this.intervalMs = options.intervalMs ?? 150;
+    this.partIntervalMs = options.partIntervalMs ?? 40;
   }
 
   session(): ScanSession | null {
@@ -92,6 +98,7 @@ export class CameraScanner implements QrScanner {
         id,
         purpose,
         problem: null,
+        progress: null,
         attach: (element) => {
           video = element;
           if (element && stream) void start();
@@ -115,6 +122,8 @@ export class CameraScanner implements QrScanner {
         } catch {
           return this.fail(session);
         }
+        const parts = new PartCollector();
+        let series = false;
         const look = async () => {
           if (done) return;
           let text: string | null = null;
@@ -123,8 +132,19 @@ export class CameraScanner implements QrScanner {
           } catch {
             text = null;
           }
-          if (text) return finish(text.trim());
-          timer = setTimeout(() => void look(), this.intervalMs);
+          if (done) return;
+          text = text?.trim() ?? null;
+          if (text && !isPart(text)) return finish(text);
+          if (text) {
+            // A part: collect, and look more often from now on.
+            const result = parts.add(text);
+            if (result.kind === 'complete') return finish(result.text);
+            if (result.kind === 'partial') {
+              series = true;
+              this.progress(session, parts.progress());
+            }
+          }
+          timer = setTimeout(() => void look(), series ? this.partIntervalMs : this.intervalMs);
         };
         void look();
       };
@@ -148,6 +168,13 @@ export class CameraScanner implements QrScanner {
   private fail(session: ScanSession): void {
     if (this.current?.id !== session.id) return;
     this.set({ ...session, problem: 'camera' });
+  }
+
+  /** How much of a series is read, for the box; a new session object only when that changes. */
+  private progress(session: ScanSession, progress: ScanSession['progress']): void {
+    const shown = this.current?.id === session.id ? this.current.progress : undefined;
+    if (shown === undefined || (shown?.read === progress?.read && shown?.total === progress?.total)) return;
+    this.set({ ...session, progress });
   }
 
   private set(session: ScanSession | null): void {

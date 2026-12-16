@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, screen, waitFor } from '@testing-library/react';
 import { CameraScanner } from '../../src/device/CameraScanner';
+import { splitIntoParts } from '../../src/lib/qrParts';
 import { SAMPLE_ACCOUNT } from '../../src/wallet/mock/fixtures';
 import { click, heading, renderApp } from '../renderApp';
 
@@ -153,5 +154,58 @@ describe("the camera for Send's address", () => {
     await heading('Balance');
     expect(camera.scanner.session()).toBeNull();
     expect(camera.track.stop).toHaveBeenCalled();
+  });
+});
+
+describe('the camera on a request shown as a series of codes', () => {
+  beforeEach(() => {
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(() => Promise.resolve());
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('counts the parts under the camera, keeps the same video running, and checks the whole request', async () => {
+    const camera = fakeCamera();
+    const { service } = renderApp('/settings/add-device', { signedIn: true }, 'en', undefined, 'mainnet', undefined, camera.scanner);
+    await heading('Show this to your new device');
+    await click('Scan the request');
+    await heading("Scan the new device's request");
+    await cameraInBox();
+    const video = document.querySelector('.scanner video');
+    expect(screen.getByText('Point the camera at the request on the new device', { selector: '.scan-live p' })).toBeTruthy();
+
+    // Small pieces, so that even a P-256 passkey's request makes several parts.
+    const parts = splitIntoParts(await service.sampleQr('add-request'), 100);
+    const total = parts.length;
+    expect(total).toBeGreaterThan(3);
+    camera.code = parts[1]!;
+    expect(await screen.findByText(`1 of ${total} read`, { selector: '.scan-live p' })).toBeTruthy();
+    camera.code = parts[0]!;
+    expect(await screen.findByText(`2 of ${total} read`, { selector: '.scan-live p' })).toBeTruthy();
+    // Progress changes nothing about the camera: the same video, started once.
+    expect(document.querySelector('.scanner video')).toBe(video);
+    expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(`2 of ${total} read`).closest('[aria-live]')).toBeNull();
+
+    for (const [i, part] of parts.slice(2, -1).entries()) {
+      camera.code = part;
+      await screen.findByText(`${i + 3} of ${total} read`, { selector: '.scan-live p' });
+    }
+    camera.code = parts.at(-1)!;
+    await heading('The request checks out');
+    expect(camera.track.stop).toHaveBeenCalled();
+    expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(1);
+  });
+
+  it('says how far it is in Chinese', async () => {
+    const camera = fakeCamera();
+    const { service } = renderApp('/settings/add-device', { signedIn: true }, 'zh', undefined, 'mainnet', undefined, camera.scanner);
+    await screen.findByRole('button', { name: '扫描请求' });
+    await click('扫描请求');
+    await screen.findByRole('button', { name: '关闭摄像头' });
+    const parts = splitIntoParts(await service.sampleQr('add-request'), 680);
+    camera.code = parts[0]!;
+    expect(await screen.findByText(`已读取 1 / ${parts.length}`, { selector: '.scan-live p' })).toBeTruthy();
   });
 });

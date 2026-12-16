@@ -49,6 +49,7 @@ export class MockScanner implements QrScanner {
         id,
         purpose,
         problem: null,
+        progress: null,
         attach: () => undefined,
         cancel: () => {
           if (this.current?.id === id) this.set(null);

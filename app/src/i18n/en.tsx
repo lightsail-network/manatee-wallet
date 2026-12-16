@@ -138,6 +138,7 @@ export const en = {
     title: 'Point the camera at the QR code',
     noCamera: 'Could not open the camera',
     stop: 'Stop camera',
+    progress: (read: number, total: number) => `${read} of ${total} read`,
   },
 
   activate: {

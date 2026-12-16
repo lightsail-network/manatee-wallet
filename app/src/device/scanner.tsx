@@ -14,6 +14,8 @@ export interface ScanSession {
   purpose: ScanPurpose;
   /** 'camera': no camera, or no permission to use it. */
   problem: 'camera' | null;
+  /** Parts read of a text shown as a series of codes, once the first is read. */
+  progress: { read: number; total: number } | null;
   /** The box's video element, once it is there (null when it goes). */
   attach(video: HTMLVideoElement | null): void;
   cancel(): void;
@@ -88,6 +90,8 @@ function useScanSession(scanner: QrScanner): ScanSession | null {
  * centre square ourselves from the first frame. The decoder still sees the
  * entire video, which also serves as a fallback if canvas is unavailable. */
 function CameraPreview({ session }: { session: ScanSession }) {
+  // The session object changes with its progress; the video stays attached.
+  const { attach } = session;
   const source = useRef<HTMLVideoElement>(null);
   const preview = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
@@ -115,16 +119,16 @@ function CameraPreview({ session }: { session: ScanSession }) {
       paint();
     };
     video.addEventListener('playing', start, { once: true });
-    session.attach(video);
+    attach(video);
     return () => {
       video.removeEventListener('playing', start);
       if (frame !== undefined) {
         if (byFrame) video.cancelVideoFrameCallback(frame);
         else cancelAnimationFrame(frame);
       }
-      session.attach(null);
+      attach(null);
     };
-  }, [session]);
+  }, [attach]);
   return (
     <>
       <video ref={source} aria-hidden="true" muted playsInline />
@@ -162,7 +166,7 @@ export function ScanBox({ purpose, hint, onStart, whileScanning = false }: { pur
       </button>
       {live && (
         <div className="scan-live">
-          <p>{hint}</p>
+          <p>{mine.progress ? m.scan.progress(mine.progress.read, mine.progress.total) : hint}</p>
           <button className="link" type="button" onClick={() => mine.cancel()}>
             {m.scan.stop}
           </button>

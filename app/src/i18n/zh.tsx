@@ -134,6 +134,7 @@ export const zh: Messages = {
     title: '把摄像头对准二维码',
     noCamera: '无法打开摄像头',
     stop: '关闭摄像头',
+    progress: (read: number, total: number) => `已读取 ${read} / ${total}`,
   },
 
   activate: {
