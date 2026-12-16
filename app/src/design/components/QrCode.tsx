@@ -7,6 +7,8 @@ import { splitIntoParts } from '../../lib/qrParts';
 const ONE_CODE_CHARACTERS = 800;
 /** Characters of the text in each part: a code at level L of version 15, coarse enough for most cameras to read every part the first time it shows. */
 const PIECE_CHARACTERS = 480;
+/** At most this many parts: a longer text takes longer pieces instead (spec/formats.md section 15). */
+const MAX_PARTS = 100;
 const PART_MS = 200;
 
 type Level = 'L' | 'M';
@@ -26,10 +28,19 @@ export function qrPath(value: string, level: Level = 'M', type = 0): { size: num
   return { size, path };
 }
 
+/**
+ * What each code shows: a short text as it is; a long one in parts of 480
+ * characters, or of as many more as keep it within 100 parts (up to 900).
+ */
+export function qrTexts(value: string): string[] {
+  if (value.length <= ONE_CODE_CHARACTERS) return [value];
+  return splitIntoParts(value, Math.max(PIECE_CHARACTERS, Math.ceil(value.length / MAX_PARTS)));
+}
+
 /** One code for a short text; for a long one, a code per part, all at level L and of the type the longest part needs. */
 export function qrCodes(value: string): { size: number; path: string }[] {
   if (value.length <= ONE_CODE_CHARACTERS) return [qrPath(value)];
-  const parts = splitIntoParts(value, PIECE_CHARACTERS);
+  const parts = qrTexts(value);
   const longest = parts.reduce((a, b) => (b.length > a.length ? b : a));
   const type = (qrPath(longest, 'L').size - 17) / 4;
   return parts.map((part) => qrPath(part, 'L', type));

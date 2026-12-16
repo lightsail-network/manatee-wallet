@@ -3,7 +3,7 @@ import jsQR from 'jsqr';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { I18nProvider } from '../../i18n';
 import { PartCollector } from '../../lib/qrParts';
-import { QrCode, qrCodes, qrPath } from './QrCode';
+import { QrCode, qrCodes, qrPath, qrTexts } from './QrCode';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -82,6 +82,38 @@ describe('QrCode', () => {
     expect(codes).toHaveLength(100);
     expect(new Set(codes.map((c) => c.size))).toEqual(new Set([77]));
   });
+
+  it('makes the parts longer rather than more than 100, up to 900 characters', () => {
+    const just = qrTexts(longRequest(48_001));
+    expect(just).toHaveLength(100);
+    expect(Math.max(...just.map((p) => p.split('.').slice(4).join('.').length))).toBe(481);
+    // 200 contacts come to about 82,000 characters.
+    const contacts = longRequest(82_000);
+    const parts = qrTexts(contacts);
+    expect(parts).toHaveLength(100);
+    expect(new Set(parts.map((p) => p.split('.').slice(4).join('.').length))).toEqual(new Set([820]));
+    const most = qrTexts(longRequest(90_000));
+    expect(most).toHaveLength(100);
+    expect(new Set(most.map((p) => p.split('.').slice(4).join('.').length))).toEqual(new Set([900]));
+    expect(() => qrTexts(longRequest(90_001))).toThrow(RangeError);
+  });
+
+  it('draws 100 parts of 900 characters at version 22 at most, and they read back to the text', () => {
+    const text = longRequest(90_000);
+    const codes = qrCodes(text);
+    expect(codes).toHaveLength(100);
+    const sizes = new Set(codes.map((c) => c.size));
+    expect(sizes.size).toBe(1);
+    expect(([...sizes][0]! - 17) / 4).toBeLessThanOrEqual(22);
+    const collector = new PartCollector();
+    let joined: string | null = null;
+    for (const code of codes) {
+      const result = collector.add(decode(code)!);
+      if (result.kind === 'complete') joined = result.text;
+    }
+    expect(joined).toBe(text);
+    // Drawing and reading 100 large codes takes a few seconds, more on a busy machine.
+  }, 30_000);
 
   it('shows each part for 200 ms, every part once a round, and stops when it goes', () => {
     vi.useFakeTimers();
