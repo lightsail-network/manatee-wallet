@@ -13,7 +13,7 @@ import { type ScVal, encodeContractAddress, scAddressToStrKey } from '@manatee/c
 import { xdr } from '@stellar/stellar-sdk/base';
 import { fromSdkScVal } from './sdk.ts';
 
-/** A call made inside another, in the order made. */
+/** A call made inside another, in the order made. One that failed, and was caught, did nothing and is left out. */
 export interface TracedCall {
   readonly contract: string;
   readonly fn: string;
@@ -57,9 +57,9 @@ interface Event {
 
 function eventOf(base64: string): Event | null {
   const { event, inSuccessfulContractCall } = xdr.DiagnosticEvent.fromXDR(base64, 'base64').toXdrObject();
+  // What happened inside a call that failed was undone, the calls it made included.
+  if (!inSuccessfulContractCall) return null;
   const { topics, data } = event.body.v0;
-  // What a contract emitted in a call that failed was undone.
-  if (event.type === CONTRACT && !inSuccessfulContractCall) return null;
   return {
     type: event.type,
     contract: event.contractId ? encodeContractAddress(event.contractId) : null,
@@ -80,29 +80,34 @@ export function tracedArgs(args: readonly ScVal[]): readonly ScVal[] {
 
 /** The calls, from the host's events; null when they do not read as one call and what it makes. */
 function callsOf(events: readonly Event[]): TracedCall[] | null {
-  const calls: TracedCall[] = [];
-  const running: string[] = [];
+  const calls: (TracedCall & { returned: boolean })[] = [];
+  const running: { readonly contract: string; readonly call: { returned: boolean } }[] = [];
+  // At most one: the host refuses to enter a contract that is already running.
+  const at = (contract: string | null) => running.findIndex((r) => r.contract === contract);
   for (const e of events) {
     const name = e.topics[0];
     if (e.type !== DIAGNOSTIC || name?.type !== 'symbol') continue;
     if (name.value === 'fn_return') {
       // A call that failed returns nothing: those still above this one have ended.
-      const at = e.contract === null ? -1 : running.lastIndexOf(e.contract);
-      if (at < 0) return null;
-      running.length = at;
+      const index = at(e.contract);
+      const ended = running[index];
+      if (!ended) return null;
+      ended.call.returned = true;
+      running.length = index;
     } else if (name.value === 'fn_call') {
       const [, id, fn] = e.topics;
       if (id?.type !== 'bytes' || id.value.length !== 32 || fn?.type !== 'symbol') return null;
       // `contract` is the caller: none for the simulated call itself.
-      const caller = e.contract === null ? -1 : running.lastIndexOf(e.contract);
+      const caller = at(e.contract);
       if ((e.contract === null) !== (calls.length === 0) || (e.contract !== null && caller < 0)) return null;
       running.length = caller + 1;
       const contract = encodeContractAddress(id.value);
-      calls.push({ contract, fn: fn.value, args: argsOf(e.data), depth: running.length - 1 });
-      running.push(contract);
+      const call = { contract, fn: fn.value, args: argsOf(e.data), depth: running.length - 1, returned: false };
+      calls.push(call);
+      running.push({ contract, call });
     }
   }
-  return calls.length === 0 ? null : calls.slice(1);
+  return calls.length === 0 ? null : calls.slice(1).flatMap(({ returned, ...call }) => (returned ? [call] : []));
 }
 
 /** An event's amount: an i128, or a map's `amount` (a transfer to a muxed address). */

@@ -87,7 +87,7 @@ What a contract says its functions take ([SEP-48](https://github.com/stellar/ste
 
 What a simulated call does inside, from the simulation's own diagnostic events; local, nothing is asked of the network. One trial run: on the ledger the call may do something else.
 
-- `readTrace(events): Trace` — from base64 `DiagnosticEvent`s (`OpenCall.events`): `calls`, every call made inside in order with its depth, as the host recorded them (null when the events do not tell them), and `tokenEvents`, the `transfer`, `mint`, `burn` and `clawback` events of contracts. A token event is the word of the contract that emits it: rely only on a Stellar Asset Contract's. Never throws.
+- `readTrace(events): Trace` — from base64 `DiagnosticEvent`s (`OpenCall.events`): `calls`, every call made inside in order with its depth, as the host recorded them, without those that failed and were caught (null when the events do not tell them), and `tokenEvents`, the `transfer`, `mint`, `burn` and `clawback` events of contracts. A token event is the word of the contract that emits it: rely only on a Stellar Asset Contract's. Never throws.
 - `tracedArgs(args): readonly ScVal[]` — a call's arguments as `TracedCall.args` has them, to find it in a trace: the host writes one Vec argument as several, and a single Void as none.
 - `readTokenDecimals(cfg, source, contract): Promise<number | null>` — what a token contract gives as its `decimals`, by simulation from `source`: its own word. Null unless a u32 of at most 38; throws when the call fails or the network cannot be read.
 - `Trace`, `TracedCall`, `TokenEvent` — types.

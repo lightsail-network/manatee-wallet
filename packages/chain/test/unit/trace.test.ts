@@ -39,12 +39,13 @@ describe('readTrace: the calls', () => {
     ]);
   });
 
-  it('keeps the depth after a call that failed inside and was caught: it has no return', () => {
-    const { calls } = readTrace([enter(null, 1, 'try'), enter(1, 2, 'a'), enter(2, 3, 'fails'), enter(1, 4, 'b'), leave(4, 'b'), leave(1, 'try')]);
-    expect(calls?.map((c) => [c.fn, c.depth])).toEqual([
-      ['a', 0],
-      ['fails', 1],
-      ['b', 0],
+  it('leaves out a call that failed and was caught, with what it made, and keeps the depth after it', () => {
+    const pay = scvVec([scvAddress(G), scvI128(5n)]);
+    const undone = [event(2, 2, [scvSymbol('fn_call'), bytes(id(3)), scvSymbol('pay')], pay, false), event(2, 3, [scvSymbol('fn_return'), scvSymbol('pay')], scvVoid, false)];
+    const { calls } = readTrace([enter(null, 1, 'try'), enter(1, 2, 'fails'), ...undone, enter(1, 3, 'pay', pay), leave(3, 'pay'), enter(1, 4, 'after'), leave(4, 'after'), leave(1, 'try')]);
+    expect(calls).toEqual([
+      { contract: C(3), fn: 'pay', args: [scvAddress(G), scvI128(5n)], depth: 0 },
+      { contract: C(4), fn: 'after', args: [], depth: 0 },
     ]);
   });
 
