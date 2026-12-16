@@ -77,7 +77,7 @@ import { chainConfigFor, isNetworkFailure } from '../../wallet/real/chainConfig'
 import { type FeeKey, holdFeeKey } from '../../wallet/real/feeKey';
 import type { CeremonyResult, PasskeyAssertion, PasskeyProvider } from '../../wallet/real/passkeys/PasskeyProvider';
 import type { DeviceStore } from '../../wallet/real/storage/DeviceStore';
-import { type Effects, type EffectsInput, effectsOf, touchedTokens } from '../changes';
+import { type Effects, type EffectsInput, MAX_LOOKUPS, effectsOf, touchedTokens } from '../changes';
 import { type CallView, describeCall, describeInvocation } from '../describe';
 import { argumentNamesOf, orNull } from '../names';
 import { stopOf } from '../stops';
@@ -330,6 +330,8 @@ export class RealConnectService implements ConnectService {
     if (!cfg || !source) return null;
     // As with argumentNames: an answer after release() is nobody's.
     const decimals = this.decimals;
+    // A call may name any number of tokens; the page asks for what leaves first.
+    if (!decimals.has(contract) && decimals.size >= MAX_LOOKUPS) return null;
     const found = await orNull(() => {
       const read = decimals.get(contract) ?? readTokenDecimals(cfg, source, contract);
       decimals.set(contract, read);

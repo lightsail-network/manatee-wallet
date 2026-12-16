@@ -10,7 +10,7 @@ import { Title } from '../design/components/Title';
 import { useFormatXlm, useMessages, type Messages } from '../i18n';
 import { shortAddress } from '../lib/address';
 import { DECIMALS, formatUnits } from '../lib/amount';
-import type { InsideCall, TokenChange } from './changes';
+import { type InsideCall, type TokenChange, isUnverified } from './changes';
 import type { ArgView, CallView, ValueView } from './describe';
 import { originParts } from './protocol';
 import { type TokenAmount, type TokenAsset, type TokenPart, type TokenView, amountSize } from './token';
@@ -456,17 +456,36 @@ function UnverifiedRow({ change, decimalsOf }: { change: TokenChange; decimalsOf
   );
 }
 
-/** What a call does to the wallet's tokens, over the call itself: what leaves, what comes in, what it lets others spend. */
+/** Unverified tokens coming in that are shown at once: a call can name any number of them. */
+const FIRST_UNVERIFIED = 2;
+
+/**
+ * What a call does to the wallet's tokens, over the call itself: what leaves,
+ * what comes in, what it lets others spend. Of the unverified tokens that
+ * come in, the first few; the rest behind a link that says how many.
+ */
 export function ChangesCard({ changes, allowances, decimalsOf }: { changes: readonly TokenChange[]; allowances: readonly TokenView[]; decimalsOf: (contract: string) => Promise<number | null> }) {
   const m = useMessages();
+  const [open, setOpen] = useState(false);
+  const incoming = changes.filter((c) => c.amount > 0n && isUnverified(c));
+  const first = changes.length - incoming.length + FIRST_UNVERIFIED;
+  const more = changes.length - first;
   return (
     <>
       {changes.length > 0 && (
         <section className="callcard token">
-          {changes.map((c) => {
+          {(open ? changes : changes.slice(0, first)).map((c) => {
             const key = `${c.contract}${c.estimated}`;
             return c.asset ? <ChangeRow key={key} change={{ ...c, asset: c.asset }} /> : <UnverifiedRow key={key} change={c} decimalsOf={decimalsOf} />;
           })}
+          {more > 0 && (
+            <div className="part apart">
+              <button className="calltoggle" type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+                <span>{m.connect.moreUnverified(more)}</span>
+                <ChevronDown />
+              </button>
+            </div>
+          )}
         </section>
       )}
       {allowances.map((a, i) => (

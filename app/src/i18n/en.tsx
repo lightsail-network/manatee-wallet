@@ -647,6 +647,8 @@ export const en = {
     youApprove: 'You approve',
     estimated: 'Estimated',
     unverified: 'Unverified',
+    /** The unverified tokens coming in after the first few. */
+    moreUnverified: (n: number) => `${n} more unverified`,
     on: 'on',
     reject: 'Reject',
     useAnotherPasskey: 'Use another passkey',

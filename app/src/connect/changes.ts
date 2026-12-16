@@ -45,7 +45,7 @@ export interface InsideCall {
 }
 
 export interface Effects {
-  /** What leaves first, then what comes in. */
+  /** Everything that moves: what leaves first, then what comes in, unverified tokens last. */
   readonly changes: readonly TokenChange[];
   /** Allowances the wallet gives or takes away, on assets it can verify. */
   readonly allowances: readonly TokenView[];
@@ -69,8 +69,8 @@ export interface EffectsInput {
   readonly latestLedger: number;
 }
 
-/** Contracts the wallet does not list that are asked about on the ledger, at most; and so the ones shown for an estimate alone. */
-const MAX_LOOKUPS = 8;
+/** Contracts the wallet does not list that are asked about on the network, at most: what they are, and their decimals. */
+export const MAX_LOOKUPS = 8;
 /** More calls inside than this are not listed. */
 const MAX_INSIDE = 200;
 
@@ -83,48 +83,66 @@ function takes(call: TokenCall, wallet: string): boolean {
 
 const touches = (e: TokenEvent, wallet: string) => (e.from === wallet) !== (e.to === wallet);
 
+/** What a token's calls and events add up to. `signed`: going out, as the wallet signs; `rest`: what the trial run moves besides, in (above zero) or out. */
+interface Move {
+  readonly contract: string;
+  readonly signed: bigint;
+  readonly rest: bigint;
+}
+
+function movesOf({ signed, trace, wallet, latestLedger }: EffectsInput): Move[] {
+  const sums = new Map<string, { signed: bigint; out: bigint; in: bigint }>();
+  const sumOf = (contract: string) => {
+    const m = sums.get(contract) ?? { signed: 0n, out: 0n, in: 0n };
+    sums.set(contract, m);
+    return m;
+  };
+  for (const call of signed) {
+    const read = readTokenCall(call, wallet, latestLedger);
+    if (read && read.fn !== 'approve' && takes(read, wallet)) sumOf(read.contract).signed += read.amount;
+  }
+  for (const e of trace.tokenEvents) {
+    if (!touches(e, wallet)) continue;
+    if (e.from === wallet) sumOf(e.contract).out += e.amount;
+    else sumOf(e.contract).in += e.amount;
+  }
+  return [...sums].map(([contract, m]) => ({ contract, signed: m.signed, rest: m.in - (m.out > m.signed ? m.out - m.signed : 0n) }));
+}
+
 /**
  * The token contracts whose asset `effectsOf` wants to know: every listed
  * one, and of the others at most `MAX_LOOKUPS`, the ones the wallet signs
- * calls on first, then what leaves it, then what comes in, so that a flood
- * of made-up tokens pushes out only its own kind.
+ * calls on first, then what leaves it, then what comes in. One whose moves
+ * cancel out takes no place.
  */
-export function touchedTokens({ signed, trace, wallet, latestLedger }: EffectsInput, isListed: (contract: string) => boolean): string[] {
-  const events = trace.tokenEvents.filter((e) => touches(e, wallet));
+export function touchedTokens(input: EffectsInput, isListed: (contract: string) => boolean): string[] {
+  const { signed, wallet, latestLedger } = input;
+  const moves = movesOf(input);
   const contracts = [
-    ...signed.filter((c) => readTokenCall(c, wallet, latestLedger) !== null).map((c) => c.contract),
-    ...events.filter((e) => e.from === wallet).map((e) => e.contract),
-    ...events.map((e) => e.contract),
+    ...signed.filter((c) => readTokenCall(c, wallet, latestLedger)?.from === wallet).map((c) => c.contract),
+    ...moves.filter((m) => m.rest < 0n).map((m) => m.contract),
+    ...moves.filter((m) => m.rest > 0n).map((m) => m.contract),
   ];
   const all = [...new Set(contracts)];
   return [...all.filter(isListed), ...all.filter((c) => !isListed(c)).slice(0, MAX_LOOKUPS)];
 }
 
-/** `assets`: what each of `touchedTokens` is, null for one that cannot be verified. `codeOf`: a listed asset's code, by contract. */
+/** Whether a change comes from outside what the wallet can vouch for: an asset it does not list, or cannot tell. */
+export const isUnverified = (c: TokenChange) => c.asset === null || c.asset.issuer !== null;
+
+/** `assets`: what each of `touchedTokens` is, null for one that cannot be verified; one not among them is shown as that too. `codeOf`: a listed asset's code, by contract. */
 export function effectsOf(input: EffectsInput, assets: ReadonlyMap<string, TokenAsset | null>, codeOf: (contract: string) => string | null): Effects {
-  const { signed, trace, wallet, latestLedger } = input;
+  const { signed, wallet, latestLedger } = input;
   const reads = signed.map((call) => ({ call, read: readTokenCall(call, wallet, latestLedger) }));
 
-  const moves = new Map<string, { signed: bigint; out: bigint; in: bigint }>();
-  const moveOf = (contract: string) => {
-    const m = moves.get(contract) ?? { signed: 0n, out: 0n, in: 0n };
-    moves.set(contract, m);
-    return m;
-  };
-  for (const { read } of reads) if (read && read.fn !== 'approve' && takes(read, wallet)) moveOf(read.contract).signed += read.amount;
-  for (const e of trace.tokenEvents) {
-    if (!touches(e, wallet)) continue;
-    if (e.from === wallet) moveOf(e.contract).out += e.amount;
-    else moveOf(e.contract).in += e.amount;
-  }
   const changes: TokenChange[] = [];
-  for (const [contract, m] of moves) {
-    const asset = assets.get(contract) ?? null;
-    if (m.signed > 0n) changes.push({ contract, asset, amount: -m.signed, estimated: false });
-    const rest = m.in - (m.out > m.signed ? m.out - m.signed : 0n);
-    if (rest !== 0n && assets.has(contract)) changes.push({ contract, asset, amount: rest, estimated: true });
+  for (const m of movesOf(input)) {
+    const of = { contract: m.contract, asset: assets.get(m.contract) ?? null };
+    if (m.signed > 0n) changes.push({ ...of, amount: -m.signed, estimated: false });
+    if (m.rest !== 0n) changes.push({ ...of, amount: m.rest, estimated: true });
   }
-  changes.sort((a, b) => Number(a.amount > 0n) - Number(b.amount > 0n));
+  const rank = (c: TokenChange) => (c.amount < 0n ? 0 : isUnverified(c) ? 2 : 1);
+  changes.sort((a, b) => rank(a) - rank(b));
 
   // Said in full above the call: an amount that leaves, or an allowance, on a verified asset.
   const said = ({ read }: (typeof reads)[number]) =>

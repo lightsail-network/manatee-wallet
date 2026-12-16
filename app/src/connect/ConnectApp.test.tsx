@@ -866,6 +866,17 @@ describe('the authorisation page, what a call does to the wallet’s tokens', ()
     vi.useRealTimers();
   });
 
+  it('shows everything that leaves, and of many unverified tokens coming in a few, saying how many more', async () => {
+    vi.useFakeTimers();
+    await show('flood');
+    const signs = () => [...document.querySelectorAll('.qty b')].map((q) => q.textContent);
+    expect(signs()).toEqual(['\u22121,000.00', '+3,000.00', '+4,000.00']);
+    fireEvent.click(screen.getByRole('button', { name: '10 more unverified' }));
+    await settle(2000);
+    expect(signs()).toHaveLength(13);
+    vi.useRealTimers();
+  });
+
   it('marks an asset it does not list, whatever its code, and shows its issuer', async () => {
     vi.useFakeTimers();
     await show('bait');

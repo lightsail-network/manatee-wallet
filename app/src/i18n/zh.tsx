@@ -638,6 +638,7 @@ export const zh: Messages = {
     youApprove: '你批准',
     estimated: '估计',
     unverified: '未核实',
+    moreUnverified: (n: number) => `另有 ${n} 种未核实`,
     on: '于',
     reject: '拒绝',
     useAnotherPasskey: '用另一个通行密钥',

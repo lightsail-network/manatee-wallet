@@ -246,6 +246,17 @@ const BAIT = effects(
     { contract: FAKE_USDC.contract, from: null, to: MOCK_WALLET, amount: 1_000_000_000_000n },
   ],
 );
+/** A token leaves under an earlier allowance, behind decoys that cancel out, and a dozen more come in. */
+const FLOOD = effects(
+  { contract: SPENDER, fn: 'claim_rewards', args: [addr(MOCK_WALLET)] },
+  [],
+  [],
+  [
+    ...Array.from({ length: 8 }, (_, i) => [contract(0x60 + i)].flatMap((c) => [{ contract: c, from: MOCK_WALLET, to: SPENDER, amount: 1n }, { contract: c, from: SPENDER, to: MOCK_WALLET, amount: 1n }])).flat(),
+    ...Array.from({ length: 12 }, (_, i) => ({ contract: contract(0x70 + i), from: null, to: MOCK_WALLET, amount: BigInt(i + 3) * 10_000_000_000n })),
+    { contract: POOL, from: MOCK_WALLET, to: SPENDER, amount: 10_000_000_000n },
+  ],
+);
 const PLAN_CALL: Raw = { contract: SPENDER, fn: 'start_plan', args: [addr(MOCK_WALLET), scvI128(5_000_000_000n)] };
 const PLAN_APPROVE: Raw = { contract: USDC_ASSET.contract, fn: 'approve', args: [addr(MOCK_WALLET), addr(SPENDER), scvI128(5_000_000_000n), scvU32(LEDGER + 518_400)] };
 const PLAN = effects(PLAN_CALL, [PLAN_CALL, PLAN_APPROVE], [at(0, PLAN_APPROVE.contract, PLAN_APPROVE.fn, ...PLAN_APPROVE.args)], []);
@@ -282,6 +293,7 @@ export const CONNECT_STATES: readonly ConnectState[] = [
   { id: 'swap', label: 'Changes: a swap', setup: { review: SWAP, functions: new Map([[USDC_ASSET.contract, 'stellar-asset' as const], [XLM_TOKEN.contract, 'stellar-asset' as const]]) }, request: signTransaction(), origin: EARN },
   { id: 'liquidity', label: 'Changes: a token the wallet cannot verify', setup: { review: LIQUIDITY, decimals: new Map([[POOL, 7]]) }, request: signTransaction(), origin: EARN },
   { id: 'bait', label: 'Changes: an unlisted asset with a known code', setup: { review: BAIT }, request: signTransaction(), origin: EARN },
+  { id: 'flood', label: 'Changes: more unverified tokens than fit', setup: { review: FLOOD, decimals: new Map([[POOL, 7], ...Array.from({ length: 7 }, (_, i) => [contract(0x70 + i), 7] as const)]) }, request: signTransaction(), origin: EARN },
   { id: 'claim', label: 'Changes: only coming in', setup: { review: CLAIM }, request: signTransaction() },
   { id: 'plan', label: 'Changes: an allowance inside', setup: { review: PLAN }, request: signTransaction(), origin: EARN },
   { id: 'entry', label: 'Approve for a site that pays (signAuthEntry)', setup: { review: { kind: 'entry', call: BURN, token: null, inner: [], changes: [], allowances: [], inside: [], fee: null, minutes: 10, submit: false }, functions: FUNCTIONS }, request: signAuthEntry },

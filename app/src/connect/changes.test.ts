@@ -76,7 +76,8 @@ describe('token changes', () => {
     const flood = Array.from({ length: 50 }, (_, i) => moved(C(100 + i), null, WALLET, 1n));
     const e = effects([ROOT, pay], [at(0, pay)], flood);
     expect(rows(e)[0]).toEqual(['XLM', -250n, false]);
-    expect(e.changes).toHaveLength(9);
+    // None is dropped unseen: the page says how many there are.
+    expect(e.changes).toHaveLength(51);
   });
 
   it('nor what leaves under an earlier allowance, listed or not', () => {
@@ -86,6 +87,21 @@ describe('token changes', () => {
       [USDC, -7n],
       [FAKE, -8n],
     ]);
+  });
+
+  it('shows what leaves whatever else the call does: decoys that cancel out, or more that leave', () => {
+    const back = Array.from({ length: 8 }, (_, i) => [moved(C(100 + i), WALLET, POOL, 1n), moved(C(100 + i), POOL, WALLET, 1n)]).flat();
+    expect(rows(effects([], [], [...back, moved(ODD, WALLET, POOL, 1000n)]))).toEqual([[null, -1000n, true]]);
+    const leaving = Array.from({ length: 20 }, (_, i) => moved(C(100 + i), WALLET, POOL, 1n));
+    expect(effects([], [], [...leaving, moved(ODD, WALLET, POOL, 1000n)]).changes.at(-1)).toMatchObject({ contract: ODD, amount: -1000n });
+  });
+
+  it('asks about a few unlisted tokens at most, the ones that leave first; listed ones always', () => {
+    const coming = Array.from({ length: 20 }, (_, i) => moved(C(100 + i), null, WALLET, 1n));
+    const input: EffectsInput = { signed: [], trace: { calls: [], tokenEvents: [...coming, moved(ODD, WALLET, POOL, 5n), moved(USDC, null, WALLET, 1n)] }, wallet: WALLET, latestLedger: LEDGER };
+    const asked = touchedTokens(input, (c) => KNOWN.has(c));
+    expect(asked).toHaveLength(9);
+    expect(asked.slice(0, 2)).toEqual([USDC, ODD]);
   });
 
   it('never goes by the code of an asset it does not list', () => {
