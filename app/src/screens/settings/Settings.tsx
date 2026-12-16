@@ -1,17 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
-import { shortAddress } from '../../lib/address';
 import { BackLink, Bed, ChevronRight, Dive, InfoButton, MoreLink, NetworkProblem, Screen, Switch, Title } from '../../design/components';
-import { useFormatXlm, useI18n } from '../../i18n';
-import { useSession, useWalletService, useWalletState } from '../../wallet/context';
-import type { AccountRule, CustomRule, NetworkSettings, PasskeyInfo, PendingOperation, ProtectionChange, RemoveStep } from '../../wallet/types';
+import { useI18n } from '../../i18n';
+import { useWalletService, useWalletState } from '../../wallet/context';
+import type { AccountRule, CustomRule, PasskeyInfo, PendingOperation, ProtectionChange, RemoveStep } from '../../wallet/types';
 import { isNetworkUnavailable } from '../../wallet/errors';
 import { useOnce } from '../../app/useOnce';
 import { GITHUB_URL, PATHS } from '../../app/paths';
 import { buildCommit } from '../../app/build';
 import { usePage } from '../../app/usePage';
 import { useDevState } from '../../app/devState';
-import { useBalances } from '../wallet/useBalances';
 import { algorithmLabel, LevelTag, levelLabel, overallProtection, passkeysOf } from './levels';
 import { RenameSheet } from './sheets/RenameSheet';
 import { RemoveSheet } from './sheets/RemoveSheet';
@@ -30,9 +28,7 @@ const build = buildCommit();
 
 export function Settings() {
   const { messages: m } = useI18n();
-  const fmt = useFormatXlm();
   const service = useWalletService();
-  const session = useSession();
   const { refresh } = useWalletState();
   const navigate = useNavigate();
   const dev = useDevState();
@@ -41,8 +37,6 @@ export function Settings() {
   const [resumeRemove, setResumeRemove] = useState<{ name: string; operation: PendingOperation<RemoveStep> } | null>(null);
   /** A post-quantum switch stopped after step 1: its passkey's switch goes on to step 2. */
   const [halfway, setHalfway] = useState<{ passkeyId: string; change: ProtectionChange } | null>(null);
-  const { read, value: balances, retry: retryBalances } = useBalances();
-  const [network, setNetwork] = useState<NetworkSettings | null>(null);
   const [sheet, setSheet] = useState<OpenSheet>(null);
   const [status, setStatus] = useState('');
   /** The one explanation shown: 'overall', or a passkey's id for its post-quantum protection. */
@@ -52,10 +46,9 @@ export function Settings() {
 
   const load = useCallback(async (): Promise<PasskeyInfo[] | null> => {
     try {
-      const [list, n] = await Promise.all([service.listRules(), service.getNetwork()]);
+      const list = await service.listRules();
       setUnavailable(false);
       setRules(list);
-      setNetwork(n);
       return passkeysOf(list);
     } catch (error) {
       if (!isNetworkUnavailable(error)) throw error;
@@ -63,11 +56,6 @@ export function Settings() {
       return null;
     }
   }, [service]);
-
-  function reload() {
-    retryBalances();
-    void load();
-  }
 
   // A removal that did not finish (also after a reload) opens on its steps.
   useOnce(() => {
@@ -94,7 +82,6 @@ export function Settings() {
   const passkeys = rules ? passkeysOf(rules) : null;
   const custom = rules ? rules.filter((r): r is CustomRule => r.kind === 'custom') : [];
   const overall = rules ? overallProtection(rules) : 'standard';
-  const rpcUrl = network ? (network.current.mode === 'custom' ? network.current.url : network.defaultUrl) : '';
 
   return (
     <Screen group="settings" wide>
@@ -104,8 +91,8 @@ export function Settings() {
       <Bed>
         <Title>{m.settings.title}</Title>
 
-        {unavailable || read.state === 'unavailable' ? (
-          <NetworkProblem onRetry={reload} />
+        {unavailable ? (
+          <NetworkProblem onRetry={() => void load()} />
         ) : (
         <div className="split">
           <div className="col-keys">
@@ -209,22 +196,11 @@ export function Settings() {
             <section className="section" aria-labelledby="other">
               <h2 id="other">{m.settings.other}</h2>
               <MoreLink className="first" to={PATHS.feeAccount}>
-                <span className="what">
-                  {m.settings.feeAccount}
-                  <span className="value">{balances ? m.settings.feeValue(shortAddress(session.feeAccount), fmt(balances.fee)) : ' '}</span>
-                </span>
+                {m.settings.feeAccount}
               </MoreLink>
-              <MoreLink to={PATHS.network}>
-                <span className="what">
-                  {m.settings.network}
-                  <span className="value">{rpcUrl.replace(/^https:\/\//, '')}</span>
-                </span>
-              </MoreLink>
+              <MoreLink to={PATHS.network}>{m.settings.network}</MoreLink>
               <button className="more" type="button" aria-haspopup="dialog" onClick={() => setSheet({ kind: 'language' })}>
-                <span className="what">
-                  {m.settings.language}
-                  <span className="value">{m.languageName}</span>
-                </span>
+                {m.settings.language}
                 <ChevronRight />
               </button>
             </section>
@@ -252,7 +228,7 @@ export function Settings() {
             onDone={(name) => {
               setSheet(null);
               setStatus(m.settings.nameSaved(name));
-              reload();
+              void load();
               // Home shows the passkey in use by name: read it again.
               void refresh();
             }}
@@ -264,13 +240,13 @@ export function Settings() {
             onClose={() => {
               setSheet(null);
               setResumeRemove(null);
-              reload();
+              void load();
             }}
             onDone={(name) => {
               setSheet(null);
               setResumeRemove(null);
               setStatus(m.settings.removed(name));
-              reload();
+              void load();
             }}
           />
           <SelfSheet

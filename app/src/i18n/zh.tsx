@@ -384,7 +384,6 @@ export const zh: Messages = {
     replace: '更换恢复码',
     other: '其他',
     feeAccount: '中转账户',
-    feeValue: (short: string, amount: string) => `${short}，手续费余额 ${amount} XLM`,
     network: 'RPC 服务器',
     language: '语言',
     foot: (link: Link) => <>源代码和恢复工具在 {link('GitHub')} 上。</>,

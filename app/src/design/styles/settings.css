@@ -34,12 +34,10 @@
 :where(.ui-settings) .pair { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 :where(.ui-settings) .pair b { font-weight: 500; font-size: 17px; }
 
-/* A navigating row with two lines on the bed */
+/* A navigating row on the bed */
 :where(.ui-settings) .bed .more { color: var(--on-bed); }
-:where(.ui-settings) .bed .more .what { flex: 1; min-width: 0; }
-:where(.ui-settings) .bed .more .value { display: block; font-size: 13px; color: var(--on-bed-soft); overflow-wrap: anywhere; }
-:where(.ui-settings) .bed .more.first { margin-top: 0; padding-top: 4px; border-top: 0; }
-:where(.ui-settings) .bed .more + .more { margin-top: 0; padding-top: 14px; padding-bottom: 0; }
+:where(.ui-settings) .bed .more.first { margin-top: 0; padding: 8px 0 14px; border-top: 0; }
+:where(.ui-settings) .bed .more + .more { margin-top: 0; padding: 14px 0; }
 
 /* A note under the page, not a list row: set apart by space and a softer colour, no rule. */
 :where(.ui-settings) .foot { margin-top: 40px; font-size: 14px; color: var(--on-bed-soft); max-width: 32em; }

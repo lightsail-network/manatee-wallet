@@ -390,7 +390,6 @@ export const en = {
     replace: 'Replace recovery code',
     other: 'Other',
     feeAccount: 'Relay account',
-    feeValue: (short: string, amount: string) => `${short}, fee balance ${amount} XLM`,
     network: 'RPC server',
     language: 'Language',
     foot: (link: Link) => <>Source code and the recovery tool are on {link('GitHub')}.</>,
