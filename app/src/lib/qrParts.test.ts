@@ -105,7 +105,7 @@ describe('a text in parts', () => {
       `MANATEE-PART-1.${check}.2.3.a c`,
       `MANATEE-PART-1.${check}.2.3.abc\n`,
       `MANATEE-PART-1.${check}.2.3.é`,
-      `MANATEE-PART-1.${check}.2.3.${'a'.repeat(1001)}`,
+      `MANATEE-PART-1.${check}.2.3.${'a'.repeat(901)}`,
       `MANATEE-PART-1.${check}.2.3`,
       `MANATEE-PART-2.${check}.2.3.abc`,
       `manatee-part-1.${check}.2.3.abc`,
@@ -116,15 +116,15 @@ describe('a text in parts', () => {
     expect(isPart(`MANATEE-PART-1.${check}.4.3.abc`)).toBe(true);
   });
 
-  it('takes the limits of the layout: 100 parts, pieces of 1,000, texts of 100,000', () => {
-    const text = sample(100_000);
-    const parts = splitIntoParts(text, 1000);
+  it('takes the limits of the layout: 100 parts, pieces of 900, texts of 90,000', () => {
+    const text = sample(90_000);
+    const parts = splitIntoParts(text, 900);
     expect(parts).toHaveLength(100);
     expect(collect(parts)).toBe(text);
-    expect(() => splitIntoParts(sample(100_001), 1000)).toThrow(RangeError);
+    expect(() => splitIntoParts(sample(90_001), 900)).toThrow(RangeError);
     expect(() => splitIntoParts(sample(68_001), 680)).toThrow(RangeError);
     expect(splitIntoParts(sample(68_000), 680)).toHaveLength(100);
-    expect(() => splitIntoParts(sample(1_000), 1001)).toThrow(RangeError);
+    expect(() => splitIntoParts(sample(1_000), 901)).toThrow(RangeError);
     expect(() => splitIntoParts('a', 680)).toThrow(RangeError);
     expect(() => splitIntoParts('a b', 680)).toThrow(RangeError);
   });

@@ -3,9 +3,9 @@
 
 const PREFIX = 'MANATEE-PART-1.';
 const MAX_PARTS = 100;
-const MAX_PIECE = 1000;
-const MAX_TEXT = 100_000;
-const PART = /^MANATEE-PART-1\.([0-9a-f]{8})\.([1-9][0-9]{0,2})\.([1-9][0-9]{0,2})\.([\x21-\x7e]{1,1000})$/;
+const MAX_PIECE = 900;
+const MAX_TEXT = 90_000;
+const PART = /^MANATEE-PART-1\.([0-9a-f]{8})\.([1-9][0-9]{0,2})\.([1-9][0-9]{0,2})\.([\x21-\x7e]{1,900})$/;
 
 /** CRC-32 (IEEE 802.3) of an ASCII text, as 8 lowercase hex digits. */
 export function crc32(text: string): string {

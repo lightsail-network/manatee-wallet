@@ -418,9 +418,9 @@ part = "MANATEE-PART-1." || check || "." || index || "." || total || "." || piec
 | `check` | CRC-32 (IEEE 802.3, as in zip and PNG) of the whole text, 8 lowercase hex digits |
 | `index` | 1 to `total`, decimal, no leading zeros |
 | `total` | the number of parts, 2 to 100, decimal, no leading zeros |
-| `piece` | 1 to 1,000 characters of the text; it may hold a `.` |
+| `piece` | 1 to 900 characters of the text; it may hold a `.` |
 
-The text is printable ASCII without spaces (`0x21` to `0x7E`), so a character is a byte; other content is encoded first, for example in base64url. The pieces in order of `index`, joined, are the text. One text is at most 100,000 characters.
+The text is printable ASCII without spaces (`0x21` to `0x7E`), so a character is a byte; other content is encoded first, for example in base64url. The pieces in order of `index`, joined, are the text. One text is at most 90,000 characters. With 900 characters a code at level L is version 22 at most; jsQR, which the wallet reads with where the browser has no reader of its own, cannot read version 23 at that level.
 
 The reader collects parts in any order and ignores those it has. Parts belong together when `check` and `total` are the same; a part of another series starts the collection again. When it has all of them it joins them and compares `check`: if that differs, it drops them and starts again.
 
