@@ -143,7 +143,7 @@ function Value({ arg }: { arg: ArgView }) {
   const v: ValueView = arg.value;
   switch (v.kind) {
     case 'address':
-      return <Address value={v.address} ends />;
+      return <Address value={v.address} />;
     case 'bytes':
       return <Hex head={v.head} tail={v.tail} />;
     case 'list':
@@ -200,7 +200,7 @@ export function CallCard({ call, names, className, id, hidden }: { call: CallVie
       </div>
       <div className="part">
         <h2>{m.connect.contract}</h2>
-        <Address value={call.contract} ends />
+        <Address value={call.contract} />
       </div>
       {call.args.length > 0 && (
         <div className="part">
@@ -286,12 +286,12 @@ function TokenAddressPart({ part }: { part: TokenPart }) {
         {heading}
         {part.mine && <span className="tag mine">{m.connect.yourWallet}</span>}
       </h2>
-      <Address value={part.address.address} ends />
+      <Address value={part.address.address} />
       {muxed && (
         <div className="made">
           <div>
             <p className="ty">{muxed.kind === 'M' ? m.connect.account : m.connect.address}</p>
-            <Address value={muxed.base} ends />
+            <Address value={muxed.base} />
           </div>
           <div>
             <p className="ty">{m.connect.muxedId}</p>
@@ -319,7 +319,7 @@ export function TokenCard({ token }: { token: TokenView }) {
       {asset.issuer !== null && (
         <div className="part">
           <h2>{m.connect.issuer}</h2>
-          <Address value={asset.issuer} ends />
+          <Address value={asset.issuer} />
         </div>
       )}
       {token.parts.map((p) => (

@@ -33,7 +33,7 @@ export function Receive() {
         <section className="wallet-card" aria-labelledby="wallet-h">
           <h2 id="wallet-h">{relay ? m.activate.feeAddressLabel : m.receive.walletAddress}</h2>
           <QrCode value={address} />
-          <Address value={address} ends />
+          <Address value={address} />
           <CopyButton key={address} className="btn" text={address} label={relay ? m.common.copyAddress : m.common.copyWalletAddress} />
         </section>
 

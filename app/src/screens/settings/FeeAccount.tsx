@@ -44,7 +44,7 @@ export function FeeAccount() {
               <div className="section">
                 <h2>{m.feeAccount.address}</h2>
                 <QrCode className="qr fee-qr" value={session.feeAccount} />
-                <Address value={session.feeAccount} ends />
+                <Address value={session.feeAccount} />
                 <div className="acts under-addr">
                   <CopyButton text={session.feeAccount} label={m.common.copyAddress} />
                 </div>

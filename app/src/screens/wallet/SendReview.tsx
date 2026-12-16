@@ -124,7 +124,7 @@ export function SendReview() {
               {saved.name}
             </p>
           )}
-          <Address value={review.to} ends />
+          <Address value={review.to} />
         </section>
 
         <dl className="kv">
