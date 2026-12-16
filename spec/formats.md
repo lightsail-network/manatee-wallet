@@ -403,4 +403,4 @@ A changed nonce, network, hardening hash, fee key or credential id all show as a
 
 The signed-in device cannot check that the new device holds the key behind `hardening_hash`, only that the new passkey signed the hash. The new device makes sure of it: the PRF output of the assertion it sends must give the same fee key and hardening key as the request carries, or it shows no request. After the passkey is added it compares the hash on the account with its own.
 
-With a P-256 passkey the text is usually 500 to 600 characters, which one QR code holds. With an ML-DSA passkey it is about 5,500 to 10,000 characters and travels by copy and paste.
+With a P-256 passkey the text is usually 500 to 600 characters, which one QR code holds. With an ML-DSA passkey it is about 5,300 to 10,000 characters and travels by copy and paste.
