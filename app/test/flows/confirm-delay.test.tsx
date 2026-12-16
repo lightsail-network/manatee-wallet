@@ -90,6 +90,8 @@ describe('the same wait when adding a passkey and joining', () => {
     const add = vi.spyOn(MockWalletService.prototype, 'createAdditionalPasskey');
     createWith({ pollMs: 1, confirmAfterCreateMs: 300 }, '/settings/add-passkey?state=name', { signedIn: true });
     await heading('Add a passkey on this device');
+    // The suggested name comes a moment after the form; without it the tap asks for one.
+    await waitFor(() => expect(document.querySelector<HTMLInputElement>('#new-name')?.value).not.toBe(''));
     await click('Create passkey');
     await waitFor(() => expect(add).toHaveBeenCalled());
     expect(add.mock.calls[0]?.[2]).toEqual({ confirmAfterMs: 300 });
