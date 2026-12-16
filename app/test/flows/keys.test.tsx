@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { decodeContractAddress, makePairingCode, parsePairingCode } from '@manatee/core';
 import { WALLET_ADDRESS } from '../../src/wallet/mock/fixtures';
 import { MockWalletService, type MockSetup } from '../../src/wallet/mock/MockWalletService';
@@ -125,7 +125,7 @@ describe('joining with a passkey that cannot be used', () => {
 });
 
 describe('joining with an ML-DSA passkey', () => {
-  it('offers the request to copy, and to select by hand once the clipboard refuses', async () => {
+  it('shows the request as a series of QR codes with Copy request, and to select by hand once the clipboard refuses', async () => {
     const { service } = renderApp('/join', {}, 'en', undefined, 'testnet');
     await heading('Add this device to your wallet');
     await click('Point the camera at the pairing code');
@@ -135,17 +135,23 @@ describe('joining with an ML-DSA passkey', () => {
     await click('Create passkey');
     await tapPasskey();
     await tapPasskey();
-    await heading('Copy this request to your other device');
-    expect(screen.queryByRole('img', { name: 'QR code' })).toBeNull();
+    // The same as for a P-256 passkey: the code, with Copy request under it.
+    await heading('Scan this with your other device');
+    const qr = screen.getByRole('img', { name: 'QR code' });
+    expect(qr.closest('.qr-block')?.querySelector('button')?.textContent).toBe('Copy request');
     expect(screen.queryByRole('textbox')).toBeNull();
+    // Its parts in turn.
+    const first = qr.querySelector('path')?.getAttribute('d');
+    await waitFor(() => expect(qr.querySelector('path')?.getAttribute('d')).not.toBe(first));
+    expect(qr.getAttribute('viewBox')).toBe('0 0 89 89');
 
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: () => Promise.reject(new Error('denied')) } });
     await click('Copy request');
     expect(await screen.findByText('Could not copy')).toBeTruthy();
-    const field = screen.getByRole('textbox', { name: 'Copy this request to your other device' }) as HTMLTextAreaElement;
+    const field = screen.getByRole('textbox', { name: 'Copy request' }) as HTMLTextAreaElement;
     expect(field.readOnly).toBe(true);
     expect(field.value.startsWith('MANATEE-ADD-1.')).toBe(true);
-    expect(field.value.length).toBeGreaterThan(2331);
+    expect(field.value.length).toBeGreaterThan(9_000);
   });
 });
 

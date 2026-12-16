@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { shortAddress } from '../../lib/address';
-import { requestFitsQr } from '../../lib/addRequest';
 import { Address, BackLink, Bed, CopyButton, Dive, DoneMark, NetworkProblem, PasskeyPanel, QrCode, Screen, Title, WaitingPanel } from '../../design/components';
 import { useMessages } from '../../i18n';
 import { useWalletService, useWalletState } from '../../wallet/context';
@@ -217,25 +216,13 @@ export function Join() {
         {phase.kind === 'request' && (
           <section className="two">
             <p className="steps">{m.common.stepOf(3, 3)}</p>
-            {requestFitsQr(phase.request) ? (
-              <>
-                <Title>{m.join.requestTitle}</Title>
-                <div className="qr-block aside">
-                  <QrCode value={phase.request} />
-                  <CopyButton text={phase.request} label={m.join.copyRequest} />
-                </div>
-              </>
-            ) : (
-              <>
-                {/* An ML-DSA passkey's request (about 10,000 characters) is too long for a QR code: copy and paste only. */}
-                <Title>{m.join.copyTitle}</Title>
-                <div className="stack aside">
-                  <CopyButton className="btn" text={phase.request} label={m.join.copyRequest} onResult={(copied) => setCopyFailed(!copied)} />
-                  {/* The clipboard refused: the request to select and copy by hand. */}
-                  {copyFailed && <textarea className="input" readOnly rows={6} aria-label={m.join.copyTitle} value={phase.request} onFocus={(e) => e.currentTarget.select()} />}
-                </div>
-              </>
-            )}
+            <Title>{m.join.requestTitle}</Title>
+            <div className="qr-block aside">
+              <QrCode value={phase.request} />
+              <CopyButton text={phase.request} label={m.join.copyRequest} onResult={(copied) => setCopyFailed(!copied)} />
+              {/* The clipboard refused: the request to select and copy by hand. */}
+              {copyFailed && <textarea className="input" readOnly rows={6} aria-label={m.join.copyRequest} value={phase.request} onFocus={(e) => e.currentTarget.select()} />}
+            </div>
             {waitStopped ? <NetworkProblem onRetry={() => setWaitAttempt((n) => n + 1)} /> : <WaitingPanel title={m.join.waitingTitle} line={m.join.waitingLine} />}
           </section>
         )}

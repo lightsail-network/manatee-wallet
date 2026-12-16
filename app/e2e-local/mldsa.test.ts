@@ -107,7 +107,7 @@ describe.runIf(hasContracts)('a wallet with ML-DSA passkeys', () => {
     if (!read.ok) throw new Error(`pairing code refused: ${read.reason}`);
     const join = await tablet.tap((s) => s.createJoinRequest(read.pairing));
     if (!join.ok) throw new Error(`no add request: ${join.reason}`);
-    // Far too long for a QR code; it is copied and pasted.
+    // Far too long for one QR code; it is shown as a series of them, or copied and pasted.
     expect(join.request.startsWith(PAIRING.requestPrefix)).toBe(true);
     expect(join.request.length).toBeGreaterThan(2000);
 

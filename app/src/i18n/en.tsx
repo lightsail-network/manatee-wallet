@@ -232,7 +232,6 @@ export const en = {
     notMine: 'This is not my wallet',
     requestTitle: 'Scan this with your other device',
     copyRequest: 'Copy request',
-    copyTitle: 'Copy this request to your other device',
     waitingTitle: 'Waiting for your other device',
     waitingLine: 'Keep this page open. It moves on by itself.',
     doneTitle: 'This device is added',

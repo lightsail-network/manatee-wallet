@@ -166,7 +166,7 @@ Every export of `src/index.ts`, grouped by task. `test/api.test.ts` fails if thi
 - `parsePairingCode(text: string): PairingCode` — strict.
 - `pairingIsForNetwork(pairing: PairingCode, networkPassphrase: string): boolean` — the new device's network check.
 - `addRequestChallenge(pairing: PairingCode, passkey: NewPasskey): Uint8Array` — the assertion's challenge, over `alg || public_key || hardening_hash || fee_pk` and the credential id. Throws for a P-256 passkey without a 32-byte `hardeningKeyHash`, or an ML-DSA one with one.
-- `buildAddRequest(passkey: NewPasskey, assertion: WebAuthnAssertion): string` — `MANATEE-ADD-1.…` for every passkey: about 550 characters for P-256, about 5,300 (ML-DSA-44) to 10,000 (ML-DSA-87) for ML-DSA (copy and paste, no QR code; the signature is checked before it is built).
+- `buildAddRequest(passkey: NewPasskey, assertion: WebAuthnAssertion): string` — `MANATEE-ADD-1.…` for every passkey: about 550 characters for P-256, about 5,300 (ML-DSA-44) to 10,000 (ML-DSA-87) for ML-DSA (a series of QR codes, or copy and paste; the signature is checked before it is built).
 - `parseAddRequest(text: string): AddRequest` — check 1 only; throws.
 - `encodeAddRequest(request: AddRequest): Uint8Array` — the request bytes; a credential id outside 1..159 (P-256) or 1..189 (ML-DSA) bytes, or a signature of another length, is refused.
 - `verifyAddRequest(params: { request; pairing; origin; rpId }): AddRequestCheck` — checks 1 to 5; never throws. `passkey.publicKey` carries the algorithm, `passkey.hardeningKeyHash` a P-256 passkey's hardening hash. Problem `algorithm`: an unknown `alg`, which an older layout's request also gives.

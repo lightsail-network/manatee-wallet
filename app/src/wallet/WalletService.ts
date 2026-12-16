@@ -148,7 +148,7 @@ export interface WalletService {
   /**
    * Passkey. Creates the passkey on this device and returns the add request
    * to show (a P-256 passkey's carries its hardening key's hash; an ML-DSA
-   * passkey's is too long for a QR code). `type` as for createPasskey.
+   * passkey's needs a series of QR codes). `type` as for createPasskey.
    */
   createJoinRequest(pairing: PairingInfo, type?: NewPasskeyType, options?: NewPasskeyOptions): Promise<JoinRequestOutcome>;
   /** Resolves once the other device has added this passkey; then this device is signed in, unless its rule does not match this device's keys. */

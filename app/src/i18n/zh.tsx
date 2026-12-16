@@ -228,7 +228,6 @@ export const zh: Messages = {
     notMine: '这不是我的钱包',
     requestTitle: '用另一台设备扫描这个二维码',
     copyRequest: '复制请求',
-    copyTitle: '把这个请求复制到另一台设备',
     waitingTitle: '等待另一台设备',
     waitingLine: '请不要关闭这个页面，完成后会自动继续。',
     doneTitle: '这台设备已加入',

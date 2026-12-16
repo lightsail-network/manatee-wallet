@@ -146,7 +146,7 @@ export const DEV_GROUPS: { title: string; screens: DevScreen[] }[] = [
           { label: 'Create passkey', setup: {}, path: at(PATHS.join, 'create') },
           { label: 'ML-DSA first made nothing', setup: {}, path: at(PATHS.join, 'ml-dsa-failed') },
           { label: 'Creating', setup: {}, path: at(PATHS.join, 'creating') },
-          { label: 'Show request, ML-DSA passkey (copy only)', setup: {}, path: at(PATHS.join, 'creating'), autoConfirm: 2 },
+          { label: 'Show request, ML-DSA passkey', setup: {}, path: at(PATHS.join, 'creating'), autoConfirm: 2 },
           { label: 'Show request, P-256 passkey', setup: {}, path: at(PATHS.join, 'creating-p256'), autoConfirm: 2 },
           { label: 'Done (after the wait)', setup: {}, path: at(PATHS.join, 'creating'), autoConfirm: 2, speed: 0.2 },
           { label: 'Not supported after creating (P-256)', setup: { flags: { newPasskeyUnsupportedOnce: true } }, path: at(PATHS.join, 'creating-p256'), autoConfirm: 1 },
