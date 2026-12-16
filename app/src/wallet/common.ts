@@ -3,13 +3,13 @@
 
 import {
   encodeContractAddress,
-  PAIRING,
   pairingIsForNetwork,
   parseAddRequest,
   parsePairingCode,
   verifyAddRequest,
   type AddRequestProblem,
   type PairingCode,
+  type PasskeyAlgorithm,
 } from '@manatee/core';
 import { validPaymentMemo } from '@manatee/chain';
 import type { NetworkId } from '../config/networks';
@@ -90,7 +90,7 @@ export type SortedAddRequestCheck =
 /**
  * Spec section 14's checks, run by core, sorted into the three lines the
  * screen shows. `mlDsaPasskeys` false: the network cannot take an ML-DSA
- * passkey, so a version 2 request is not one this wallet can add.
+ * passkey, so a request for one is not one this wallet can add.
  */
 export function sortAddRequestCheck(pairingCode: string, request: string, site: { origin: string; rpId: string; mlDsaPasskeys?: boolean }): SortedAddRequestCheck {
   let pairing: PairingCode;
@@ -100,7 +100,7 @@ export function sortAddRequestCheck(pairingCode: string, request: string, site: 
     return { ok: false, reason: 'not-a-request' };
   }
   const text = request.trim();
-  if (site.mlDsaPasskeys === false && text.startsWith(PAIRING.requestPrefixMlDsa)) return { ok: false, reason: 'not-a-request' };
+  if (site.mlDsaPasskeys === false && requestAlgorithm(text) !== 'P-256') return { ok: false, reason: 'not-a-request' };
   const result = verifyAddRequest({ request: text, pairing, origin: site.origin, rpId: site.rpId });
   const problems = result.ok ? [] : result.problems;
   if (problems.some((p) => DECODE_PROBLEMS.has(p))) return { ok: false, reason: 'not-a-request' };
@@ -113,6 +113,15 @@ export function sortAddRequestCheck(pairingCode: string, request: string, site: 
     { id: 'verified', ok: verifiedOk },
   ];
   return result.ok ? { ok: true, checks } : { ok: false, reason: 'failed-checks', checks };
+}
+
+/** The algorithm of the request's passkey, or null when it does not decode. */
+function requestAlgorithm(request: string): PasskeyAlgorithm | null {
+  try {
+    return parseAddRequest(request).publicKey.algorithm;
+  } catch {
+    return null;
+  }
 }
 
 /** The host the request's passkey was made on, from its client data. */

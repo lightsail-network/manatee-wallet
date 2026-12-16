@@ -19,6 +19,8 @@ describe('adding another device', () => {
     await heading('The request checks out');
     expect(screen.getByText('It came from the real Manatee site')).toBeTruthy();
     expect((screen.getByLabelText('Name for the new passkey') as HTMLInputElement).value).toBe('manatee#03');
+    // The new device's P-256 passkey comes with its hardening key: it is added post-quantum.
+    expect(screen.getByText('Post-quantum')).toBeTruthy();
     await click('Confirm with passkey');
     await tapPasskey();
     await heading('manatee#03 added');
@@ -95,6 +97,8 @@ describe('adding another device', () => {
     expect(service.newPasskeyRequests).toEqual(['ML-DSA-87']);
     await heading('This device is added');
     expect(screen.getByText('manatee#03')).toBeTruthy();
+    // P-256, added with its hardening key.
+    expect(screen.getByText('Post-quantum')).toBeTruthy();
     await click('Open my wallet');
     await heading('Balance');
   });
@@ -140,7 +144,8 @@ describe('joining with an ML-DSA passkey', () => {
     expect(await screen.findByText('Could not copy')).toBeTruthy();
     const field = screen.getByRole('textbox', { name: 'Copy this request to your other device' }) as HTMLTextAreaElement;
     expect(field.readOnly).toBe(true);
-    expect(field.value.startsWith('MANATEE-ADD-2.')).toBe(true);
+    expect(field.value.startsWith('MANATEE-ADD-1.')).toBe(true);
+    expect(field.value.length).toBeGreaterThan(2331);
   });
 });
 

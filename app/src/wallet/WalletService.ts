@@ -9,7 +9,7 @@ import type {
   CreationState,
   EnvironmentCheck,
   JoinRequestOutcome,
-  JoinResult,
+  JoinOutcome,
   MoveOutOutcome,
   NetworkSaveOutcome,
   NetworkSettings,
@@ -147,11 +147,12 @@ export interface WalletService {
   debugProbe?(withPrf: boolean): Promise<string>;
   /**
    * Passkey. Creates the passkey on this device and returns the add request
-   * to show (an ML-DSA passkey's: a version 2 request). `type` as for createPasskey.
+   * to show (a P-256 passkey's carries its hardening key's hash; an ML-DSA
+   * passkey's is too long for a QR code). `type` as for createPasskey.
    */
   createJoinRequest(pairing: PairingInfo, type?: NewPasskeyType, options?: NewPasskeyOptions): Promise<JoinRequestOutcome>;
-  /** Resolves once the other device has added this passkey; then this device is signed in. */
-  waitForJoin(signal: AbortSignal): Promise<JoinResult>;
+  /** Resolves once the other device has added this passkey; then this device is signed in, unless its rule does not match this device's keys. */
+  waitForJoin(signal: AbortSignal): Promise<JoinOutcome>;
 
   // ---------- Everyday ----------
 

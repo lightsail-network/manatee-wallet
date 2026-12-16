@@ -39,9 +39,21 @@ export const SAMPLE_OPERATIONS: StoredOperation[] = [
     walletAddress: 'CBQH',
     name: 'manatee#03',
     passkey: { credentialId: CRED, publicKey: P256, feePublicKey: KEY32 },
-    hardeningPublicKey: '6b'.repeat(2592),
+    hardeningKeyHash: '6b'.repeat(32),
     doneSteps: ['fee-account'],
     pending: [{ step: 'add', record: RECORD }],
+    startedAt: 1,
+  },
+  {
+    // Stored before the hardening key's hash was kept: the key itself.
+    kind: 'add-passkey',
+    id: 'op-1c',
+    walletAddress: 'CBQH',
+    name: 'manatee#05',
+    passkey: { credentialId: CRED, publicKey: P256, feePublicKey: KEY32 },
+    hardeningPublicKey: '6b'.repeat(2592),
+    doneSteps: ['fee-account'],
+    pending: [],
     startedAt: 1,
   },
   {

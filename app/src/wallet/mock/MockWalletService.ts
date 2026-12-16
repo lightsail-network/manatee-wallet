@@ -6,7 +6,6 @@
 // rendered again over the same instance: what the real wallet would keep in
 // local storage (creation, submissions, unfinished operations) survives.
 
-import { ML_DSA_REQUEST_PREFIX } from '../../lib/addRequest';
 import { checkDestination, isAccountAddress } from '../../lib/address';
 import { xlm, type Stroops } from '../../lib/amount';
 import { NATIVE, XLM_ASSET, assetInfo, heldAssets, type AssetInfo } from '../../lib/assets';
@@ -20,9 +19,13 @@ import {
   buildUserId,
   decodeContractAddress,
   deriveFeeKeyPair,
+  deriveHardeningKeyPair,
   addRequestChallenge,
   hkdfSeed,
   makePairingCode,
+  mlDsaPublicKeyHash,
+  type NewPasskey,
+  parseAddRequest,
   parsePairingCode,
   type PairingCode,
   PASSKEY_ALGORITHMS_OFFERED,
@@ -48,7 +51,7 @@ import type {
   CreationState,
   EnvironmentCheck,
   JoinRequestOutcome,
-  JoinResult,
+  JoinOutcome,
   MoveOutOutcome,
   NetworkSaveOutcome,
   NetworkSettings,
@@ -643,13 +646,14 @@ export class MockWalletService implements WalletService {
     return request ? { ok: true, request } : { ok: false, reason: 'unsupported' };
   }
 
-  async waitForJoin(signal: AbortSignal): Promise<JoinResult> {
+  async waitForJoin(signal: AbortSignal): Promise<JoinOutcome> {
     await sleep(DELAY.join * this.speed, signal);
     const name = nextPasskeyName(this.wallet.passkeys.map((p) => p.name));
-    const passkey: MockPasskey = this.joinMlDsa ? { id: this.nextId('pk'), name, protection: 'post-quantum', key: 'ml-dsa-87' } : { id: this.nextId('pk'), name, protection: 'standard' };
+    // A P-256 passkey's request carries its hardening key: it is added hardened, post-quantum either way.
+    const passkey: MockPasskey = this.joinMlDsa ? { id: this.nextId('pk'), name, protection: 'post-quantum', key: 'ml-dsa-87' } : { id: this.nextId('pk'), name, protection: 'post-quantum' };
     this.wallet.passkeys.push(passkey);
     this.setSession(passkey.id);
-    return { passkey: this.info(passkey), walletAddress: this.wallet.address };
+    return { ok: true, passkey: this.info(passkey), walletAddress: this.wallet.address };
   }
 
   // ---------- Everyday ----------
@@ -923,16 +927,24 @@ export class MockWalletService implements WalletService {
       ok: true,
       checks: sorted.checks,
       suggestedName: nextPasskeyName(this.wallet.passkeys.map((p) => p.name)),
-      protection: request.trim().startsWith(ML_DSA_REQUEST_PREFIX) ? 'post-quantum' : 'standard',
+      // A P-256 passkey is added with its hardening key; an ML-DSA passkey is post-quantum by itself.
+      protection: 'post-quantum',
       confirmWith: this.sessionPasskey()?.name ?? '',
     };
   }
 
-  async approveAddRequest(_request: string, name: string): Promise<PasskeyResult<PendingOperation<AddStep>>> {
+  async approveAddRequest(request: string, name: string): Promise<PasskeyResult<PendingOperation<AddStep>>> {
     if ((await this.passkeyPrompt.wait()) === 'cancelled') return { ok: false, reason: 'cancelled' };
     if (this.takeFlag('actionNetworkOnce')) return { ok: false, reason: 'network' };
     const check = checkPasskeyName(name);
-    return { ok: true, value: this.addOperation(check.ok ? check.name : nextPasskeyName(this.wallet.passkeys.map((p) => p.name))) };
+    // As the real wallet: a P-256 passkey hardened, with the hash its request carries.
+    let mlDsa = false;
+    try {
+      mlDsa = parseAddRequest(request.trim()).publicKey.algorithm !== 'P-256';
+    } catch {
+      return { ok: false, reason: 'cancelled' };
+    }
+    return { ok: true, value: this.addOperation(check.ok ? check.name : nextPasskeyName(this.wallet.passkeys.map((p) => p.name)), mlDsa ? 'ml-dsa-87' : 'p256-hardened') };
   }
 
   // ---------- Post-quantum protection ----------
@@ -1116,14 +1128,12 @@ export class MockWalletService implements WalletService {
     if (passkey) passkey.protection = protection;
   }
 
-  /** `key` p256-hardened: a P-256 passkey made on this device, added with protection on; p256: another device's. */
-  private addOperation(name: string, key: 'ml-dsa-87' | 'p256-hardened' | 'p256' = 'p256'): PendingOperation<AddStep> {
+  /** `key` p256-hardened: a P-256 passkey, added with protection on, whether made here or on another device. */
+  private addOperation(name: string, key: 'ml-dsa-87' | 'p256-hardened'): PendingOperation<AddStep> {
     const id = this.nextId('pk');
     const operation = this.operation<AddStep>(['fee-account', 'add'], (step) => {
       if (step !== 'add') return;
-      this.wallet.passkeys.push(
-        key === 'ml-dsa-87' ? { id, name, protection: 'post-quantum', key } : { id, name, protection: key === 'p256-hardened' ? 'post-quantum' : 'standard' },
-      );
+      this.wallet.passkeys.push(key === 'ml-dsa-87' ? { id, name, protection: 'post-quantum', key } : { id, name, protection: 'post-quantum' });
     });
     this.unfinished = { kind: 'add-passkey', name, operation };
     return operation;
@@ -1309,11 +1319,10 @@ async function addRequestFrom(device: PasskeyProvider, pairing: PairingCode): Pr
     if (!first.ok) return null;
     prf = first.value.prf;
   }
-  const passkey = {
-    publicKey: created.value.publicKey,
-    credentialId: created.value.credentialId,
-    feePublicKey: deriveFeeKeyPair(prf, pairing.contractId).publicKey,
-  };
+  const base = { credentialId: created.value.credentialId, feePublicKey: deriveFeeKeyPair(prf, pairing.contractId).publicKey };
+  const key = created.value.publicKey;
+  const passkey: NewPasskey =
+    key.algorithm === 'P-256' ? { ...base, publicKey: key, hardeningKeyHash: mlDsaPublicKeyHash(deriveHardeningKeyPair(prf, pairing.contractId).publicKey) } : { ...base, publicKey: key };
   const signed = await device.get({ challenge: addRequestChallenge(pairing, passkey), credentialIds: [created.value.credentialId] });
   return signed.ok ? buildAddRequest(passkey, signed.value) : null;
 }

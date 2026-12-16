@@ -19,7 +19,7 @@ async function wallet(network = TESTNET) {
   const feeKey = await holdFeeKey(new Uint8Array(32));
   const open = (account: string) => service['openSession']({
     account, contractId: decodeContractAddress(account), credentialId: Uint8Array.of(1), feeKey,
-    hardeningPublicKey: new Uint8Array(), passkeyKey: { algorithm: 'P-256', bytes: new Uint8Array(65) },
+    hardeningKeyHash: new Uint8Array(), passkeyKey: { algorithm: 'P-256', bytes: new Uint8Array(65) },
     userHandle: null, view: accountView([], chain.knownVerifiers(service['requireChain']())), unknownCode: false,
   });
   const { feeAccount } = open(WALLET_ADDRESS);

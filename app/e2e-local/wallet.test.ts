@@ -2,7 +2,7 @@
 // WalletService, the way the screens drive it.
 
 import { readClassicAccount, readTokenBalance, readWalletAccount, signerChangeOps, softwareFeePayer, paymentOp, prepareClassic, lookupRecoveryIndex } from '@manatee/chain';
-import { deriveRecoveryKeys, muxAddress, recoveryCodeToSeed64 } from '@manatee/core';
+import { decodeContractAddress, deriveHardeningKeyPair, deriveRecoveryKeys, mlDsaPublicKeyHash, muxAddress, parseAddRequest, recoveryCodeToSeed64, rulesForCredential } from '@manatee/core';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { toBase64Url } from '../src/lib/base64url';
 import type { SendReview, SetupStep, SubmissionTicket, WalletSession } from '../src/wallet/types';
@@ -315,7 +315,8 @@ describe('a wallet on the local network', () => {
     const check = await phone.service.checkAddRequest(code, join.request);
     if (!check.ok) throw new Error(`add request refused: ${JSON.stringify(check)}`);
     expect(check.checks.every((c) => c.ok)).toBe(true);
-    expect(check).toMatchObject({ suggestedName: 'manatee#03', protection: 'standard', confirmWith: 'manatee#01' });
+    // A P-256 passkey's request carries its hardening key's hash: it is added hardened.
+    expect(check).toMatchObject({ suggestedName: 'manatee#03', protection: 'post-quantum', confirmWith: 'manatee#01' });
 
     // A request that did not pass the checks cannot even be prepared for approval.
     const unchecked = phone.service.prepare({ kind: 'approve-request', request: join.request.replace(/.$/, (c) => (c === 'A' ? 'B' : 'A')), name: 'x' });
@@ -333,7 +334,18 @@ describe('a wallet on the local network', () => {
     if (!approved.ok) throw new Error('not approved');
     expect(await phone.run(approved.value, () => undefined)).toEqual({ ok: true });
     const result = await joined;
-    expect(result).toMatchObject({ walletAddress: session.address, passkey: { name: 'manatee#03', inUse: true } });
+    expect(result).toMatchObject({ ok: true, walletAddress: session.address, passkey: { name: 'manatee#03', key: 'p256', protection: 'post-quantum', inUse: true } });
+    // On chain: one rule, the passkey and the hardening key the tablet derives from its own PRF output.
+    const parsed = parseAddRequest(join.request);
+    const account = await readWalletAccount(cfg, session.address);
+    if (account.state !== 'live') throw new Error('no account');
+    const rules = rulesForCredential(account.value.view, parsed.credentialId);
+    expect(rules.map((r) => [r.rule.name, r.kind])).toEqual([['manatee#03', 'p256-hardened']]);
+    const own = await taps.tap(() => tabletPasskeys.get({ challenge: new Uint8Array(32), credentialIds: [parsed.credentialId] }));
+    if (!own.ok || !own.value.prf) throw new Error('no PRF output');
+    const ownHash = mlDsaPublicKeyHash(deriveHardeningKeyPair(own.value.prf, decodeContractAddress(session.address)).publicKey);
+    expect(rules[0]?.kind === 'p256-hardened' && rules[0].hardeningKeyHash).toEqual(ownHash);
+    expect(parsed.hardeningKeyHash).toEqual(ownHash);
     expect(await tablet.service.getSession()).toMatchObject({ address: session.address, feeAccount: session.feeAccount });
     expect((await tablet.service.getBalances()).wallet).toBeGreaterThan(XLM);
     // A request made against another pairing code fails the pairing check.

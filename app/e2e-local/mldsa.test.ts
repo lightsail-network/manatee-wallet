@@ -1,6 +1,6 @@
 // A wallet whose passkeys are ML-DSA (RFC 9964, as 1Password makes them) on
 // the local network, driven only through WalletService: created, paying,
-// signing in, adding passkeys here and through a version 2 add request,
+// signing in, adding passkeys here and through an add request,
 // renaming and removing them. The wallet asks with ML-DSA first (the whole
 // list); a password manager that picks P-256 gets a hardened rule instead.
 
@@ -101,14 +101,14 @@ describe.runIf(hasContracts)('a wallet with ML-DSA passkeys', () => {
     expect(await laptop.tap((s) => s.signIn())).toEqual({ kind: 'signed-in', passkeyName: 'manatee#02' });
   });
 
-  it('adds an ML-DSA-44 passkey on another device through a version 2 add request', async () => {
+  it('adds an ML-DSA-44 passkey on another device through an add request', async () => {
     const code = await phone.service.createPairingCode();
     const read = await tablet.service.readPairingCode(code);
     if (!read.ok) throw new Error(`pairing code refused: ${read.reason}`);
     const join = await tablet.tap((s) => s.createJoinRequest(read.pairing));
     if (!join.ok) throw new Error(`no add request: ${join.reason}`);
-    // Version 2: far too long for a QR code; it is copied and pasted.
-    expect(join.request.startsWith(PAIRING.requestPrefixMlDsa)).toBe(true);
+    // Far too long for a QR code; it is copied and pasted.
+    expect(join.request.startsWith(PAIRING.requestPrefix)).toBe(true);
     expect(join.request.length).toBeGreaterThan(2000);
 
     const check = await phone.service.checkAddRequest(code, join.request);
@@ -168,7 +168,7 @@ describe.runIf(hasContracts)('a wallet with ML-DSA passkeys', () => {
 });
 
 describe('a P-256 wallet', () => {
-  it('adds an ML-DSA passkey through a version 2 add request', async () => {
+  it('adds an ML-DSA passkey through an add request', async () => {
     if (!hasContracts) return;
     const owner = new CountingPasskeys('p-256 owner');
     const device = new Device(owner);

@@ -613,10 +613,10 @@ describe('a pairing code', () => {
     const again = await phone.service.createPairingCode();
     const account = await readWalletAccount(cfg, (await phone.service.getSession())?.address ?? '');
     if (account.state !== 'live') throw new Error('no account');
-    const own = account.value.view.passkeys[0]?.passkey;
-    if (!own) throw new Error('no passkey');
-    if (own.algorithm !== 'P-256') throw new Error('expected a P-256 passkey');
-    const passkey = { publicKey: { algorithm: 'P-256' as const, bytes: own.publicKey }, credentialId: own.credentialId, feePublicKey: own.feePublicKey };
+    const ownRule = account.value.view.passkeys[0];
+    if (ownRule?.kind !== 'p256-hardened') throw new Error('expected a hardened P-256 passkey');
+    const own = ownRule.passkey;
+    const passkey = { publicKey: { algorithm: 'P-256' as const, bytes: own.publicKey }, hardeningKeyHash: ownRule.hardeningKeyHash, credentialId: own.credentialId, feePublicKey: own.feePublicKey };
     const signed = await phonePasskeys.get({ challenge: addRequestChallenge(parsePairingCode(again), passkey), credentialIds: [own.credentialId] });
     if (!signed.ok) throw new Error('not signed');
     const replay = buildAddRequest(passkey, signed.value);

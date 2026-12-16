@@ -92,6 +92,7 @@ import {
   type AccountView,
   type Op,
   type PairingCode,
+  type NewPasskey,
   type PasskeyPublicKeys,
   type PasskeyRule,
   type Signer,
@@ -166,8 +167,8 @@ import type {
   CeremonyOutcome,
   CreationState,
   EnvironmentCheck,
+  JoinOutcome,
   JoinRequestOutcome,
-  JoinResult,
   MoveOutOutcome,
   NetworkSaveOutcome,
   NetworkSettings,
@@ -327,7 +328,7 @@ interface Session {
   passkeyKey: PasskeyPublicKey;
   /** The passkey's user.id, as the password manager keeps it (null when unknown): its name there is changed by it. */
   userHandle: Uint8Array | null;
-  /** Hardening public keys by credential (Base64Url), from PRF outputs of this session. */
+  /** Hardening key hashes by credential (Base64Url), from PRF outputs of this session. */
   hardening: Map<string, Uint8Array>;
   unknownCode: boolean;
   view: AccountView;
@@ -346,7 +347,7 @@ interface Draft {
   userId: Uint8Array;
   /** The fee key's public key from the PRF output at creation, to compare at the confirmation. */
   feeAtCreation: Uint8Array | null;
-  confirmed: { feeKey: FeeKey; feePublicKey: Uint8Array; hardeningPublicKey: Uint8Array; check: PresignedCheck } | null;
+  confirmed: { feeKey: FeeKey; feePublicKey: Uint8Array; hardeningKeyHash: Uint8Array; check: PresignedCheck } | null;
   words: string[] | null;
   positions: number[];
 }
@@ -356,7 +357,7 @@ interface CreationKey {
   account: string;
   credentialId: Uint8Array;
   feeKey: FeeKey;
-  hardeningPublicKey: Uint8Array;
+  hardeningKeyHash: Uint8Array;
   /** The passkey's user.id (null when the browser did not say): what renaming it in the password manager names. */
   userHandle: Uint8Array | null;
 }
@@ -395,7 +396,7 @@ export class RealWalletService implements WalletService {
   private orphan: { feeKey: FeeKey; feeAccount: string } | null = null;
   private joining: (CreationKey & { contractId: Uint8Array; publicKey: PasskeyPublicKey }) | null = null;
   /** A passkey made to add on this device; a P-256 one with its hardening key, to be added hardened. */
-  private additional: { name: string; passkey: PasskeyPublicKeys; hardeningPublicKey: Uint8Array | null } | null = null;
+  private additional: { name: string; passkey: PasskeyPublicKeys; hardeningKeyHash: Uint8Array | null } | null = null;
   /** The new recovery code while it is replaced; `publicKeys` once its batch is built (public keys only, hex). */
   /** The name a passkey made by joining will most likely get, from the account read with the pairing code. */
   private joinName: { account: string; name: string } | null = null;
@@ -593,15 +594,15 @@ export class RealWalletService implements WalletService {
           );
           if (!agree) throw new PrfMismatch();
         }
-        const hardeningPublicKey = hardeningPublicKeyOf(a.prf, d.contractId);
+        const hardeningKeyHash = hardeningKeyHashOf(a.prf, d.contractId);
         // The signature first: a passkey whose signature does not check never gets a fee key held.
         const signer = passkeySigner(walletContracts(cfg), { publicKey: d.publicKey, feePublicKey, credentialId: d.credentialId });
         const signatures = [passkeySignature(signer, a, d.publicKey)];
         // A P-256 passkey's rule 0 is hardened from the start: its check carries the hardening key's signature too.
-        if (d.publicKey.algorithm === 'P-256') signatures.push(hardeningSignature(hardeningSigner(walletContracts(cfg), hardeningPublicKey), a.prf, d.contractId, request.digest));
+        if (d.publicKey.algorithm === 'P-256') signatures.push(hardeningSignature(hardeningSigner(walletContracts(cfg), hardeningKeyHash), a.prf, d.contractId, request.digest));
         held = true;
         const feeKey = await holdFeeKey(feeSeed);
-        confirmed = { feeKey, feePublicKey, hardeningPublicKey };
+        confirmed = { feeKey, feePublicKey, hardeningKeyHash };
         return signatures;
       } finally {
         wipe(a.prf);
@@ -662,14 +663,14 @@ export class RealWalletService implements WalletService {
     // The recovery code signs nothing the network sees (its signature would carry its ML-DSA public key):
     // its keys are checked here, locally, while the words are in memory.
     const keys = recoveryKeysOf(d.words);
-    const { feeKey, feePublicKey, hardeningPublicKey, check } = d.confirmed;
+    const { feeKey, feePublicKey, hardeningKeyHash, check } = d.confirmed;
     try {
       if (!selfCheckRecoveryKeys(keys)) throw new Error('the recovery code does not sign and verify');
       const plan = await planWalletCreation(cfg, {
         ephemeralSecretKey: d.ephemeral.secretKey,
         passkey: { publicKey: d.publicKey, feePublicKey, credentialId: d.credentialId },
         // P-256: rule 0 is the two-signer rule, post-quantum from the start. An ML-DSA passkey is already.
-        ...(d.publicKey.algorithm === 'P-256' ? { hardeningPublicKey } : {}),
+        ...(d.publicKey.algorithm === 'P-256' ? { hardeningKeyHash } : {}),
         recovery: {
           publicKey: keys.signing.publicKey,
           backupFeeSignerPublicKey: keys.backupFeeSigner.publicKey,
@@ -691,7 +692,7 @@ export class RealWalletService implements WalletService {
     }
     // Only once the plan is stored: if storing failed, the check can be made again with the same key.
     wipe(d.ephemeral.secretKey);
-    this.creationKey = { account: d.account, credentialId: d.credentialId, feeKey, hardeningPublicKey, userHandle: d.userId };
+    this.creationKey = { account: d.account, credentialId: d.credentialId, feeKey, hardeningKeyHash, userHandle: d.userId };
     this.funded = false;
     this.arrivedAt = null;
     d.confirmed = null;
@@ -812,7 +813,7 @@ export class RealWalletService implements WalletService {
       contractId,
       credentialId: key.credentialId,
       feeKey: key.feeKey,
-      hardeningPublicKey: key.hardeningPublicKey,
+      hardeningKeyHash: key.hardeningKeyHash,
       passkeyKey: data.publicKey ?? storedKey(creation.passkey),
       userHandle: key.userHandle,
       view: data.wallet.view,
@@ -957,17 +958,19 @@ export class RealWalletService implements WalletService {
     const { credentialId, publicKey } = created.value;
     await pause(options.confirmAfterMs);
     try {
-      // The fee key needs the PRF output: from creation where the browser gives it, else from one more confirmation.
-      // As at creation, a confirmation's value is what counts: if creation's differs from the signing
-      // confirmation's, the request is signed again with the confirmation's value, and the two must agree.
+      // The fee key and the hardening key need the PRF output: from creation where the browser gives it, else from
+      // one more confirmation. As at creation, a confirmation's value is what counts: if creation's differs from the
+      // signing confirmation's, the request is signed again with the confirmation's value, and the two must agree.
       const fromCreation = created.value.prf !== null;
       let prf = created.value.prf ?? (await this.assertion('auto', secureRandomBytes(32), [credentialId], 'join prf')).prf;
       for (let attempt = 0; ; attempt += 1) {
         const feeSeed = deriveFeeSeed(prf, code.contractId);
         const feePublicKey = feePublicKeyFromSeed(feeSeed);
-        const hardeningPublicKey = hardeningPublicKeyOf(prf, code.contractId);
+        const hardeningKeyHash = hardeningKeyHashOf(prf, code.contractId);
         wipe(prf);
-        const passkey = { publicKey, credentialId, feePublicKey };
+        // A P-256 passkey's request carries its hardening key's hash: the other device adds it hardened.
+        const passkey: NewPasskey =
+          publicKey.algorithm === 'P-256' ? { publicKey, hardeningKeyHash, credentialId, feePublicKey } : { publicKey, credentialId, feePublicKey };
         let signed: PasskeyAssertion;
         try {
           signed = await this.assertion('auto', addRequestChallenge(code, passkey), [credentialId], 'join sign request');
@@ -975,11 +978,15 @@ export class RealWalletService implements WalletService {
           wipe(feeSeed);
           throw error;
         }
-        if (equalBytes(feePublicKeyOf(signed.prf, code.contractId), feePublicKey)) {
+        // The signing confirmation's PRF output must give the keys the request carries, or no request is shown.
+        const sameKeys =
+          equalBytes(feePublicKeyOf(signed.prf, code.contractId), feePublicKey) &&
+          (passkey.hardeningKeyHash === undefined || equalBytes(hardeningKeyHashOf(signed.prf, code.contractId), passkey.hardeningKeyHash));
+        if (sameKeys) {
           wipe(signed.prf);
           const feeKey = await holdFeeKey(feeSeed);
           this.joining?.feeKey.forget();
-          this.joining = { account, contractId: code.contractId, credentialId, feeKey, hardeningPublicKey, publicKey, userHandle: userId };
+          this.joining = { account, contractId: code.contractId, credentialId, feeKey, hardeningKeyHash, publicKey, userHandle: userId };
           return { ok: true, request: buildAddRequest(passkey, signed) };
         }
         wipe(feeSeed);
@@ -1005,7 +1012,7 @@ export class RealWalletService implements WalletService {
     }
   }
 
-  async waitForJoin(signal: AbortSignal): Promise<JoinResult> {
+  async waitForJoin(signal: AbortSignal): Promise<JoinOutcome> {
     const cfg = this.requireChain();
     const j = this.joining;
     if (!j) throw new Error('no add request was made on this device');
@@ -1014,12 +1021,19 @@ export class RealWalletService implements WalletService {
       try {
         const data = await signInData(cfg, { contractId: j.contractId, credentialId: j.credentialId, feePublicKey: j.feeKey.publicKey });
         if (data.state === 'ready' && data.rules.length > 0) {
+          // As at sign-in: a hardened rule's hardening key must be this passkey's own. Otherwise the wallet does not open.
+          if (!data.rules.every((r) => r.kind !== 'p256-hardened' || equalBytes(r.hardeningKeyHash, j.hardeningKeyHash))) {
+            diagnose('joining', 'the hardening key on the account is not this passkey’s');
+            j.feeKey.forget();
+            this.joining = null;
+            return { ok: false, reason: 'unsupported' };
+          }
           const s = this.openSession({
             account: j.account,
             contractId: j.contractId,
             credentialId: j.credentialId,
             feeKey: j.feeKey,
-            hardeningPublicKey: j.hardeningPublicKey,
+            hardeningKeyHash: j.hardeningKeyHash,
             passkeyKey: data.publicKey ?? j.publicKey,
             userHandle: j.userHandle,
             view: data.wallet.view,
@@ -1028,7 +1042,7 @@ export class RealWalletService implements WalletService {
           this.joining = null;
           await this.rememberAccount({ walletAddress: j.account, credentialId: toBase64Url(j.credentialId), usedAt: Date.now() });
           this.signalUserName(s);
-          return { passkey: this.sessionPasskeyInfo(s), walletAddress: j.account };
+          return { ok: true, passkey: this.sessionPasskeyInfo(s), walletAddress: j.account };
         }
       } catch (error) {
         if (!isNetworkFailure(error)) throw error;
@@ -1411,10 +1425,10 @@ export class RealWalletService implements WalletService {
           diagnose('confirming the added passkey', agree ? 'the PRF value at creation differed; two confirmations agree' : 'the PRF values of two confirmations differ');
           if (!agree) throw new PrfMismatch();
         }
-        const hardeningPublicKey = hardeningPublicKeyOf(confirmed, s.contractId);
-        s.hardening.set(toBase64Url(credentialId), hardeningPublicKey);
+        const hardeningKeyHash = hardeningKeyHashOf(confirmed, s.contractId);
+        s.hardening.set(toBase64Url(credentialId), hardeningKeyHash);
         // A P-256 passkey is added with post-quantum protection on: the two-signer rule, in the same batch.
-        this.additional = { name: check.name, passkey: { publicKey, credentialId, feePublicKey }, hardeningPublicKey: publicKey.algorithm === 'P-256' ? hardeningPublicKey : null };
+        this.additional = { name: check.name, passkey: { publicKey, credentialId, feePublicKey }, hardeningKeyHash: publicKey.algorithm === 'P-256' ? hardeningKeyHash : null };
       } finally {
         // On every way out: the PRF outputs are used up.
         if (confirmed) wipe(confirmed);
@@ -1440,7 +1454,7 @@ export class RealWalletService implements WalletService {
     const a = this.additional;
     const signing = this.confirmPrepared({ kind: 'approve-passkey' });
     if (!a) return { ok: false, reason: 'cancelled' };
-    const result = await this.addPasskeyOperation(signing, a.name, a.passkey, a.hardeningPublicKey);
+    const result = await this.addPasskeyOperation(signing, a.name, a.passkey, a.hardeningKeyHash);
     if (result.ok) this.additional = null;
     return result;
   }
@@ -1496,8 +1510,8 @@ export class RealWalletService implements WalletService {
       ok: true,
       checks: sorted.checks,
       suggestedName: nextPasskeyName(view.passkeys.map((p) => p.rule.name)),
-      // An ML-DSA passkey is post-quantum by itself.
-      protection: parsed.publicKey.algorithm === 'P-256' ? 'standard' : 'post-quantum',
+      // A P-256 passkey is added with its hardening key; an ML-DSA passkey is post-quantum by itself.
+      protection: 'post-quantum',
       confirmWith: this.sessionPasskeyInfo(s).name,
     };
   }
@@ -1517,7 +1531,7 @@ export class RealWalletService implements WalletService {
     if (pairingCode === undefined || !this.pairingValid(pairingCode)) return { ok: false, reason: 'cancelled' };
     const signing = this.confirmPrepared({ kind: 'approve-request', request, name });
     const passkey: PasskeyPublicKeys = { publicKey: parsed.publicKey, credentialId: parsed.credentialId, feePublicKey: parsed.feePublicKey };
-    const result = await this.addPasskeyOperation(signing, this.requestName(name), passkey);
+    const result = await this.addPasskeyOperation(signing, this.requestName(name), passkey, parsed.hardeningKeyHash ?? null);
     // Approved: the pairing code has had its one request.
     if (result.ok && this.pairing) {
       this.pairing.used = true;
@@ -1687,15 +1701,15 @@ export class RealWalletService implements WalletService {
       if (isCreationPasskey && creation.plan.account === account) {
         const creationKey = storedKey(creation.passkey);
         const signer = passkeySigner(walletContracts(cfg), { publicKey: creationKey, feePublicKey, credentialId: a.credentialId });
-        const hardeningPublicKey = hardeningPublicKeyOf(a.prf, contractId);
+        const hardeningKeyHash = hardeningKeyHashOf(a.prf, contractId);
         const hardening = plannedHardening(creation.plan);
-        const hardeningMatches = !hardening || equalBytes(hardening.keyData, (hardeningSigner(walletContracts(cfg), hardeningPublicKey) as typeof hardening).keyData);
+        const hardeningMatches = !hardening || equalBytes(hardening.keyData, (hardeningSigner(walletContracts(cfg), hardeningKeyHash) as typeof hardening).keyData);
         if (encodeAccountAddress(feePublicKey) !== creation.plan.feeAccount || !signsAs(signer, a, creationKey) || !hardeningMatches) {
           wipe(feeSeed);
           return { kind: 'unsupported' };
         }
         this.creationKey?.feeKey.forget();
-        this.creationKey = { account, credentialId: a.credentialId, feeKey: await hold(), hardeningPublicKey, userHandle: a.userHandle ?? null };
+        this.creationKey = { account, credentialId: a.credentialId, feeKey: await hold(), hardeningKeyHash, userHandle: a.userHandle ?? null };
         const fee = await readClassicAccount(cfg, creation.plan.feeAccount);
         const received = fee.state === 'live' ? fee.value.balance : 0n;
         return { kind: 'unfinished', feeAccount: creation.plan.feeAccount, received, minimum: this.network.amounts.activationMinimum };
@@ -1730,11 +1744,11 @@ export class RealWalletService implements WalletService {
       }
       // The assertion against the key on chain, then the PRF output
       // gives this rule's fee key and, for a hardened rule, its hardening key.
-      const hardeningPublicKey = hardeningPublicKeyOf(a.prf, contractId);
+      const hardeningKeyHash = hardeningKeyHashOf(a.prf, contractId);
       const keysMatch =
         rules.every((r) => signsAs(this.signersOf(r).passkey, a, passkeyKey)) &&
         rules.every((r) => equalBytes(r.passkey.feePublicKey, feePublicKey)) &&
-        rules.every((r) => r.kind !== 'p256-hardened' || equalBytes(r.hardeningKeyHash, mlDsaPublicKeyHash(hardeningPublicKey)));
+        rules.every((r) => r.kind !== 'p256-hardened' || equalBytes(r.hardeningKeyHash, hardeningKeyHash));
       if (!keysMatch || !data.feeAccount.address) {
         wipe(feeSeed);
         return { kind: 'unsupported' };
@@ -1749,7 +1763,7 @@ export class RealWalletService implements WalletService {
         contractId,
         credentialId: a.credentialId,
         feeKey: await hold(),
-        hardeningPublicKey,
+        hardeningKeyHash,
         passkeyKey,
         userHandle: a.userHandle ?? null,
         view: data.wallet.view,
@@ -1799,7 +1813,7 @@ export class RealWalletService implements WalletService {
     contractId: Uint8Array;
     credentialId: Uint8Array;
     feeKey: FeeKey;
-    hardeningPublicKey: Uint8Array;
+    hardeningKeyHash: Uint8Array;
     passkeyKey: PasskeyPublicKey;
     userHandle: Uint8Array | null;
     view: AccountView;
@@ -1828,7 +1842,7 @@ export class RealWalletService implements WalletService {
       feeAccount,
       passkeyKey: p.passkeyKey,
       userHandle: p.userHandle,
-      hardening: new Map([[toBase64Url(p.credentialId), p.hardeningPublicKey]]),
+      hardening: new Map([[toBase64Url(p.credentialId), p.hardeningKeyHash]]),
       unknownCode: p.unknownCode,
       view: p.view,
       archived: p.archived ?? [],
@@ -2065,7 +2079,7 @@ export class RealWalletService implements WalletService {
 
 
   /** After the approval's confirmation: the add operation, stored before its first step runs. */
-  private async addPasskeyOperation(signing: Promise<Signed>, name: string, passkey: PasskeyPublicKeys, hardeningPublicKey: Uint8Array | null = null): Promise<PasskeyResult<PendingOperation<AddStep>>> {
+  private async addPasskeyOperation(signing: Promise<Signed>, name: string, passkey: PasskeyPublicKeys, hardeningKeyHash: Uint8Array | null = null): Promise<PasskeyResult<PendingOperation<AddStep>>> {
     const signed = await signing;
     if (!signed.ok) return { ok: false, reason: signed.reason === 'network' ? 'network' : 'cancelled' };
     const op: StoredOperation = {
@@ -2073,7 +2087,7 @@ export class RealWalletService implements WalletService {
       id: newId(),
       name,
       passkey: { credentialId: toBase64Url(passkey.credentialId), publicKey: bytesToHex(passkey.publicKey.bytes), algorithm: passkey.publicKey.algorithm, feePublicKey: bytesToHex(passkey.feePublicKey) },
-      ...(hardeningPublicKey ? { hardeningPublicKey: bytesToHex(hardeningPublicKey) } : {}),
+      ...(hardeningKeyHash ? { hardeningKeyHash: bytesToHex(hardeningKeyHash) } : {}),
       doneSteps: [],
       pending: [{ step: 'add', record: signed.prepared.record }],
       startedAt: Date.now(),
@@ -2152,7 +2166,7 @@ export class RealWalletService implements WalletService {
       case 'approve-passkey': {
         const a = this.additional;
         if (!a) throw new Error('no passkey was created to add');
-        return batch(keeper(), addPasskeyOps({ contracts, name: a.name, passkey: a.passkey, ...(a.hardeningPublicKey ? { hardeningPublicKey: a.hardeningPublicKey } : {}) }), 'add-passkey');
+        return batch(keeper(), addPasskeyOps({ contracts, name: a.name, passkey: a.passkey, hardeningKeyHash: a.hardeningKeyHash ?? undefined }), 'add-passkey');
       }
       case 'approve-request': {
         // The P-256 passkey verifier on chain does not check origin or RP ID: the wallet does, here, again
@@ -2162,7 +2176,8 @@ export class RealWalletService implements WalletService {
         if (!checked?.ok) throw new Error('this add request has not passed its checks');
         const parsed = parseAddRequest(action.request.trim());
         const passkey = { publicKey: parsed.publicKey, credentialId: parsed.credentialId, feePublicKey: parsed.feePublicKey };
-        return batch(keeper(), addPasskeyOps({ contracts, name: this.requestName(action.name), passkey }), 'add-passkey');
+        // A P-256 passkey is added hardened, with the hardening hash its request carries.
+        return batch(keeper(), addPasskeyOps({ contracts, name: this.requestName(action.name), passkey, hardeningKeyHash: parsed.hardeningKeyHash }), 'add-passkey');
       }
       case 'protection':
         return this.buildProtection(s, action, batch);
@@ -2208,14 +2223,14 @@ export class RealWalletService implements WalletService {
     if (action.step === 'step1') {
       if (on) {
         if (!plain) throw new Error('this passkey has no plain rule');
-        const hardeningPublicKey = s.hardening.get(toBase64Url(plain.passkey.credentialId));
+        const hardeningKeyHash = s.hardening.get(toBase64Url(plain.passkey.credentialId));
         // Another passkey than the one in use: its key comes from its own confirmation first.
-        if (!hardeningPublicKey) return { kind: 'key-first', rule: plain };
+        if (!hardeningKeyHash) return { kind: 'key-first', rule: plain };
         // The PRF output of this confirmation must give the key derived before.
         const checkPrf = (prf: Uint8Array) => {
-          if (!equalBytes(hardeningPublicKeyOf(prf, s.contractId), hardeningPublicKey)) throw new PrfMismatch();
+          if (!equalBytes(hardeningKeyHashOf(prf, s.contractId), hardeningKeyHash)) throw new PrfMismatch();
         };
-        return batch(plain, protectionOnStep1Ops({ contracts, name: plain.rule.name, passkey: p256Fields(plain.passkey), hardeningPublicKey }), 'protection-on-1', checkPrf);
+        return batch(plain, protectionOnStep1Ops({ contracts, name: plain.rule.name, passkey: p256Fields(plain.passkey), hardeningKeyHash }), 'protection-on-1', checkPrf);
       }
       if (!hardened) throw new Error('this passkey has no post-quantum rule');
       return batch(hardened, protectionOffStep1Ops({ contracts, name: hardened.rule.name, passkey: p256Fields(hardened.passkey) }), 'protection-off-1');
@@ -2274,7 +2289,7 @@ export class RealWalletService implements WalletService {
     if (op.kind === 'add-passkey' && action.step === 'add') {
       const passkey = { publicKey: storedKey(op.passkey), feePublicKey: hexToBytes(op.passkey.feePublicKey), credentialId: fromBase64Url(op.passkey.credentialId) ?? new Uint8Array() };
       // Signed again as it was first: hardened if it was.
-      return batch(keeper(), addPasskeyOps({ contracts, name: op.name, passkey, ...(op.hardeningPublicKey ? { hardeningPublicKey: hexToBytes(op.hardeningPublicKey) } : {}) }), 'add-passkey');
+      return batch(keeper(), addPasskeyOps({ contracts, name: op.name, passkey, hardeningKeyHash: storedHardeningHash(op) }), 'add-passkey');
     }
     if (op.kind === 'remove-passkey' && action.step === 'remove') {
       await this.refreshView(s);
@@ -2360,7 +2375,7 @@ export class RealWalletService implements WalletService {
       if (result === 'cancelled' || !result.ok) return { ok: false, reason: 'cancelled' };
       try {
         if (!equalBytes(feePublicKeyOf(result.value.prf, s.contractId), rule.passkey.feePublicKey)) return { ok: false, reason: 'mismatch' };
-        s.hardening.set(toBase64Url(rule.passkey.credentialId), hardeningPublicKeyOf(result.value.prf, s.contractId));
+        s.hardening.set(toBase64Url(rule.passkey.credentialId), hardeningKeyHashOf(result.value.prf, s.contractId));
       } finally {
         wipe(result.value.prf);
       }
@@ -2595,8 +2610,7 @@ export class RealWalletService implements WalletService {
    */
   private async checkNewPasskeyRule(cfg: ChainConfig, s: Session, op: Extract<StoredOperation, { kind: 'add-passkey' }>): Promise<void> {
     const passkey = { publicKey: storedKey(op.passkey), feePublicKey: hexToBytes(op.passkey.feePublicKey), credentialId: fromBase64Url(op.passkey.credentialId) ?? new Uint8Array() };
-    const hardening = op.hardeningPublicKey ? { hardeningPublicKey: hexToBytes(op.hardeningPublicKey) } : {};
-    const check = await reading(() => checkPasskeyRule(cfg, { account: s.account, passkey, ...hardening }));
+    const check = await reading(() => checkPasskeyRule(cfg, { account: s.account, passkey, hardeningKeyHash: storedHardeningHash(op) }));
     if (check.state !== 'ok') throw new Error(`the new passkey's rule is not as computed: ${check.state === 'different' ? check.reason : 'missing'}`);
   }
 
@@ -2769,10 +2783,20 @@ function feePublicKeyOf(prf: Uint8Array, contractId: Uint8Array): Uint8Array {
   return pair.publicKey;
 }
 
-function hardeningPublicKeyOf(prf: Uint8Array, contractId: Uint8Array): Uint8Array {
+/**
+ * A stored add operation's hardening hash: none for a passkey added plain.
+ * Operations stored before the hash was kept hold the key itself.
+ */
+export function storedHardeningHash(op: Extract<StoredOperation, { kind: 'add-passkey' }>): Uint8Array | undefined {
+  if (op.hardeningKeyHash) return hexToBytes(op.hardeningKeyHash);
+  return op.hardeningPublicKey ? mlDsaPublicKeyHash(hexToBytes(op.hardeningPublicKey)) : undefined;
+}
+
+/** The SHA-256 of the hardening key from a PRF output: all its signer's key_data and an add request hold of it. */
+function hardeningKeyHashOf(prf: Uint8Array, contractId: Uint8Array): Uint8Array {
   const pair = deriveHardeningKeyPair(prf, contractId);
   wipe(pair.secretKey);
-  return pair.publicKey;
+  return mlDsaPublicKeyHash(pair.publicKey);
 }
 
 function recoveryKeysOf(words: readonly string[]): RecoveryKeys {

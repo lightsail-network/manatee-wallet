@@ -265,6 +265,9 @@ export interface JoinResult {
   walletAddress: WalletAddress;
 }
 
+/** Added and signed in; or `unsupported`: the passkey's rule on the account does not match this device's keys, so the wallet is not opened. */
+export type JoinOutcome = ({ ok: true } & JoinResult) | { ok: false; reason: 'unsupported' };
+
 // ---------- Everyday ----------
 
 export type FeeState = 'ok' | 'low' | 'empty';

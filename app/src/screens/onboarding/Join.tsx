@@ -99,14 +99,14 @@ export function Join() {
     const abort = new AbortController();
     setWaitStopped(false);
     service.waitForJoin(abort.signal).then(
-      (result) => setPhase({ kind: 'done', result }),
+      (outcome) => (outcome.ok ? setPhase({ kind: 'done', result: outcome }) : navigate(`${PATHS.unsupported}?after=join`)),
       () => {
         // Stopped for another reason than leaving: say so, with a way to wait again, never a wait without end.
         if (!abort.signal.aborted) setWaitStopped(true);
       },
     );
     return () => abort.abort();
-  }, [request, service, waitAttempt]);
+  }, [request, service, waitAttempt, navigate]);
 
   return (
     <Screen group="settings">

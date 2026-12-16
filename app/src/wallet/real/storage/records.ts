@@ -93,7 +93,9 @@ export type StoredOperation = (
       id: string;
       name: string;
       passkey: NewPasskeyPublic;
-      /** A P-256 passkey added with protection on: its hardening public key, hex (2592 bytes). Never a secret. */
+      /** A P-256 passkey added with protection on: the SHA-256 of its hardening key, hex (32 bytes). Never a secret. */
+      hardeningKeyHash?: string;
+      /** The same in operations stored before the hash was kept: the hardening public key itself, hex (2592 bytes). Still added hardened. */
       hardeningPublicKey?: string;
       doneSteps: AddStep[];
       pending: StoredStep<AddStep>[];
