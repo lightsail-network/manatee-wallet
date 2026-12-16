@@ -2,8 +2,15 @@
 // {"v": STORE_VERSION, "data": …}. Reading tolerates anything: a record that
 // is missing, unreadable, of another version or of the wrong shape reads as
 // null. A newer version's record is left untouched for the newer app.
+//
+// The contacts are kept apart: they are the person's own list, not the
+// wallet's working state, and exist nowhere else. They are stored as the
+// contacts document itself (spec/formats.md section 16), versioned by its own
+// format version and never by STORE_VERSION, and a list this app cannot read
+// is never overwritten.
 
 import type { NetworkId } from '../../../config/networks';
+import { contactsJson, readContactsJson, type Contact } from '../../../lib/contacts';
 import { RECORD_CHECKS } from './checks';
 import { STORE_VERSION, type RecordName, type StoredRecords } from './records';
 
@@ -13,8 +20,12 @@ export interface DeviceStore {
   readNow<K extends RecordName>(name: K): StoredRecords[K] | null;
   write<K extends RecordName>(name: K, value: StoredRecords[K]): Promise<void>;
   remove(name: RecordName): Promise<void>;
-  /** Removes every record of this network. */
+  /** Removes every record of this network. The contacts stay: they are the browser's, not a wallet's. */
   clear(): Promise<void>;
+  /** The saved addresses; none when nothing is stored; 'unreadable' for a stored list this app cannot read (another format version, damaged), which stays as it is. */
+  readContacts(networkPassphrase: string): Contact[] | 'unreadable';
+  /** Replaces the saved addresses. Throws, changing nothing, when the stored list is unreadable or storage is blocked. */
+  writeContacts(contacts: readonly Contact[], networkPassphrase: string): void;
 }
 
 /** Where the strings go: localStorage in the browser, a Map in tests. */
@@ -30,6 +41,8 @@ const RECORD_NAMES: readonly RecordName[] = ['lastAccount', 'creation', 'submiss
 export function createDeviceStore(backend: KeyValueBackend, network: NetworkId): DeviceStore {
   const prefix = `manatee-wallet:${network}:`;
   const key = (name: RecordName) => prefix + name;
+  /** Not a record: the contacts document itself, outside the envelope. */
+  const contactsKey = `${prefix}contacts`;
   const store: DeviceStore = {
     async read<K extends RecordName>(name: K): Promise<StoredRecords[K] | null> {
       return store.readNow(name);
@@ -62,6 +75,26 @@ export function createDeviceStore(backend: KeyValueBackend, network: NetworkId):
     },
     async clear(): Promise<void> {
       for (const name of RECORD_NAMES) backend.delete(key(name));
+    },
+    readContacts(networkPassphrase: string): Contact[] | 'unreadable' {
+      let text: string | null;
+      try {
+        text = backend.get(contactsKey);
+      } catch {
+        return [];
+      }
+      if (text === null) return [];
+      const read = readContactsJson(text, networkPassphrase);
+      return read.ok ? read.contacts : 'unreadable';
+    },
+    writeContacts(contacts: readonly Contact[], networkPassphrase: string): void {
+      if (store.readContacts(networkPassphrase) === 'unreadable') throw new Error('refusing to overwrite contacts this app cannot read');
+      const text = contactsJson(contacts, networkPassphrase);
+      // Written only if it reads back: a list that would not is never stored.
+      const check = readContactsJson(text, networkPassphrase);
+      if (!check.ok || check.contacts.length !== contacts.length) throw new Error('refusing to store malformed contacts');
+      if (contacts.length) backend.set(contactsKey, text);
+      else backend.delete(contactsKey);
     },
   };
   return store;

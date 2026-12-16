@@ -13,6 +13,7 @@ import { MAINNET_ASSETS, BASE_RESERVE, byOrder } from '@manatee/chain';
 import { checkPasskeyName, nextPasskeyName } from '../../lib/names';
 import { checkAskedWords, type WordEntry } from '../../lib/recovery';
 import { checkRpcUrl } from '../../lib/rpc';
+import { contactsText, isContact, MAX_CONTACTS, type Contact } from '../../lib/contacts';
 import {
   ascii,
   buildAddRequest,
@@ -101,6 +102,7 @@ import {
   FEE_ACCOUNT,
   FIRST_RECOVERY_CODE,
   NETWORK_FEE,
+  OTHER_DEVICE_CONTACTS,
   NEW_RECOVERY_CODE,
   REPLACE_CHECK_POSITIONS,
   SAMPLE_CONTRACT,
@@ -233,6 +235,8 @@ export interface MockSetup {
   flags?: Partial<MockFlags>;
   /** Turns networkDown on and off again after this many milliseconds (not scaled). */
   networkDownForMs?: number;
+  /** The addresses saved in this browser; none unless given. */
+  contacts?: readonly Contact[];
 }
 
 export interface MockOptions {
@@ -322,6 +326,8 @@ export class MockWalletService implements WalletService {
   private joinMlDsa = false;
   private replacementPending = false;
   private networkTimer: ReturnType<typeof setTimeout> | undefined;
+  /** This browser's saved addresses: they outlive the session, as the real wallet's in local storage do. */
+  private contacts: Contact[] = [];
 
   constructor(options: MockOptions = {}) {
     this.speed = options.speed ?? 1;
@@ -371,6 +377,7 @@ export class MockWalletService implements WalletService {
     this.additionalMlDsa = false;
     this.joinMlDsa = false;
     this.replacementPending = false;
+    this.contacts = [...(setup.contacts ?? [])];
     if (setup.networkDownForMs !== undefined) {
       this.flags.networkDown = true;
       this.networkTimer = setTimeout(() => this.setNetworkDown(false), setup.networkDownForMs);
@@ -404,6 +411,8 @@ export class MockWalletService implements WalletService {
     switch (purpose) {
       case 'address':
         return SAMPLE_CONTRACT;
+      case 'contacts':
+        return contactsText(OTHER_DEVICE_CONTACTS, this.config.networkPassphrase);
       case 'pairing-code':
         return makePairingCode({ networkPassphrase: this.config.networkPassphrase, contractId: decodeContractAddress(WALLET_ADDRESS), nonce: this.nonce() }).text;
       case 'add-request': {
@@ -1038,6 +1047,17 @@ export class MockWalletService implements WalletService {
       },
       release: () => listeners.clear(),
     };
+  }
+
+  // ---------- Contacts ----------
+
+  async getContacts(): Promise<Contact[]> {
+    return [...this.contacts];
+  }
+
+  async saveContacts(contacts: readonly Contact[]): Promise<void> {
+    if (contacts.length > MAX_CONTACTS || !contacts.every(isContact)) throw new Error('refusing to store malformed contacts');
+    this.contacts = [...contacts];
   }
 
   // ---------- Network ----------

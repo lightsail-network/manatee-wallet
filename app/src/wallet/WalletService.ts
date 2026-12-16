@@ -50,6 +50,7 @@ import type {
   UnfinishedOperation,
   WalletSession,
 } from './types';
+import type { Contact } from '../lib/contacts';
 
 /**
  * Everything the screens need from the wallet. Components never touch
@@ -238,6 +239,13 @@ export interface WalletService {
 
   /** Does the network work of a passkey action and keeps it fresh until released. */
   prepare(action: PasskeyAction): PreparedAction;
+
+  // ---------- Contacts ----------
+
+  /** The addresses saved in this browser for this network. They are not a wallet's: no session is needed, and signing in with another keeps them. */
+  getContacts(): Promise<Contact[]>;
+  /** Replaces the saved addresses. Rejects when the browser lets nothing be stored. */
+  saveContacts(contacts: readonly Contact[]): Promise<void>;
 
   // ---------- Network ----------
 

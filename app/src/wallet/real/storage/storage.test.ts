@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createDeviceStore, localStorageBackend, memoryBackend } from './DeviceStore';
+import { contactsJson, type Contact } from '../../../lib/contacts';
+import { MAINNET, TESTNET } from '../../../config/networks';
 import { STORE_VERSION, type RecordName, type StoredRecords } from './records';
 import { SAMPLE_OLDER_CREATION, SAMPLE_RECORDS } from './samples';
 import { PUBLIC_NAMES, SECRET_WORDS, type SecretFieldNames } from './secretFree';
@@ -149,3 +151,65 @@ describe('creation plans', () => {
     expect(await store.read('creation')).toEqual(SAMPLE_OLDER_CREATION);
   });
 });
+
+describe('the contacts on this device', () => {
+  const NETWORK = MAINNET.networkPassphrase;
+  const KEY = 'manatee-wallet:mainnet:contacts';
+  const CONTACTS: Contact[] = [
+    { name: 'Alice', address: 'GDXKUJZDEGXDNCF32EPF3DHODZDOCIS2ILERNJFDBP4CAZQOIUCMT2LM', relay: false, memo: '' },
+    { name: 'My Binance', address: 'GABFQIK63R2NETJM7T673EAMZN4RJLLGP3OFUEJU5SZVTGWUKULZJNL6', relay: true, memo: '104472291' },
+  ];
+
+  it('are the contacts document itself, under their own key for each network', () => {
+    const backend = memoryBackend();
+    const mainnet = createDeviceStore(backend, 'mainnet');
+    expect(mainnet.readContacts(NETWORK)).toEqual([]);
+    mainnet.writeContacts(CONTACTS, NETWORK);
+    expect(backend.dump()).toEqual({ [KEY]: contactsJson(CONTACTS, NETWORK) });
+    expect(mainnet.readContacts(NETWORK)).toEqual(CONTACTS);
+    expect(createDeviceStore(backend, 'testnet').readContacts(TESTNET.networkPassphrase)).toEqual([]);
+    mainnet.writeContacts([], NETWORK);
+    expect(backend.dump()).toEqual({});
+  });
+
+  it('stay readable whatever STORE_VERSION is, and through clear()', async () => {
+    const backend = memoryBackend();
+    const store = createDeviceStore(backend, 'mainnet');
+    store.writeContacts(CONTACTS, NETWORK);
+    await store.write('rpc', { mode: 'default' });
+    // What a later app with another STORE_VERSION would find: the wallet's records unread, the contacts as they are.
+    for (const k of backend.keys()) {
+      if (k !== KEY) backend.set(k, JSON.stringify({ v: STORE_VERSION + 1, data: JSON.parse(backend.get(k)!).data }));
+    }
+    expect(await store.read('rpc')).toBeNull();
+    expect(store.readContacts(NETWORK)).toEqual(CONTACTS);
+    await store.clear();
+    expect(backend.get(key('rpc'))).toBeNull();
+    expect(store.readContacts(NETWORK)).toEqual(CONTACTS);
+  });
+
+  it('never overwrite a stored list this app cannot read', () => {
+    for (const unreadable of [
+      contactsJson(CONTACTS, NETWORK).replace('"version":1', '"version":2'),
+      '{"format":"manatee-contacts",',
+      contactsJson(CONTACTS, TESTNET.networkPassphrase),
+    ]) {
+      const backend = memoryBackend({ [KEY]: unreadable });
+      const store = createDeviceStore(backend, 'mainnet');
+      expect(store.readContacts(NETWORK)).toBe('unreadable');
+      expect(() => store.writeContacts(CONTACTS, NETWORK)).toThrow();
+      expect(() => store.writeContacts([], NETWORK)).toThrow();
+      expect(backend.get(KEY)).toBe(unreadable);
+    }
+  });
+
+  it('refuse a contact that is not one', () => {
+    const backend = memoryBackend();
+    const store = createDeviceStore(backend, 'mainnet');
+    expect(() => store.writeContacts([{ ...CONTACTS[0]!, name: ' Alice' }], NETWORK)).toThrow();
+    expect(() => store.writeContacts([CONTACTS[0]!, { ...CONTACTS[0]!, name: 'Twin' }], NETWORK)).toThrow();
+    expect(backend.dump()).toEqual({});
+  });
+});
+
+const key = (name: string) => `manatee-wallet:mainnet:${name}`;

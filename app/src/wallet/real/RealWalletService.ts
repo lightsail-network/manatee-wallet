@@ -220,6 +220,7 @@ import { type Built, Preparations, SignedNotSentError } from './preparations';
 import type { CeremonyResult, CreatedPasskey, PasskeyAssertion, PasskeyProvider } from './passkeys/PasskeyProvider';
 import { addAsset, canAddAsset, moveReceipts, relayIdle, removeAsset, type RelayAccount } from './relay';
 import type { DeviceStore } from './storage/DeviceStore';
+import type { Contact } from '../../lib/contacts';
 import type { StoredOperation, StoredStep, StoredSubmission, UnfinishedCreation } from './storage/records';
 
 const XLM = 10_000_000n;
@@ -1644,6 +1645,18 @@ export class RealWalletService implements WalletService {
       this.held.delete(heldKey);
     }
     return this.build(action);
+  }
+
+  // ---------- Contacts ----------
+
+  async getContacts(): Promise<Contact[]> {
+    // A list this version cannot read shows as none, stays stored, and is not saved over (saveContacts rejects).
+    const read = this.store.readContacts(this.network.networkPassphrase);
+    return read === 'unreadable' ? [] : read;
+  }
+
+  async saveContacts(contacts: readonly Contact[]): Promise<void> {
+    this.store.writeContacts(contacts, this.network.networkPassphrase);
   }
 
   // ---------- Network ----------

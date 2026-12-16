@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useRef, useSyncExternalStore, typ
 import { useMessages } from '../i18n';
 
 /** What a scan is for, so a scanner can tell the person what to point at. */
-export type ScanPurpose = 'address' | 'pairing-code' | 'add-request';
+export type ScanPurpose = 'address' | 'pairing-code' | 'add-request' | 'contacts';
 
 export interface ScanOptions {
   auto?: boolean;
