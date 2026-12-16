@@ -14,6 +14,10 @@ const LEDGER = 1000;
 const asset = (code: string): TokenAsset => ({ code, icon: null, domain: 'x.example', issuer: null });
 const KNOWN = new Map([[XLM, asset('XLM')], [USDC, asset('USDC')]]);
 
+/** A real Stellar Asset Contract of an asset anyone issued, with a listed one's code. */
+const FAKE = C(7);
+const fake: TokenAsset = { code: 'USDC', icon: null, domain: null, issuer: 'GAVPGKMD7GFEV5RTGGSUMP277QYSW4RMXXM24F23RTZCU3B2NUF6FNJE' };
+
 const call = (contract: string, fn: string, ...args: ScVal[]) => ({ contract, fn, args });
 const at = (depth: number, c: ReturnType<typeof call>): TracedCall => ({ ...c, depth });
 const moved = (contract: string, from: string | null, to: string | null, amount: bigint): TokenEvent => ({ contract, from, to, amount });
@@ -22,7 +26,7 @@ const ROOT = call(ROUTER, 'swap', scvI128(1n));
 
 function effects(signed: ReturnType<typeof call>[], calls: TracedCall[] | null, tokenEvents: TokenEvent[] = []) {
   const input: EffectsInput = { signed, trace: { calls, tokenEvents }, wallet: WALLET, latestLedger: LEDGER };
-  return effectsOf(input, new Map(touchedTokens(input).map((c) => [c, KNOWN.get(c) ?? null])), () => null);
+  return effectsOf(input, new Map(touchedTokens(input, (c) => KNOWN.has(c)).map((c) => [c, c === FAKE ? fake : (KNOWN.get(c) ?? null)])), (c) => KNOWN.get(c)?.code ?? null);
 }
 const rows = (e: ReturnType<typeof effects>) => e.changes.map((c) => [c.asset?.code ?? null, c.amount, c.estimated]);
 
@@ -72,7 +76,22 @@ describe('token changes', () => {
     const flood = Array.from({ length: 50 }, (_, i) => moved(C(100 + i), null, WALLET, 1n));
     const e = effects([ROOT, pay], [at(0, pay)], flood);
     expect(rows(e)[0]).toEqual(['XLM', -250n, false]);
-    expect(e.changes).toHaveLength(8);
+    expect(e.changes).toHaveLength(9);
+  });
+
+  it('nor what leaves under an earlier allowance, listed or not', () => {
+    const flood = Array.from({ length: 50 }, (_, i) => moved(C(100 + i), null, WALLET, 1n));
+    const e = effects([], [], [...flood, moved(USDC, WALLET, POOL, 7n), moved(FAKE, WALLET, POOL, 8n)]);
+    expect(e.changes.filter((c) => c.amount < 0n).map((c) => [c.contract, c.amount])).toEqual([
+      [USDC, -7n],
+      [FAKE, -8n],
+    ]);
+  });
+
+  it('never goes by the code of an asset it does not list', () => {
+    const e = effects([], [at(0, call(FAKE, 'mint', scvAddress(WALLET), scvI128(9n)))], [moved(FAKE, null, WALLET, 9n)]);
+    expect(e.changes[0]?.asset?.issuer).toBe(fake.issuer);
+    expect(e.inside[0]?.code).toBeNull();
   });
 });
 

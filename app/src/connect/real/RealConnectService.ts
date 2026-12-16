@@ -319,8 +319,8 @@ export class RealConnectService implements ConnectService {
   /** What the call does besides a token call the page shows whole (`token`): then only what else it signs. */
   private async effects(cfg: ChainConfig, input: EffectsInput, token: TokenView | null): Promise<Effects> {
     if (token) return { changes: [], allowances: [], inside: [], inner: input.signed.slice(1).map((c) => describeCall(c, input.wallet)) };
-    const assets = new Map(await Promise.all(touchedTokens(input).map(async (c) => [c, await this.asset(cfg, c)] as const)));
     const codes = new Map([[cfg.nativeToken, XLM_ASSET.code], ...this.network.assets.map((a) => [a.contract, a.code] as const)]);
+    const assets = new Map(await Promise.all(touchedTokens(input, (c) => codes.has(c)).map(async (c) => [c, await this.asset(cfg, c)] as const)));
     return effectsOf(input, assets, (c) => codes.get(c) ?? null);
   }
 

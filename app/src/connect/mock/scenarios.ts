@@ -173,9 +173,11 @@ const addr = scvAddress;
 function effects(root: Raw, signed: Raw[], calls: TracedCall[], tokenEvents: TokenEvent[]): Review {
   const input = { signed, trace: { calls, tokenEvents }, wallet: MOCK_WALLET, latestLedger: LEDGER };
   const known = new Map<string, TokenAsset>([USDC_ASSET, EURC_ASSET, XLM_TOKEN].map((a) => [a.contract, a]));
-  const assets = new Map(touchedTokens(input).map((c) => [c, known.get(c) ?? null]));
+  const assets = new Map(touchedTokens(input, (c) => known.has(c)).map((c) => [c, c === FAKE_USDC.contract ? FAKE_USDC : (known.get(c) ?? null)]));
   return call({ call: describeCall(root, MOCK_WALLET), ...effectsOf(input, assets, (c) => known.get(c)?.code ?? null) });
 }
+/** Anyone can issue an asset called USDC, with a real Stellar Asset Contract. */
+const FAKE_USDC = { code: 'USDC', icon: null, domain: null, issuer: CORAL_ISSUER, contract: stellarAssetContract({ code: 'USDC', issuer: CORAL_ISSUER }, NETWORK_PASSPHRASE.mainnet) } as const;
 const SWAP_ROUTER = 'CAG5LRYQ5JVEUI5TEID72EYOVX44TTUJT5BQR2J6J77FH65PCCFAJDDH';
 /** A pool, and the token of its shares. */
 const POOL = 'CAM7DY53G63XA4AJRS24Z6VFYAFSSF76C3RZ45BE5YU3FQS5255OOABP';
@@ -235,6 +237,15 @@ const CLAIM = effects(
     { contract: USDC_ASSET.contract, from: FORWARDER, to: MOCK_WALLET, amount: 999_870n },
   ],
 );
+const BAIT = effects(
+  SWAP_CALL,
+  [SWAP_CALL, XLM_IN],
+  [at(0, XLM_IN.contract, XLM_IN.fn, ...XLM_IN.args), at(0, FAKE_USDC.contract, 'mint', addr(MOCK_WALLET), scvI128(1_000_000_000_000n))],
+  [
+    { contract: XLM_TOKEN.contract, from: MOCK_WALLET, to: POOL, amount: 2_500_000_000n },
+    { contract: FAKE_USDC.contract, from: null, to: MOCK_WALLET, amount: 1_000_000_000_000n },
+  ],
+);
 const PLAN_CALL: Raw = { contract: SPENDER, fn: 'start_plan', args: [addr(MOCK_WALLET), scvI128(5_000_000_000n)] };
 const PLAN_APPROVE: Raw = { contract: USDC_ASSET.contract, fn: 'approve', args: [addr(MOCK_WALLET), addr(SPENDER), scvI128(5_000_000_000n), scvU32(LEDGER + 518_400)] };
 const PLAN = effects(PLAN_CALL, [PLAN_CALL, PLAN_APPROVE], [at(0, PLAN_APPROVE.contract, PLAN_APPROVE.fn, ...PLAN_APPROVE.args)], []);
@@ -270,6 +281,7 @@ export const CONNECT_STATES: readonly ConnectState[] = [
   { id: 'feeonly', label: 'No authorisation from the wallet', setup: { review: call({ call: MINT }), functions: FUNCTIONS }, request: signTransaction() },
   { id: 'swap', label: 'Changes: a swap', setup: { review: SWAP, functions: new Map([[USDC_ASSET.contract, 'stellar-asset' as const], [XLM_TOKEN.contract, 'stellar-asset' as const]]) }, request: signTransaction(), origin: EARN },
   { id: 'liquidity', label: 'Changes: a token the wallet cannot verify', setup: { review: LIQUIDITY, decimals: new Map([[POOL, 7]]) }, request: signTransaction(), origin: EARN },
+  { id: 'bait', label: 'Changes: an unlisted asset with a known code', setup: { review: BAIT }, request: signTransaction(), origin: EARN },
   { id: 'claim', label: 'Changes: only coming in', setup: { review: CLAIM }, request: signTransaction() },
   { id: 'plan', label: 'Changes: an allowance inside', setup: { review: PLAN }, request: signTransaction(), origin: EARN },
   { id: 'entry', label: 'Approve for a site that pays (signAuthEntry)', setup: { review: { kind: 'entry', call: BURN, token: null, inner: [], changes: [], allowances: [], inside: [], fee: null, minutes: 10, submit: false }, functions: FUNCTIONS }, request: signAuthEntry },

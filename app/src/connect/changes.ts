@@ -9,6 +9,9 @@
 // An asset is named only when the wallet can verify it (token.ts). Any other
 // contract may call itself a token and emit what events it likes: its change
 // is shown as unverified, and a call the wallet signs on it stays in view.
+// Anyone can issue a classic asset with any code, a real Stellar Asset
+// Contract included: one the wallet does not list is marked the same way,
+// and the calls inside never go by its code.
 //
 //   touchedTokens   the contracts to verify, in order (pure)
 //   effectsOf       what the page shows (pure)
@@ -37,7 +40,7 @@ export interface InsideCall {
   readonly approved: boolean;
   /** It names the wallet among its arguments. */
   readonly mine: boolean;
-  /** The code of the asset it is made on, when the wallet knows it. */
+  /** The code of the asset it is made on, when the wallet lists it. */
   readonly code: string | null;
 }
 
@@ -66,7 +69,7 @@ export interface EffectsInput {
   readonly latestLedger: number;
 }
 
-/** Contracts asked about on the ledger, at most; and so the unverified ones shown for an estimate alone. */
+/** Contracts the wallet does not list that are asked about on the ledger, at most; and so the ones shown for an estimate alone. */
 const MAX_LOOKUPS = 8;
 /** More calls inside than this are not listed. */
 const MAX_INSIDE = 200;
@@ -80,13 +83,21 @@ function takes(call: TokenCall, wallet: string): boolean {
 
 const touches = (e: TokenEvent, wallet: string) => (e.from === wallet) !== (e.to === wallet);
 
-/** The token contracts whose asset `effectsOf` wants to know: the ones the wallet signs calls on first. */
-export function touchedTokens({ signed, trace, wallet, latestLedger }: EffectsInput): string[] {
+/**
+ * The token contracts whose asset `effectsOf` wants to know: every listed
+ * one, and of the others at most `MAX_LOOKUPS`, the ones the wallet signs
+ * calls on first, then what leaves it, then what comes in, so that a flood
+ * of made-up tokens pushes out only its own kind.
+ */
+export function touchedTokens({ signed, trace, wallet, latestLedger }: EffectsInput, isListed: (contract: string) => boolean): string[] {
+  const events = trace.tokenEvents.filter((e) => touches(e, wallet));
   const contracts = [
     ...signed.filter((c) => readTokenCall(c, wallet, latestLedger) !== null).map((c) => c.contract),
-    ...trace.tokenEvents.filter((e) => touches(e, wallet)).map((e) => e.contract),
+    ...events.filter((e) => e.from === wallet).map((e) => e.contract),
+    ...events.map((e) => e.contract),
   ];
-  return [...new Set(contracts)].slice(0, MAX_LOOKUPS);
+  const all = [...new Set(contracts)];
+  return [...all.filter(isListed), ...all.filter((c) => !isListed(c)).slice(0, MAX_LOOKUPS)];
 }
 
 /** `assets`: what each of `touchedTokens` is, null for one that cannot be verified. `codeOf`: a listed asset's code, by contract. */
@@ -122,7 +133,7 @@ export function effectsOf(input: EffectsInput, assets: ReadonlyMap<string, Token
     return read?.fn === 'approve' && read.from === wallet && asset ? [tokenView(read, asset, wallet, latestLedger)] : [];
   });
 
-  const inside = insideOf(input, (contract) => assets.get(contract)?.code ?? codeOf(contract));
+  const inside = insideOf(input, codeOf);
   return {
     changes,
     allowances,

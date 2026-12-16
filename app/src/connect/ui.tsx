@@ -367,7 +367,11 @@ export function TokenCard({ token, heading }: { token: TokenView; heading?: stri
 const signOf = (amount: bigint) => (amount < 0n ? '\u2212' : '+');
 const sizeOf = (amount: bigint) => (amount < 0n ? -amount : amount);
 
-/** One token's change: the asset as the wallet's home lists it, the amount opposite. */
+/**
+ * One token's change: the asset as the wallet's home lists it, the amount
+ * opposite. One the wallet does not list may borrow a known code: the tag and
+ * the lighter amount of an unverified token, and its issuer in full.
+ */
 function ChangeRow({ change }: { change: TokenChange & { asset: NonNullable<TokenChange['asset']> } }) {
   const m = useMessages();
   const { asset, amount } = change;
@@ -376,8 +380,15 @@ function ChangeRow({ change }: { change: TokenChange & { asset: NonNullable<Toke
     <div className="part">
       <div className="tok">
         <Coin asset={asset} />
-        <AssetName asset={{ code: asset.code, domain: asset.domain ?? '' }} />
-        <Figure text={text} {...(change.estimated ? { over: m.connect.estimated } : {})} />
+        {asset.issuer === null ? (
+          <AssetName asset={asset} />
+        ) : (
+          <span className="asset-name">
+            <b>{asset.code}</b>
+            <span className="tag warn">{m.connect.unverified}</span>
+          </span>
+        )}
+        <Figure text={text} claimed={asset.issuer !== null} {...(change.estimated ? { over: m.connect.estimated } : {})} />
       </div>
       {asset.issuer !== null && (
         <>

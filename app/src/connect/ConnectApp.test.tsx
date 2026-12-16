@@ -855,6 +855,14 @@ describe('the authorisation page, what a call does to the wallet’s tokens', ()
     vi.useRealTimers();
   });
 
+  it('marks an asset it does not list, whatever its code, and shows its issuer', async () => {
+    vi.useFakeTimers();
+    await show('bait');
+    expect(screen.getByText('+100,000.00').closest('.part')?.textContent).toMatch(/USDC.*Unverified.*Issuer.*GAVPGKMD7GFEV5RT/);
+    expect(screen.queryByText('circle.com')).toBeNull();
+    vi.useRealTimers();
+  });
+
   it('shows an allowance a call inside gives: how much, who may spend it, until when', async () => {
     vi.useFakeTimers();
     await show('plan');
