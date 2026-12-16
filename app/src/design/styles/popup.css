@@ -110,13 +110,24 @@
   :where(.ui-popup) .calltoggle .down, :where(.ui-popup) .row-call .down { transition: none; }
 }
 
-/* What a call does to the wallet's tokens: one token a row, as above. A token
-   the wallet cannot verify: no mark, its contract, a tag on sand (its name and
-   amount come from outside), the amount lighter than a verified one. */
+/* What a call does to the wallet's tokens: one token a row, as above. */
 :where(.ui-popup) .part > h2 + .tok { margin-top: 4px; }
 :where(.ui-popup) .tok + .ty { margin-top: 10px; }
+
+/* An asset the wallet does not list, anywhere on this page: its row out to
+   the card's edges on sand, as the asking site's pill, because it comes from
+   outside the wallet. No mark of its own, the tag before its name, and name
+   and amount lighter than a listed asset's. */
+:where(.ui-popup) .callcard:has(> .apart) { overflow: hidden; }
+:where(.ui-popup) .part.apart { margin: 0 -18px; padding-inline: 18px; background: var(--sand); border-top: 0; }
+:where(.ui-popup) .part.apart + .part { border-top: 0; }
+:where(.ui-popup) .part.apart + .part.apart { border-top: 1.5px dashed rgba(15,76,92,.22); }
+:where(.ui-popup) .part.apart:first-child { margin-top: -4px; padding-top: 17px; }
+:where(.ui-popup) .part.apart:last-child { margin-bottom: -4px; padding-bottom: 19px; }
 :where(.ui-popup) .coin.blank { background: rgba(15,76,92,.14); color: var(--ink-soft); }
-:where(.ui-popup) .asset-name .tag.warn { display: inline-block; width: max-content; margin-top: 2px; padding: 0 9px; background: var(--sand); color: var(--ink); font-size: 12px; line-height: 1.55; }
+:where(.ui-popup) .callline.token .coin.blank { color: var(--ink-soft); }
+:where(.ui-popup) .asset-name .tag.warn { display: inline-block; width: max-content; margin-bottom: 2px; padding: 0 9px; background: var(--ink); color: var(--foam); font-size: 12px; line-height: 1.55; }
+:where(.ui-popup) .asset-name .soft { font-weight: 500; color: var(--ink-soft); }
 :where(.ui-popup) .tok .qty.claimed b { color: var(--ink-soft); font-weight: 500; }
 :where(.ui-popup) .tok .qty.claimed.size-l b { font-size: 24px; }
 

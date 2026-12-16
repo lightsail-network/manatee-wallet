@@ -656,9 +656,10 @@ describe('a token call', () => {
     open({ review: state('token-unlisted') }).site.ask(signTx());
     await settle(100);
     const card = document.querySelector('.callcard.token');
-    expect(card?.querySelector('.asset-name')?.textContent).toBe('CORAL');
-    expect(card?.querySelector('.coin')?.textContent).toBe('C');
-    expect([...(card?.querySelectorAll('.part > h2') ?? [])].map((h) => h.textContent)).toEqual(['Issuer', 'To']);
+    expect(card?.querySelector('.asset-name')?.textContent).toBe('UnverifiedCORAL');
+    expect(card?.querySelector('.coin')?.textContent).toBe('?');
+    expect([...(card?.querySelectorAll('.part > h2') ?? [])].map((h) => h.textContent)).toEqual(['To']);
+    expect(card?.querySelector('.part.apart')?.textContent).toContain('Issuer');
     vi.useRealTimers();
   });
 
@@ -858,7 +859,7 @@ describe('the authorisation page, what a call does to the wallet’s tokens', ()
   it('marks an asset it does not list, whatever its code, and shows its issuer', async () => {
     vi.useFakeTimers();
     await show('bait');
-    expect(screen.getByText('+100,000.00').closest('.part')?.textContent).toMatch(/USDC.*Unverified.*Issuer.*GAVPGKMD7GFEV5RT/);
+    expect(screen.getByText('+100,000.00').closest('.part')?.textContent).toMatch(/Unverified.*USDC.*Issuer.*GAVPGKMD7GFEV5RT/);
     expect(screen.queryByText('circle.com')).toBeNull();
     vi.useRealTimers();
   });

@@ -13,7 +13,7 @@ import { DECIMALS, formatUnits } from '../lib/amount';
 import type { InsideCall, TokenChange } from './changes';
 import type { ArgView, CallView, ValueView } from './describe';
 import { originParts } from './protocol';
-import { type TokenAmount, type TokenPart, type TokenView, amountSize } from './token';
+import { type TokenAmount, type TokenAsset, type TokenPart, type TokenView, amountSize } from './token';
 
 /** The network's name off mainnet, for the header; null on mainnet. */
 export const NetworkTag = createContext<string | null>(null);
@@ -249,7 +249,7 @@ export function Brief({ call, token }: { call: CallView; token?: TokenView | nul
     const what = token.amount === null ? code : token.amount.kind === 'unlimited' ? `${m.connect.unlimited} ${code}` : `${token.amount.kind === 'up-to' ? `${m.connect.upTo} ` : ''}${fmt(token.amount.stroops)} ${code}`;
     return (
       <p className="callline token">
-        <Coin asset={token.asset} />
+        {token.asset.issuer === null ? <Coin asset={token.asset} /> : <BlankCoin />}
         <b>{what}</b>
         {token.line && (
           <>
@@ -279,10 +279,10 @@ export function tokenTitle(m: Messages, token: TokenView): string {
  * "Up to" over it for an allowance. One too long for any line (beyond what a
  * classic balance can hold) may break, only after a thousands separator.
  */
-function Quantity({ amount }: { amount: TokenAmount }) {
+function Quantity({ amount, claimed }: { amount: TokenAmount; claimed: boolean }) {
   const m = useMessages();
   const fmt = useFormatXlm();
-  return <Figure text={amount.kind === 'unlimited' ? m.connect.unlimited : fmt(amount.stroops)} {...(amount.kind === 'up-to' ? { over: m.connect.upTo } : {})} />;
+  return <Figure text={amount.kind === 'unlimited' ? m.connect.unlimited : fmt(amount.stroops)} claimed={claimed} {...(amount.kind === 'up-to' ? { over: m.connect.upTo } : {})} />;
 }
 
 function Figure({ text, over, claimed }: { text: string; over?: string; claimed?: boolean }) {
@@ -328,26 +328,67 @@ function TokenAddressPart({ part }: { part: TokenPart }) {
   );
 }
 
+/** The mark of an asset the wallet does not list: none of its own, as its code may be a listed one's. */
+function BlankCoin() {
+  return (
+    <span className="coin blank" aria-hidden="true">
+      ?
+    </span>
+  );
+}
+
+/** An asset the wallet does not list: that it is unverified first, then what it goes by. */
+function Unverified({ name }: { name: string }) {
+  const m = useMessages();
+  return (
+    <>
+      <BlankCoin />
+      <span className="asset-name">
+        <span className="tag warn">{m.connect.unverified}</span>
+        <b className="soft">{name}</b>
+      </span>
+    </>
+  );
+}
+
+/**
+ * An asset and its amount. A listed one as the wallet's home has it. Any
+ * other may borrow a listed one's code: its row is set apart on sand, with
+ * its issuer in full.
+ */
+function AssetPart({ asset, figure, heading }: { asset: TokenAsset; figure: ReactNode; heading?: string | undefined }) {
+  const m = useMessages();
+  return (
+    <div className={asset.issuer === null ? 'part' : 'part apart'}>
+      {heading && <h2>{heading}</h2>}
+      <div className="tok">
+        {asset.issuer === null ? (
+          <>
+            <Coin asset={asset} />
+            <AssetName asset={asset} />
+          </>
+        ) : (
+          <Unverified name={asset.code} />
+        )}
+        {figure}
+      </div>
+      {asset.issuer !== null && (
+        <>
+          <p className="ty">{m.connect.issuer}</p>
+          <Address value={asset.issuer} />
+        </>
+      )}
+    </div>
+  );
+}
+
 /** A token call as what it does: the asset as the wallet's home lists it and the amount opposite, then the addresses it names, then when an allowance ends. */
 export function TokenCard({ token, heading }: { token: TokenView; heading?: string }) {
   const m = useMessages();
   const { asset } = token;
   return (
     <section className="callcard token">
-      <div className="part">
-        {heading && <h2>{heading}</h2>}
-        <div className="tok">
-          <Coin asset={asset} />
-          <AssetName asset={{ code: asset.code, domain: asset.domain ?? '' }} />
-          {token.amount && <Quantity amount={token.amount} />}
-        </div>
-      </div>
-      {asset.issuer !== null && (
-        <div className="part">
-          <h2>{m.connect.issuer}</h2>
-          <Address value={asset.issuer} />
-        </div>
-      )}
+      <AssetPart asset={asset} heading={heading} figure={token.amount && <Quantity amount={token.amount} claimed={asset.issuer !== null} />} />
       {token.parts.map((p) => (
         <TokenAddressPart key={p.role} part={p} />
       ))}
@@ -367,37 +408,12 @@ export function TokenCard({ token, heading }: { token: TokenView; heading?: stri
 const signOf = (amount: bigint) => (amount < 0n ? '\u2212' : '+');
 const sizeOf = (amount: bigint) => (amount < 0n ? -amount : amount);
 
-/**
- * One token's change: the asset as the wallet's home lists it, the amount
- * opposite. One the wallet does not list may borrow a known code: the tag and
- * the lighter amount of an unverified token, and its issuer in full.
- */
-function ChangeRow({ change }: { change: TokenChange & { asset: NonNullable<TokenChange['asset']> } }) {
+/** One token's change: the asset as the wallet's home lists it, the amount opposite. */
+function ChangeRow({ change }: { change: TokenChange & { asset: TokenAsset } }) {
   const m = useMessages();
   const { asset, amount } = change;
   const text = signOf(amount) + formatUnits(sizeOf(amount), DECIMALS, m.format);
-  return (
-    <div className="part">
-      <div className="tok">
-        <Coin asset={asset} />
-        {asset.issuer === null ? (
-          <AssetName asset={asset} />
-        ) : (
-          <span className="asset-name">
-            <b>{asset.code}</b>
-            <span className="tag warn">{m.connect.unverified}</span>
-          </span>
-        )}
-        <Figure text={text} claimed={asset.issuer !== null} {...(change.estimated ? { over: m.connect.estimated } : {})} />
-      </div>
-      {asset.issuer !== null && (
-        <>
-          <p className="ty">{m.connect.issuer}</p>
-          <Address value={asset.issuer} />
-        </>
-      )}
-    </div>
-  );
+  return <AssetPart asset={asset} figure={<Figure text={text} claimed={asset.issuer !== null} {...(change.estimated ? { over: m.connect.estimated } : {})} />} />;
 }
 
 /**
@@ -424,15 +440,9 @@ function UnverifiedRow({ change, decimalsOf }: { change: TokenChange; decimalsOf
   }, [contract]);
   const figure = decimals === null ? '' : formatUnits(sizeOf(amount), decimals, { ...m.format, minDecimals: Math.min(2, decimals) });
   return (
-    <div className="part">
+    <div className="part apart">
       <div className="tok">
-        <span className="coin blank" aria-hidden="true">
-          ?
-        </span>
-        <span className="asset-name">
-          <b>{shortAddress(contract)}</b>
-          <span className="tag warn">{m.connect.unverified}</span>
-        </span>
+        <Unverified name={shortAddress(contract)} />
         <Figure text={signOf(amount) + figure} claimed {...(change.estimated ? { over: m.connect.estimated } : {})} />
       </div>
     </div>
