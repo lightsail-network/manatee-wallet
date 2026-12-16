@@ -6,7 +6,7 @@ import { NATIVE, XLM_ASSET, type AssetInfo, type HeldAsset } from '../../lib/ass
 import { readText } from '../../lib/clipboard';
 import { exchangeDeposit } from '../../lib/exchanges';
 import { byName, matchContact, takesRelay, type Contact } from '../../lib/contacts';
-import { AssetName, BackLink, ChevronDown, Coin, cx, NetworkProblem, PasteIcon, PersonIcon, ScanIcon, Screen, Sea, Sheet, Shore, Title } from '../../design/components';
+import { AddressBookIcon, AssetName, BackLink, ChevronDown, Coin, cx, NetworkProblem, PasteIcon, ScanIcon, Screen, Sea, Sheet, Shore, Title } from '../../design/components';
 import { useFormatXlm, useMessages, type Messages } from '../../i18n';
 import { useSession, useWalletService } from '../../wallet/context';
 import { ScanBox, useScanner } from '../../device/scanner';
@@ -260,7 +260,7 @@ export function Send() {
                 {m.send.scan}
               </button>
               <button className="chip" type="button" aria-haspopup="dialog" onClick={() => setContactsOpen(true)}>
-                <PersonIcon />
+                <AddressBookIcon />
                 {m.contacts.title}
               </button>
             </div>

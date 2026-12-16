@@ -36,12 +36,14 @@ export function PasteIcon() {
   );
 }
 
-export function PersonIcon() {
+export function AddressBookIcon() {
   return (
     <svg viewBox="0 0 20 20" aria-hidden="true">
       <g fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-        <circle cx="10" cy="7" r="3.2" />
-        <path d="M3.8 17c.8-3.1 3.2-4.8 6.2-4.8s5.4 1.7 6.2 4.8" />
+        <rect x="3.5" y="2.5" width="12" height="15" rx="2.5" />
+        <path d="M15.5 6.5h1.5M15.5 10h1.5M15.5 13.5h1.5" />
+        <circle cx="9.5" cy="8" r="2.1" />
+        <path d="M6.4 14c.5-1.7 1.6-2.6 3.1-2.6s2.6.9 3.1 2.6" />
       </g>
     </svg>
   );
