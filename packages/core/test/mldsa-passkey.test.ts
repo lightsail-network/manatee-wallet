@@ -237,8 +237,8 @@ describe('batches with an ML-DSA passkey', () => {
     expect(() => addPasskeyOps({ contracts: without, name: 'x', passkey })).toThrow(ManateeError);
     const p = new SoftAuthenticator({ secretKey: fill(32, 7), credentialId: fill(16, 1) });
     expect(() => registerPasskeyKeyOp({ contracts, publicKey: p.key })).toThrow(ManateeError);
-    expect(() => addPasskeyOps({ contracts, name: 'x', passkey, hardeningPublicKey: fill(2592, 1) })).toThrow(/hardening/);
-    expect(() => protectionOnStep1Ops({ contracts, name: 'x', passkey, hardeningPublicKey: fill(2592, 1) })).toThrow(/hardening/);
+    expect(() => addPasskeyOps({ contracts, name: 'x', passkey, hardeningKeyHash: fill(32, 1) })).toThrow(/hardening/);
+    expect(() => protectionOnStep1Ops({ contracts, name: 'x', passkey, hardeningKeyHash: fill(32, 1) })).toThrow(/hardening/);
     expect(() => protectionOffStep1Ops({ contracts, name: 'x', passkey })).toThrow(/hardening/);
     expect(() =>
       createWalletOps({
@@ -247,13 +247,13 @@ describe('batches with an ML-DSA passkey', () => {
         passkey,
         recovery: { publicKey: fill(2592, 1), backupFeeSignerPublicKey: fill(32, 2), feeAccountPublicKey: passkey.feePublicKey },
         lookupSecretKey: fill(32, 3),
-        hardeningPublicKey: fill(2592, 1),
+        hardeningKeyHash: fill(32, 1),
       }),
     ).toThrow(/hardening/);
   });
 });
 
-describe('add requests for an ML-DSA passkey (version 2)', () => {
+describe('add requests for an ML-DSA passkey', () => {
   const pairing = makePairingCode({ networkPassphrase: 'Test SDF Network ; September 2015', contractId: fill(32, 0x11), nonce: fill(16, 0x22) });
   const a = soft();
   const fee = { publicKey: a.key, feePublicKey: ed25519KeyPairFromSeed(fill(32, 3)).publicKey, credentialId: a.credentialId };
@@ -262,7 +262,7 @@ describe('add requests for an ML-DSA passkey (version 2)', () => {
   const check = (request: string) => verifyAddRequest({ request, pairing, origin: SOFT_ORIGIN, rpId: SOFT_RP_ID });
 
   it('is about 10,000 characters and passes every check', () => {
-    expect(text.startsWith(PAIRING.requestPrefixMlDsa)).toBe(true);
+    expect(text.startsWith(PAIRING.requestPrefix)).toBe(true);
     expect(text.length).toBeGreaterThan(9_500);
     expect(text.length).toBeLessThan(10_500);
     const r = check(text);
@@ -271,26 +271,29 @@ describe('add requests for an ML-DSA passkey (version 2)', () => {
     expect(parseAddRequest(text).signature).toHaveLength(4627);
   });
 
-  it('binds the parameter set and the key in the challenge', () => {
-    const v1 = addRequestChallenge(pairing, { ...fee, publicKey: { algorithm: 'P-256', bytes: new SoftAuthenticator({ secretKey: fill(32, 7), credentialId: fill(1, 1) }).publicKey } });
-    expect(challenge).not.toEqual(v1);
+  it('binds the algorithm and the key in the challenge, and has no hardening hash', () => {
+    const p256 = addRequestChallenge(pairing, { ...fee, publicKey: new SoftAuthenticator({ secretKey: fill(32, 7), credentialId: fill(1, 1) }).key, hardeningKeyHash: fill(32, 1) });
+    expect(challenge).not.toEqual(p256);
+    expect(addRequestChallenge(pairing, { ...fee, publicKey: { algorithm: 'ML-DSA-65', bytes: a.publicKey.subarray(0, 1952) } })).not.toEqual(challenge);
+    const withHash = { ...fee, hardeningKeyHash: fill(32, 1) } as unknown as Parameters<typeof addRequestChallenge>[1];
+    expect(() => addRequestChallenge(pairing, withHash)).toThrow(/no hardening key/);
     const other = new SoftMlDsaAuthenticator({ seed: fill(32, 10), credentialId: a.credentialId });
     const swapped = buildAddRequest({ ...fee, publicKey: other.key }, other.assert(challenge));
     expect(check(swapped)).toEqual({ ok: false, problems: ['challenge'] });
   });
 
   it('refuses a bad signature, a wrong origin, and malformed bytes', () => {
-    const bytes = base64urlnopad.decode(text.slice(PAIRING.requestPrefixMlDsa.length));
+    const bytes = base64urlnopad.decode(text.slice(PAIRING.requestPrefix.length));
     const flip = (at: number) => {
       const b = bytes.slice();
       b[at]! ^= 1;
-      return PAIRING.requestPrefixMlDsa + base64urlnopad.encode(b);
+      return PAIRING.requestPrefix + base64urlnopad.encode(b);
     };
     expect(check(flip(bytes.length - 10))).toEqual({ ok: false, problems: ['signature'] });
     expect(check(flip(1))).toEqual({ ok: false, problems: ['algorithm'] });
     expect(check(flip(0))).toEqual({ ok: false, problems: ['version'] });
-    expect(check(PAIRING.requestPrefixMlDsa + base64urlnopad.encode(bytes.subarray(0, 3000)))).toEqual({ ok: false, problems: ['truncated'] });
-    expect(check(PAIRING.requestPrefixMlDsa + base64urlnopad.encode(concatBytes(bytes, new Uint8Array([0]))))).toEqual({ ok: false, problems: ['trailing-bytes'] });
+    expect(check(PAIRING.requestPrefix + base64urlnopad.encode(bytes.subarray(0, 3000)))).toEqual({ ok: false, problems: ['truncated'] });
+    expect(check(PAIRING.requestPrefix + base64urlnopad.encode(concatBytes(bytes, new Uint8Array([0]))))).toEqual({ ok: false, problems: ['trailing-bytes'] });
     const elsewhere = new SoftMlDsaAuthenticator({ seed: fill(32, 9), credentialId: a.credentialId, origin: 'https://other.example' });
     expect(check(buildAddRequest(fee, elsewhere.assert(challenge)))).toEqual({ ok: false, problems: ['origin'] });
     // An assertion by another key does not even build.

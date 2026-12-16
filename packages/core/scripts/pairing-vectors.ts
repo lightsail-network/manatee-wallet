@@ -2,6 +2,7 @@
  * spec/vectors/pairing.json: section 14, one valid exchange made with the
  * software authenticator and invalid requests that each fail one check.
  */
+import { sha256 } from '@noble/hashes/sha2.js';
 import { base64urlnopad } from '@scure/base';
 import {
   NETWORK_PASSPHRASE,
@@ -10,12 +11,17 @@ import {
   type PairingCode,
   addRequestChallenge,
   buildAddRequest,
+  ascii,
   bytesToHex,
+  concatBytes,
+  derSignatureToCompact,
   deriveFeeKeyPair,
+  deriveHardeningKeyPair,
   ed25519KeyPairFromSeed,
   encodeAddRequest,
   hexToBytes,
   makePairingCode,
+  mlDsaPublicKeyHash,
   parseAddRequest,
   verifyAddRequest,
   walletAddress,
@@ -49,8 +55,10 @@ export function pairingVectors(common: Record<string, unknown>) {
     rpId: site.rpId,
     origin: site.origin,
   });
+  const hardeningPublicKey = deriveHardeningKeyPair(prf, contractId).publicKey;
   const passkey = {
     publicKey: authenticator.key,
+    hardeningKeyHash: mlDsaPublicKeyHash(hardeningPublicKey),
     feePublicKey: deriveFeeKeyPair(prf, contractId).publicKey,
     credentialId: authenticator.credentialId,
   };
@@ -59,8 +67,10 @@ export function pairingVectors(common: Record<string, unknown>) {
 
   const requestBytes = (text: string) => base64urlnopad.decode(text.slice('MANATEE-ADD-1.'.length));
   const toText = (bytes: Uint8Array) => 'MANATEE-ADD-1.' + base64urlnopad.encode(bytes);
-  const edit = (f: (r: ReturnType<typeof parseAddRequest>) => Parameters<typeof encodeAddRequest>[0]) =>
-    toText(encodeAddRequest(f(parseAddRequest(valid))));
+  const parsedAny = parseAddRequest(valid);
+  if (parsedAny.hardeningKeyHash === undefined) throw new Error('unreachable');
+  const parsedValid = parsedAny;
+  const edit = (f: (r: typeof parsedValid) => Parameters<typeof encodeAddRequest>[0]) => toText(encodeAddRequest(f(parsedValid)));
   const forPairing = (p: PairingCode) =>
     buildAddRequest(passkey, authenticator.assert(addRequestChallenge(p, passkey)));
   const withAuthenticator = (a: SoftAuthenticator, type?: string) =>
@@ -74,6 +84,27 @@ export function pairingVectors(common: Record<string, unknown>) {
       credentialId: o.credentialId ?? passkey.credentialId,
     });
   const raw = requestBytes(valid);
+  // Offsets in the request: version 0, alg 1, public key 2..66, hardening hash 67..98, fee key 99..130, id length 131.
+  const at = { publicKey: 2, hardeningHash: 67, feeKey: 99, idLength: 131 };
+
+  // The layout before the algorithm byte and the hardening hash, signed over its own challenge: no longer read.
+  const oldChallenge = sha256(
+    concatBytes(ascii('manatee-wallet/add-request/v1'), pairing.bytes, passkey.publicKey.bytes, passkey.feePublicKey, passkey.credentialId),
+  );
+  const oldAssertion = authenticator.assert(oldChallenge);
+  const u16 = (n: number) => [n >> 8, n & 0xff];
+  const oldLayout = new Uint8Array([
+    1,
+    ...passkey.publicKey.bytes,
+    ...passkey.feePublicKey,
+    passkey.credentialId.length,
+    ...passkey.credentialId,
+    ...u16(oldAssertion.authenticatorData.length),
+    ...oldAssertion.authenticatorData,
+    ...u16(oldAssertion.clientDataJSON.length),
+    ...oldAssertion.clientDataJSON,
+    ...derSignatureToCompact(oldAssertion.signature),
+  ]);
 
   const invalid: { comment: string; request: string; problems: string[] }[] = [
     {
@@ -109,6 +140,11 @@ export function pairingVectors(common: Record<string, unknown>) {
       comment: 'client_data type is webauthn.create.',
       request: withAuthenticator(authenticator, 'webauthn.create'),
       problems: ['type'],
+    },
+    {
+      comment: 'Hardening hash changed after signing (to 0b x32).',
+      request: edit((r) => ({ ...r, hardeningKeyHash: fill(0x0b) })),
+      problems: ['challenge'],
     },
     {
       comment: 'Fee key changed after signing (to the fee key with index 1).',
@@ -161,21 +197,26 @@ export function pairingVectors(common: Record<string, unknown>) {
       problems: ['truncated'],
     },
     {
+      comment: 'Unknown alg 0x02.',
+      request: toText(new Uint8Array([1, 2, ...raw.subarray(2)])),
+      problems: ['algorithm'],
+    },
+    {
       comment: 'Empty credential id (length byte 0, the id removed).',
       request: toText(
-        new Uint8Array([...raw.subarray(0, 98), 0, ...raw.subarray(99 + passkey.credentialId.length)]),
+        new Uint8Array([...raw.subarray(0, at.idLength), 0, ...raw.subarray(at.idLength + 1 + passkey.credentialId.length)]),
       ),
       problems: ['credential-id-length'],
     },
     {
       comment: 'Public key not on the curve (last byte of y changed).',
-      request: toText(new Uint8Array([...raw.subarray(0, 65), raw[65]! ^ 1, ...raw.subarray(66)])),
+      request: toText(new Uint8Array([...raw.subarray(0, at.hardeningHash - 1), raw[at.hardeningHash - 1]! ^ 1, ...raw.subarray(at.hardeningHash)])),
       problems: ['public-key'],
     },
     {
       comment: 'Fee key not an Ed25519 public key (y = 2 has no point).',
       request: toText(
-        new Uint8Array([...raw.subarray(0, 66), 2, ...new Uint8Array(31), ...raw.subarray(98)]),
+        new Uint8Array([...raw.subarray(0, at.feeKey), 2, ...new Uint8Array(31), ...raw.subarray(at.feeKey + 32)]),
       ),
       problems: ['fee-key'],
     },
@@ -185,9 +226,14 @@ export function pairingVectors(common: Record<string, unknown>) {
       problems: ['format'],
     },
     {
-      comment: 'A version 1 request under the version 2 prefix (ML-DSA passkeys).',
+      comment: 'Under MANATEE-ADD-2., the prefix of an older layout for ML-DSA passkeys.',
       request: 'MANATEE-ADD-2.' + valid.slice('MANATEE-ADD-1.'.length),
-      problems: ['version'],
+      problems: ['format'],
+    },
+    {
+      comment: 'The older layout without alg and hardening hash (0x01 || public_key || fee_pk || ...), signed over that layout\'s challenge: its first key byte 0x04 is read as alg.',
+      request: toText(oldLayout),
+      problems: ['algorithm'],
     },
   ];
 
@@ -206,11 +252,11 @@ export function pairingVectors(common: Record<string, unknown>) {
       throw new Error(`${c.comment}: got ${got.join(', ')}`);
   }
 
-  const parsed = parseAddRequest(valid);
+  const parsed = parsedValid;
   return {
     ...common,
     description:
-      'Section 14: a pairing code and an add request made with the software authenticator (deterministic ECDSA, RFC 6979), and invalid requests that each fail exactly one check. Check every request against pairing.text with the origin and rp_id given. problems lists what the reference implementation reports (packages/core verifyAddRequest).',
+      'Section 14: a pairing code and a P-256 passkey\'s add request made with the software authenticator (deterministic ECDSA, RFC 6979), and invalid requests that each fail exactly one check. Check every request against pairing.text with the origin and rp_id given. problems lists what the reference implementation reports (packages/core verifyAddRequest). An ML-DSA passkey\'s request is in ml-dsa-passkey.json (add_request).',
     network_passphrase: WORLD.networkPassphrase,
     origin: site.origin,
     rp_id: site.rpId,
@@ -226,6 +272,7 @@ export function pairingVectors(common: Record<string, unknown>) {
       p256_secret_scalar_hex: hex(secret),
       public_key_hex: hex(passkey.publicKey.bytes),
       prf_hex: hex(prf),
+      hardening_public_key_sha256_hex: hex(passkey.hardeningKeyHash),
       fee_public_key_hex: hex(passkey.feePublicKey),
       credential_id_hex: hex(passkey.credentialId),
       flags: authenticator.flags,

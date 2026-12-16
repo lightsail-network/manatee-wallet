@@ -1,32 +1,28 @@
 /**
  * Section 14: adding a passkey from another device.
  *
- * Two layouts of the add request: version 1 for a P-256 passkey (unchanged),
- * version 2 for an ML-DSA passkey, which carries its parameter set and its
- * raw key (about 10,000 characters with ML-DSA-87: copy and paste only).
- *
  *   pairing   = network_id(32) || contract_id(32) || nonce(16)
  *   text      = "MANATEE-PAIR-1." || base64url(pairing)
  *
- *   challenge = SHA-256("manatee-wallet/add-request/v1" || pairing || public_key(65) || fee_pk(32) || credential_id)
- *   request   = 0x01 || public_key(65) || fee_pk(32) || len(1) || credential_id
- *               || len(2) || authenticator_data || len(2) || client_data || signature(64)
+ *   key       = alg(1) || public_key || hardening_hash || fee_pk(32)
+ *   challenge = SHA-256("manatee-wallet/add-request/v1" || pairing || key || credential_id)
+ *   request   = 0x01 || key || len(1) || credential_id
+ *               || len(2) || authenticator_data || len(2) || client_data || signature
  *   text      = "MANATEE-ADD-1." || base64url(request)
  *
- *   challenge = SHA-256("manatee-wallet/add-request/v2" || pairing || param(1) || public_key || fee_pk(32) || credential_id)
- *   request   = 0x02 || param(1) || public_key || fee_pk(32) || len(1) || credential_id
- *               || len(2) || authenticator_data || len(2) || client_data || signature
- *   text      = "MANATEE-ADD-2." || base64url(request)
- *
- * `param` is the byte of section 5 (0x2C, 0x41, 0x57); the key and the
- * signature have that parameter set's lengths. The signed-in device keeps the pairing code and its 10-minute, one-request
- * lifetime; this module only makes, parses and checks the texts.
+ * One layout for every kind of passkey: `alg` is 0x01 for P-256, or the
+ * parameter set byte of section 5 (0x2C, 0x41, 0x57) for ML-DSA, and fixes
+ * the lengths of the key, the hardening hash (32 for P-256, none for ML-DSA)
+ * and the signature. A P-256 passkey's request always carries the hash of its
+ * hardening key: it is added with post-quantum protection on. The signed-in
+ * device keeps the pairing code and its 10-minute, one-request lifetime; this
+ * module only makes, parses and checks the texts.
  */
 import { sha256 } from '@noble/hashes/sha2.js';
 import { base64urlnopad } from '@scure/base';
 import { ascii, concatBytes, equalBytes, secureRandomBytes } from './bytes.ts';
 import { CONTRACT_ID_LENGTH, KEY_DATA, ML_DSA_PARAM_BYTE, ML_DSA_SIZES, type MlDsaParam } from './constants.ts';
-import { type PasskeyPublicKey, passkeyPublicKey } from './passkey-key.ts';
+import { type PasskeyAlgorithm, type PasskeyPublicKey, passkeyPublicKey } from './passkey-key.ts';
 import { ManateeError, assertLength } from './errors.ts';
 import { isStrictEd25519Point } from './keys.ts';
 import {
@@ -48,10 +44,10 @@ export const PAIRING = {
   nonceLength: 16,
   length: 80,
   requestVersion: 0x01,
-  /** Version 2: an ML-DSA passkey. */
-  requestPrefixMlDsa: 'MANATEE-ADD-2.',
-  challengeDomainMlDsa: 'manatee-wallet/add-request/v2',
-  requestVersionMlDsa: 0x02,
+  /** `alg` of a P-256 passkey; an ML-DSA one has its parameter set byte (`ML_DSA_PARAM_BYTE`). */
+  p256Algorithm: 0x01,
+  /** The length of a P-256 passkey's `hardening_hash`. */
+  hardeningHashLength: 32,
   /** How long a pairing code accepts a request. Enforced by the caller. */
   lifetimeMs: 10 * 60 * 1000,
 } as const;
@@ -110,41 +106,62 @@ export function pairingIsForNetwork(pairing: PairingCode, networkPassphrase: str
   return equalBytes(pairing.networkId, networkId(networkPassphrase));
 }
 
-export interface NewPasskey {
-  /** The passkey's own key: P-256 (65 bytes, version 1) or ML-DSA (the raw key, version 2). */
-  readonly publicKey: PasskeyPublicKey;
+/**
+ * The passkey a request asks to add. A P-256 one always comes with the
+ * SHA-256 of its hardening key (section 3), and is added with post-quantum
+ * protection on; an ML-DSA one has none.
+ */
+export type NewPasskey = {
   /** The fee key derived from this passkey's PRF output and the account (section 3). */
   readonly feePublicKey: Uint8Array;
   readonly credentialId: Uint8Array;
-}
+} & (
+  | {
+      readonly publicKey: Extract<PasskeyPublicKey, { readonly algorithm: 'P-256' }>;
+      /** `mlDsaPublicKeyHash` of the hardening key: what its signer's `key_data` starts with. */
+      readonly hardeningKeyHash: Uint8Array;
+    }
+  | { readonly publicKey: Extract<PasskeyPublicKey, { readonly algorithm: MlDsaParam }>; readonly hardeningKeyHash?: undefined }
+);
 
-/** The WebAuthn challenge of the new passkey's assertion: version 1 for P-256, version 2 (with the parameter set) for ML-DSA. */
-export function addRequestChallenge(pairing: PairingCode, passkey: NewPasskey): Uint8Array {
+const algorithmByte = (algorithm: PasskeyAlgorithm): number =>
+  algorithm === 'P-256' ? PAIRING.p256Algorithm : ML_DSA_PARAM_BYTE[algorithm];
+
+/** `alg || public_key || hardening_hash || fee_pk`, checked: a P-256 key with a 32-byte hash, an ML-DSA key without one. */
+function keyField(passkey: NewPasskey): Uint8Array {
   const key = passkey.publicKey;
+  const hash: unknown = passkey.hardeningKeyHash;
   if (key.algorithm === 'P-256') {
-    return sha256(concatBytes(ascii(PAIRING.challengeDomain), pairing.bytes, key.bytes, passkey.feePublicKey, passkey.credentialId));
+    if (!(hash instanceof Uint8Array) || hash.length !== PAIRING.hardeningHashLength) {
+      throw new ManateeError('invalid-length', 'a P-256 passkey comes with the 32-byte hash of its hardening key');
+    }
+  } else if (hash !== undefined) {
+    throw new ManateeError('invalid-field', 'an ML-DSA passkey is post-quantum already: it has no hardening key');
   }
-  return sha256(
-    concatBytes(
-      ascii(PAIRING.challengeDomainMlDsa),
-      pairing.bytes,
-      new Uint8Array([ML_DSA_PARAM_BYTE[key.algorithm]]),
-      key.bytes,
-      passkey.feePublicKey,
-      passkey.credentialId,
-    ),
+  return concatBytes(
+    new Uint8Array([algorithmByte(key.algorithm)]),
+    key.bytes,
+    passkey.hardeningKeyHash ?? new Uint8Array(),
+    passkey.feePublicKey,
   );
 }
 
-export interface AddRequest extends NewPasskey {
+/** The WebAuthn challenge of the new passkey's assertion. */
+export function addRequestChallenge(pairing: PairingCode, passkey: NewPasskey): Uint8Array {
+  return sha256(concatBytes(ascii(PAIRING.challengeDomain), pairing.bytes, keyField(passkey), passkey.credentialId));
+}
+
+export type AddRequest = NewPasskey & {
   readonly authenticatorData: Uint8Array;
   readonly clientDataJSON: Uint8Array;
   /** As carried: `r || s` (64 bytes) for P-256, the raw ML-DSA signature for ML-DSA. */
   readonly signature: Uint8Array;
-}
+};
 
 const credentialIdMax = (key: PasskeyPublicKey): number =>
   key.algorithm === 'P-256' ? KEY_DATA.credentialIdMaxLength : KEY_DATA.mlDsaPasskeyCredentialIdMaxLength;
+
+const signatureLength = (key: PasskeyPublicKey): number => (key.algorithm === 'P-256' ? 64 : ML_DSA_SIZES[key.algorithm].signature);
 
 function u16(n: number, what: string): Uint8Array {
   if (n > 0xffff) throw new ManateeError('invalid-length', `${what} longer than 65535 bytes`);
@@ -152,27 +169,22 @@ function u16(n: number, what: string): Uint8Array {
 }
 
 /**
- * Encodes a request: version 1 for a P-256 key (`signature` already `r || s`
- * with a low `s`), version 2 for an ML-DSA key (the signature of its
- * parameter set's length).
+ * Encodes a request. The signature must already be as carried: `r || s` with
+ * a low `s` for P-256, the raw signature of its parameter set's length for
+ * ML-DSA.
  */
 export function encodeAddRequest(r: AddRequest): Uint8Array {
   const max = credentialIdMax(r.publicKey);
   if (r.credentialId.length < 1 || r.credentialId.length > max) {
     throw new ManateeError('invalid-length', `credential id must be 1..${max} bytes`);
   }
-  const key = r.publicKey;
-  if (key.algorithm !== 'P-256' && r.signature.length !== ML_DSA_SIZES[key.algorithm].signature) {
-    throw new ManateeError('invalid-length', `an ${key.algorithm} signature is ${ML_DSA_SIZES[key.algorithm].signature} bytes`);
+  const sigLength = signatureLength(r.publicKey);
+  if (r.signature.length !== sigLength) {
+    throw new ManateeError('invalid-length', `an ${r.publicKey.algorithm} signature is ${sigLength} bytes`);
   }
-  const head =
-    key.algorithm === 'P-256'
-      ? new Uint8Array([PAIRING.requestVersion])
-      : new Uint8Array([PAIRING.requestVersionMlDsa, ML_DSA_PARAM_BYTE[key.algorithm]]);
   return concatBytes(
-    head,
-    key.bytes,
-    r.feePublicKey,
+    new Uint8Array([PAIRING.requestVersion]),
+    keyField(r),
     new Uint8Array([r.credentialId.length]),
     r.credentialId,
     u16(r.authenticatorData.length, 'authenticator data'),
@@ -185,9 +197,9 @@ export function encodeAddRequest(r: AddRequest): Uint8Array {
 
 /**
  * The add request the new device shows, from its new passkey and one
- * assertion over `addRequestChallenge(…)`: `MANATEE-ADD-1.…` for P-256 (the
- * browser's DER signature is converted to `r || s` with a low `s`),
- * `MANATEE-ADD-2.…` for ML-DSA (the raw signature, checked here first).
+ * assertion over `addRequestChallenge(…)`. For P-256 the browser's DER
+ * signature is converted to `r || s` with a low `s`; for ML-DSA the raw
+ * signature is checked here first.
  */
 export function buildAddRequest(passkey: NewPasskey, assertion: WebAuthnAssertion): string {
   const key = passkeyPublicKey(passkey.publicKey.algorithm, passkey.publicKey.bytes);
@@ -201,14 +213,17 @@ export function buildAddRequest(passkey: NewPasskey, assertion: WebAuthnAssertio
   if (assertion.clientDataJSON.length > WEBAUTHN_LIMITS.maxClientData || assertion.authenticatorData.length < WEBAUTHN_LIMITS.minAuthenticatorData) {
     throw new ManateeError('invalid-length', 'the assertion is outside the WebAuthn limits');
   }
+  let signature: Uint8Array;
   if (key.algorithm === 'P-256') {
-    const request = encodeAddRequest({ ...passkey, publicKey: key, ...assertion, signature: derSignatureToCompact(assertion.signature) });
-    return PAIRING.requestPrefix + base64urlnopad.encode(request);
+    signature = derSignatureToCompact(assertion.signature);
+  } else {
+    if (!verifyMlDsaPasskeySignature(key.algorithm, key.bytes, assertion.authenticatorData, assertion.clientDataJSON, assertion.signature)) {
+      throw new ManateeError('invalid-signature', 'the assertion was not made by this ML-DSA passkey');
+    }
+    signature = assertion.signature;
   }
-  if (!verifyMlDsaPasskeySignature(key.algorithm, key.bytes, assertion.authenticatorData, assertion.clientDataJSON, assertion.signature)) {
-    throw new ManateeError('invalid-signature', 'the assertion was not made by this ML-DSA passkey');
-  }
-  return PAIRING.requestPrefixMlDsa + base64urlnopad.encode(encodeAddRequest({ ...passkey, publicKey: key, ...assertion }));
+  const request = encodeAddRequest({ ...passkey, authenticatorData: assertion.authenticatorData, clientDataJSON: assertion.clientDataJSON, signature });
+  return PAIRING.requestPrefix + base64urlnopad.encode(request);
 }
 
 /** Whether 32 bytes are a usable Ed25519 public key: a canonical point (RFC 8032), not of small order. */
@@ -223,7 +238,7 @@ export type AddRequestProblem =
   | 'truncated'
   | 'trailing-bytes'
   | 'credential-id-length'
-  /** Version 2: a parameter set byte that is not ML-DSA-44, 65 or 87. */
+  /** An `alg` that is neither P-256 nor ML-DSA-44, 65 or 87. */
   | 'algorithm'
   | 'public-key'
   | 'fee-key'
@@ -235,11 +250,12 @@ type Decoded =
   | { readonly ok: true; readonly request: AddRequest }
   | { readonly ok: false; readonly problem: AddRequestProblem };
 
+const ALGORITHMS: readonly PasskeyAlgorithm[] = ['P-256', 'ML-DSA-44', 'ML-DSA-65', 'ML-DSA-87'];
+
 function decodeRequest(text: string): Decoded {
-  const v2 = typeof text === 'string' && text.startsWith(PAIRING.requestPrefixMlDsa);
   let bytes: Uint8Array;
   try {
-    bytes = fromText(text, v2 ? PAIRING.requestPrefixMlDsa : PAIRING.requestPrefix, 'add request');
+    bytes = fromText(text, PAIRING.requestPrefix, 'add request');
   } catch {
     return { ok: false, problem: 'format' };
   }
@@ -250,20 +266,17 @@ function decodeRequest(text: string): Decoded {
     pos += n;
     return out;
   };
-  const version = take(1);
-  if (version === null) return { ok: false, problem: 'truncated' };
-  if (version[0] !== (v2 ? PAIRING.requestVersionMlDsa : PAIRING.requestVersion)) return { ok: false, problem: 'version' };
-  let param: MlDsaParam | null = null;
-  if (v2) {
-    const p = take(1);
-    if (p === null) return { ok: false, problem: 'truncated' };
-    param = (Object.keys(ML_DSA_PARAM_BYTE) as MlDsaParam[]).find((k) => ML_DSA_PARAM_BYTE[k] === p[0]) ?? null;
-    if (param === null) return { ok: false, problem: 'algorithm' };
-  }
-  const keyBytes = take(param === null ? 65 : ML_DSA_SIZES[param].publicKey);
+  const head = take(2);
+  if (head === null) return { ok: false, problem: 'truncated' };
+  if (head[0] !== PAIRING.requestVersion) return { ok: false, problem: 'version' };
+  const algorithm = ALGORITHMS.find((a) => algorithmByte(a) === head[1]);
+  if (algorithm === undefined) return { ok: false, problem: 'algorithm' };
+  const p256 = algorithm === 'P-256';
+  const keyBytes = take(p256 ? 65 : ML_DSA_SIZES[algorithm].publicKey);
+  const hardeningKeyHash = take(p256 ? PAIRING.hardeningHashLength : 0);
   const feePublicKey = take(32);
   const idLen = take(1);
-  if (keyBytes === null || feePublicKey === null || idLen === null)
+  if (keyBytes === null || hardeningKeyHash === null || feePublicKey === null || idLen === null)
     return { ok: false, problem: 'truncated' };
   const credentialId = take(idLen[0] ?? 0);
   const adLen = take(2);
@@ -272,23 +285,24 @@ function decodeRequest(text: string): Decoded {
   const cdLen = take(2);
   if (authenticatorData === null || cdLen === null) return { ok: false, problem: 'truncated' };
   const clientDataJSON = take(((cdLen[0] ?? 0) << 8) | (cdLen[1] ?? 0));
-  const signature = clientDataJSON === null ? null : take(param === null ? 64 : ML_DSA_SIZES[param].signature);
+  const signature = clientDataJSON === null ? null : take(p256 ? 64 : ML_DSA_SIZES[algorithm].signature);
   if (clientDataJSON === null || signature === null) return { ok: false, problem: 'truncated' };
   if (pos !== bytes.length) return { ok: false, problem: 'trailing-bytes' };
-  const max = param === null ? KEY_DATA.credentialIdMaxLength : KEY_DATA.mlDsaPasskeyCredentialIdMaxLength;
+  const max = p256 ? KEY_DATA.credentialIdMaxLength : KEY_DATA.mlDsaPasskeyCredentialIdMaxLength;
   if (credentialId.length < 1 || credentialId.length > max) {
     return { ok: false, problem: 'credential-id-length' };
   }
   let publicKey: PasskeyPublicKey;
   try {
-    publicKey = passkeyPublicKey(param ?? 'P-256', keyBytes);
+    publicKey = passkeyPublicKey(algorithm, keyBytes);
   } catch {
     return { ok: false, problem: 'public-key' };
   }
   if (!isEd25519PublicKey(feePublicKey)) return { ok: false, problem: 'fee-key' };
+  const rest = { feePublicKey, credentialId, authenticatorData, clientDataJSON, signature };
   return {
     ok: true,
-    request: { publicKey, feePublicKey, credentialId, authenticatorData, clientDataJSON, signature },
+    request: publicKey.algorithm === 'P-256' ? { publicKey, hardeningKeyHash, ...rest } : { publicKey, ...rest },
   };
 }
 
@@ -307,7 +321,7 @@ export type AddRequestCheck =
  * Runs every check of section 14 against the pairing code this device shows,
  * the wallet's origin for the network and its RP ID. Never throws for a bad
  * request: a request that does not decode reports that one problem; one that
- * decodes reports every failed check of 2 to 4.
+ * decodes reports every failed check of 2 to 5.
  */
 export function verifyAddRequest(params: {
   readonly request: string;
@@ -318,11 +332,8 @@ export function verifyAddRequest(params: {
   const d = decodeRequest(params.request);
   if (!d.ok) return { ok: false, problems: [d.problem] };
   const r = d.request;
-  const passkey: NewPasskey = {
-    publicKey: r.publicKey,
-    feePublicKey: r.feePublicKey,
-    credentialId: r.credentialId,
-  };
+  const base = { feePublicKey: r.feePublicKey, credentialId: r.credentialId };
+  const passkey: NewPasskey = r.hardeningKeyHash === undefined ? { ...base, publicKey: r.publicKey } : { ...base, publicKey: r.publicKey, hardeningKeyHash: r.hardeningKeyHash };
 
   const problems: AddRequestProblem[] = [
     ...checkAssertion({

@@ -15,6 +15,7 @@ import {
   type ContextRule,
   type MlDsaParam,
   type Op,
+  type NewPasskey,
   type PasskeyPublicKeys,
   type ScVal,
   type WalletContracts,
@@ -109,7 +110,7 @@ export function mlDsaPasskeyVectors(common: Record<string, unknown>, recoveryInp
   const firstPrf = range(0x40, 32);
   const second = passkeyOf('ML-DSA-44', 0x09, 0xd2);
   const secondPrf = range(0x60, 32);
-  const publicKeys = (a: SoftMlDsaAuthenticator, prf: Uint8Array): PasskeyPublicKeys => ({
+  const publicKeys = (a: SoftMlDsaAuthenticator, prf: Uint8Array): PasskeyPublicKeys & NewPasskey => ({
     publicKey: a.key,
     feePublicKey: deriveFeeKeyPair(prf, contractId).publicKey,
     credentialId: a.credentialId,
@@ -247,7 +248,7 @@ export function mlDsaPasskeyVectors(common: Record<string, unknown>, recoveryInp
     rules_after: snapshot(),
   };
 
-  // ---- an add request (section 14, version 2) for a third passkey, made on the testnet site
+  // ---- an add request (section 14) for a third passkey, made on the testnet site
   const site = WALLET_SITE.testnet;
   const pairing = makePairingCode({ networkPassphrase: WORLD.networkPassphrase, contractId, nonce: range(0x50, 16) });
   const third = new SoftMlDsaAuthenticator({ seed: fill(0x0c), credentialId: fill(0xd3, 16), param: 'ML-DSA-65', rpId: site.rpId, origin: site.origin });

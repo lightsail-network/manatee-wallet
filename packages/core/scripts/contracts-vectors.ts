@@ -214,7 +214,7 @@ export function contractsVectors(common: Record<string, unknown>, recoveryCodes:
 
   const signerOf: Record<Who, () => ReturnType<typeof passkeySigner>> = {
     passkey: () => passkeySigner(contracts, passkeyPublic),
-    hardening: () => hardeningSigner(contracts, k.hardening.publicKey),
+    hardening: () => hardeningSigner(contracts, sha256(k.hardening.publicKey)),
     'recovery-1': () => recoverySigner(contracts, recoveryPublic(0)),
     'recovery-2': () => recoverySigner(contracts, recoveryPublic(1)),
   };
@@ -298,7 +298,7 @@ export function contractsVectors(common: Record<string, unknown>, recoveryCodes:
         contracts,
         name: 'manatee#01',
         passkey: passkeyPublic,
-        hardeningPublicKey: k.hardening.publicKey,
+        hardeningKeyHash: sha256(k.hardening.publicKey),
       }),
       signers: ['passkey'],
       expect: 'ok',

@@ -126,7 +126,7 @@ export class SoftAuthenticator extends SoftPasskey {
     this.publicKey = p256.getPublicKey(this.secretKey, false);
   }
 
-  get key(): PasskeyPublicKey {
+  get key(): Extract<PasskeyPublicKey, { algorithm: 'P-256' }> {
     return { algorithm: 'P-256', bytes: this.publicKey };
   }
 
@@ -171,7 +171,7 @@ export class SoftMlDsaAuthenticator extends SoftPasskey {
     this.publicKey = kp.publicKey;
   }
 
-  get key(): PasskeyPublicKey {
+  get key(): Extract<PasskeyPublicKey, { algorithm: MlDsaParam }> {
     return { algorithm: this.param, bytes: this.publicKey };
   }
 

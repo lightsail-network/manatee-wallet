@@ -11,6 +11,7 @@ import {
   authDigest,
   authDigestPreimage,
   base64Encode,
+  buildMlDsaKeyData,
   bytesToHex,
   classifyRule,
   completeAuthEntry,
@@ -69,6 +70,7 @@ const passkeyKeys = {
   credentialId: passkey.credentialId,
 };
 const hardening = mlDsaKeyPairFromSeed(new Uint8Array(32).fill(1));
+const hardeningHash = sha256(hardening.publicKey);
 const recoveryKey = mlDsaKeyPairFromSeed(new Uint8Array(32).fill(2));
 const recoveryKeys = {
   publicKey: recoveryKey.publicKey,
@@ -180,7 +182,7 @@ describe('authorisation', () => {
     const signed = completeAuthEntry(p, [
       { signer: passkeySigner(contracts, passkeyKeys), sigData: new Uint8Array([1]) },
       {
-        signer: hardeningSigner(contracts, hardening.publicKey),
+        signer: hardeningSigner(contracts, hardeningHash),
         sigData: mlDsaAuthSigData(hardening, p.digest),
       },
     ]);
@@ -222,8 +224,13 @@ describe('ML-DSA sig_data', () => {
 
 describe('classification', () => {
   const pk = passkeySigner(contracts, passkeyKeys);
-  const hk = hardeningSigner(contracts, hardening.publicKey);
+  const hk = hardeningSigner(contracts, hardeningHash);
   const rk = recoverySigner(contracts, recoveryKeys);
+
+  it('builds the hardening signer from the key’s hash: the key_data the key itself gives', () => {
+    expect(hk).toEqual({ type: 'External', verifier: contracts.mlDsaVerifier, keyData: buildMlDsaKeyData({ role: 'hardening', publicKey: hardening.publicKey }) });
+    expect(() => hardeningSigner(contracts, hardening.publicKey)).toThrow(ManateeError);
+  });
 
   it('recognises the three shapes the wallet creates', () => {
     expect(classifyRule(rule(0, [pk]), verifiers).kind).toBe('p256');
@@ -259,13 +266,13 @@ describe('classification', () => {
       ),
     ).toBe('key-data');
     const k65 = mlDsaKeyPairFromSeed(new Uint8Array(32), 'ML-DSA-65');
-    expect(reason(rule(0, [pk, hardeningSigner(contracts, k65.publicKey)]))).toBe('parameter-set');
+    expect(reason(rule(0, [pk, { type: 'External', verifier: contracts.mlDsaVerifier, keyData: buildMlDsaKeyData({ role: 'hardening', publicKey: k65.publicKey }) }]))).toBe('parameter-set');
   });
 });
 
 describe('account view', () => {
   const pk = passkeySigner(contracts, passkeyKeys);
-  const hk = hardeningSigner(contracts, hardening.publicKey);
+  const hk = hardeningSigner(contracts, hardeningHash);
   const rk = recoverySigner(contracts, recoveryKeys);
 
   it('reads passkeys, recovery and the fee account, and the weakest level', () => {
@@ -353,15 +360,15 @@ describe('standard batches', () => {
   });
 
   it('creates a wallet whose rule 0 is hardened, given the hardening key', () => {
-    const ops = createWalletOps({ contracts, account, passkey: passkeyKeys, recovery: recoveryKeys, lookupSecretKey: lookupSeed, hardeningPublicKey: hardening.publicKey });
+    const ops = createWalletOps({ contracts, account, passkey: passkeyKeys, recovery: recoveryKeys, lookupSecretKey: lookupSeed, hardeningKeyHash: hardeningHash });
     expect(ops.map((o) => o.op)).toEqual(['AddRule', 'AddRule', 'Call']);
     const [p, r] = ops;
     if (p!.op !== 'AddRule' || r!.op !== 'AddRule') throw new Error();
-    expect(p!.signers).toEqual([passkeySigner(contracts, passkeyKeys), hardeningSigner(contracts, hardening.publicKey)]);
+    expect(p!.signers).toEqual([passkeySigner(contracts, passkeyKeys), hardeningSigner(contracts, hardeningHash)]);
     expect([p!.name, classifyRule(rule(0, [...p!.signers]), verifiers).kind]).toEqual(['manatee#01', 'p256-hardened']);
     expect(classifyRule(rule(1, [...r!.signers]), verifiers).kind).toBe('recovery');
     // The same as protection's two-signer rule.
-    expect(p).toEqual(protectionOnStep1Ops({ contracts, name: 'manatee#01', passkey: passkeyKeys, hardeningPublicKey: hardening.publicKey })[0]);
+    expect(p).toEqual(protectionOnStep1Ops({ contracts, name: 'manatee#01', passkey: passkeyKeys, hardeningKeyHash: hardeningHash })[0]);
   });
 
   it('builds the other batches', () => {
@@ -380,7 +387,7 @@ describe('standard batches', () => {
       contracts,
       name: 'manatee#01',
       passkey: passkeyKeys,
-      hardeningPublicKey: hardening.publicKey,
+      hardeningKeyHash: hardeningHash,
     });
     expect(on1[0]!.op === 'AddRule' && classifyRule(rule(2, [...on1[0]!.signers]), verifiers).kind).toBe(
       'p256-hardened',

@@ -4,7 +4,7 @@
  * and 11). Each comment names the keeper rule the batch is signed with.
  */
 import { type Op, type Signer, constructorArgs } from './account.ts';
-import { buildMlDsaKeyData, buildPasskeyKeyData } from './key-data.ts';
+import { buildHardeningKeyData, buildMlDsaKeyData, buildPasskeyKeyData } from './key-data.ts';
 import { type PasskeyPublicKey, passkeyPublicKey } from './passkey-key.ts';
 import { deployMessage, deployedAccountContractId } from './deploy.ts';
 import { ed25519KeyPairFromSeed, ed25519Sign } from './keys.ts';
@@ -85,12 +85,13 @@ function refuseHardening(passkey: PasskeyPublicKeys): void {
   }
 }
 
-export function hardeningSigner(contracts: WalletContracts, hardeningPublicKey: Uint8Array): Signer {
-  return {
-    type: 'External',
-    verifier: contracts.mlDsaVerifier,
-    keyData: buildMlDsaKeyData({ role: 'hardening', publicKey: hardeningPublicKey }),
-  };
+/**
+ * A P-256 passkey's hardening signer, from the SHA-256 of its hardening key
+ * (`mlDsaPublicKeyHash`): `key_data` holds only the hash, so the hash is all
+ * it takes, also where the key itself is not at hand (an add request).
+ */
+export function hardeningSigner(contracts: WalletContracts, hardeningKeyHash: Uint8Array): Signer {
+  return { type: 'External', verifier: contracts.mlDsaVerifier, keyData: buildHardeningKeyData(hardeningKeyHash) };
 }
 
 export function recoverySigner(contracts: WalletContracts, recovery: RecoveryPublicKeys): Signer {
@@ -116,21 +117,22 @@ const defaultRule = (name: string, signers: readonly Signer[]): Op => ({
 });
 
 /**
- * A passkey rule; with `hardeningPublicKey`, the two-signer rule with
- * post-quantum protection (P-256 passkeys only: refused for an ML-DSA one).
- * An ML-DSA passkey's key must be registered in the same batch, before this
- * op (`registerPasskeyKeyOp`; `addPasskeyOps` does both).
+ * A passkey rule; with `hardeningKeyHash` (the SHA-256 of its hardening
+ * key), the two-signer rule with post-quantum protection (P-256 passkeys
+ * only: refused for an ML-DSA one). An ML-DSA passkey's key must be
+ * registered in the same batch, before this op (`registerPasskeyKeyOp`;
+ * `addPasskeyOps` does both).
  */
 export function addPasskeyRuleOp(params: {
   readonly contracts: WalletContracts;
   readonly name: string;
   readonly passkey: PasskeyPublicKeys;
-  readonly hardeningPublicKey?: Uint8Array;
+  readonly hardeningKeyHash?: Uint8Array | undefined;
 }): Op {
   const signers = [passkeySigner(params.contracts, params.passkey)];
-  if (params.hardeningPublicKey !== undefined) {
+  if (params.hardeningKeyHash !== undefined) {
     refuseHardening(params.passkey);
-    signers.push(hardeningSigner(params.contracts, params.hardeningPublicKey));
+    signers.push(hardeningSigner(params.contracts, params.hardeningKeyHash));
   }
   return defaultRule(params.name, signers);
 }
@@ -170,7 +172,7 @@ export function registerRecoveryOp(params: {
 /**
  * A new wallet (constructor): rule 0 the passkey, rule 1 the recovery code,
  * then the index registration. An ML-DSA passkey's key registration comes
- * first (it adds no rule, so the ids stay 0 and 1). With `hardeningPublicKey`
+ * first (it adds no rule, so the ids stay 0 and 1). With `hardeningKeyHash`
  * (P-256 passkeys only), rule 0 is the two-signer rule: post-quantum
  * protection from the start.
  */
@@ -181,7 +183,7 @@ export function createWalletOps(params: {
   readonly recovery: RecoveryPublicKeys;
   readonly lookupSecretKey: Uint8Array;
   readonly passkeyName?: string;
-  readonly hardeningPublicKey?: Uint8Array;
+  readonly hardeningKeyHash?: Uint8Array | undefined;
 }): Op[] {
   return [
     ...withRegistration(
@@ -191,7 +193,7 @@ export function createWalletOps(params: {
         contracts: params.contracts,
         name: params.passkeyName ?? DEFAULT_RULE_NAMES.firstPasskey,
         passkey: params.passkey,
-        ...(params.hardeningPublicKey === undefined ? {} : { hardeningPublicKey: params.hardeningPublicKey }),
+        hardeningKeyHash: params.hardeningKeyHash,
       }),
     ),
     addRecoveryRuleOp({ contracts: params.contracts, recovery: params.recovery }),
@@ -202,7 +204,9 @@ export function createWalletOps(params: {
 /**
  * Add a passkey. Keeper: any rule that signs. For an ML-DSA passkey two ops,
  * the key's registration then the rule: the new rule's id is the result of
- * the `AddRule` op (`batchResults`), the last one.
+ * the `AddRule` op (`batchResults`), the last one. A P-256 passkey with
+ * `hardeningKeyHash` gets the two-signer rule: from an add request
+ * (section 14), `hardeningKeyHash` is the request's.
  */
 export function addPasskeyOps(params: Parameters<typeof addPasskeyRuleOp>[0]): Op[] {
   return withRegistration(params.contracts, params.passkey, addPasskeyRuleOp(params));
@@ -241,7 +245,7 @@ export function protectionOnStep1Ops(params: {
   readonly contracts: WalletContracts;
   readonly name: string;
   readonly passkey: PasskeyPublicKeys;
-  readonly hardeningPublicKey: Uint8Array;
+  readonly hardeningKeyHash: Uint8Array;
 }): Op[] {
   refuseHardening(params.passkey);
   return [addPasskeyRuleOp(params)];

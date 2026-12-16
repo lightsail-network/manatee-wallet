@@ -53,6 +53,7 @@ Every export of `src/index.ts`, grouped by task. `test/api.test.ts` fails if thi
 - `parseMlDsaPasskeyKeyData(keyData: Uint8Array): MlDsaPasskeyKeyData` — ML-DSA passkey layout, strict: `algorithm`, `publicKeyHash`, `feePublicKey`, `credentialId`.
 - `assertP256PublicKey(publicKey: Uint8Array): void` — throws unless an uncompressed point on P-256.
 - `buildMlDsaKeyData(fields: MlDsaKeyDataFields): Uint8Array` — recovery or hardening `key_data`.
+- `buildHardeningKeyData(publicKeyHash: Uint8Array): Uint8Array` — a hardening signer's `key_data` from the key's SHA-256 alone (ML-DSA-87, role hardening).
 - `parseMlDsaKeyData(keyData: Uint8Array): ParsedMlDsaKeyData` — strict.
 
 ## Passkey keys (P-256 and ML-DSA)
@@ -85,21 +86,21 @@ Every export of `src/index.ts`, grouped by task. `test/api.test.ts` fails if thi
 
 ## Build a batch
 
-- `createWalletOps(params: { contracts; account; passkey; recovery; lookupSecretKey; passkeyName? }): Op[]` — passkey rule, recovery rule, index registration; for an ML-DSA passkey its key registration first (rule ids stay 0 and 1).
-- `addPasskeyOps(params: { contracts; name; passkey; hardeningPublicKey? }): Op[]` — one passkey rule; for an ML-DSA passkey the key's registration, then the rule (its id is the `AddRule` result, the last). `hardeningPublicKey` with an ML-DSA passkey throws.
+- `createWalletOps(params: { contracts; account; passkey; recovery; lookupSecretKey; passkeyName?; hardeningKeyHash? }): Op[]` — passkey rule, recovery rule, index registration; for an ML-DSA passkey its key registration first (rule ids stay 0 and 1).
+- `addPasskeyOps(params: { contracts; name; passkey; hardeningKeyHash? }): Op[]` — one passkey rule; for an ML-DSA passkey the key's registration, then the rule (its id is the `AddRule` result, the last). With `hardeningKeyHash` (the SHA-256 of the hardening key, as an add request carries it) the two-signer rule; with an ML-DSA passkey it throws. Changed: the hash, not the key.
 - `removeRuleOps(ruleId: number): Op[]` — remove a rule.
 - `renameRuleOps(ruleId: number, name: string): Op[]` — rename a rule.
 - `replaceRecoveryOps(params: { contracts; account; oldRuleId; recovery; lookupSecretKey }): Op[]` — add, register, remove.
-- `protectionOnStep1Ops(params: { contracts; name; passkey; hardeningPublicKey }): Op[]` — add the two-signer rule. P-256 only: throws for an ML-DSA passkey (it has no hardening).
+- `protectionOnStep1Ops(params: { contracts; name; passkey; hardeningKeyHash }): Op[]` — add the two-signer rule. P-256 only: throws for an ML-DSA passkey (it has no hardening).
 - `protectionOnStep2Ops(plainRuleId: number): Op[]` — remove the plain rule.
 - `protectionOffStep1Ops(params: { contracts; name; passkey }): Op[]` — add the plain rule. P-256 only, likewise.
 - `protectionOffStep2Ops(hardenedRuleId: number): Op[]` — remove the two-signer rule.
-- `addPasskeyRuleOp(params: { contracts; name; passkey; hardeningPublicKey? }): Op` — an `AddRule` for a passkey.
+- `addPasskeyRuleOp(params: { contracts; name; passkey; hardeningKeyHash? }): Op` — an `AddRule` for a passkey.
 - `addRecoveryRuleOp(params: { contracts; recovery; name? }): Op` — an `AddRule` for a recovery code.
 - `registerRecoveryOp(params: { contracts; account; lookupSecretKey }): Op` — the `Call` to `register`.
 - `passkeySigner(contracts: WalletContracts, passkey: PasskeyPublicKeys): Signer` — on the P-256 passkey verifier, or for an ML-DSA key on `contracts.mlDsaPasskeyVerifier` (throws without it).
 - `registerPasskeyKeyOp(params: { contracts; publicKey }): Op` — `Call(keyRegistry, "register", [Bytes(pk)])` for an ML-DSA key; throws for P-256 or without `contracts.keyRegistry`.
-- `hardeningSigner(contracts: WalletContracts, hardeningPublicKey: Uint8Array): Signer` — on the ML-DSA verifier.
+- `hardeningSigner(contracts: WalletContracts, hardeningKeyHash: Uint8Array): Signer` — on the ML-DSA verifier, from the hardening key's SHA-256 (`mlDsaPublicKeyHash`). Changed: the hash, not the key.
 - `recoverySigner(contracts: WalletContracts, recovery: RecoveryPublicKeys): Signer` — on the ML-DSA verifier.
 - `passkeyRuleName(n: number): string` — `manatee#01` … `manatee#99`.
 - `DEFAULT_RULE_NAMES` — `{ firstPasskey: 'manatee#01', recovery: 'recovery' }`.
@@ -164,12 +165,12 @@ Every export of `src/index.ts`, grouped by task. `test/api.test.ts` fails if thi
 - `makePairingCode(params: { networkPassphrase; contractId; nonce? }): PairingCode` — a new pairing code.
 - `parsePairingCode(text: string): PairingCode` — strict.
 - `pairingIsForNetwork(pairing: PairingCode, networkPassphrase: string): boolean` — the new device's network check.
-- `addRequestChallenge(pairing: PairingCode, passkey: NewPasskey): Uint8Array` — the assertion's challenge: version 1 for P-256, version 2 (`"manatee-wallet/add-request/v2"`, binding the parameter set and the raw key) for ML-DSA.
-- `buildAddRequest(passkey: NewPasskey, assertion: WebAuthnAssertion): string` — `MANATEE-ADD-1.…` for P-256, `MANATEE-ADD-2.…` for ML-DSA (about 10,000 characters with ML-DSA-87: copy and paste, no QR code; the signature is checked before it is built). Changed: `passkey.publicKey` is a `PasskeyPublicKey`.
-- `parseAddRequest(text: string): AddRequest` — check 1 only, either version; throws.
-- `encodeAddRequest(request: AddRequest): Uint8Array` — the request bytes, version by the key; a credential id outside 1..159 (P-256) or 1..189 (ML-DSA) bytes is refused.
-- `verifyAddRequest(params: { request; pairing; origin; rpId }): AddRequestCheck` — checks 1 to 5, either version; never throws. `passkey.publicKey` carries the algorithm. New problem `algorithm` (an unknown parameter set byte).
-- `PAIRING` — prefixes, challenge domains, lengths, versions (new: `requestPrefixMlDsa`, `challengeDomainMlDsa`, `requestVersionMlDsa`), lifetime.
+- `addRequestChallenge(pairing: PairingCode, passkey: NewPasskey): Uint8Array` — the assertion's challenge, over `alg || public_key || hardening_hash || fee_pk` and the credential id. Throws for a P-256 passkey without a 32-byte `hardeningKeyHash`, or an ML-DSA one with one.
+- `buildAddRequest(passkey: NewPasskey, assertion: WebAuthnAssertion): string` — `MANATEE-ADD-1.…` for every passkey: about 550 characters for P-256, about 5,300 (ML-DSA-44) to 10,000 (ML-DSA-87) for ML-DSA (copy and paste, no QR code; the signature is checked before it is built).
+- `parseAddRequest(text: string): AddRequest` — check 1 only; throws.
+- `encodeAddRequest(request: AddRequest): Uint8Array` — the request bytes; a credential id outside 1..159 (P-256) or 1..189 (ML-DSA) bytes, or a signature of another length, is refused.
+- `verifyAddRequest(params: { request; pairing; origin; rpId }): AddRequestCheck` — checks 1 to 5; never throws. `passkey.publicKey` carries the algorithm, `passkey.hardeningKeyHash` a P-256 passkey's hardening hash. Problem `algorithm`: an unknown `alg`, which an older layout's request also gives.
+- `PAIRING` — prefixes, challenge domain, lengths, layout version, `p256Algorithm` (0x01), `hardeningHashLength`, lifetime. Removed: `requestPrefixMlDsa`, `challengeDomainMlDsa`, `requestVersionMlDsa`.
 - `isEd25519PublicKey(bytes: Uint8Array): boolean` — canonical encoding of a point on Ed25519, not of small order.
 - `WALLET_SITE` — RP ID and origin per network.
 
@@ -240,7 +241,7 @@ Every export of `src/index.ts`, grouped by task. `test/api.test.ts` fails if thi
 - `WalletContracts`, `PasskeyPublicKeys`, `RecoveryPublicKeys`, `WalletDeployment`, `DeployParams`, `RecoveryIndexRegistration` — batches and creation. `WalletContracts` has optional `mlDsaPasskeyVerifier` and `keyRegistry`; `PasskeyPublicKeys.publicKey` is now a `PasskeyPublicKey`.
 - `AuthEntry`, `AuthCredentials`, `AddressCredentials`, `AddressCredentialType`, `AuthorizedInvocation`, `AuthorizedFunction`, `ContractIdPreimage`, `Asset`, `PreparedAuthEntry`, `SignerSignature` — authorisation.
 - `WebAuthnAssertion`, `AssertionCheck`, `AssertionProblem` — assertions.
-- `PairingCode`, `NewPasskey`, `AddRequest`, `AddRequestProblem`, `AddRequestCheck` — section 14. `NewPasskey.publicKey` is a `PasskeyPublicKey`.
+- `PairingCode`, `NewPasskey`, `AddRequest`, `AddRequestProblem`, `AddRequestCheck` — section 14. `NewPasskey` is a P-256 key with its `hardeningKeyHash`, or an ML-DSA key without one.
 - `Destination`, `DecodedAddress`, `ScAddress`, `ScVal`, `ScValType`, `ScMapEntry`, `ContractExecutable` — addresses and values.
 - `ManateeErrorCode` — error codes.
 

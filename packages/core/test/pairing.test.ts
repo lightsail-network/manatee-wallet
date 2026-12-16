@@ -7,6 +7,8 @@ import {
   addRequestChallenge,
   buildAddRequest,
   bytesToHex,
+  deriveHardeningKeyPair,
+  ed25519KeyPairFromSeed,
   hexToBytes,
   makePairingCode,
   networkId,
@@ -28,7 +30,13 @@ interface PairingFile {
     bytes_hex: string;
     text: string;
   };
-  new_passkey: { public_key_hex: string; fee_public_key_hex: string; credential_id_hex: string };
+  new_passkey: {
+    public_key_hex: string;
+    prf_hex: string;
+    hardening_public_key_sha256_hex: string;
+    fee_public_key_hex: string;
+    credential_id_hex: string;
+  };
   valid: {
     challenge_hex: string;
     authenticator_data_hex: string;
@@ -63,8 +71,15 @@ describe('pairing.json', () => {
     if (!r.ok) return;
     expect(r.passkey.publicKey.algorithm).toBe('P-256');
     expect(bytesToHex(r.passkey.publicKey.bytes)).toBe(v.new_passkey.public_key_hex);
+    expect(bytesToHex(r.passkey.hardeningKeyHash ?? new Uint8Array())).toBe(v.new_passkey.hardening_public_key_sha256_hex);
     expect(bytesToHex(r.passkey.feePublicKey)).toBe(v.new_passkey.fee_public_key_hex);
     expect(bytesToHex(r.passkey.credentialId)).toBe(v.new_passkey.credential_id_hex);
+  });
+
+  it('takes the hardening hash from the PRF output, as section 3 derives the key', () => {
+    const p = v.new_passkey;
+    const hardening = deriveHardeningKeyPair(hexToBytes(p.prf_hex), hexToBytes(v.pairing.contract_id_hex));
+    expect(bytesToHex(sha256(hardening.publicKey))).toBe(p.hardening_public_key_sha256_hex);
   });
 
   it('computes the challenge as the section says', () => {
@@ -73,7 +88,9 @@ describe('pairing.json', () => {
       new Uint8Array([
         ...new TextEncoder().encode('manatee-wallet/add-request/v1'),
         ...hexToBytes(v.pairing.bytes_hex),
+        0x01,
         ...hexToBytes(p.public_key_hex),
+        ...hexToBytes(p.hardening_public_key_sha256_hex),
         ...hexToBytes(p.fee_public_key_hex),
         ...hexToBytes(p.credential_id_hex),
       ]),
@@ -91,7 +108,9 @@ describe('pairing.json', () => {
     const id = hexToBytes(p.credential_id_hex);
     const layout = new Uint8Array([
       1,
+      1,
       ...hexToBytes(p.public_key_hex),
+      ...hexToBytes(p.hardening_public_key_sha256_hex),
       ...hexToBytes(p.fee_public_key_hex),
       id.length,
       ...id,
@@ -177,7 +196,8 @@ describe('add requests', () => {
   });
   const passkey = {
     publicKey: a.key,
-    feePublicKey: new Uint8Array(32).fill(6),
+    hardeningKeyHash: new Uint8Array(32).fill(8),
+    feePublicKey: ed25519KeyPairFromSeed(new Uint8Array(32).fill(6)).publicKey,
     credentialId: a.credentialId,
   };
 
@@ -215,6 +235,27 @@ describe('add requests', () => {
       ManateeError,
     );
     expect(() => parseAddRequest('MANATEE-ADD-1.AQ')).toThrow(ManateeError);
+  });
+
+  it('refuse a P-256 passkey without its hardening hash', () => {
+    const assertion = a.assert(new Uint8Array(32));
+    const { hardeningKeyHash: _h, ...plain } = passkey;
+    const without = plain as unknown as Parameters<typeof buildAddRequest>[0];
+    expect(() => addRequestChallenge(pairing, without)).toThrow(/hardening key/);
+    expect(() => buildAddRequest(without, assertion)).toThrow(/hardening key/);
+    expect(() => buildAddRequest({ ...passkey, hardeningKeyHash: new Uint8Array(31) }, assertion)).toThrow(ManateeError);
+  });
+
+  it('carry the hardening hash through parsing', () => {
+    const text = buildAddRequest(passkey, a.assert(addRequestChallenge(pairing, passkey)));
+    expect(parseAddRequest(text).hardeningKeyHash).toEqual(passkey.hardeningKeyHash);
+    const r = verifyAddRequest({ request: text, pairing, origin: SOFT_ORIGIN, rpId: SOFT_RP_ID });
+    expect(r.ok && r.passkey).toEqual({
+      publicKey: passkey.publicKey,
+      hardeningKeyHash: passkey.hardeningKeyHash,
+      feePublicKey: passkey.feePublicKey,
+      credentialId: passkey.credentialId,
+    });
   });
 });
 

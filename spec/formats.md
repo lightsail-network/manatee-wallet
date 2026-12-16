@@ -365,44 +365,42 @@ text    = "MANATEE-PAIR-1." || base64url(pairing)
 
 `network_id` is the SHA-256 of the network passphrase. `nonce` is random. The device that made a pairing code accepts one add request for it, within 10 minutes, and only while it still shows the code.
 
-**Add request**, shown by the new device after it created a passkey for the account in the pairing code (`user.id` of section 4, fee key of section 3) and made one assertion with it:
+**Add request**, shown by the new device after it created a passkey for the account in the pairing code (`user.id` of section 4, fee key of section 3) and made one assertion with it. There is one layout for every kind of passkey:
 
 ```
-challenge = SHA-256( "manatee-wallet/add-request/v1" || pairing(80) || public_key(65) || fee_pk(32) || credential_id )
-request   = 0x01 || public_key(65) || fee_pk(32)
-            || len(1) || credential_id
-            || len(2) || authenticator_data
-            || len(2) || client_data
-            || signature(64)
-text      = "MANATEE-ADD-1." || base64url(request)
-```
-
-Lengths are big-endian. `0x01` is the layout version. `challenge` is the WebAuthn challenge of the assertion, made with user verification; `signature` is `r || s` with a low `s`, as in section 10.
-
-Before it adds the passkey to the account, the signed-in device checks all of:
-
-1. The request decodes exactly: no bytes left over, a credential id of 1 to 159 bytes, a public key on the curve, a fee key that is a valid Ed25519 public key (the canonical encoding of a point, RFC 8032 section 5.1.3, not of small order).
-2. `client_data` is a JSON object, with no escape sequences and no repeated top-level key, that has `type` `webauthn.get`, the `challenge` computed from its own pairing code and the request's fields, the wallet's origin for this network, `crossOrigin` absent or `false`, and no `topOrigin`.
-3. `authenticator_data` starts with the SHA-256 of the wallet's RP ID and has the user-present and user-verified flags.
-4. The signature has a low `s` and verifies for `public_key` over `authenticator_data || SHA-256(client_data)`.
-5. The assertion meets everything else the P-256 passkey verifier will require of this passkey later (section 10): `client_data` of at most 1024 bytes, `authenticator_data` of at least 37, no backup-state flag without the backup-eligible flag. A passkey that passes here must be able to sign afterwards.
-
-A changed nonce, network, fee key or credential id all show as a wrong challenge: the request does not say which. The contracts check none of this: a passkey made on another site, or swapped on the way, is kept out here or not at all. A new device refuses a pairing code for another network. That a pairing code is used once and within its 10 minutes is the signed-in device's own bookkeeping.
-
-The request's size is a few hundred bytes with a P-256 passkey, which one QR code holds.
-
-**Add request for an ML-DSA passkey** (version 2). The pairing code is the same. The new device's passkey has an ML-DSA key (section 5), and the request carries its parameter set and its raw key:
-
-```
-challenge = SHA-256( "manatee-wallet/add-request/v2" || pairing(80) || param(1) || public_key || fee_pk(32) || credential_id )
-request   = 0x02 || param(1) || public_key || fee_pk(32)
+key       = alg(1) || public_key || hardening_hash || fee_pk(32)
+challenge = SHA-256( "manatee-wallet/add-request/v1" || pairing(80) || key || credential_id )
+request   = 0x01 || key
             || len(1) || credential_id
             || len(2) || authenticator_data
             || len(2) || client_data
             || signature
-text      = "MANATEE-ADD-2." || base64url(request)
+text      = "MANATEE-ADD-1." || base64url(request)
 ```
 
-`param` is the byte of section 5 (`0x2C`, `0x41`, `0x57`). `public_key` and `signature` have that parameter set's lengths (section 6); `signature` is what the authenticator returned (section 10). The checks are those of version 1, with these differences: in check 1, an unknown `param` is an error, the key is only checked for its length, and the credential id is 1 to 189 bytes; in check 4, the signature is pure ML-DSA with an empty context over `authenticator_data || SHA-256(client_data)` for `public_key`, and there is no low-`s` rule. A version 1 body under the version 2 prefix, or the reverse, is refused.
+Lengths are big-endian. `0x01` is the layout version. `alg` is the passkey's algorithm and fixes the lengths of the fields that vary:
 
-With ML-DSA-87 the text is about 10,000 characters, more than a QR code holds: it travels by copy and paste. A P-256 passkey keeps version 1.
+| `alg` | Passkey | `public_key` | `hardening_hash` | `credential_id` | `signature` |
+|---|---|---|---|---|---|
+| `0x01` | P-256 | 65 | 32 | 1..159 | 64 |
+| `0x2C` | ML-DSA-44 | 1312 | 0 | 1..189 | 2420 |
+| `0x41` | ML-DSA-65 | 1952 | 0 | 1..189 | 3309 |
+| `0x57` | ML-DSA-87 | 2592 | 0 | 1..189 | 4627 |
+
+`hardening_hash` is the SHA-256 of the public key of the passkey's hardening key (section 3): the first 32 bytes of that signer's `key_data` (section 5). Only a P-256 passkey has one, and its request always carries it: the signed-in device adds the passkey with post-quantum protection on, as a rule with both signers. A P-256 passkey without protection cannot be asked for.
+
+`challenge` is the WebAuthn challenge of the assertion, made with user verification. `signature` is as in section 10: `r || s` with a low `s` for P-256, what the authenticator returned for ML-DSA.
+
+Before it adds the passkey to the account, the signed-in device checks all of:
+
+1. The request decodes exactly: the layout version, a known `alg`, no bytes left over, a credential id of an allowed length, a P-256 public key on the curve (an ML-DSA one is only checked for its length), a fee key that is a valid Ed25519 public key (the canonical encoding of a point, RFC 8032 section 5.1.3, not of small order).
+2. `client_data` is a JSON object, with no escape sequences and no repeated top-level key, that has `type` `webauthn.get`, the `challenge` computed from its own pairing code and the request's fields, the wallet's origin for this network, `crossOrigin` absent or `false`, and no `topOrigin`.
+3. `authenticator_data` starts with the SHA-256 of the wallet's RP ID and has the user-present and user-verified flags.
+4. The signature verifies for `public_key` over `authenticator_data || SHA-256(client_data)`: for P-256 with a low `s`, for ML-DSA as pure ML-DSA with an empty context.
+5. The assertion meets everything else the passkey's verifier will require of it later (section 10): `client_data` of at most 1024 bytes, `authenticator_data` of at least 37, no backup-state flag without the backup-eligible flag. A passkey that passes here must be able to sign afterwards.
+
+A changed nonce, network, hardening hash, fee key or credential id all show as a wrong challenge: the request does not say which. The contracts check none of this: a passkey made on another site, or swapped on the way, is kept out here or not at all. A new device refuses a pairing code for another network. That a pairing code is used once and within its 10 minutes is the signed-in device's own bookkeeping.
+
+The signed-in device cannot check that the new device holds the key behind `hardening_hash`, only that the new passkey signed the hash. The new device makes sure of it: the PRF output of the assertion it sends must give the same fee key and hardening key as the request carries, or it shows no request. After the passkey is added it compares the hash on the account with its own.
+
+With a P-256 passkey the text is usually 500 to 600 characters, which one QR code holds. With an ML-DSA passkey it is about 5,500 to 10,000 characters and travels by copy and paste.

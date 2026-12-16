@@ -183,6 +183,18 @@ export function buildMlDsaKeyData(fields: MlDsaKeyDataFields): Uint8Array {
   return concatBytes(head, fields.backupFeeSignerPublicKey, fields.feeAccountPublicKey);
 }
 
+/**
+ * A hardening signer's `key_data` from its key's hash alone (what an add
+ * request carries): the hardening key is ML-DSA-87 (section 3).
+ */
+export function buildHardeningKeyData(publicKeyHash: Uint8Array): Uint8Array {
+  assertLength(publicKeyHash, KEY_DATA.mlDsaHashLength, 'hardening key hash');
+  return concatBytes(
+    publicKeyHash,
+    new Uint8Array([KEY_DATA.mlDsaLayoutVersion, ML_DSA_PARAM_BYTE['ML-DSA-87'], ML_DSA_ROLE_BYTE.hardening]),
+  );
+}
+
 function lookup<K extends string>(table: Readonly<Record<K, number>>, byte: number): K | undefined {
   return (Object.keys(table) as K[]).find((k) => table[k] === byte);
 }

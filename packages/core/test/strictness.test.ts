@@ -129,6 +129,7 @@ describe('small things', () => {
   it('refuses a credential id an add request cannot carry', () => {
     const r = {
       publicKey: { algorithm: 'P-256' as const, bytes: new Uint8Array(65) },
+      hardeningKeyHash: new Uint8Array(32),
       feePublicKey: new Uint8Array(32),
       credentialId: new Uint8Array(300),
       authenticatorData: new Uint8Array(37),
