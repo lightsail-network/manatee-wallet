@@ -5,8 +5,8 @@ import { splitIntoParts } from '../../lib/qrParts';
 
 /** The longest text drawn as one code; a longer one rotates through parts. */
 const ONE_CODE_CHARACTERS = 800;
-/** Characters of the text in each part: a code at level L of version 18, as dense as one code of 550 characters at level M. */
-const PIECE_CHARACTERS = 680;
+/** Characters of the text in each part: a code at level L of version 15, coarse enough for most cameras to read every part the first time it shows. */
+const PIECE_CHARACTERS = 480;
 const PART_MS = 200;
 
 type Level = 'L' | 'M';

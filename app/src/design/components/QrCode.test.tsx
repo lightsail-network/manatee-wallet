@@ -63,9 +63,9 @@ describe('QrCode', () => {
   it("draws an ML-DSA-87 passkey's request as codes of one size that read back to the text", () => {
     const request = longRequest(10_000);
     const codes = qrCodes(request);
-    expect(codes).toHaveLength(15);
-    // Version 18 at level L for every part.
-    expect(new Set(codes.map((c) => c.size))).toEqual(new Set([89]));
+    expect(codes).toHaveLength(21);
+    // Version 15 at level L for every part.
+    expect(new Set(codes.map((c) => c.size))).toEqual(new Set([77]));
     const collector = new PartCollector();
     let joined: string | null = null;
     for (const code of [...codes].reverse()) {
@@ -77,10 +77,10 @@ describe('QrCode', () => {
     expect(joined).toBe(request);
   });
 
-  it('keeps 100 parts of 680 characters at version 18', () => {
-    const codes = qrCodes(longRequest(68_000));
+  it('keeps 100 parts of 480 characters at version 15', () => {
+    const codes = qrCodes(longRequest(48_000));
     expect(codes).toHaveLength(100);
-    expect(new Set(codes.map((c) => c.size))).toEqual(new Set([89]));
+    expect(new Set(codes.map((c) => c.size))).toEqual(new Set([77]));
   });
 
   it('shows each part for 200 ms, every part once a round, and stops when it goes', () => {
@@ -88,7 +88,7 @@ describe('QrCode', () => {
     const clear = vi.spyOn(globalThis, 'clearInterval');
     const request = longRequest(5_300);
     const paths = qrCodes(request).map((c) => c.path);
-    expect(paths).toHaveLength(8);
+    expect(paths).toHaveLength(12);
     const { container, unmount } = render(
       <I18nProvider locale="en">
         <QrCode value={request} />
@@ -96,11 +96,11 @@ describe('QrCode', () => {
     );
     for (let round = 0; round < 3; round += 1) {
       const seen = new Set<number>();
-      for (let i = 0; i < 8; i += 1) {
+      for (let i = 0; i < 12; i += 1) {
         seen.add(paths.indexOf(shownPath(container)));
         act(() => vi.advanceTimersByTime(200));
       }
-      expect(seen).toEqual(new Set([0, 1, 2, 3, 4, 5, 6, 7]));
+      expect(seen).toEqual(new Set(paths.keys()));
     }
     unmount();
     expect(clear).toHaveBeenCalled();

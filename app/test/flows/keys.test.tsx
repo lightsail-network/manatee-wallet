@@ -143,7 +143,7 @@ describe('joining with an ML-DSA passkey', () => {
     // Its parts in turn.
     const first = qr.querySelector('path')?.getAttribute('d');
     await waitFor(() => expect(qr.querySelector('path')?.getAttribute('d')).not.toBe(first));
-    expect(qr.getAttribute('viewBox')).toBe('0 0 89 89');
+    expect(qr.getAttribute('viewBox')).toBe('0 0 77 77');
 
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: () => Promise.reject(new Error('denied')) } });
     await click('Copy request');

@@ -426,4 +426,4 @@ The reader collects parts in any order and ignores those it has. Parts belong to
 
 `check` finds mixed-up parts and reading errors. It protects against nobody: what the text says is checked as if it had been pasted, for an add request by section 14.
 
-The wallet shows a text of up to 800 characters as one code, and a longer one in parts of up to 680 characters, each code at error correction level L and all of one size. It shows each for 200 ms, and changes the order on every round, so that a camera that keeps missing the same moment does not keep missing the same part. These are the wallet's choices, not part of the layout.
+The wallet shows a text of up to 800 characters as one code, and a longer one in parts of up to 480 characters, each code at error correction level L and all of one size. It shows each for 200 ms, and changes the order on every round, so that a camera that keeps missing the same moment does not keep missing the same part. These are the wallet's choices, not part of the layout.
