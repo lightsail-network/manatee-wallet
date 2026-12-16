@@ -36,6 +36,8 @@ import {
   readSitePreimage,
   readSiteTransaction,
   readStellarAsset,
+  readTokenDecimals,
+  readTrace,
   readWalletAccount,
   recordOpenCall,
   sendRecord,
@@ -44,6 +46,7 @@ import {
 } from '@manatee/chain';
 import {
   type AccountView,
+  type AuthorizedInvocation,
   type PasskeyPublicKey,
   type PasskeyRule,
   type Signer,
@@ -74,11 +77,12 @@ import { chainConfigFor, isNetworkFailure } from '../../wallet/real/chainConfig'
 import { type FeeKey, holdFeeKey } from '../../wallet/real/feeKey';
 import type { CeremonyResult, PasskeyAssertion, PasskeyProvider } from '../../wallet/real/passkeys/PasskeyProvider';
 import type { DeviceStore } from '../../wallet/real/storage/DeviceStore';
+import { type Effects, type EffectsInput, effectsOf, touchedTokens } from '../changes';
 import { type CallView, describeCall, describeInvocation } from '../describe';
-import { argumentNamesOf } from '../names';
+import { argumentNamesOf, orNull } from '../names';
 import { stopOf } from '../stops';
 import type { Approval, Chosen, ConnectService, Prepared, Review, Sending, SignInResult, SigningRequest, WalletAddress } from '../service';
-import { type TokenView, LEDGER_SECONDS, readTokenCall, tokenAssetOf, tokenView } from '../token';
+import { type KnownAssets, type TokenAsset, type TokenView, LEDGER_SECONDS, readTokenCall, tokenAssetOf, tokenView } from '../token';
 
 /** How long the wallet's authorisation in a site's transaction lasts: about five minutes. */
 const AUTH_LEDGERS = 60;
@@ -139,6 +143,8 @@ export class RealConnectService implements ConnectService {
   private refresh: ReturnType<typeof setInterval> | null = null;
   /** Contracts' descriptions read for this request, by contract. */
   private functions = new Map<string, Promise<ContractFunctions | 'stellar-asset' | null>>();
+  /** Unverified tokens' decimals read for this request, by contract. */
+  private decimals = new Map<string, Promise<number | null>>();
 
   constructor(options: RealConnectOptions) {
     this.networkPassphrase = options.network.networkPassphrase;
@@ -244,7 +250,8 @@ export class RealConnectService implements ConnectService {
         kind: 'entry',
         call: describeInvocation(preimage.invocation, wallet.account),
         token,
-        inner: innerInvocations(preimage.invocation).map((i) => describeInvocation(i, wallet.account)),
+        // No trial run here: only what the wallet signs.
+        ...(await this.effects(cfg, { signed: callsOf(preimage.invocation), trace: { calls: null, tokenEvents: [] }, wallet: wallet.account, latestLedger: latest }, token)),
         fee: null,
         minutes: Math.max(1, Math.round(((preimage.signatureExpirationLedger - latest) * LEDGER_SECONDS) / 60)),
         submit: false,
@@ -262,7 +269,11 @@ export class RealConnectService implements ConnectService {
     const open = await recordOpenCall(cfg, { source: wallet.feeAccount, call: sent.call, account: wallet.account });
     checkInvocations(null, open.entry ? [open.entry.rootInvocation] : [], forbidden);
     // Before any passkey: can the fee account pay? The final simulation also runs the verifiers.
-    const fee = open.resourceFee + open.resourceFee / 4n + (await inclusionFee(cfg, { soroban: true, operations: 1 }));
+    const inclusion = inclusionFee(cfg, { soroban: true, operations: 1 });
+    const effects = token.then((t) => this.effects(cfg, { signed: open.entry ? callsOf(open.entry.rootInvocation) : [], trace: readTrace(open.events), wallet: wallet.account, latestLedger: latest }, t));
+    // Waited for below; a stop before that must not leave it unheard.
+    effects.catch(() => undefined);
+    const fee = open.resourceFee + open.resourceFee / 4n + (await inclusion);
     if (wallet.fee.spendable < fee) return { ok: false, stop: { kind: 'fee-low' } };
     // The passkey's fee key must sign for the fee account (an interrupted setup leaves it out).
     if (signing && !signsAlone(wallet.fee, signing.rule.passkey.feePublicKey)) return { ok: false, stop: { kind: 'not-ready' } };
@@ -270,7 +281,7 @@ export class RealConnectService implements ConnectService {
       kind: 'transaction',
       call: describeCall(sent.call, wallet.account),
       token: await token,
-      inner: open.entry ? innerInvocations(open.entry.rootInvocation).map((i) => describeInvocation(i, wallet.account)) : [],
+      ...(await effects),
       fee,
       minutes: null,
       submit: request.kind === 'transaction' && request.submit,
@@ -289,12 +300,42 @@ export class RealConnectService implements ConnectService {
     try {
       const read = readTokenCall(call, wallet, latest);
       if (!read) return null;
-      const known = { nativeToken: cfg.nativeToken, xlm: { code: XLM_ASSET.code, icon: XLM_ASSET.icon, domain: XLM_ASSET.domain }, listed: this.network.assets };
-      const asset = await tokenAssetOf(read.contract, known, (contract) => readStellarAsset(cfg, contract));
+      const asset = await this.asset(cfg, read.contract);
       return asset ? tokenView(read, asset, wallet, latest) : null;
     } catch {
       return null;
     }
+  }
+
+  /** Which asset a contract is, when the wallet can verify it; null otherwise. Never rejects. */
+  private asset(cfg: ChainConfig, contract: string): Promise<TokenAsset | null> {
+    return tokenAssetOf(contract, this.known(cfg), (c) => readStellarAsset(cfg, c));
+  }
+
+  private known(cfg: ChainConfig): KnownAssets {
+    return { nativeToken: cfg.nativeToken, xlm: { code: XLM_ASSET.code, icon: XLM_ASSET.icon, domain: XLM_ASSET.domain }, listed: this.network.assets };
+  }
+
+  /** What the call does besides a token call the page shows whole (`token`): then only what else it signs. */
+  private async effects(cfg: ChainConfig, input: EffectsInput, token: TokenView | null): Promise<Effects> {
+    if (token) return { changes: [], allowances: [], inside: [], inner: input.signed.slice(1).map((c) => describeCall(c, input.wallet)) };
+    const assets = new Map(await Promise.all(touchedTokens(input).map(async (c) => [c, await this.asset(cfg, c)] as const)));
+    const codes = new Map([[cfg.nativeToken, XLM_ASSET.code], ...this.network.assets.map((a) => [a.contract, a.code] as const)]);
+    return effectsOf(input, assets, (c) => codes.get(c) ?? null);
+  }
+
+  async tokenDecimals(contract: string): Promise<number | null> {
+    const cfg = this.cfg;
+    const source = this.pending?.wallet.feeAccount;
+    if (!cfg || !source) return null;
+    // As with argumentNames: an answer after release() is nobody's.
+    const decimals = this.decimals;
+    const found = await orNull(() => {
+      const read = decimals.get(contract) ?? readTokenDecimals(cfg, source, contract);
+      decimals.set(contract, read);
+      return read;
+    });
+    return decimals === this.decimals ? found : null;
   }
 
   async argumentNames(call: CallView): Promise<readonly string[] | null> {
@@ -490,6 +531,7 @@ export class RealConnectService implements ConnectService {
     if (p?.kind === 'transaction' && p.done) p.done.feeKey.forget();
     this.pending = null;
     this.functions = new Map();
+    this.decimals = new Map();
   }
 
   // ---------- Helpers ----------
@@ -552,6 +594,11 @@ export class RealConnectService implements ConnectService {
     if (this.refresh !== null) clearInterval(this.refresh);
     this.refresh = null;
   }
+}
+
+/** The calls an authorisation covers, the root first (contract functions only: anything else is refused before). */
+function callsOf(root: AuthorizedInvocation): ContractCall[] {
+  return [root, ...innerInvocations(root)].flatMap(({ function: f }) => (f.type === 'contractFn' ? [{ contract: scAddressToStrKey(f.contract), fn: f.functionName, args: f.args }] : []));
 }
 
 /** A ceremony that ended after it was given up: its PRF output goes. */

@@ -2,13 +2,15 @@
 // the call as it is, a token call as what it does, and the result marks.
 // Plain markup over the app's styles and popup.css.
 
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { Fragment, createContext, useContext, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Address } from '../design/components/Address';
 import { AssetName, ChevronDown, Coin } from '../design/components/Coin';
 import { Bubbles, ResultMark } from '../design/components/Icons';
 import { Title } from '../design/components/Title';
 import { useFormatXlm, useMessages, type Messages } from '../i18n';
 import { shortAddress } from '../lib/address';
+import { DECIMALS, formatUnits } from '../lib/amount';
+import type { InsideCall, TokenChange } from './changes';
 import type { ArgView, CallView, ValueView } from './describe';
 import { originParts } from './protocol';
 import { type TokenAmount, type TokenPart, type TokenView, amountSize } from './token';
@@ -189,6 +191,30 @@ function Value({ arg }: { arg: ArgView }) {
   }
 }
 
+/** A function's name, which may break after an underscore. */
+function FnName({ name }: { name: string }) {
+  return name.split(/(?<=_)/).map((part, i) => (
+    <Fragment key={i}>
+      {i > 0 && <wbr />}
+      {part}
+    </Fragment>
+  ));
+}
+
+/** A call's arguments in order; with `names`, each one's name before its type. */
+function Args({ args, names }: { args: readonly ArgView[]; names?: readonly string[] | undefined }) {
+  return (
+    <ol className="args">
+      {args.map((a, i) => (
+        <li key={i}>
+          <Label arg={a} {...(names?.[i] !== undefined ? { name: names[i] } : {})} />
+          <Value arg={a} />
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 /** The call as it is: function, contract, arguments in order; with `names`, each argument's name before its type. */
 export function CallCard({ call, names, className, id, hidden }: { call: CallView; names?: readonly string[] | undefined; className?: string; id?: string; hidden?: boolean }) {
   const m = useMessages();
@@ -196,7 +222,9 @@ export function CallCard({ call, names, className, id, hidden }: { call: CallVie
     <section className={className ? `callcard ${className}` : 'callcard'} id={id} hidden={hidden}>
       <div className="part">
         <h2>{m.connect.function}</h2>
-        <p className="fn">{call.fn}</p>
+        <p className="fn">
+          <FnName name={call.fn} />
+        </p>
       </div>
       <div className="part">
         <h2>{m.connect.contract}</h2>
@@ -205,14 +233,7 @@ export function CallCard({ call, names, className, id, hidden }: { call: CallVie
       {call.args.length > 0 && (
         <div className="part">
           <h2>{m.connect.arguments}</h2>
-          <ol className="args">
-            {call.args.map((a, i) => (
-              <li key={i}>
-                <Label arg={a} {...(names?.[i] !== undefined ? { name: names[i] } : {})} />
-                <Value arg={a} />
-              </li>
-            ))}
-          </ol>
+          <Args args={call.args} names={names} />
         </div>
       )}
     </section>
@@ -261,13 +282,17 @@ export function tokenTitle(m: Messages, token: TokenView): string {
 function Quantity({ amount }: { amount: TokenAmount }) {
   const m = useMessages();
   const fmt = useFormatXlm();
-  const text = amount.kind === 'unlimited' ? m.connect.unlimited : fmt(amount.stroops);
+  return <Figure text={amount.kind === 'unlimited' ? m.connect.unlimited : fmt(amount.stroops)} {...(amount.kind === 'up-to' ? { over: m.connect.upTo } : {})} />;
+}
+
+function Figure({ text, over, claimed }: { text: string; over?: string; claimed?: boolean }) {
+  const m = useMessages();
   const size = amountSize(text);
   const group = m.format.group;
   const pieces = size === 'xxs' && group ? text.split(group) : [text];
   return (
-    <span className={`qty size-${size}`}>
-      {amount.kind === 'up-to' && <span className="ty">{m.connect.upTo}</span>}
+    <span className={`qty size-${size}${claimed ? ' claimed' : ''}`}>
+      {over && <span className="ty">{over}</span>}
       <b>
         {pieces.flatMap((p, i) => (i < pieces.length - 1 ? [<span key={i}>{p + group}</span>, <wbr key={`${i}w`} />] : [<span key={i}>{p}</span>]))}
       </b>
@@ -304,12 +329,13 @@ function TokenAddressPart({ part }: { part: TokenPart }) {
 }
 
 /** A token call as what it does: the asset as the wallet's home lists it and the amount opposite, then the addresses it names, then when an allowance ends. */
-export function TokenCard({ token }: { token: TokenView }) {
+export function TokenCard({ token, heading }: { token: TokenView; heading?: string }) {
   const m = useMessages();
   const { asset } = token;
   return (
     <section className="callcard token">
       <div className="part">
+        {heading && <h2>{heading}</h2>}
         <div className="tok">
           <Coin asset={asset} />
           <AssetName asset={{ code: asset.code, domain: asset.domain ?? '' }} />
@@ -337,13 +363,147 @@ export function TokenCard({ token }: { token: TokenView }) {
   );
 }
 
-/** Under a token card, out to its edges: the link that opens the call as it is, and the fee. */
-export function CallToggle({ open, controls, onToggle, fee }: { open: boolean; controls: string; onToggle: () => void; fee: ReactNode }) {
+/** The sign before an amount that leaves or comes in. */
+const signOf = (amount: bigint) => (amount < 0n ? '\u2212' : '+');
+const sizeOf = (amount: bigint) => (amount < 0n ? -amount : amount);
+
+/** One token's change: the asset as the wallet's home lists it, the amount opposite. */
+function ChangeRow({ change }: { change: TokenChange & { asset: NonNullable<TokenChange['asset']> } }) {
   const m = useMessages();
+  const { asset, amount } = change;
+  const text = signOf(amount) + formatUnits(sizeOf(amount), DECIMALS, m.format);
+  return (
+    <div className="part">
+      <div className="tok">
+        <Coin asset={asset} />
+        <AssetName asset={{ code: asset.code, domain: asset.domain ?? '' }} />
+        <Figure text={text} {...(change.estimated ? { over: m.connect.estimated } : {})} />
+      </div>
+      {asset.issuer !== null && (
+        <>
+          <p className="ty">{m.connect.issuer}</p>
+          <Address value={asset.issuer} />
+        </>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The change of a token the wallet cannot verify: its contract for a name,
+ * and the amount lighter. Its decimals are its own word, asked for once the
+ * row is there; only the sign until they come, or when they do not.
+ */
+function UnverifiedRow({ change, decimalsOf }: { change: TokenChange; decimalsOf: (contract: string) => Promise<number | null> }) {
+  const m = useMessages();
+  const { contract, amount } = change;
+  const [decimals, setDecimals] = useState<number | null>(null);
+  const ask = useRef(decimalsOf);
+  useEffect(() => {
+    let live = true;
+    ask.current(contract).then(
+      (found) => {
+        if (live) setDecimals(found);
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [contract]);
+  const figure = decimals === null ? '' : formatUnits(sizeOf(amount), decimals, { ...m.format, minDecimals: Math.min(2, decimals) });
+  return (
+    <div className="part">
+      <div className="tok">
+        <span className="coin blank" aria-hidden="true">
+          ?
+        </span>
+        <span className="asset-name">
+          <b>{shortAddress(contract)}</b>
+          <span className="tag warn">{m.connect.unverified}</span>
+        </span>
+        <Figure text={signOf(amount) + figure} claimed {...(change.estimated ? { over: m.connect.estimated } : {})} />
+      </div>
+    </div>
+  );
+}
+
+/** What a call does to the wallet's tokens, over the call itself: what leaves, what comes in, what it lets others spend. */
+export function ChangesCard({ changes, allowances, decimalsOf }: { changes: readonly TokenChange[]; allowances: readonly TokenView[]; decimalsOf: (contract: string) => Promise<number | null> }) {
+  const m = useMessages();
+  return (
+    <>
+      {changes.length > 0 && (
+        <section className="callcard token">
+          {changes.map((c) => {
+            const key = `${c.contract}${c.estimated}`;
+            return c.asset ? <ChangeRow key={key} change={{ ...c, asset: c.asset }} /> : <UnverifiedRow key={key} change={c} decimalsOf={decimalsOf} />;
+          })}
+        </section>
+      )}
+      {allowances.map((a, i) => (
+        <TokenCard key={i} token={a} heading={tokenTitle(m, a)} />
+      ))}
+    </>
+  );
+}
+
+/** A call inside, in one line; it opens to its contract and arguments, whose names are asked for then. */
+function InsideRow({ inside, namesOf }: { inside: InsideCall; namesOf: (call: CallView) => Promise<readonly string[] | null> }) {
+  const m = useMessages();
+  const { call, depth, approved, mine, code } = inside;
+  const [open, setOpen] = useState(false);
+  const [names, setNames] = useState<readonly string[] | null>(null);
+  const asked = useRef(false);
+  const id = useId();
+  const toggle = () => {
+    setOpen((o) => !o);
+    if (asked.current) return;
+    asked.current = true;
+    namesOf(call).then(setNames, () => undefined);
+  };
+  return (
+    <li style={{ '--d': Math.min(depth, 6) } as CSSProperties}>
+      <button className="row-call" type="button" aria-expanded={open} aria-controls={id} onClick={toggle}>
+        <code>
+          <FnName name={call.fn} />
+        </code>
+        {approved ? <span className="tag signed">{m.connect.youApprove}</span> : mine && <span className="tag mine">{m.connect.yourWallet}</span>}
+        <span className="on">{code ?? shortAddress(call.contract)}</span>
+        <ChevronDown />
+      </button>
+      <div className="inside-call" id={id} hidden={!open}>
+        {open && (
+          <>
+            <p className="ty">{m.connect.contract}</p>
+            <Address value={call.contract} />
+            {call.args.length > 0 && <Args args={call.args} names={names ?? undefined} />}
+          </>
+        )}
+      </div>
+    </li>
+  );
+}
+
+/** Every call made inside, in order, a step in for each level. */
+export function InsideCard({ calls, namesOf, id, hidden }: { calls: readonly InsideCall[]; namesOf: (call: CallView) => Promise<readonly string[] | null>; id: string; hidden: boolean }) {
+  return (
+    <section className="callcard" id={id} hidden={hidden}>
+      <ol className="outline">
+        {calls.map((c, i) => (
+          <InsideRow key={i} inside={c} namesOf={namesOf} />
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+/** Under a card, out to its edges: the link that opens what is folded, and the fee. */
+export function CallToggle({ label, open, controls, onToggle, fee }: { label: string; open: boolean; controls: string; onToggle: () => void; fee: ReactNode }) {
   return (
     <div className="under">
       <button className="calltoggle" type="button" aria-expanded={open} aria-controls={controls} onClick={onToggle}>
-        <span>{m.connect.callTitle}</span>
+        <span>{label}</span>
         <ChevronDown />
       </button>
       {fee}

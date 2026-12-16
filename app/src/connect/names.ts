@@ -42,16 +42,21 @@ export async function argumentNamesOf(
   read: (contract: string) => Promise<ContractFunctions | 'stellar-asset' | null>,
   timeoutMs = NAMES_LOOKUP_MS,
 ): Promise<readonly string[] | null> {
+  const functions = await orNull(() => read(call.contract), timeoutMs);
+  if (functions === null) return null;
+  return matchNames(functions === 'stellar-asset' ? STELLAR_ASSET_FUNCTIONS : functions, call);
+}
+
+/** What `read` gives within `timeoutMs`; null after that, and for any failure. */
+export async function orNull<T>(read: () => Promise<T | null>, timeoutMs = NAMES_LOOKUP_MS): Promise<T | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const functions = await Promise.race([
-      read(call.contract),
+    return await Promise.race([
+      read(),
       new Promise<null>((resolve) => {
         timer = setTimeout(() => resolve(null), timeoutMs);
       }),
     ]);
-    if (functions === null) return null;
-    return matchNames(functions === 'stellar-asset' ? STELLAR_ASSET_FUNCTIONS : functions, call);
   } catch {
     return null;
   } finally {

@@ -642,6 +642,11 @@ export const en = {
     mapValue: 'Value',
     inner: (n: number): string => (n === 1 ? 'It can also make this call as your wallet' : 'It can also make these calls as your wallet'),
     entryNotice: (site: string, minutes: number) => `The approval goes to ${site} and lasts about ${minutes === 1 ? '1 minute' : `${minutes} minutes`}.`,
+    /** The calls made inside the one shown. */
+    inside: (n: number) => `Calls inside (${n})`,
+    youApprove: 'You approve',
+    estimated: 'Estimated',
+    unverified: 'Unverified',
     on: 'on',
     reject: 'Reject',
     useAnotherPasskey: 'Use another passkey',

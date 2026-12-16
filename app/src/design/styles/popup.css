@@ -107,8 +107,35 @@
 /* An argument's name, from the token interface, before its type. */
 :where(.ui-popup) .raw > .part > .args > li > .ty > .mapkey { margin-right: 6px; }
 @media (prefers-reduced-motion: reduce) {
-  :where(.ui-popup) .calltoggle .down { transition: none; }
+  :where(.ui-popup) .calltoggle .down, :where(.ui-popup) .row-call .down { transition: none; }
 }
+
+/* What a call does to the wallet's tokens: one token a row, as above. A token
+   the wallet cannot verify: no mark, its contract, a tag on sand (its name and
+   amount come from outside), the amount lighter than a verified one. */
+:where(.ui-popup) .part > h2 + .tok { margin-top: 4px; }
+:where(.ui-popup) .tok + .ty { margin-top: 10px; }
+:where(.ui-popup) .coin.blank { background: rgba(15,76,92,.14); color: var(--ink-soft); }
+:where(.ui-popup) .asset-name .tag.warn { display: inline-block; width: max-content; margin-top: 2px; padding: 0 9px; background: var(--sand); color: var(--ink); font-size: 12px; line-height: 1.55; }
+:where(.ui-popup) .tok .qty.claimed b { color: var(--ink-soft); font-weight: 500; }
+:where(.ui-popup) .tok .qty.claimed.size-l b { font-size: 24px; }
+
+/* The calls made inside: one line each, its function, a tag when the wallet
+   signs for it or is named in it, and what it is made on. A step in for each
+   level, with a line down each level passed. An opened one shows its contract
+   and arguments from the card's own left edge, whatever its level. */
+:where(.ui-popup) .outline { list-style: none; margin: 0; padding: 4px 0; }
+:where(.ui-popup) .outline > li { --in: calc(var(--d) * 14px); }
+:where(.ui-popup) .row-call { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 4px 0 4px var(--in); border: 0; color: var(--ink); font: 500 15px/1.35 var(--font); text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; background: repeating-linear-gradient(90deg, rgba(15,76,92,.2) 0 1.5px, transparent 1.5px 14px) 1px 0 / max(0px, calc(var(--in) - 2px)) 100% no-repeat; }
+:where(.ui-popup) .row-call code { min-width: 0; font-family: inherit; font-weight: 700; letter-spacing: 0; overflow-wrap: anywhere; }
+:where(.ui-popup) .row-call .tag { flex: none; padding: 0 9px; font-size: 12px; line-height: 1.55; white-space: nowrap; }
+:where(.ui-popup) .row-call .tag.signed { background: var(--ink); color: var(--foam); }
+:where(.ui-popup) .row-call .on { flex: none; margin-left: auto; font-size: 13px; color: var(--ink-soft); }
+:where(.ui-popup) .row-call .down { flex: none; width: 10px; height: 6px; color: var(--ink-soft); transition: transform .2s; }
+:where(.ui-popup) .row-call[aria-expanded="true"] .down { transform: rotate(180deg); }
+:where(.ui-popup) .row-call:focus-visible { border-radius: 8px; }
+:where(.ui-popup) .inside-call { margin: 2px 0 10px; padding: 8px 0 12px; border-block: 1.5px dashed rgba(15,76,92,.22); }
+:where(.ui-popup) .outline > li:last-child .inside-call { margin-bottom: 0; border-bottom: 0; }
 
 /* A call the first one may make with the wallet's approval. */
 :where(.ui-popup) .inner { margin-top: 16px; }

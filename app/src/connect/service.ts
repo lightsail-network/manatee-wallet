@@ -7,6 +7,7 @@
 // account other than the one the site asked for.
 
 import type { PasskeyPromptControl } from '../wallet/types';
+import type { InsideCall, TokenChange } from './changes';
 import type { CallView } from './describe';
 import type { ErrorCode, Reason } from './protocol';
 import type { TokenView } from './token';
@@ -17,8 +18,14 @@ export interface Review {
   readonly call: CallView;
   /** The call as what it does, when it is a token call on an asset the wallet knows; null: shown as it is. */
   readonly token: TokenView | null;
-  /** Calls it may make as the wallet: the authorisation tree after its root, flat. */
+  /** What else it may do as the wallet (the authorisation tree after its root, flat) that `changes` and `allowances` do not say. */
   readonly inner: readonly CallView[];
+  /** What leaves the wallet and what comes in; none beside `token`, which says it. */
+  readonly changes: readonly TokenChange[];
+  /** Allowances given or taken away by calls inside. */
+  readonly allowances: readonly TokenView[];
+  /** Every call it makes inside, from the trial run; none when there was none. */
+  readonly inside: readonly InsideCall[];
   /** The network fee, estimated, stroops; null for an entry (the site pays). */
   readonly fee: bigint | null;
   /** For an authorisation (signAuthEntry): about how long it lasts, in minutes. */
@@ -108,6 +115,8 @@ export interface ConnectService {
    * is read once a request. Nothing waits for it.
    */
   argumentNames(call: CallView): Promise<readonly string[] | null>;
+  /** The decimals an unverified token gives for itself; null when it does not. Never rejects. Nothing waits for it. */
+  tokenDecimals(contract: string): Promise<number | null>;
   /** Tap. The passkey signs what prepare() prepared. */
   approve(): Promise<Approval>;
   /** After approve(), for a transaction the wallet sends: `signed` hears of every envelope before it goes out. Waits for the outcome on the ledger. */

@@ -26,7 +26,7 @@ import { type Answer, type ProtocolError, type Request, protocolError, siteName 
 import type { ConnectService, Review, Signed, Stop } from './service';
 import { stopError } from './stops';
 import type { Transport } from './transport';
-import { Asker, Brief, CallCard, CallToggle, GoingBack, KeyIcon, Popup, Result, TokenCard, tokenTitle, useArmed } from './ui';
+import { Asker, Brief, CallCard, CallToggle, ChangesCard, GoingBack, InsideCard, KeyIcon, Popup, Result, TokenCard, tokenTitle, useArmed } from './ui';
 
 /** How long a request waits for a decision. */
 export const DECISION_MS = 5 * 60_000;
@@ -521,7 +521,7 @@ export function ConnectApp({
         >
           {asker}
           <Title>{review.token ? tokenTitle(m, review.token) : m.connect.callTitle}</Title>
-          {screen.name === 'passkey' ? <Brief call={review.call} token={review.token} /> : <ReviewBody review={review} site={site} names={names?.review === review ? names.byCall : null} />}
+          {screen.name === 'passkey' ? <Brief call={review.call} token={review.token} /> : <ReviewBody review={review} site={site} service={service} names={names?.review === review ? names.byCall : null} />}
         </Popup>
       );
     }
@@ -687,10 +687,11 @@ function ManateeGreeting() {
 }
 
 /**
- * The call, what else it may do as the wallet, and the fee. A token call:
- * what it does, with the call as it is behind a link beside the fee.
+ * What the call does to the wallet's tokens, the call, what else it may do as
+ * the wallet, and the fee, with the calls it makes inside behind a link
+ * beside it. A token call: what it does, with the call as it is behind the link.
  */
-function ReviewBody({ review, site, names }: { review: Review; site: string; names: ReadonlyMap<CallView, readonly string[]> | null }) {
+function ReviewBody({ review, site, service, names }: { review: Review; site: string; service: ConnectService; names: ReadonlyMap<CallView, readonly string[]> | null }) {
   const m = useMessages();
   const fmt = useFormatXlm();
   const [open, setOpen] = useState(false);
@@ -708,11 +709,14 @@ function ReviewBody({ review, site, names }: { review: Review; site: string; nam
       {review.token ? (
         <>
           <TokenCard token={review.token} />
-          <CallToggle open={open} controls={rawId} onToggle={() => setOpen((o) => !o)} fee={fee} />
+          <CallToggle label={m.connect.callTitle} open={open} controls={rawId} onToggle={() => setOpen((o) => !o)} fee={fee} />
           <CallCard call={review.call} names={review.token.names} className="raw" id={rawId} hidden={!open} />
         </>
       ) : (
-        <CallCard call={review.call} names={names?.get(review.call)} />
+        <>
+          <ChangesCard changes={review.changes} allowances={review.allowances} decimalsOf={(contract) => service.tokenDecimals(contract)} />
+          <CallCard call={review.call} names={names?.get(review.call)} />
+        </>
       )}
       {review.inner.length > 0 && (
         <div className="inner">
@@ -722,7 +726,15 @@ function ReviewBody({ review, site, names }: { review: Review; site: string; nam
           ))}
         </div>
       )}
-      {!review.token && fee}
+      {!review.token &&
+        (review.inside.length > 0 ? (
+          <>
+            <CallToggle label={m.connect.inside(review.inside.length)} open={open} controls={rawId} onToggle={() => setOpen((o) => !o)} fee={fee} />
+            <InsideCard calls={review.inside} namesOf={(call) => service.argumentNames(call)} id={rawId} hidden={!open} />
+          </>
+        ) : (
+          fee
+        ))}
     </>
   );
 }

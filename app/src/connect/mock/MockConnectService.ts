@@ -29,6 +29,8 @@ export interface MockConnectSetup {
   review?: Review;
   /** Contracts' descriptions, by contract, given a network's wait after the page asks; any other contract has none. */
   functions?: ReadonlyMap<string, ContractFunctions | 'stellar-asset'>;
+  /** Unverified tokens' decimals, by contract; any other token gives none. */
+  decimals?: ReadonlyMap<string, number>;
   prepare?: 'ok' | 'hold' | 'unavailable' | Stop;
   approve?: 'ok' | 'network' | 'cancelled' | Stop;
   /** How a transaction the wallet sends ends; default success. */
@@ -117,6 +119,12 @@ export class MockConnectService implements ConnectService {
     return p !== null && p === this.pending ? names : null;
   }
 
+  async tokenDecimals(contract: string): Promise<number | null> {
+    const p = this.pending;
+    await this.wait(DELAY.network);
+    return p !== null && p === this.pending ? (this.setup.decimals?.get(contract) ?? null) : null;
+  }
+
   approve(): Promise<Approval> {
     const p = this.pending;
     if (!p || this.setup.approve === 'cancelled') return Promise.resolve({ ok: false, reason: 'cancelled' });
@@ -169,7 +177,7 @@ export class MockConnectService implements ConnectService {
 function readReview(request: SigningRequest, networkPassphrase: string): Review {
   if (request.kind === 'transaction') {
     const sent = readSiteTransaction(request.xdr, MOCK_FEE_ACCOUNT);
-    return { kind: 'transaction', call: describeCall(sent.call, request.account), token: null, inner: [], fee: 100_000n, minutes: null, submit: request.submit };
+    return { kind: 'transaction', call: describeCall(sent.call, request.account), token: null, inner: [], changes: [], allowances: [], inside: [], fee: 100_000n, minutes: null, submit: request.submit };
   }
   // No ledger here: the preimage's own expiry, less about ten minutes, stands for now.
   const bytes = typeof request.preimage === 'string' ? safeDecode(request.preimage) : null;
@@ -180,6 +188,9 @@ function readReview(request: SigningRequest, networkPassphrase: string): Review 
     call: describeInvocation(preimage.invocation, request.account),
     token: null,
     inner: innerInvocations(preimage.invocation).map((i) => describeInvocation(i, request.account)),
+    changes: [],
+    allowances: [],
+    inside: [],
     fee: null,
     minutes: 10,
     submit: false,

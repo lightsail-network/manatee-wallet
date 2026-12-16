@@ -812,3 +812,56 @@ describe('the arguments’ names', () => {
     vi.useRealTimers();
   });
 });
+
+describe('the authorisation page, what a call does to the wallet’s tokens', () => {
+  const show = async (id: string, over: MockConnectSetup = {}) => {
+    const state = CONNECT_STATES.find((s) => s.id === id);
+    if (!state) throw new Error(`no state ${id}`);
+    const opened = open({ ...state.setup, speed: 1, ...over });
+    opened.site.ask(signTx());
+    await settle(2000);
+    // What the page asks for once the call is on screen.
+    await settle(2000);
+    return opened;
+  };
+  const text = () => document.body.textContent ?? '';
+
+  it('shows what leaves and what comes in over the call, and the calls inside only when asked', async () => {
+    vi.useFakeTimers();
+    await show('swap');
+    expect(screen.getByText('\u2212250.00')).toBeTruthy();
+    expect(screen.getByText('+28.0652814')).toBeTruthy();
+    expect(screen.getAllByText('Estimated')).toHaveLength(1);
+    expect(screen.getByText('swap_exact_tokens_for_tokens')).toBeTruthy();
+    const toggle = screen.getByRole('button', { name: 'Calls inside (6)' });
+    expect(screen.queryByRole('button', { name: /You approve/ })).toBeNull();
+    fireEvent.click(toggle);
+    const row = screen.getByRole('button', { name: /transfer.*You approve.*XLM/ });
+    fireEvent.click(row);
+    await settle(2000);
+    expect(row.parentElement?.textContent).toMatch(/from.*to.*amount/);
+    vi.useRealTimers();
+  });
+
+  it('fills an unverified token’s amount in when its decimals come, and only its sign when they do not', async () => {
+    vi.useFakeTimers();
+    await show('liquidity');
+    expect(screen.getByText('Unverified')).toBeTruthy();
+    expect(text()).toContain('+1.4363372');
+    cleanup();
+    await show('liquidity', { decimals: new Map() });
+    expect(screen.getByText('+')).toBeTruthy();
+    expect(text()).not.toContain('14363372');
+    vi.useRealTimers();
+  });
+
+  it('shows an allowance a call inside gives: how much, who may spend it, until when', async () => {
+    vi.useFakeTimers();
+    await show('plan');
+    expect(screen.getByRole('heading', { name: 'Allow spending' })).toBeTruthy();
+    expect(screen.getByText('500.00')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Spender' })).toBeTruthy();
+    expect(screen.getByText('in about 30 days')).toBeTruthy();
+    vi.useRealTimers();
+  });
+});
