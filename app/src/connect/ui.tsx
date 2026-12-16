@@ -240,7 +240,7 @@ export function CallCard({ call, names, className, id, hidden }: { call: CallVie
   );
 }
 
-/** The call in one line, where the card would be too much. A token call: its asset's mark, the amount and code, and where it goes or who may spend. */
+/** The call in one line, where the card would be too much. A token call: its asset's mark (or that it is unverified), the amount and code, and where it goes or who may spend. */
 export function Brief({ call, token }: { call: CallView; token?: TokenView | null }) {
   const m = useMessages();
   const fmt = useFormatXlm();
@@ -249,7 +249,14 @@ export function Brief({ call, token }: { call: CallView; token?: TokenView | nul
     const what = token.amount === null ? code : token.amount.kind === 'unlimited' ? `${m.connect.unlimited} ${code}` : `${token.amount.kind === 'up-to' ? `${m.connect.upTo} ` : ''}${fmt(token.amount.stroops)} ${code}`;
     return (
       <p className="callline token">
-        {token.asset.issuer === null ? <Coin asset={token.asset} /> : <BlankCoin />}
+        {token.asset.issuer === null ? (
+          <Coin asset={token.asset} />
+        ) : (
+          <>
+            <BlankCoin />
+            <span className="tag warn">{m.connect.unverified}</span>
+          </>
+        )}
         <b>{what}</b>
         {token.line && (
           <>

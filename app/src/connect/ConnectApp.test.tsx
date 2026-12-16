@@ -645,6 +645,16 @@ describe('a token call', () => {
     vi.useRealTimers();
   });
 
+  it('says an asset it does not list is unverified in the one line too, after the decision', async () => {
+    vi.useFakeTimers();
+    open({ review: state('token-passkey-unlisted') }).site.ask(signTx());
+    await settle(100);
+    await armed();
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm with passkey' }));
+    expect(document.querySelector('.callline.token')?.textContent).toBe('?Unverified100.00 USDCtoGCJU…GGEU');
+    vi.useRealTimers();
+  });
+
   it('shows a muxed address with its account and memo ID, and an unlisted asset with its issuer', async () => {
     vi.useFakeTimers();
     open({ review: state('token-muxed') }).site.ask(signTx());

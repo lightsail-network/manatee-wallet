@@ -126,6 +126,7 @@
 :where(.ui-popup) .part.apart:last-child { margin-bottom: -4px; padding-bottom: 19px; }
 :where(.ui-popup) .coin.blank { background: rgba(15,76,92,.14); color: var(--ink-soft); }
 :where(.ui-popup) .callline.token .coin.blank { color: var(--ink-soft); }
+:where(.ui-popup) .callline.token .tag.warn { padding: 0 9px; background: var(--ink); color: var(--foam); font-size: 12px; line-height: 1.55; }
 :where(.ui-popup) .asset-name .tag.warn { display: inline-block; width: max-content; margin-bottom: 2px; padding: 0 9px; background: var(--ink); color: var(--foam); font-size: 12px; line-height: 1.55; }
 :where(.ui-popup) .asset-name .soft { font-weight: 500; color: var(--ink-soft); }
 :where(.ui-popup) .tok .qty.claimed b { color: var(--ink-soft); font-weight: 500; }

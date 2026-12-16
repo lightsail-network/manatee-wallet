@@ -300,6 +300,7 @@ export const CONNECT_STATES: readonly ConnectState[] = [
   { id: 'token-burn-from', label: 'Token: burn from an allowance (burn_from)', setup: { review: token(USDC_ASSET, 'burn_from', [scvAddress(MOCK_WALLET), scvAddress(BOB), scvI128(1_500_000_000n)]) }, request: signTransaction(), origin: EARN },
   { id: 'token-entry', label: 'Token: approve for a site that pays', setup: { review: { ...SEND, kind: 'entry', fee: null, minutes: 10 } }, request: signAuthEntry },
   { id: 'token-passkey', label: 'Token: waiting for the passkey', setup: { review: SEND }, request: signTransaction(), dev: { autoApprove: true } },
+  { id: 'token-passkey-unlisted', label: 'Token: waiting, an asset the wallet does not list', setup: { review: token(FAKE_USDC, 'transfer', [scvAddress(MOCK_WALLET), scvAddress(ALICE), scvI128(1_000_000_000n)]) }, request: signTransaction(), dev: { autoApprove: true } },
   { id: 'token-passkey-approve', label: 'Token: waiting, an allowance', setup: { review: APPROVE }, request: signTransaction(), origin: EARN, dev: { autoApprove: true } },
   { id: 'token-sent', label: 'Token: done', setup: { review: { ...SEND, submit: true }, speed: 0 }, request: signTransaction(true), dev: { autoApprove: true }, autoConfirm: 1 },
   { id: 'token-unverified', label: 'Token: a contract the wallet cannot verify', setup: { review: token({ contract: OTHER_TOKEN }, 'transfer', [scvAddress(MOCK_WALLET), scvAddress(ALICE), scvI128(2_500_000_000n)]) }, request: signTransaction() },
