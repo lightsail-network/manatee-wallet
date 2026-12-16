@@ -195,7 +195,7 @@ test("the recovery code's public key reaches the RPC only in a transaction it si
   expect(Math.max(...old)).toBeLessThan(firstNew);
 });
 
-test('a wallet of ML-DSA passkeys: shown as such, and the recovery code adds one from a version 2 request', async ({ page }) => {
+test('a wallet of ML-DSA passkeys: shown as such, and the recovery code adds one from an add request', async ({ page }) => {
   const ex = await newExchange();
   const w = await createWallet(ex, 10n * XLM, { mlDsa: 'ML-DSA-87' });
   await chooseLocalNetwork(page);
@@ -212,7 +212,7 @@ test('a wallet of ML-DSA passkeys: shown as such, and the recovery code adds one
   const fee = deriveFeeKeyPair(a.prf(PRF_INPUT), decodeContractAddress(w.account));
   const passkey = { publicKey: a.key, feePublicKey: fee.publicKey, credentialId: a.credentialId };
   const request = buildAddRequest(passkey, a.assert(addRequestChallenge(pairing, passkey)));
-  expect(request.startsWith('MANATEE-ADD-2.')).toBe(true);
+  expect(request.startsWith('MANATEE-ADD-1.')).toBe(true);
   await page.getByLabel('Add request').fill(request);
   await page.getByRole('button', { name: 'Continue' }).click();
   await page.getByRole('button', { name: 'Confirm' }).click();

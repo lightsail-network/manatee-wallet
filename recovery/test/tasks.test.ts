@@ -9,6 +9,8 @@ import { deriveRecoveryKeys, ed25519KeyPairFromSeed, encodeAccountAddress, encod
 
 const chain = vi.hoisted(() => ({
   prepareBatch: vi.fn(),
+  prepareAddPasskey: vi.fn(),
+  checkPasskeyRule: vi.fn(),
   checkRecoveryRule: vi.fn(),
   findWalletByRecoveryCode: vi.fn(),
   prepareFeeSignerChange: vi.fn(),
@@ -29,7 +31,7 @@ vi.mock('@manatee/chain', async (original) => ({
   recoveryAuthorization: () => ({ account: 'stub', ruleId: 0, sign: async () => new Uint8Array() }),
 }));
 
-const { replaceCodeTask, feeAccountPayer, takeBackTask, moveAllTask, planMoveAll, loadWallet, NothingToMoveError } = await import('../src/tasks.ts');
+const { replaceCodeTask, addPasskeyTask, feeAccountPayer, takeBackTask, moveAllTask, planMoveAll, loadWallet, NothingToMoveError } = await import('../src/tasks.ts');
 type Session = Parameters<typeof replaceCodeTask>[0];
 
 const contract = () => encodeContractAddress(secureRandomBytes(32));
@@ -93,6 +95,23 @@ describe('replacing the recovery code', () => {
     chain.checkRecoveryRule.mockResolvedValueOnce({ state: 'missing' });
     await expect(add.confirmed?.()).rejects.toThrow();
     await expect((task.steps[1] as (typeof task.steps)[number]).prepare(payer, [])).rejects.toThrow('not checked');
+  });
+});
+
+describe('adding a passkey from an add request', () => {
+  it('adds a P-256 passkey hardened, with the request’s hardening hash, and checks both signers', async () => {
+    vi.clearAllMocks();
+    chain.prepareAddPasskey.mockResolvedValue({ record });
+    chain.checkPasskeyRule.mockResolvedValue({ state: 'ok', ruleId: 2 });
+    const hardeningKeyHash = secureRandomBytes(32);
+    const passkey = { publicKey: { algorithm: 'P-256' as const, bytes: new Uint8Array(65) }, hardeningKeyHash, feePublicKey: secureRandomBytes(32), credentialId: secureRandomBytes(16) };
+    const step = addPasskeyTask(session(), passkey, 'manatee#02', false).steps[0]!;
+    expect(await step.prepare(payer, [])).toBe(record);
+    expect(chain.prepareAddPasskey.mock.calls[0]?.[1]).toMatchObject({ name: 'manatee#02', passkey, hardeningKeyHash });
+    await step.confirmed?.();
+    expect(chain.checkPasskeyRule.mock.calls[0]?.[1]).toMatchObject({ passkey, hardeningKeyHash });
+    chain.checkPasskeyRule.mockResolvedValue({ state: 'different', ruleId: 2, reason: 'signers' });
+    await expect(step.confirmed?.()).rejects.toThrow('not on the wallet as it should be');
   });
 });
 

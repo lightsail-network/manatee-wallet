@@ -434,11 +434,12 @@ export function addPasskeyTask(s: Session, passkey: NewPasskey, name: string, wi
     name: 'addRule',
     payer: 'chosen',
     // An ML-DSA passkey's key is registered in the same batch, before its rule (core's addPasskeyOps).
+    // A P-256 passkey is added hardened, with the hardening hash its request carries.
     prepare: async (payer) =>
-      (await prepareAddPasskey(s.cfg, { feePayer: payer, authorization: recoveryAuthorization(s.found), name, passkey })).record,
-    // Read back: the rule as computed, and for an ML-DSA passkey its key in the registry.
+      (await prepareAddPasskey(s.cfg, { feePayer: payer, authorization: recoveryAuthorization(s.found), name, passkey, hardeningKeyHash: passkey.hardeningKeyHash })).record,
+    // Read back: the rule as computed (both signers for a P-256 passkey), and for an ML-DSA passkey its key in the registry.
     confirmed: async () => {
-      const check = await checkPasskeyRule(s.cfg, { account: s.found.account, passkey });
+      const check = await checkPasskeyRule(s.cfg, { account: s.found.account, passkey, hardeningKeyHash: passkey.hardeningKeyHash });
       if (check.state !== 'ok') throw new Error('the new passkey is not on the wallet as it should be');
     },
   });

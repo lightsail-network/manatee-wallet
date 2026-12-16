@@ -11,9 +11,9 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { expect, test } from '@playwright/test';
 import { TransactionBuilder } from '@stellar/stellar-sdk/base';
-import { findWalletByRecoveryCode, lookupRecoveryIndex, readClassicAccount, readTokenBalance, readWalletAccount } from '@manatee/chain';
+import { checkPasskeyRule, findWalletByRecoveryCode, lookupRecoveryIndex, readClassicAccount, readTokenBalance, readWalletAccount } from '@manatee/chain';
 import { Keypair } from '@stellar/stellar-sdk/base';
-import { addRequestChallenge, buildAddRequest, decodeContractAddress, deriveFeeKeyPair, parsePairingCode, secureRandomBytes } from '@manatee/core';
+import { addRequestChallenge, buildAddRequest, decodeContractAddress, deriveFeeKeyPair, deriveHardeningKeyPair, mlDsaPublicKeyHash, parsePairingCode, secureRandomBytes } from '@manatee/core';
 import { SoftAuthenticator } from '@manatee/core/testing';
 import { XLM, cfg, createAccount, createWallet, network, networkFileFor, newExchange } from './kit.ts';
 
@@ -69,13 +69,17 @@ test('recovers a wallet from 24 words, from a page opened from disk', async ({ p
   await page.getByRole('button', { name: 'Add a passkey' }).click();
   const pairing = parsePairingCode((await page.locator('.addr').textContent()) ?? '');
   const authenticator = new SoftAuthenticator({ secretKey: secureRandomBytes(32), credentialId: secureRandomBytes(16), rpId: 'localhost', origin: 'http://localhost' });
-  const newFee = deriveFeeKeyPair(secureRandomBytes(32), decodeContractAddress(w.account));
-  const newPasskey = { publicKey: authenticator.key, feePublicKey: newFee.publicKey, credentialId: authenticator.credentialId };
+  const newPrf = secureRandomBytes(32);
+  const newFee = deriveFeeKeyPair(newPrf, decodeContractAddress(w.account));
+  const hardeningKeyHash = mlDsaPublicKeyHash(deriveHardeningKeyPair(newPrf, decodeContractAddress(w.account)).publicKey);
+  const newPasskey = { publicKey: authenticator.key, hardeningKeyHash, feePublicKey: newFee.publicKey, credentialId: authenticator.credentialId };
   await page.getByLabel('Add request').fill(buildAddRequest(newPasskey, authenticator.assert(addRequestChallenge(pairing, newPasskey))));
   await page.getByRole('button', { name: 'Continue' }).click();
   await confirmAndFinish();
   const added = await readWalletAccount(cfg, w.account);
   expect(added.state === 'live' && added.value.view.passkeys.map((p) => p.rule.name)).toEqual(['manatee#01', 'manatee#02']);
+  // Hardened, with the hash the request carries.
+  expect(await checkPasskeyRule(cfg, { account: w.account, passkey: newPasskey, hardeningKeyHash })).toMatchObject({ state: 'ok' });
   const feeNow = await readClassicAccount(cfg, w.plan.feeAccount);
   expect(feeNow.state === 'live' && feeNow.value.signers.map((x) => x.publicKey)).toContainEqual(newFee.publicKey);
   await page.getByRole('button', { name: 'Back to the wallet' }).click();
