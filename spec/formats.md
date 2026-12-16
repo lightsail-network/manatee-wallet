@@ -403,4 +403,27 @@ A changed nonce, network, hardening hash, fee key or credential id all show as a
 
 The signed-in device cannot check that the new device holds the key behind `hardening_hash`, only that the new passkey signed the hash. The new device makes sure of it: the PRF output of the assertion it sends must give the same fee key and hardening key as the request carries, or it shows no request. After the passkey is added it compares the hash on the account with its own.
 
-With a P-256 passkey the text is usually 500 to 600 characters, which one QR code holds. With an ML-DSA passkey it is about 5,300 to 10,000 characters and travels by copy and paste.
+With a P-256 passkey the text is usually 500 to 600 characters, which one QR code holds. With an ML-DSA passkey it is about 5,300 to 10,000 characters: it travels as a series of QR codes (section 15), or by copy and paste.
+
+## 15. A text too long for one QR code
+
+A long text is shown as a series of QR codes, one after another and over again, until the other device has read them all. The layout says nothing about what the text is: an add request (section 14) is the first use.
+
+```
+part = "MANATEE-PART-1." || check || "." || index || "." || total || "." || piece
+```
+
+| Field | Value |
+|---|---|
+| `check` | CRC-32 (IEEE 802.3, as in zip and PNG) of the whole text, 8 lowercase hex digits |
+| `index` | 1 to `total`, decimal, no leading zeros |
+| `total` | the number of parts, 2 to 100, decimal, no leading zeros |
+| `piece` | 1 to 1,000 characters of the text; it may hold a `.` |
+
+The text is printable ASCII without spaces (`0x21` to `0x7E`), so a character is a byte; other content is encoded first, for example in base64url. The pieces in order of `index`, joined, are the text. One text is at most 100,000 characters.
+
+The reader collects parts in any order and ignores those it has. Parts belong together when `check` and `total` are the same; a part of another series starts the collection again. When it has all of them it joins them and compares `check`: if that differs, it drops them and starts again.
+
+`check` finds mixed-up parts and reading errors. It protects against nobody: what the text says is checked as if it had been pasted, for an add request by section 14.
+
+The wallet shows a text of up to 800 characters as one code, and a longer one in parts of up to 680 characters, each code at error correction level L and all of one size. It shows each for 200 ms, and changes the order on every round, so that a camera that keeps missing the same moment does not keep missing the same part. These are the wallet's choices, not part of the layout.
