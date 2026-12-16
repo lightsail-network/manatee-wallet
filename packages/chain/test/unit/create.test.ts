@@ -92,14 +92,14 @@ describe('verifyCreation with a hardened rule 0', () => {
     const a = new SoftAuthenticator({ secretKey: new Uint8Array(32).fill(5), credentialId: new Uint8Array(16).fill(6) });
     const lookup = ed25519KeyPairFromSeed(new Uint8Array(32).fill(7));
     const fee = new Uint8Array(32).fill(8);
-    const ops = (hardeningPublicKey?: Uint8Array): Op[] =>
+    const ops = (hardeningKeyHash?: Uint8Array): Op[] =>
       createWalletOps({
         contracts: walletContracts(chain.cfg),
         account,
         passkey: { publicKey: a.key, feePublicKey: fee, credentialId: a.credentialId },
         recovery: { publicKey: mlDsaKeyPairFromSeed(new Uint8Array(32).fill(9)).publicKey, backupFeeSignerPublicKey: new Uint8Array(32).fill(10), feeAccountPublicKey: fee },
         lookupSecretKey: lookup.secretKey,
-        ...(hardeningPublicKey ? { hardeningPublicKey } : {}),
+        hardeningKeyHash,
       });
     const verify = (planned: Op[], onChain: Op[]) => {
       const rules = onChain.flatMap((op) => (op.op === 'AddRule' ? [op] : [])).map(
@@ -115,7 +115,7 @@ describe('verifyCreation with a hardened rule 0', () => {
     };
     return { ops, verify };
   }
-  const hardening = mlDsaKeyPairFromSeed(new Uint8Array(32).fill(11)).publicKey;
+  const hardening = mlDsaPublicKeyHash(mlDsaKeyPairFromSeed(new Uint8Array(32).fill(11)).publicKey);
 
   it('is created when the chain holds the two-signer rule the plan adds', async () => {
     const w = world();
@@ -127,7 +127,7 @@ describe('verifyCreation with a hardened rule 0', () => {
     const w = world();
     expect(await w.verify(w.ops(hardening), w.ops())).toEqual({ state: 'different', reason: 'rule 0' });
     expect(await w.verify(w.ops(), w.ops(hardening))).toEqual({ state: 'different', reason: 'rule 0' });
-    const other = mlDsaKeyPairFromSeed(new Uint8Array(32).fill(12)).publicKey;
+    const other = mlDsaPublicKeyHash(mlDsaKeyPairFromSeed(new Uint8Array(32).fill(12)).publicKey);
     expect(await w.verify(w.ops(hardening), w.ops(other))).toEqual({ state: 'different', reason: 'rule 0' });
   });
 });

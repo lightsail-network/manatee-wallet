@@ -3,7 +3,7 @@
  * created with an ML-DSA-87 passkey (its key registered by the constructor
  * and read back), its pre-signed check, a payment, a sign-in from a fresh
  * store (the key read from the registry), a second ML-DSA passkey added by
- * pairing (version 2 add request), used, removed, and the recovery code
+ * pairing (an add request), used, removed, and the recovery code
  * moving money out.
  */
 import { describe, expect, it } from 'vitest';
@@ -69,7 +69,7 @@ describe('ML-DSA passkeys', () => {
 
     // Hardening is refused before anything is signed.
     expect(() =>
-      prepareProtectionOn(cfg, { feePayer: w.feePayer, authorization: auth(w.account, 0, w.passkey.accountSigner), name: 'manatee#01', passkey: w.passkey.keys, hardeningPublicKey: new Uint8Array(2592) }),
+      prepareProtectionOn(cfg, { feePayer: w.feePayer, authorization: auth(w.account, 0, w.passkey.accountSigner), name: 'manatee#01', passkey: w.passkey.keys, hardeningKeyHash: new Uint8Array(32) }),
     ).toThrow(/hardening/);
 
     // It pays.
@@ -89,13 +89,13 @@ describe('ML-DSA passkeys', () => {
     expect(signIn.feeAccount.feeKeyIsSigner).toBe(true);
     const fresh = passkeyAccountSigner({ signer: signIn.rules[0]!.rule.signers[0]!, publicKey: signIn.publicKey!, assert: async (c) => a1.assert(c) });
 
-    // A second device: an ML-DSA-65 passkey, added by pairing (a version 2 request).
+    // A second device: an ML-DSA-65 passkey, added by pairing.
     const pairing = makePairingCode({ networkPassphrase: cfg.networkPassphrase, contractId: decodeContractAddress(w.account) });
     const a2 = new SoftMlDsaAuthenticator({ seed: new Uint8Array(32).map((_, i) => i + 7), credentialId: new Uint8Array(24).fill(0x5a), param: 'ML-DSA-65' });
     const fee2 = deriveFeeKeyPair(a2.prf(PRF_INPUT), decodeContractAddress(w.account));
-    const p2: PasskeyPublicKeys = { publicKey: a2.key, feePublicKey: fee2.publicKey, credentialId: a2.credentialId };
+    const p2 = { publicKey: a2.key, feePublicKey: fee2.publicKey, credentialId: a2.credentialId };
     const request = buildAddRequest(p2, a2.assert(addRequestChallenge(pairing, p2)));
-    expect(request.startsWith('MANATEE-ADD-2.')).toBe(true);
+    expect(request.startsWith('MANATEE-ADD-1.')).toBe(true);
     const checked = verifyAddRequest({ request, pairing, origin: SOFT_ORIGIN, rpId: SOFT_RP_ID });
     if (!checked.ok) throw new Error(checked.problems.join());
     const s1 = await prepareFeeSignerChange(cfg, { feePayer: w.feePayer, change: { add: [checked.passkey.feePublicKey] } });

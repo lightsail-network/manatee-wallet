@@ -100,14 +100,15 @@ describe('signing with an ML-DSA passkey', () => {
     const contracts = walletContracts(cfg);
     const p = new SoftAuthenticator({ secretKey: new Uint8Array(32).fill(3), credentialId: new Uint8Array(4).fill(1) });
     const p256 = { publicKey: p.key, feePublicKey: new Uint8Array(32).fill(2), credentialId: p.credentialId };
-    const hardening = mlDsaKeyPairFromSeed(new Uint8Array(32).fill(11)).publicKey;
-    const other = mlDsaKeyPairFromSeed(new Uint8Array(32).fill(12)).publicKey;
+    // From the hashes alone, as an add request carries them.
+    const hardening = mlDsaPublicKeyHash(mlDsaKeyPairFromSeed(new Uint8Array(32).fill(11)).publicKey);
+    const other = mlDsaPublicKeyHash(mlDsaKeyPairFromSeed(new Uint8Array(32).fill(12)).publicKey);
     const ruleOf = (ops: Op[]): ContextRule => {
       const add = ops.find((o) => o.op === 'AddRule');
       if (add?.op !== 'AddRule') throw new Error('unreachable');
       return { id: 5, contextType: add.contextType, name: add.name, signers: add.signers, signerIds: [0, 1], policies: [], policyIds: [], validUntil: null };
     };
-    const hardened = ruleOf(addPasskeyOps({ contracts, name: 'laptop', passkey: p256, hardeningPublicKey: hardening }));
+    const hardened = ruleOf(addPasskeyOps({ contracts, name: 'laptop', passkey: p256, hardeningKeyHash: hardening }));
     const plain = ruleOf(addPasskeyOps({ contracts, name: 'laptop', passkey: p256 }));
     expect(passkeyRuleCheck([hardened], contracts, p256, hardening)).toEqual({ state: 'ok', ruleId: 5 });
     expect(passkeyRuleCheck([plain], contracts, p256, hardening)).toEqual({ state: 'different', ruleId: 5, reason: 'signers' });

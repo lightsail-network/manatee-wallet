@@ -100,21 +100,17 @@ export async function prepareFeeSignerChange(
  * Step 2 of adding a passkey (after its fee signer): the rule. For an
  * ML-DSA passkey, its key's registration and its rule in one batch; check
  * its assertion with that key first (core's `verifyPasskeyAssertion`, or
- * `verifyAddRequest` for a request), and `checkPasskeyRule` after.
- * `hardeningPublicKey` is refused with an ML-DSA passkey.
+ * `verifyAddRequest` for a request), and `checkPasskeyRule` after. With
+ * `hardeningKeyHash` (a P-256 passkey's, from its PRF output or its add
+ * request) the two-signer rule; refused with an ML-DSA passkey.
  */
 export function prepareAddPasskey(
   cfg: ChainConfig,
-  params: BatchParams & { readonly name: string; readonly passkey: PasskeyPublicKeys; readonly hardeningPublicKey?: Uint8Array },
+  params: BatchParams & { readonly name: string; readonly passkey: PasskeyPublicKeys; readonly hardeningKeyHash?: Uint8Array | undefined },
 ): Promise<PreparedCall> {
   return prepareBatch(cfg, {
     ...params,
-    ops: addPasskeyOps({
-      contracts: walletContracts(cfg),
-      name: params.name,
-      passkey: params.passkey,
-      ...(params.hardeningPublicKey === undefined ? {} : { hardeningPublicKey: params.hardeningPublicKey }),
-    }),
+    ops: addPasskeyOps({ contracts: walletContracts(cfg), name: params.name, passkey: params.passkey, hardeningKeyHash: params.hardeningKeyHash }),
     label: 'add-passkey',
   });
 }
@@ -172,11 +168,11 @@ export function prepareReplaceRecovery(
 /** Protection on, step 1 (keeper: the plain rule): add the two-signer rule. */
 export function prepareProtectionOn(
   cfg: ChainConfig,
-  params: BatchParams & { readonly name: string; readonly passkey: PasskeyPublicKeys; readonly hardeningPublicKey: Uint8Array },
+  params: BatchParams & { readonly name: string; readonly passkey: PasskeyPublicKeys; readonly hardeningKeyHash: Uint8Array },
 ): Promise<PreparedCall> {
   return prepareBatch(cfg, {
     ...params,
-    ops: protectionOnStep1Ops({ contracts: walletContracts(cfg), name: params.name, passkey: params.passkey, hardeningPublicKey: params.hardeningPublicKey }),
+    ops: protectionOnStep1Ops({ contracts: walletContracts(cfg), name: params.name, passkey: params.passkey, hardeningKeyHash: params.hardeningKeyHash }),
     label: 'protection-on-1',
   });
 }
@@ -218,14 +214,14 @@ export type PasskeyRuleCheck =
 /**
  * After adding a passkey: its rule is `Default`, without expiry or policy,
  * with exactly the signers the wallet computed (verifier and `key_data` byte
- * for byte): the passkey's alone, or with `hardeningPublicKey` the passkey's
+ * for byte): the passkey's alone, or with `hardeningKeyHash` the passkey's
  * then the hardening key's. On rules already read; the registry is not read.
  */
-export function passkeyRuleCheck(rules: readonly ContextRule[], contracts: WalletContracts, passkey: PasskeyPublicKeys, hardeningPublicKey?: Uint8Array): PasskeyRuleCheck {
+export function passkeyRuleCheck(rules: readonly ContextRule[], contracts: WalletContracts, passkey: PasskeyPublicKeys, hardeningKeyHash?: Uint8Array): PasskeyRuleCheck {
   const want = passkeySigner(contracts, passkey);
   if (want.type !== 'External') throw new Error('unreachable');
   const same = (x: Signer, y: Signer) => x.type === 'External' && y.type === 'External' && x.verifier === y.verifier && equalBytes(x.keyData, y.keyData);
-  const wanted = hardeningPublicKey === undefined ? [want] : [want, hardeningSigner(contracts, hardeningPublicKey)];
+  const wanted = hardeningKeyHash === undefined ? [want] : [want, hardeningSigner(contracts, hardeningKeyHash)];
   // With several rules for the passkey (a protection switch half done), the one of the expected shape.
   const candidates = rules.filter((r) => r.signers.some((x) => same(x, want)));
   const exact = candidates.find((r) => r.signers.length === wanted.length) ?? candidates[0];
@@ -244,11 +240,11 @@ export function passkeyRuleCheck(rules: readonly ContextRule[], contracts: Walle
  */
 export async function checkPasskeyRule(
   cfg: ChainConfig,
-  params: { readonly account: string; readonly passkey: PasskeyPublicKeys; readonly hardeningPublicKey?: Uint8Array },
+  params: { readonly account: string; readonly passkey: PasskeyPublicKeys; readonly hardeningKeyHash?: Uint8Array | undefined },
 ): Promise<PasskeyRuleCheck> {
   const wallet = await readWalletAccount(cfg, params.account);
   if (wallet.state === 'missing') return { state: 'missing' };
-  const check = passkeyRuleCheck(wallet.value.rules, walletContracts(cfg), params.passkey, params.hardeningPublicKey);
+  const check = passkeyRuleCheck(wallet.value.rules, walletContracts(cfg), params.passkey, params.hardeningKeyHash);
   const key = params.passkey.publicKey;
   if (check.state !== 'ok' || key.algorithm === 'P-256') return check;
   try {

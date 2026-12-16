@@ -4,6 +4,7 @@ import {
   deriveHardeningKeyPair,
   decodeContractAddress,
   hardeningSigner as hardeningSignerOf,
+  mlDsaPublicKeyHash,
   recoverySigner as recoverySignerOf,
 } from '@manatee/core';
 import {
@@ -152,11 +153,11 @@ describe('account changes', () => {
     const hardened = passkeyAccountSigner({
       signer: w.passkey.signer,
       assert: async (c) => w.passkey.authenticator.assert(c),
-      hardening: { signer: hardeningSignerOf(walletContracts(cfg), hardening.publicKey), contractId, prf: () => w.passkey.prf },
+      hardening: { signer: hardeningSignerOf(walletContracts(cfg), mlDsaPublicKeyHash(hardening.publicKey)), contractId, prf: () => w.passkey.prf },
     });
     const plain = w.passkey.accountSigner;
 
-    const on1 = await prepareProtectionOn(cfg, { feePayer: w.feePayer, authorization: auth(w.account, 0, plain), name: 'manatee#01', passkey: w.passkey.keys, hardeningPublicKey: hardening.publicKey });
+    const on1 = await prepareProtectionOn(cfg, { feePayer: w.feePayer, authorization: auth(w.account, 0, plain), name: 'manatee#01', passkey: w.passkey.keys, hardeningKeyHash: mlDsaPublicKeyHash(hardening.publicKey) });
     fees.record('protection on, step 1', (await confirm(on1.record, w.feePayer)).feeCharged, on1);
     let v = await view(w.account);
     expect(v.passkeys.map((p) => [p.rule.id, p.kind])).toEqual([[0, 'p256'], [2, 'p256-hardened']]);
@@ -182,7 +183,7 @@ describe('account changes', () => {
     expect((await view(w.account)).passkeys.map((p) => [p.rule.id, p.kind])).toEqual([[3, 'p256']]);
 
     // Step 1 again, then undone with the plain rule.
-    const again = await prepareProtectionOn(cfg, { feePayer: w.feePayer, authorization: auth(w.account, 3, plain), name: 'manatee#01', passkey: w.passkey.keys, hardeningPublicKey: hardening.publicKey });
+    const again = await prepareProtectionOn(cfg, { feePayer: w.feePayer, authorization: auth(w.account, 3, plain), name: 'manatee#01', passkey: w.passkey.keys, hardeningKeyHash: mlDsaPublicKeyHash(hardening.publicKey) });
     await confirm(again.record, w.feePayer);
     const undo = await prepareUndoProtectionStep(cfg, { feePayer: w.feePayer, authorization: auth(w.account, 3, plain), addedRuleId: 4 });
     await confirm(undo.record, w.feePayer);
