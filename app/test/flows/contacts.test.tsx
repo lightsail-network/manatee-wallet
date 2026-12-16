@@ -4,10 +4,11 @@ import { contactsJson, contactsText, readContactsJson, readContactsText, type Co
 import { MAINNET, TESTNET } from '../../src/config/networks';
 import { SAMPLE_ACCOUNT, SAMPLE_CONTACTS, sampleContacts } from '../../src/wallet/mock/fixtures';
 import { qrTexts } from '../../src/design/components/QrCode';
-import { click, heading, renderApp, type } from '../renderApp';
+import { click, heading, renderApp, tapPasskey, type } from '../renderApp';
 
 const BINANCE = 'GABFQIK63R2NETJM7T673EAMZN4RJLLGP3OFUEJU5SZVTGWUKULZJNL6';
 const BOB = 'CBQHNAXSI55GX2GN6D67GK7BHVPSLJUGZQEU7WJ5LKR5PNUCGLIMAO4K';
+const RAY = 'GD6WU64OEP5C4LRBH6NK3MHYIA2ADN6K6II6EXPNVUR3ERBXT4AN4ACD';
 const WITH_CONTACTS = { signedIn: true, contacts: SAMPLE_CONTACTS } as const;
 
 afterEach(() => vi.restoreAllMocks());
@@ -121,6 +122,52 @@ describe('contacts on Send', () => {
     await heading('Send XLM');
     await click('Contacts');
     expect(await sheet().findByText('No saved addresses yet.')).toBeTruthy();
+  });
+});
+
+describe('saving an address after a send', () => {
+  async function send(to: string, memo?: string) {
+    await heading('Send XLM');
+    await screen.findByText('1,284.50 XLM');
+    type('To', to);
+    if (memo !== undefined) {
+      const relay = await screen.findByRole('switch');
+      if (relay.getAttribute('aria-checked') !== 'true') fireEvent.click(relay);
+      type(/^Memo/, memo);
+    }
+    type('Amount', '60');
+    await click('Review');
+    await heading('You are sending');
+    await click('Confirm with passkey');
+    await tapPasskey();
+    await heading('Sent');
+  }
+
+  it('saves the address with the switch and memo as they were sent', async () => {
+    const { service } = renderApp('/send', WITH_CONTACTS);
+    await send(RAY, '7731');
+    await click('Save address');
+    await sheet().findByRole('heading', { name: 'Save address' });
+    expect((screen.getByLabelText('Address') as HTMLTextAreaElement).value).toBe(RAY);
+    expect(screen.getByRole('switch').getAttribute('aria-checked')).toBe('true');
+    expect((screen.getByLabelText('Memo') as HTMLInputElement).value).toBe('7731');
+    type('Name', 'Ray');
+    await click('Save');
+    expect(await screen.findByText('Saved as Ray.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Save address' })).toBeNull();
+    expect((await service.getContacts()).at(-1)).toEqual({ name: 'Ray', address: RAY, relay: true, memo: '7731' });
+  });
+
+  it('offers nothing for a saved address', async () => {
+    renderApp('/send', WITH_CONTACTS);
+    await send(SAMPLE_ACCOUNT);
+    expect(screen.queryByRole('button', { name: 'Save address' })).toBeNull();
+  });
+
+  it('offers nothing when contacts are full', async () => {
+    renderApp('/send', { signedIn: true, contacts: sampleContacts(200) });
+    await send(RAY);
+    expect(screen.queryByRole('button', { name: 'Save address' })).toBeNull();
   });
 });
 

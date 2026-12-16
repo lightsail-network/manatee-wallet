@@ -49,6 +49,8 @@ const MUXED_CONTRACT = muxAddress(CONTRACT, 58210n);
 const CONTACTS: MockSetup = { signedIn: true, contacts: SAMPLE_CONTACTS };
 const BINANCE = 'GABFQIK63R2NETJM7T673EAMZN4RJLLGP3OFUEJU5SZVTGWUKULZJNL6';
 const BOB = 'CBQHNAXSI55GX2GN6D67GK7BHVPSLJUGZQEU7WJ5LKR5PNUCGLIMAO4K';
+/** An address not saved yet. */
+const RAY = 'GD6WU64OEP5C4LRBH6NK3MHYIA2ADN6K6II6EXPNVUR3ERBXT4AN4ACD';
 const SECRET = 'SADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQP54X';
 
 const at = (path: string, state?: string) => (state ? `${path}${path.includes('?') ? '&' : '?'}state=${state}` : path);
@@ -233,6 +235,10 @@ export const DEV_GROUPS: { title: string; screens: DevScreen[] }[] = [
           { label: 'Failed: network did not answer', setup: { ...SIGNED_IN, flags: { sendNoAnswerOnce: true } }, path: at(PATHS.review, 'waiting'), send: { to: ACCOUNT, amount: '40' }, autoConfirm: 1, speed: 0 },
           { label: 'Failed: refused by the network', setup: { ...SIGNED_IN, flags: { submissionRefusedOnce: true } }, path: at(PATHS.review, 'waiting'), send: { to: ACCOUNT, amount: '40' }, autoConfirm: 1, speed: 0 },
           { label: 'Expired (tap Try again)', setup: { ...SIGNED_IN, flags: { submissionExpiresOnce: true } }, path: at(PATHS.review, 'waiting'), send: { to: ACCOUNT, amount: '40' }, autoConfirm: 1, speed: 0 },
+          { label: 'Sent to an address not saved', setup: CONTACTS, path: at(PATHS.review, 'waiting'), send: { to: RAY, amount: '40' }, autoConfirm: 1, speed: 0 },
+          { label: 'Sent with a memo, not saved', setup: CONTACTS, path: at(PATHS.review, 'waiting'), send: { to: RAY, amount: '60', memo: '7731' }, autoConfirm: 1, speed: 0 },
+          { label: 'Sent to a contact', setup: CONTACTS, path: at(PATHS.review, 'waiting'), send: { to: ACCOUNT, amount: '40' }, autoConfirm: 1, speed: 0 },
+          { label: 'Sent, contacts full', setup: { ...CONTACTS, contacts: sampleContacts(200) }, path: at(PATHS.review, 'waiting'), send: { to: RAY, amount: '40' }, autoConfirm: 1, speed: 0 },
         ],
       },
       {

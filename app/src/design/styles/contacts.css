@@ -25,6 +25,11 @@
 :where(.ui-wallet) .to .saved-name { display: flex; align-items: center; gap: 10px; margin-top: 10px; font-size: 17px; font-weight: 700; overflow-wrap: anywhere; }
 :where(.ui-wallet) .to .saved-name + .addr { margin-top: 8px; }
 
+/* Sent: one link to save the address, then what it was saved as. */
+:where(.ui-wallet) .result .save-address { margin-top: 10px; }
+:where(.ui-wallet) .result .save-address .link { padding: 0; }
+:where(.ui-wallet) .result .saved-as-done { margin-top: 14px; }
+
 /* The add and edit sheet, on Send's sheets and on settings' alike: fields on mist, Send's switch line. */
 .contact-sheet { max-height: 92vh; overflow-y: auto; }
 .contact-sheet h2 + .field { margin-top: 14px; }

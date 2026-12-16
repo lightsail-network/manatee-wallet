@@ -13,6 +13,9 @@ import { useOnce } from '../../app/useOnce';
 import { useSendFlow } from './sendFlow';
 import { useBalances } from './useBalances';
 import { NATIVE } from '../../lib/assets';
+import { matchContact, MAX_CONTACTS } from '../../lib/contacts';
+import { ContactSheet } from '../contacts/ContactSheet';
+import { useContacts } from '../contacts/useContacts';
 
 type Phase =
   | { kind: 'loading' }
@@ -40,6 +43,9 @@ export function SendStatus() {
   const [step, setStep] = useState<RelayStep>(ticket?.kind === 'send' && ticket.addAsset ? 'add' : 'wallet');
   const [attempt, setAttempt] = useState(0);
   const [missing, setMissing] = useState(false);
+  const { list: contacts, save: saveContacts } = useContacts();
+  const [saving, setSaving] = useState(false);
+  const [savedAs, setSavedAs] = useState('');
   const titles = {
     loading: m.status.sending,
     sending: m.status.sending,
@@ -115,6 +121,9 @@ export function SendStatus() {
     ]} />
   );
   const what = m.status.what(fmt(amount), code, shortAddress(to));
+  // Sent to an address not saved yet, with room for one more: one link to save it as it was sent.
+  const sentTo = { address: to, relay: !!relay, memo: relay?.memo ?? '' };
+  const canSave = !!to && contacts !== null && contacts.length < MAX_CONTACTS && matchContact(contacts, sentTo) === null;
   const tryAgain = () => {
     setPhase({ kind: 'sending' });
     setAttempt((n) => n + 1);
@@ -169,6 +178,19 @@ export function SendStatus() {
                   {m.status.explorer}
                 </a>
               )}
+              {savedAs ? (
+                <p className="hint saved-as-done" role="status">
+                  {m.contacts.savedAs(savedAs)}
+                </p>
+              ) : (
+                canSave && (
+                  <p className="save-address">
+                    <button className="link" type="button" aria-haspopup="dialog" onClick={() => setSaving(true)}>
+                      {m.contacts.saveAddress}
+                    </button>
+                  </p>
+                )
+              )}
               <div className="stack">
                 <Link className="btn" to={PATHS.home}>
                   {m.common.backToHome}
@@ -212,6 +234,24 @@ export function SendStatus() {
           )}
         </div>
       </Sea>
+
+      {contacts && (
+        <ContactSheet
+          open={saving}
+          title={m.contacts.saveAddress}
+          start={{ name: '', ...sentTo }}
+          contacts={contacts}
+          onClose={() => setSaving(false)}
+          onSave={async (contact) => {
+            const saved = await saveContacts([...contacts, contact]);
+            if (saved) {
+              setSaving(false);
+              setSavedAs(contact.name);
+            }
+            return saved;
+          }}
+        />
+      )}
     </Screen>
   );
 }
