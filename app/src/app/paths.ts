@@ -41,7 +41,6 @@ export function creationPath(stage: CreationStage): string {
   }
 }
 
-export const GITHUB_URL = 'https://github.com/lightsail-network/manatee-wallet';
 /** StellarExpert's name for a network; a local network has no explorer. */
 const EXPLORER: Record<NetworkId, string | null> = { mainnet: 'public', testnet: 'testnet', local: null };
 export const explorerContract = (network: NetworkId, address: string): string | null =>

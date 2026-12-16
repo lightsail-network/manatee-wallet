@@ -39,10 +39,6 @@
 :where(.ui-settings) .bed .more.first { margin-top: 0; padding: 8px 0 14px; border-top: 0; }
 :where(.ui-settings) .bed .more + .more { margin-top: 0; padding: 14px 0; }
 
-/* A note under the page, not a list row: set apart by space and a softer colour, no rule. */
-:where(.ui-settings) .foot { margin-top: 40px; font-size: 14px; color: var(--on-bed-soft); max-width: 32em; }
-:where(.ui-settings) .foot a { color: var(--on-bed); font-weight: 700; overflow-wrap: anywhere; }
-
 /* Passkey cards on settings */
 :where(.ui-settings) .card .acts .link { color: var(--on-bed); font-size: 15px; }
 :where(.ui-settings) .card .opt .hint { font-size: 13px; }
@@ -181,7 +177,6 @@
   :where(.ui-settings) .split { margin-top: 28px; }
   :where(.ui-settings) .split .overall { margin-top: 0; }
   :where(.ui-settings) .split .col-more > .section:first-child { margin-top: 0; }
-  :where(.ui-settings) .split .foot { margin-top: 32px; }
 
   /* Pages with a code: the code on the right */
   :where(.ui-settings) .two .qr-block .qr { width: 260px; margin-top: 6px; }

@@ -88,8 +88,8 @@ describe("the build's network", () => {
 
 describe('links out of the wallet', () => {
   it('open in a new tab, so leaving never ends the session in this one', async () => {
-    renderApp('/settings', { signedIn: true });
-    const link = await screen.findByRole('link', { name: 'GitHub' });
+    renderApp('/home', { signedIn: true });
+    const link = await screen.findByRole('link', { name: /StellarExpert/ });
     expect(link.getAttribute('target')).toBe('_blank');
     expect(link.getAttribute('rel')).toBe('noopener noreferrer');
   });

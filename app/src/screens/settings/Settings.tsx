@@ -6,8 +6,7 @@ import { useWalletService, useWalletState } from '../../wallet/context';
 import type { AccountRule, CustomRule, PasskeyInfo, PendingOperation, ProtectionChange, RemoveStep } from '../../wallet/types';
 import { isNetworkUnavailable } from '../../wallet/errors';
 import { useOnce } from '../../app/useOnce';
-import { GITHUB_URL, PATHS } from '../../app/paths';
-import { buildCommit } from '../../app/build';
+import { PATHS } from '../../app/paths';
 import { usePage } from '../../app/usePage';
 import { useDevState } from '../../app/devState';
 import { algorithmLabel, LevelTag, levelLabel, overallProtection, passkeysOf } from './levels';
@@ -15,16 +14,15 @@ import { RenameSheet } from './sheets/RenameSheet';
 import { RemoveSheet } from './sheets/RemoveSheet';
 import { SelfSheet } from './sheets/SelfSheet';
 import { LanguageSheet } from './sheets/LanguageSheet';
+import { AboutSheet } from './sheets/AboutSheet';
 
 type OpenSheet =
   | { kind: 'rename'; passkey: PasskeyInfo }
   | { kind: 'remove'; passkey: PasskeyInfo }
   | { kind: 'self'; passkey: PasskeyInfo }
   | { kind: 'language' }
+  | { kind: 'about' }
   | null;
-
-/** The commit this build was made from, for the footnote; null in local and development builds. */
-const build = buildCommit();
 
 export function Settings() {
   const { messages: m } = useI18n();
@@ -68,13 +66,14 @@ export function Settings() {
   useEffect(() => {
     void load().then((list) => {
       if (!list) return;
-      // Development: ?state=rename|remove|self|language opens that sheet.
+      // Development: ?state=rename|remove|self|language|about opens that sheet.
       const inUse = list.find((p) => p.inUse);
       const other = list.find((p) => !p.inUse);
       if ((dev === 'rename' || dev === 'rename-wait') && inUse) setSheet({ kind: 'rename', passkey: inUse });
       if ((dev === 'remove' || dev === 'remove-wait') && other) setSheet({ kind: 'remove', passkey: other });
       if (dev === 'self' && inUse) setSheet({ kind: 'self', passkey: inUse });
       if (dev === 'language') setSheet({ kind: 'language' });
+      if (dev === 'about') setSheet({ kind: 'about' });
       if (dev === 'info') setInfo('overall');
     });
   }, [load, dev]);
@@ -203,17 +202,11 @@ export function Settings() {
                 {m.settings.language}
                 <ChevronRight />
               </button>
+              <button className="more" type="button" aria-haspopup="dialog" onClick={() => setSheet({ kind: 'about' })}>
+                {m.settings.about}
+                <ChevronRight />
+              </button>
             </section>
-
-            <p className="foot">
-              {m.settings.foot((label) => <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer">{label}</a>)}
-              {build && (
-                <>
-                  <br />
-                  {m.settings.build((label) => <a href={build.url} target="_blank" rel="noopener noreferrer">{label}</a>, build.short)}
-                </>
-              )}
-            </p>
           </div>
         </div>
         )}
@@ -255,6 +248,7 @@ export function Settings() {
             onClose={() => setSheet(null)}
           />
           <LanguageSheet open={sheet?.kind === 'language'} onClose={() => setSheet(null)} />
+          <AboutSheet open={sheet?.kind === 'about'} onClose={() => setSheet(null)} />
         </>
       )}
     </Screen>

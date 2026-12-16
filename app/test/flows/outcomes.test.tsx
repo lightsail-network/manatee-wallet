@@ -5,7 +5,7 @@
 // cannot reach the network.
 
 import { describe, expect, it } from 'vitest';
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import { SAMPLE_ACCOUNT } from '../../src/wallet/mock/fixtures';
 import { xlm as xlmOf } from '../../src/lib/amount';
 import { click, heading, renderApp, tapPasskey, type } from '../renderApp';
@@ -140,6 +140,16 @@ describe('settings', () => {
     expect(screen.getByText(text).closest('[hidden]')).toBeTruthy();
     expect(screen.getAllByText(/Every transaction also needs a post-quantum signature/).some((p) => !p.closest('[hidden]'))).toBe(true);
     expect(screen.getByText('RPC server')).toBeTruthy();
+  });
+
+  it('shows the build under About', async () => {
+    renderApp('/settings', SIGNED_IN);
+    await heading('Settings');
+    await click('About');
+    const about = within(await screen.findByRole('dialog', { name: 'About' }));
+    expect(about.getByText('Build').nextElementSibling?.textContent).toBe('Local');
+    await click('OK');
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });
 

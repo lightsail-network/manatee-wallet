@@ -269,6 +269,7 @@ export const DEV_GROUPS: { title: string; screens: DevScreen[] }[] = [
           { label: 'Sheet: remove did not finish', setup: { ...SIGNED_IN, flags: { operationStopsOnce: true } }, path: at(PATHS.settings, 'remove-wait'), autoConfirm: 1, speed: 0 },
           { label: 'Sheet: cannot remove itself', setup: SIGNED_IN, path: at(PATHS.settings, 'self') },
           { label: 'Sheet: language', setup: SIGNED_IN, path: at(PATHS.settings, 'language') },
+          { label: 'Sheet: about', setup: SIGNED_IN, path: at(PATHS.settings, 'about') },
         ],
       },
       {
