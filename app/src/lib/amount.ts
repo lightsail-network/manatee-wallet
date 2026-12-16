@@ -54,11 +54,17 @@ export interface FormatOptions {
 
 /** 12_845_000_000n → "1,284.50". Rounds toward zero past maxDecimals. */
 export function formatXlm(stroops: Stroops, options: FormatOptions = {}): string {
-  const { minDecimals = 2, maxDecimals = DECIMALS, group = ',', decimal = '.' } = options;
-  const negative = stroops < 0n;
-  const abs = negative ? -stroops : stroops;
-  const whole = (abs / STROOPS_PER_XLM).toString();
-  let fraction = (abs % STROOPS_PER_XLM).toString().padStart(DECIMALS, '0').slice(0, maxDecimals);
+  return formatUnits(stroops, DECIMALS, options);
+}
+
+/** The same for a token of any number of decimals: (1_500n, 3) → "1.50", (12n, 0) → "12". */
+export function formatUnits(units: bigint, decimals: number, options: FormatOptions = {}): string {
+  const { minDecimals = 2, maxDecimals = decimals, group = ',', decimal = '.' } = options;
+  const negative = units < 0n;
+  const abs = negative ? -units : units;
+  const digits = abs.toString().padStart(decimals + 1, '0');
+  const whole = digits.slice(0, digits.length - decimals);
+  let fraction = digits.slice(digits.length - decimals).slice(0, maxDecimals);
   while (fraction.length > minDecimals && fraction.endsWith('0')) fraction = fraction.slice(0, -1);
   const grouped = group ? whole.replace(/\B(?=(\d{3})+(?!\d))/g, group) : whole;
   return (negative ? '-' : '') + grouped + (fraction ? decimal + fraction : '');

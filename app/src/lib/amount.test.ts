@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatXlm, MAX_STROOPS, parseXlm, toInputValue, xlm } from './amount';
+import { formatUnits, formatXlm, MAX_STROOPS, parseXlm, toInputValue, xlm } from './amount';
 
 describe('parseXlm', () => {
   it('reads whole and decimal amounts as stroops', () => {
@@ -77,5 +77,15 @@ describe('formatXlm', () => {
       const parsed = parseXlm(toInputValue(value));
       expect(parsed).toEqual({ ok: true, stroops: value });
     }
+  });
+});
+
+describe('formatUnits', () => {
+  it('writes an amount of a token of any number of decimals', () => {
+    expect(formatUnits(14_363_372n, 7)).toBe('1.4363372');
+    expect(formatUnits(1_500n, 3)).toBe('1.50');
+    expect(formatUnits(1_234_567n, 0, { minDecimals: 0 })).toBe('1,234,567');
+    expect(formatUnits(5n, 18)).toBe('0.000000000000000005');
+    expect(formatUnits(-2_000_000n, 6)).toBe('-2.00');
   });
 });
