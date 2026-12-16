@@ -52,7 +52,7 @@
 :where(.ui-popup) .args.keyed > li { padding-left: 0; }
 :where(.ui-popup) .args.keyed > li::before { content: none; }
 :where(.ui-popup) .mapkey { display: inline; margin-right: 8px; font-weight: 700; color: var(--ink); overflow-wrap: anywhere; }
-:where(.ui-popup) .ty .tag { margin-left: 6px; padding: 0 9px; font-size: 12px; line-height: 1.55; vertical-align: 1px; }
+:where(.ui-popup) .ty .tag { display: inline-block; margin-left: 6px; padding: 0 9px; font-size: 12px; line-height: 1.55; vertical-align: 1px; white-space: nowrap; }
 :where(.ui-popup) .num { font-size: 17px; font-weight: 700; line-height: 1.4; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 :where(.ui-popup) .hex { margin-top: 2px; font-size: 14px; font-weight: 500; line-height: 1.6; }
 :where(.ui-popup) .hex code { display: block; letter-spacing: 0; }
