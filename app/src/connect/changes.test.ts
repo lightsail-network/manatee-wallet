@@ -111,6 +111,13 @@ describe('what stays in view', () => {
     expect(e.inside[0]?.approved).toBe(true);
   });
 
+  it('a signed transfer that moves nothing out: to the wallet itself, or of zero', () => {
+    const nothing = [transfer(XLM, WALLET, WALLET, 5n), transfer(XLM, WALLET, POOL, 0n)];
+    const e = effects([ROOT, ...nothing], nothing.map((c) => at(0, c)));
+    expect(e.changes).toEqual([]);
+    expect(e.inner.map((c) => c.fn)).toEqual(['transfer', 'transfer']);
+  });
+
   it('every signed call, when the trial run does not tell the calls inside or does not have it', () => {
     const pay = transfer(XLM, WALLET, POOL, 250n);
     for (const calls of [null, [at(0, transfer(XLM, WALLET, POOL, 251n))], Array.from({ length: 201 }, () => at(0, pay))]) {

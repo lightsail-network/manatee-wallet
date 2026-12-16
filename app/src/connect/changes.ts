@@ -127,7 +127,8 @@ export function effectsOf(input: EffectsInput, assets: ReadonlyMap<string, Token
   changes.sort((a, b) => Number(a.amount > 0n) - Number(b.amount > 0n));
 
   // Said in full above the call: an amount that leaves, or an allowance, on a verified asset.
-  const said = ({ read }: (typeof reads)[number]) => read !== null && read.from === wallet && Boolean(assets.get(read.contract));
+  const said = ({ read }: (typeof reads)[number]) =>
+    read !== null && Boolean(assets.get(read.contract)) && (read.fn === 'approve' ? read.from === wallet : takes(read, wallet) && read.amount > 0n);
   const allowances = reads.flatMap(({ read }) => {
     const asset = read && assets.get(read.contract);
     return read?.fn === 'approve' && read.from === wallet && asset ? [tokenView(read, asset, wallet, latestLedger)] : [];
