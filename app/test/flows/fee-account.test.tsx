@@ -38,7 +38,7 @@ it('drops cached Relay assets on Receive if the first refresh fails', async () =
   await service.getBalances();
   service.setNetworkDown(true);
   fireEvent.click(await screen.findByRole('switch'));
-  await screen.findByText('Could not check what this address takes');
+  await screen.findByText('Could not check which assets this address accepts');
   expect(screen.queryByText('USDC')).toBeNull();
   expect(screen.queryByText('Add an asset')).toBeNull();
   expect(service.lastBalances()?.feeAssets[0]?.code).toBe('USDC');
@@ -62,15 +62,15 @@ it('switches the receive address, QR code and copy action together, including of
   await heading('Relay account address');
   expect(qr()).toBe(FEE_ACCOUNT);
   expect(screen.getByText(FEE_ACCOUNT)).toBeTruthy();
-  expect(await screen.findByText('Could not check what this address takes')).toBeTruthy();
+  expect(await screen.findByText('Could not check which assets this address accepts')).toBeTruthy();
   expect(screen.queryByText('Add an asset')).toBeNull();
   service.setNetworkDown(false);
   await click('Try again');
-  await screen.findByText('This address takes only');
+  await screen.findByText('This address accepts only');
   service.setNetworkDown(true);
   fireEvent(document, new Event('visibilitychange'));
-  await screen.findByText('Could not check what this address takes');
-  expect(screen.queryByText('This address takes only')).toBeNull();
+  await screen.findByText('Could not check which assets this address accepts');
+  expect(screen.queryByText('This address accepts only')).toBeNull();
   expect(qr()).toBe(FEE_ACCOUNT);
   await click('Copy address');
   expect(copied).toEqual([WALLET_ADDRESS, FEE_ACCOUNT]);

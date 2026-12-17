@@ -80,7 +80,7 @@ export function postQuantumPage() {
     <section class="wrap band" id="stellar" aria-labelledby="stellar-title">
       <div class="say">
         <h2 id="stellar-title"><a href="#stellar">Stellar was ready first</a></h2>
-        <p>Stellar’s smart contracts could check ML-DSA signatures before the NSA had even advised the move to post-quantum cryptography.</p>
+        <p>Stellar’s smart contracts could check ML-DSA signatures before the NSA advised an immediate move to post-quantum cryptography.</p>
         <p class="soft">ML-DSA-87, the wallet’s default, is the signature algorithm in the NSA’s own suite.</p>
       </div>
       <ol class="dates">
@@ -106,7 +106,7 @@ export function postQuantumPage() {
       <div class="say">
         <h2 id="both-title"><a href="#protected">An ordinary passkey, with protection added</a></h2>
         <p>Most passkeys still use P-256, which is not post-quantum. The wallet can add an ML-DSA key that only that passkey can unlock. A payment then needs both signatures.</p>
-        <p class="soft">Breaking P-256 alone does not break that passkey.</p>
+        <p class="soft">Breaking P-256 alone is not enough to sign for that passkey.</p>
       </div>
       <article class="receipt">
         <h3>Sent 1 XLM</h3>
@@ -115,7 +115,7 @@ export function postQuantumPage() {
           <dt>Signed with</dt><dd class="signed"><span class="tag">P-256</span><span class="plus">+</span><span class="tag strong">ML-DSA-87</span></dd>
           <dt class="wide">Transaction</dt><dd class="wide hash">e5900c87ac4518b2c93e96fa2bab8dd30677af97dbc20e13e6d8bb9a528cb329</dd>
         </dl>
-        <a class="btn" href="https://stellar.expert/explorer/public/tx/e5900c87ac4518b2c93e96fa2bab8dd30677af97dbc20e13e6d8bb9a528cb329">See it on Stellar Expert</a>
+        <a class="btn" href="https://stellar.expert/explorer/public/tx/e5900c87ac4518b2c93e96fa2bab8dd30677af97dbc20e13e6d8bb9a528cb329">See it on StellarExpert</a>
       </article>
     </section>
 
@@ -132,7 +132,7 @@ export function postQuantumPage() {
           <dt>Signed with</dt><dd class="signed"><span class="tag strong">ML-DSA-87</span></dd>
           <dt class="wide">Transaction</dt><dd class="wide hash">fd567db53d56c2d752b0373b535b74dce746d8fa32b86220fededa76dfec08d0</dd>
         </dl>
-        <a class="btn" href="https://stellar.expert/explorer/public/tx/fd567db53d56c2d752b0373b535b74dce746d8fa32b86220fededa76dfec08d0">See it on Stellar Expert</a>
+        <a class="btn" href="https://stellar.expert/explorer/public/tx/fd567db53d56c2d752b0373b535b74dce746d8fa32b86220fededa76dfec08d0">See it on StellarExpert</a>
       </article>
     </section>
 
@@ -148,7 +148,7 @@ export function postQuantumPage() {
           <dt>Signed with</dt><dd class="signed"><span class="tag strong">ML-DSA-87</span></dd>
           <dt class="wide">Transaction</dt><dd class="wide hash">7e89ed343f7a96a399458847991cf2946d3c279310d34c3d77c1b8be96c88273</dd>
         </dl>
-        <a class="btn" href="https://stellar.expert/explorer/public/tx/7e89ed343f7a96a399458847991cf2946d3c279310d34c3d77c1b8be96c88273">See it on Stellar Expert</a>
+        <a class="btn" href="https://stellar.expert/explorer/public/tx/7e89ed343f7a96a399458847991cf2946d3c279310d34c3d77c1b8be96c88273">See it on StellarExpert</a>
       </article>
     </section>
     <section class="wrap band" id="cost" aria-labelledby="adds-title">
@@ -197,7 +197,7 @@ export function postQuantumPage() {
       <div class="say">
         <h2 id="cost-title"><a href="#cost-details">Where the cost comes from</a></h2>
         <p>The same five payments, measured. The fee follows the size of the transaction more than the computation.</p>
-        <p class="soft">Checking an ML-DSA-44 passkey took fewer instructions than checking a P-256 one, and still cost more, because it is three times the size.</p>
+        <p class="soft">Checking an ML-DSA-44 passkey took fewer instructions than checking a P-256 one, and still cost more, because the transaction is three times the size.</p>
         <p class="soft">Rent and events cost the same 0.000224 XLM in all five. The whole difference is size and computation.</p>
       </div>
       <table class="ledger">
@@ -246,7 +246,7 @@ export function postQuantumPage() {
       <div class="say">
         <h2 id="keys-title"><a href="#keys">Where the keys come from</a></h2>
         <p>There is nothing new to back up. The protection key comes from the passkey, and the recovery code’s key from the 24 words.</p>
-        <p class="soft">The passkey’s derivation includes the wallet’s contract ID, so a protection key belongs to one wallet only.</p>
+        <p class="soft">The protection key’s derivation includes the wallet’s contract ID, so a protection key belongs to one wallet only.</p>
       </div>
       <div class="cell">
 <pre><span class="c">// A P-256 passkey: the protection key added to it
@@ -303,7 +303,7 @@ digest = SHA-256(XDR({account, context_rule_ids,
         <p>The wallet is a smart account, a thin wrapper around OpenZeppelin’s. Each passkey is a rule, and a rule names the contracts that check its signatures. In this wallet, a rule with two signers needs both.</p>
         <p class="soft">A rule stores only a hash of an ML-DSA public key. The key itself comes with each signature and is checked against the hash.</p>
         <p class="soft">In OpenZeppelin’s stellar-accounts 0.8, a rule can hold 256 bytes for a signer. The smallest ML-DSA public key is 1,312 bytes.</p>
-        <p class="reads"><a href="https://stellar.expert/explorer/public/tx/e5900c87ac4518b2c93e96fa2bab8dd30677af97dbc20e13e6d8bb9a528cb329">See this authorization on Stellar Expert</a></p>
+        <p class="reads"><a href="https://stellar.expert/explorer/public/tx/e5900c87ac4518b2c93e96fa2bab8dd30677af97dbc20e13e6d8bb9a528cb329">See this authorization on StellarExpert</a></p>
       </div>
       <div class="cells">
         <div class="cell">
@@ -323,7 +323,7 @@ signature
       key_data             117 bytes
         <span class="c">// the public key (65): the only part the verifier reads
         // then the wallet’s own notes: this passkey’s key
-        // for the fee account (32) and the passkey’s ID
+        // for the Relay account (32) and the passkey’s ID
         // (credential_id, 20)</span>
       sig_data             352 bytes
         <span class="c">// the passkey’s response</span></pre>
@@ -400,9 +400,9 @@ signature
     <section class="wrap band" id="verify" aria-labelledby="self-title">
       <div class="say">
         <h2 id="self-title"><a href="#verify">Check a signature yourself</a></h2>
-        <p>Everything needed is in the transaction. Any FIPS 204 library will do.</p>
+        <p>You need the transaction and the network passphrase. Any FIPS 204 library that takes a context will do.</p>
         <p class="soft">We ran these steps on the payment signed with both signatures: OpenSSL 3.5 and @noble/post-quantum accept the signature, and reject it without the context.</p>
-        <p class="soft">They are for the protection key and the recovery code. An ML-DSA passkey signs through WebAuthn.</p>
+        <p class="soft">These steps are for the protection key and the recovery code. An ML-DSA passkey signs through WebAuthn.</p>
       </div>
       <div class="cell">
 <pre><span class="c">// 1. From the transaction, the signer for the ML-DSA verifier</span>

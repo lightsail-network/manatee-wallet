@@ -54,10 +54,10 @@ test('a retry after a network failure goes on to the next screen', async ({ page
 test('an unknown word marks its box; leaving clears the words', async ({ page }) => {
   const words = generateRecoveryCode().split(' ');
   await page.goto(PAGE);
-  await page.getByRole('button', { name: 'I have my recovery card' }).click();
+  await page.getByRole('button', { name: 'I have my recovery code' }).click();
   await page.getByRole('textbox', { name: 'Word 1', exact: true }).fill([...words.slice(0, 2), 'bacom', ...words.slice(3)].join(' '));
   await page.getByRole('textbox', { name: 'Word 24', exact: true }).blur();
-  await expect(page.getByText('Word 3 is not in the word list.')).toBeVisible();
+  await expect(page.getByText('Word 3 is not in the word list. Check its spelling.')).toBeVisible();
   await expect(page.locator('.word-boxes li.bad')).toHaveCount(1);
   await expect(page.getByRole('button', { name: 'Continue' })).toBeDisabled();
   const third = page.getByRole('textbox', { name: 'Word 3', exact: true });
@@ -73,7 +73,7 @@ test('an unknown word marks its box; leaving clears the words', async ({ page })
   await expect(page.getByRole('heading', { name: 'Cleared' })).toBeVisible();
   expect(await page.locator('body').innerText()).not.toContain(`${words[0]} `);
   await page.getByRole('button', { name: 'Start again' }).click();
-  await page.getByRole('button', { name: 'I have my recovery card' }).click();
+  await page.getByRole('button', { name: 'I have my recovery code' }).click();
   await expect(page.getByRole('textbox', { name: 'Word 1', exact: true })).toHaveValue('');
 });
 
@@ -168,7 +168,7 @@ test('a wallet of ML-DSA passkeys: shown as such, and the recovery code adds one
   const ex = await newExchange();
   const w = await createWallet(ex, 10n * XLM, { mlDsa: 'ML-DSA-87' });
   await page.goto(PAGE);
-  await page.getByRole('button', { name: 'I have my recovery card' }).click();
+  await page.getByRole('button', { name: 'I have my recovery code' }).click();
   await loadNetworkFile(page);
   await page.getByRole('textbox', { name: 'Word 1', exact: true }).fill(w.words);
   await page.getByRole('button', { name: 'Continue' }).click();
@@ -197,5 +197,5 @@ test('a wallet of ML-DSA passkeys: shown as such, and the recovery code adds one
   await page.getByRole('button', { name: 'Next' }).click();
   await page.getByLabel('Request').fill(made.request);
   await page.getByRole('button', { name: 'Check request' }).click();
-  await expect(page.getByText('This request does not check out.')).toBeVisible();
+  await expect(page.getByText('This request is not valid.')).toBeVisible();
 });

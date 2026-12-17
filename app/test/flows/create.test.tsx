@@ -161,7 +161,7 @@ describe('creating a wallet', () => {
     // Nothing more is asked for without a tap.
     expect(service.creationRequests).toEqual(['ML-DSA-87']);
     expect(screen.queryByRole('button', { name: /Confirm with your passkey/ })).toBeNull();
-    await click('Use P-256 instead');
+    await click('Use a standard passkey instead');
     expect(service.creationRequests).toEqual(['ML-DSA-87', 'P-256']);
     await tapPasskey();
     await heading('Confirm once more');
@@ -251,14 +251,14 @@ describe('creating a wallet', () => {
     await tapPasskey();
     // An ML-DSA-87 passkey it cannot use: a P-256 one may do.
     await screen.findByText('No post-quantum passkey was created.');
-    await click('Use P-256 instead');
+    await click('Use a standard passkey instead');
     await tapPasskey();
     await heading('Confirm once more');
     await tapPasskey();
     // The browser is fine: where the passkey was saved is not.
     await heading('This passkey cannot be used');
     expect(
-      screen.getByText('Where it was saved cannot give the wallet what it needs, so no wallet was made. Create it again and save it in another password manager.'),
+      screen.getByText('The password manager where you saved it does not support what the wallet needs, so no wallet was made. Create a new passkey in another password manager.'),
     ).toBeTruthy();
     expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual(TESTED);
     expect(screen.queryByText(/browser/i)).toBeNull();

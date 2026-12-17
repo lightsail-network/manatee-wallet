@@ -16,7 +16,7 @@ describe('adding another device', () => {
     await click('Scan the request');
     await heading("Scan the new device's request");
     await click('Point the camera at the request on the new device');
-    await heading('The request checks out');
+    await heading('The request is valid');
     expect(screen.getByText('It came from the real Manatee site')).toBeTruthy();
     expect((screen.getByLabelText('Name for the new passkey') as HTMLInputElement).value).toBe('manatee#03');
     // The new device's P-256 passkey comes with its hardening key: it is added post-quantum.
@@ -52,7 +52,7 @@ describe('adding another device', () => {
     await heading("Scan the new device's request");
     type('Paste the request', request);
     await click('Check request');
-    await heading('The request checks out');
+    await heading('The request is valid');
     const code = await service.createPairingCode();
     expect(code).toMatch(/^MANATEE-PAIR-1\.[A-Za-z0-9_-]+$/);
     expect(parsePairingCode(code).contractId).toEqual(decodeContractAddress(WALLET_ADDRESS));
@@ -114,11 +114,11 @@ describe('joining with a passkey that cannot be used', () => {
     await tapPasskey();
     // ML-DSA first made nothing usable: P-256 is offered first, then the problem is said.
     await screen.findByText('No post-quantum passkey was created.');
-    await click('Use P-256 instead');
+    await click('Use a standard passkey instead');
     await tapPasskey();
     await heading('This passkey cannot be used');
     expect(
-      screen.getByText('Where it was saved cannot give the wallet what it needs. Create it again and save it in another password manager.'),
+      screen.getByText('The password manager where you saved it does not support what the wallet needs. Create a new passkey in another password manager.'),
     ).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Tested and working' })).toBeTruthy();
   });
@@ -204,7 +204,7 @@ describe('the type of a new passkey', () => {
     const { service } = await nameForm();
     expect(screen.queryByRole('group', { name: 'Type' })).toBeNull();
     expect(screen.queryByRole('radio')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Use P-256 instead' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Use a standard passkey instead' })).toBeNull();
     type('Name', 'pq key');
     await click('Create passkey');
     const card = await addNamed('pq key');
@@ -232,7 +232,7 @@ describe('the type of a new passkey', () => {
     expect(screen.getByText('No post-quantum passkey was created.')).toBeTruthy();
     // Nothing more is asked for without a tap.
     expect(service.newPasskeyRequests).toEqual(['ML-DSA-87']);
-    await click('Use P-256 instead');
+    await click('Use a standard passkey instead');
     const card = await addNamed('laptop key');
     expect(service.newPasskeyRequests).toEqual(['ML-DSA-87', 'P-256']);
     expect(within(card).getByText('P-256 + ML-DSA-87')).toBeTruthy();
@@ -271,7 +271,7 @@ describe('the type of a new passkey', () => {
     await screen.findByRole('button', { name: /Confirm with your passkey/ });
     act(() => service.passkeyPrompt.cancel());
     await screen.findByText('No post-quantum passkey was created.');
-    await click('Use P-256 instead');
+    await click('Use a standard passkey instead');
     await tapPasskey();
     await tapPasskey();
     // A P-256 request: small enough for a QR code.

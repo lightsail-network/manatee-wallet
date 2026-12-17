@@ -818,6 +818,7 @@ function screenAddRequest(from: 'wallet' | 'settings'): void {
     bed(diveBack(networkLabel(), T.back, () => screenAdd(from, true)), [
       h('p', { class: 'steps' }, T.step(2)),
       title(T.requestTitle),
+      lead(T.requestWarn),
       h('div', { class: 'field' }, h('label', { for: 'add-request' }, T.request), request),
       err,
       stack(btn(T.checkRequest, go, 'btn quiet')),
@@ -1198,7 +1199,7 @@ function screenFailed(job: Job, task: Task, payer: FeePayer, why: Outcome | stri
     typeof why === 'string' ? why : why.status === 'expired' ? T.expired : why.status === 'no-answer' ? T.noAnswer : why.status === 'failed' ? why.codes.join(' · ') : '';
   render(
     water(shoreBrand(networkLabel()), [
-      title(T.failedTitle),
+      title(typeof why !== 'string' && why.status === 'no-answer' ? T.noAnswerTitle : T.failedTitle),
       errorLine(message),
       stack(btn(T.retry, () => void runTask(job, task, payer, resume)), btn(T.back, () => void backAfter(job, resume.hashes), 'btn quiet')),
     ]),

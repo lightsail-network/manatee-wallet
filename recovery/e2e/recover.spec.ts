@@ -27,7 +27,7 @@ test('recovers a wallet from 24 words, from a page opened from disk', async ({ p
   await page.goto(PAGE);
   await expect(page.getByText('You opened a downloaded copy')).toBeVisible();
   await expect(page.getByText('Download this page')).toHaveCount(0);
-  await page.getByRole('button', { name: 'I have my recovery card' }).click();
+  await page.getByRole('button', { name: 'I have my recovery code' }).click();
 
   // A local network file; the words pasted, in capitals with extra spaces, into a box in the middle: they fill all 24.
   await loadNetworkFile(page);
@@ -111,7 +111,7 @@ test('recovers a wallet from 24 words, from a page opened from disk', async ({ p
   expect(storage).toMatchObject({ local: 0, session: 0, cookies: '', dbs: 0, caches: 0 });
   expect(storage.text.toLowerCase()).not.toContain(w.words.split(' ').slice(0, 2).join(' '));
   await page.getByRole('button', { name: 'Start again' }).click();
-  await page.getByRole('button', { name: 'I have my recovery card' }).click();
+  await page.getByRole('button', { name: 'I have my recovery code' }).click();
   for (const n of [1, 9, 24]) await expect(page.getByRole('textbox', { name: `Word ${n}`, exact: true })).toHaveValue('');
   expect(requests.filter((u) => u !== PAGE && u !== network.rpcUrl)).toEqual([]);
   expect(errors).toEqual([]);

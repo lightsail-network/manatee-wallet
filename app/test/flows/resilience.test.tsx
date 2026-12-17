@@ -191,7 +191,7 @@ describe('signing in to a passkey with two rules', () => {
   });
 });
 
-describe('what the wallet does not recognise', () => {
+describe('what the wallet does not recognize', () => {
   it('lists custom rules without controls and calls the account Custom', async () => {
     renderApp('/settings', { ...SIGNED_IN, wallet: 'with-custom' });
     const name = await screen.findByText('team-policy');
@@ -205,26 +205,26 @@ describe('what the wallet does not recognise', () => {
 
   it('warns on home about unknown account code', async () => {
     renderApp('/home', { ...SIGNED_IN, unknownCode: true });
-    expect(await screen.findByText('This wallet runs code Manatee Wallet does not recognise.')).toBeTruthy();
+    expect(await screen.findByText('This wallet runs code Manatee Wallet does not recognize.')).toBeTruthy();
   });
 
   it('does not warn for known code', async () => {
     renderApp('/home', SIGNED_IN);
     await screen.findByText('1,284.50');
-    expect(screen.queryByText(/does not recognise/)).toBeNull();
+    expect(screen.queryByText(/does not recognize/)).toBeNull();
   });
 });
 
 describe('the network screen', () => {
   it('refuses an endpoint that is not HTTPS, but takes localhost in development', async () => {
     renderApp('/settings/network', SIGNED_IN);
-    await heading('Network');
+    await heading('RPC server');
     fireEvent.click(await screen.findByRole('radio', { name: 'Custom' }));
-    type('Endpoint URL', 'http://rpc.example.org');
-    await click('Save network');
+    type('Server URL', 'http://rpc.example.org');
+    await click('Save');
     expect(await screen.findByText('Enter a full address starting with https://')).toBeTruthy();
-    type('Endpoint URL', 'http://localhost:8000/rpc');
-    await click('Save network');
+    type('Server URL', 'http://localhost:8000/rpc');
+    await click('Save');
     expect(await screen.findByText('Connected to Mainnet. Saved.')).toBeTruthy();
   });
 });

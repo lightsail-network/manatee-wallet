@@ -253,10 +253,10 @@ describe('sending through the Relay account', () => {
       expect(screen.getByDisplayValue(text)).toBe(field);
     }
     type('Memo', '18446744073709551616');
-    expect(screen.getByText('Memo ID is too large. Check the number.')).toBeTruthy();
+    expect(screen.getByText('This number is too large for a memo.')).toBeTruthy();
     type('Memo', '18446744073709551615');
     expect(field.hasAttribute('aria-invalid')).toBe(false);
-    expect(screen.queryByText(/Memo ID is too large/)).toBeNull();
+    expect(screen.queryByText(/This number is too large for a memo/)).toBeNull();
   });
 
   it('explains both memo errors in Chinese and keeps an empty memo valid', async () => {
@@ -267,10 +267,10 @@ describe('sending through the Relay account', () => {
     type('Memo', '海'.repeat(10));
     expect(screen.getByText('Memo 太长，最多可输入 9 个字符。')).toBeTruthy();
     type('Memo', '9'.repeat(30));
-    expect(screen.getByText('Memo 数字过大，请核对。')).toBeTruthy();
+    expect(screen.getByText('这个数字太大，不能用作 Memo。')).toBeTruthy();
     type('Memo', '');
     expect(screen.getByLabelText('Memo').hasAttribute('aria-invalid')).toBe(false);
-    expect(screen.queryByText(/Memo 数字过大/)).toBeNull();
+    expect(screen.queryByText(/这个数字太大，不能用作 Memo/)).toBeNull();
   });
 
   it('also relays without a memo and keeps both steps if the classic payment fails', async () => {

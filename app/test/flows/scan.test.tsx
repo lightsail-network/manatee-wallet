@@ -193,7 +193,7 @@ describe('the camera on a request shown as a series of codes', () => {
       await screen.findByText(`${i + 3} of ${total} read`, { selector: '.scan-live p' });
     }
     camera.code = parts.at(-1)!;
-    await heading('The request checks out');
+    await heading('The request is valid');
     expect(camera.track.stop).toHaveBeenCalled();
     expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(1);
   });

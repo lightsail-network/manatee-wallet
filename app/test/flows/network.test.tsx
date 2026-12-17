@@ -77,12 +77,12 @@ describe("the build's network", () => {
 
   it("asks for an endpoint of the build's network", async () => {
     renderApp('/settings/network', SIGNED_IN, 'en', undefined, 'testnet');
-    await heading('Network');
+    await heading('RPC server');
     fireEvent.click(await screen.findByRole('radio', { name: 'Custom' }));
-    expect(await screen.findByText('It must be a Testnet endpoint, starting with https://')).toBeTruthy();
-    type('Endpoint URL', 'https://mainnet-rpc.example.org');
-    await click('Save network');
-    expect(await screen.findByText('This endpoint is on another network. Manatee Wallet needs a Testnet endpoint.')).toBeTruthy();
+    expect(await screen.findByText('It must be a Testnet RPC server, starting with https://')).toBeTruthy();
+    type('Server URL', 'https://mainnet-rpc.example.org');
+    await click('Save');
+    expect(await screen.findByText('This RPC server is on another network. Manatee Wallet needs a Testnet RPC server.')).toBeTruthy();
   });
 });
 
@@ -108,7 +108,7 @@ describe('the RPC server, signed out', () => {
     renderApp('/welcome', { flags: { networkDown: true } });
     expect((await screen.findByRole('alert')).textContent).toBe('Could not reach the network.');
     await click('Use another RPC server', 'link');
-    await heading('Network');
+    await heading('RPC server');
     await click('Back', 'link');
     await heading('A Stellar wallet you open with a passkey');
   });
@@ -127,6 +127,6 @@ describe('the RPC server, signed out', () => {
     await click('Sign in with a passkey');
     await tapPasskey();
     await click('Use another RPC server', 'link');
-    await heading('Network');
+    await heading('RPC server');
   });
 });

@@ -47,17 +47,17 @@ describe('languages', () => {
 
   it('switches the text in use, English first', () => {
     expect(lang).toBe('en');
-    expect(T.haveCard).toBe('I have my recovery card');
+    expect(T.haveCard).toBe('I have my recovery code');
     setLang('zh');
-    expect(T.haveCard).toBe('我有恢复卡');
+    expect(T.haveCard).toBe('我有恢复码');
     setLang('en');
-    expect(T.haveCard).toBe('I have my recovery card');
+    expect(T.haveCard).toBe('I have my recovery code');
   });
 
   it('says lists in Chinese the Chinese way', () => {
     const zh = TEXT.zh;
-    expect(zh.unknownWords([7])).toBe('第 7 个单词不在词表里。');
-    expect(zh.unknownWords([3, 7])).toBe('第 3、7 个单词不在词表里。');
+    expect(zh.unknownWords([7])).toBe('第 7 个单词不在词表里，请检查拼写。');
+    expect(zh.unknownWords([3, 7])).toBe('第 3、7 个单词不在词表里，请检查拼写。');
     expect(zh.inRelay(['250.00 USDC'])).toBe('中转账户里有 250.00 USDC');
     expect(zh.inRelay(['250.00 USDC', '3.00 XLM'])).toBe('中转账户里有 250.00 USDC 和 3.00 XLM');
     expect(zh.inRelay(['250.00 USDC', '18.00 AQUA', '3.00 XLM'])).toBe('中转账户里有 250.00 USDC、18.00 AQUA 和 3.00 XLM');

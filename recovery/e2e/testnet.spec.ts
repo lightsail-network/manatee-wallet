@@ -35,7 +35,7 @@ test('recovers a testnet wallet with the built-in Testnet choice', async ({ page
   page.on('pageerror', (e) => errors.push(e.message));
 
   await page.goto(PAGE);
-  await page.getByRole('button', { name: 'I have my recovery card' }).click();
+  await page.getByRole('button', { name: 'I have my recovery code' }).click();
   await page.getByRole('radio', { name: 'Testnet' }).click();
   await page.getByRole('button', { name: /^RPC server/ }).click();
   await page.getByLabel('RPC URL').fill(network.rpcUrl);

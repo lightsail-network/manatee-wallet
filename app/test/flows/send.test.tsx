@@ -151,7 +151,7 @@ describe('sending XLM', () => {
     type('Amount', '1500');
     expect(screen.getByText('That is more than you have. You can send up to 1,284.50 XLM.')).toBeTruthy();
     type('Amount', '1.123456789');
-    expect(screen.getByText('XLM goes down to 7 decimal places. Shorten the amount.')).toBeTruthy();
+    expect(screen.getByText('Use at most 7 decimal places for XLM.')).toBeTruthy();
     type('Amount', '1,5');
     expect(screen.getByText('Use a dot for decimals, like 1.5.')).toBeTruthy();
     await click('Max');

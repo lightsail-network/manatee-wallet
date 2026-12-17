@@ -100,7 +100,7 @@ describe('signing in', () => {
     renderApp('/signin', { flags: { signIn: 'unsupported' } });
     await signIn();
     await heading('The wallet cannot open here');
-    expect(screen.getByText('This browser or password manager cannot give the wallet what it needs. Your XLM is not affected.')).toBeTruthy();
+    expect(screen.getByText('This browser or password manager cannot give the wallet what it needs. Your assets are not affected.')).toBeTruthy();
   });
 
   it('moves the XLM out of a setup started on another device', async () => {
@@ -110,10 +110,10 @@ describe('signing in', () => {
     expect(screen.getByText('12.00 XLM')).toBeTruthy();
     await click('Move XLM out');
     await screen.findByRole('dialog', { name: 'Move XLM out' });
-    expect(screen.getByText('1 XLM has to stay behind, so 11.00 of the 12.00 XLM will be sent.')).toBeTruthy();
+    expect(screen.getByText('The Relay account must keep 1 XLM, so 11.00 of the 12.00 XLM will be sent.')).toBeTruthy();
     type('Send to', 'CBQHWL3K5YTDNVQX2MRPEJ4AG7ZSUOFCFRJUNOUYWQSOC4K4PN4L7K2M');
     await click('Send 11.00 XLM');
-    expect((await screen.findByRole('alert')).textContent).toBe('Enter an address that starts with G.');
+    expect((await screen.findByRole('alert')).textContent).toBe('Enter an address that starts with G. Not an exchange deposit address.');
     type('Send to', 'GDXKUJZDEGXDNCF32EPF3DHODZDOCIS2ILERNJFDBP4CAZQOIUCMT2LM');
     await click('Send 11.00 XLM');
     await heading('A Stellar wallet you open with a passkey');

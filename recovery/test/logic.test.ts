@@ -91,8 +91,8 @@ describe('small helpers', () => {
     expect(explorerLink('Standalone Network ; February 2017', 'ab')).toBeNull();
     expect(list(['3'])).toBe('3');
     expect(list(['3', '7', '9'])).toBe('3, 7 and 9');
-    expect(T.unknownWords([7])).toBe('Word 7 is not in the word list.');
-    expect(T.unknownWords([3, 7])).toBe('Words 3 and 7 are not in the word list.');
+    expect(T.unknownWords([7])).toBe('Word 7 is not in the word list. Check its spelling.');
+    expect(T.unknownWords([3, 7])).toBe('Words 3 and 7 are not in the word list. Check their spelling.');
     // Everything in the Relay account in one line: up to three named, past three the first two and how many more.
     expect(T.inRelay(['250.00 USDC'])).toBe('250.00 USDC is in the Relay account');
     expect(T.inRelay(['250.00 USDC', '3.00 XLM'])).toBe('250.00 USDC and 3.00 XLM are in the Relay account');
