@@ -26,7 +26,7 @@ afterEach(() => {
 
 describe('message catalogues', () => {
   it('have the same keys and the same parameters', () => {
-    expect(Object.keys(LOCALES)).toEqual(['en', 'zh', 'es', 'ptBR']);
+    expect(Object.keys(LOCALES)).toEqual(['en', 'zh', 'es', 'ptBR', 'fr']);
     for (const [id, messages] of Object.entries(LOCALES)) expect(shape(messages), id).toEqual(shape(en));
   });
 
@@ -36,6 +36,7 @@ describe('message catalogues', () => {
       zh: '不限额 USDC',
       es: 'USDC ilimitado',
       ptBR: 'USDC ilimitado',
+      fr: 'USDC illimité',
     });
   });
 

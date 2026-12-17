@@ -60,7 +60,7 @@ describe('languages', () => {
   });
 
   it('has every key in every language, in the same shape, none empty', () => {
-    expect(LANGS).toEqual(['en', 'zh', 'es', 'ptBR']);
+    expect(LANGS).toEqual(['en', 'zh', 'es', 'ptBR', 'fr']);
     for (const l of LANGS) {
       expect(shape(TEXT[l])).toEqual(shape(TEXT.en));
       for (const [path, text] of strings(TEXT[l])) expect(text.trim(), `${l} ${path}`).not.toBe('');
@@ -73,6 +73,7 @@ describe('languages', () => {
       ['中文', 'zh-CN'],
       ['Español', 'es'],
       ['Português', 'pt-BR'],
+      ['Français', 'fr'],
     ]);
   });
 
@@ -113,6 +114,15 @@ describe('languages', () => {
     expect(ptBR.inRelay(['250.00 USDC', '18.00 AQUA', '40.00 EURC', '3.00 XLM'])).toBe('A conta intermediária tem 250.00 USDC, 18.00 AQUA e mais 2');
   });
 
+  it('says lists in French the French way', () => {
+    const fr = TEXT.fr;
+    expect(fr.unknownWords([7])).toBe('Le mot 7 n’est pas dans la liste de mots. Vérifiez son orthographe.');
+    expect(fr.unknownWords([3, 7, 9])).toBe('Les mots 3, 7 et 9 ne sont pas dans la liste de mots. Vérifiez leur orthographe.');
+    expect(fr.inRelay(['250.00 USDC', '3.00 XLM'])).toBe('Le compte relais contient 250.00 USDC et 3.00 XLM');
+    expect(fr.inRelay(['250.00 USDC', '18.00 AQUA', '3.00 XLM'])).toBe('Le compte relais contient 250.00 USDC, 18.00 AQUA et 3.00 XLM');
+    expect(fr.inRelay(['250.00 USDC', '18.00 AQUA', '40.00 EURC', '3.00 XLM'])).toBe('Le compte relais contient 250.00 USDC, 18.00 AQUA et 2 autres');
+  });
+
   it('translates everything but names, addresses and amounts', () => {
     const same = (l: Lang) =>
       strings(TEXT[l])
@@ -123,5 +133,7 @@ describe('languages', () => {
     expect(same('es')).toEqual(['brand', 'testnet', 'host', 'mainnet', 'networkFile[2]', 'general', 'sendAboutAmount', 'explorer']);
     // Mainnet and Testnet stay network names; the closing full stop is the same.
     expect(same('ptBR')).toEqual(['brand', 'testnet', 'host', 'mainnet', 'networkFile[2]', 'sendAboutAmount', 'explorer']);
+    // Mainnet and Testnet stay network names; "Standard", "Max" and the closing full stop are the same in French.
+    expect(same('fr')).toEqual(['brand', 'testnet', 'host', 'mainnet', 'networkFile[2]', 'standard', 'max', 'sendAboutAmount', 'explorer']);
   });
 });

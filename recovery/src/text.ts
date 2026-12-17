@@ -787,11 +787,205 @@ const ptBR: Text = {
   startAgain: 'Começar de novo',
 };
 
+// French. Terms: code de récupération, clé d’accès, adresse du portefeuille, compte relais.
+
+/** `a`, `a et b`, `a, b et c`. */
+function listFr(items: readonly string[]): string {
+  if (items.length < 2) return items.join('');
+  return `${items.slice(0, -1).join(', ')} et ${items[items.length - 1]}`;
+}
+
+const fr: Text = {
+  languageName: 'Français',
+  locale: 'fr',
+  language: 'Langue',
+  pageTitle: 'Manatee Wallet · Récupération',
+  brand: 'Manatee Wallet',
+  tool: 'Récupération',
+  testnet: 'Testnet',
+  otherNetwork: 'Autre',
+
+  // The intro.
+  introTitle: 'Outil de récupération',
+  introLead: 'Vous avez perdu toutes vos clés d’accès ? Votre code de récupération de 24 mots ouvre toujours votre portefeuille.',
+  canMove: ['Transférez vos actifs', ' vers un autre portefeuille Stellar.'],
+  canAdd: ['Ajoutez une clé d’accès', ' sur un nouvel appareil et continuez à utiliser le portefeuille.'],
+  checkTitle: 'Vérifiez la barre d’adresse',
+  host: 'recovery.manateewallet.com',
+  checkLine: 'Si elle affiche autre chose, fermez cette page. Manatee Wallet ne vous demandera jamais vos mots.',
+  fileTitle: 'Vous avez ouvert une copie téléchargée',
+  fileLine: 'Utilisez-la seulement si vous l’avez téléchargée depuis recovery.manateewallet.com. Manatee Wallet ne vous demandera jamais vos mots.',
+  haveCard: 'Saisir mon code de récupération',
+  keepTitle: 'Vos mots restent ici',
+  keepLine: 'Ils ne sont ni enregistrés ni envoyés.',
+  downloadTitle: 'Télécharger cette page',
+  downloadLine: 'Même si ce site disparaît un jour, ce fichier vous permettra toujours de récupérer vos actifs.',
+
+  // The words.
+  wordsTitle: 'Récupérer votre portefeuille',
+  wordsLead: 'Saisissez les 24 mots de votre code de récupération.',
+  network: 'Réseau',
+  mainnet: 'Mainnet',
+  word: (n: number) => `Mot ${n}`,
+  unknownWords: (positions: readonly number[]) =>
+    positions.length === 1
+      ? `Le mot ${positions[0]} n’est pas dans la liste de mots. Vérifiez son orthographe.`
+      : `Les mots ${listFr(positions.map(String))} ne sont pas dans la liste de mots. Vérifiez leur orthographe.`,
+  wordsCount: 'Saisissez les 24 mots.',
+  wordsChecksum: 'Ces mots ne forment pas un code de récupération. Vérifiez l’orthographe et l’ordre.',
+  rpcServer: 'Serveur RPC',
+  rpcUrl: 'URL RPC',
+  networkFile: ['Pour un autre réseau, ', 'chargez un fichier réseau', '.'],
+  networkFileLoaded: 'Fichier réseau chargé.',
+  badRpcUrl: 'Utilisez une adresse https:// ou http://localhost.',
+  badFile: 'Ce n’est pas un fichier réseau.',
+  rpcOtherNetwork: 'Ce serveur RPC est sur un autre réseau.',
+  notAvailable: 'Pas encore disponible sur ce réseau.',
+  looking: 'Recherche de votre portefeuille',
+  addressTitle: 'Adresse du portefeuille',
+  addressLead: 'Impossible de trouver votre portefeuille automatiquement. Saisissez l’adresse de votre portefeuille.',
+  walletAddress: 'Adresse du portefeuille',
+  badWalletAddress: 'Saisissez une adresse de portefeuille commençant par C.',
+  noAccount: 'Il n’y a aucun portefeuille à cette adresse.',
+  revoked: 'Ce code de récupération ne fonctionne plus pour ce portefeuille.',
+  unsupported: 'Ce portefeuille nécessite une version plus récente de l’outil de récupération.',
+
+  // The wallet.
+  leave: 'Quitter',
+  balance: 'Solde',
+  copyAddress: 'Copier l’adresse',
+  copied: 'Copié',
+  moveAssets: 'Transférer les actifs',
+  addPasskey: 'Ajouter une clé d’accès',
+  otherAssets: 'Autres actifs',
+  more: (n: number) => `${n} de plus`,
+  showLess: 'Afficher moins',
+  unknownCode: 'Ce portefeuille exécute du code que cet outil ne reconnaît pas.',
+  updateRelay: 'Mettre à jour le compte relais',
+  updateRelayAdd: 'D’ici là, la nouvelle clé d’accès ne peut pas payer de frais.',
+  updateRelayRemove: 'D’ici là, une clé d’accès retirée peut encore utiliser le compte relais.',
+  update: 'Mettre à jour',
+  inRelay: (items: readonly string[]) =>
+    `Le compte relais contient ${listFr(items.length <= 3 ? items : [...items.slice(0, 2), `${items.length - 2} autres`])}`,
+  moveIntoWallet: 'Transférer vers le portefeuille',
+  passkeysAndSettings: 'Clés d’accès et paramètres',
+
+  // Settings.
+  wallet: 'Portefeuille',
+  settings: 'Paramètres',
+  passkeys: 'Clés d’accès',
+  remove: 'Retirer',
+  standard: 'Standard',
+  postQuantum: 'Post-quantique',
+  relayAccount: 'Compte relais',
+  general: 'Général',
+  relayLead: 'Il paie les frais du portefeuille.',
+  feeBalance: 'Solde des frais',
+  inIt: 'Autres actifs',
+  address: 'Adresse',
+  relayUnreachable: 'Ce code de récupération ne peut pas utiliser le compte relais.',
+  save: 'Enregistrer',
+  removeTitle: (name: string) => `Retirer ${name} ?`,
+  removeLead: 'Elle cesse immédiatement de fonctionner pour ce portefeuille.',
+  keepIt: 'La garder',
+  step: (n: number) => `Étape ${n} sur 2`,
+  addTitle: 'Montrez ceci à votre nouvel appareil',
+  addLead: 'Sur le nouvel appareil, choisissez « Ajouter cet appareil à un portefeuille », puis scannez ou collez ce code.',
+  copyPairing: 'Copier le code d’association',
+  qrLabel: 'Code QR',
+  next: 'Suivant',
+  requestTitle: 'Collez la demande du nouvel appareil',
+  requestWarn: 'Si quelqu’un vous a envoyé cette demande, ne l’ajoutez pas : elle lui permettrait d’ouvrir votre portefeuille.',
+  request: 'Demande',
+  checkRequest: 'Vérifier la demande',
+  noSite: 'Aucun site de portefeuille n’est défini pour ce réseau.',
+  badRequest: 'Cette demande n’est pas valide.',
+  noMlDsa: 'Ce réseau ne prend pas en charge ce type de clé d’accès.',
+  usedPairing: 'Ce code d’association a déjà servi ou est trop ancien. Recommencez.',
+  updateLead: 'Seules vos clés d’accès actuelles et votre code de récupération pourront utiliser le compte relais.',
+  review: 'Vérifier',
+
+  // Moving assets.
+  to: 'Destinataire',
+  toPlaceholder: 'Adresse commençant par G, M, C ou W',
+  asset: 'Actif',
+  otherToken: 'Autre jeton',
+  cannotReceive: (code: string) => `Ce compte ne peut pas recevoir ${code}.`,
+  tokenContract: 'Contrat du jeton',
+  notToken: 'Ce n’est pas un contrat de jeton.',
+  unverified: 'Non vérifié',
+  amount: 'Montant',
+  max: 'Max',
+  available: 'Disponible',
+  continue: 'Continuer',
+  badDestination: 'Saisissez une adresse G, M, C ou W.',
+  toSelf: 'C’est le portefeuille lui-même.',
+  badAmount: 'Saisissez un montant.',
+  tooMuch: 'Dépasse le solde.',
+  newAccountMinimum: 'Un nouveau compte a besoin d’au moins 1 XLM.',
+  contractWarning: 'Assurez-vous que ce contrat peut gérer ce jeton, sinon il risque d’être perdu.',
+  contractMissing: 'Il n’y a aucun contrat à cette adresse. Tout ce qui y est envoyé est perdu.',
+
+  // Confirming.
+  youAreMoving: 'Vous transférez',
+  youAreRemoving: 'Vous retirez',
+  youAreAdding: 'Vous ajoutez',
+  youAreUpdating: 'Vous mettez à jour',
+  from: 'De',
+  intoWallet: 'Du compte relais vers le portefeuille',
+  feeFrom: 'Frais payés par',
+  networkFee: 'Frais de réseau',
+  about: (amount: string) => `environ ${amount} XLM`,
+  aboutEach: (amount: string) => `environ ${amount} XLM par transaction`,
+  confirm: 'Confirmer',
+  cancel: 'Annuler',
+  back: 'Retour',
+
+  // Paying the fees.
+  topUpTitle: 'Recharger le compte relais',
+  topUpLead: 'Il paie les frais. Envoyez des XLM à cette adresse.',
+  waitingXlm: 'En attente des XLM',
+  sendAbout: 'Envoyez environ',
+  sendAboutAmount: '2 XLM',
+
+  // Running.
+  working: 'Traitement en cours',
+  steps: {
+    move: (amount: string, code: string) => `Transférer ${amount} ${code}`,
+    into: (amount: string, code: string) => `Transférer ${amount} ${code} vers le portefeuille`,
+    remove: (name: string) => `Retirer ${name}`,
+    add: (name: string) => `Ajouter ${name}`,
+    relay: 'Mettre à jour le compte relais',
+  },
+  done: 'Terminé',
+  transaction: (hash: string) => `Transaction ${hash}`,
+  explorer: 'StellarExpert',
+  toWallet: 'Retour au portefeuille',
+  failedTitle: 'L’opération n’a pas abouti',
+  noAnswerTitle: 'Pas encore de réponse',
+  retry: 'Réessayer',
+  unreachable: 'Impossible de joindre le réseau.',
+  expired: 'Le délai a expiré. Réessayez.',
+  noAnswer: 'L’opération peut encore aboutir. Réessayer ne l’enverra pas deux fois.',
+  nothingToMove: 'Il ne reste rien à transférer après les frais.',
+  untrustedRpc: 'Ce serveur RPC a demandé de signer autre chose. Rien n’a été signé. Utilisez un autre serveur RPC.',
+  oldRpc: 'Ce serveur RPC est trop ancien. Utilisez un autre serveur RPC.',
+  codeArchived: 'Le code commun à tous les portefeuilles est archivé sur le réseau. Réessayez plus tard.',
+  feeHighTitle: 'Frais plus élevés',
+  feeHighLead: (amount: string) => `Cela coûte ${amount} XLM de frais, plus que d’habitude.`,
+  payFee: (amount: string) => `Payer ${amount} XLM`,
+
+  // Leaving.
+  clearedTitle: 'Effacé',
+  clearedLead: 'Les mots ont été effacés de cette page. Fermez-la ou recommencez.',
+  startAgain: 'Recommencer',
+};
+
 /**
  * Every language, in the order the language list shows them. Another
  * language is one more table of the same shape and one more entry here.
  */
-export const TEXT = { en, zh, es, ptBR } satisfies Record<string, Text>;
+export const TEXT = { en, zh, es, ptBR, fr } satisfies Record<string, Text>;
 export type Lang = keyof typeof TEXT;
 export const LANGS = Object.keys(TEXT) as Lang[];
 
