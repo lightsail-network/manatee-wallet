@@ -1,7 +1,8 @@
 // Renders the Open Graph images (1200 × 630) from the design's own art:
-// the sea, the manatee and the headline, once per language. Needs Google
-// Chrome (CHROME=/path/to/chrome to override). The PNGs are committed, so
-// the build itself does not need Chrome.
+// the sea, the manatee and the headline, once per language in COPY, each to
+// the file its ogImage names. `node scripts/make-og.mjs es fr` makes only
+// those (COPY keys). Needs Google Chrome (CHROME=/path/to/chrome to
+// override). The PNGs are committed, so the build itself does not need Chrome.
 
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -16,7 +17,12 @@ const built = readFileSync(join(dirname(SRC), 'dist', 'index.html'), 'utf8');
 const manatee = /<svg class="manatee"[\s\S]*?<\/svg>/.exec(built)?.[0];
 if (!manatee) throw new Error('build the site first (npm run build)');
 
+const only = process.argv.slice(2);
+for (const key of only) if (!Object.hasOwn(COPY, key)) throw new Error(`no language ${key} in COPY: ${Object.keys(COPY).join(', ')}`);
+
 for (const [key, t] of Object.entries(COPY)) {
+  if (only.length > 0 && !only.includes(key)) continue;
+  const out = join(SRC, ...t.ogImage.split('/').filter(Boolean));
   const dir = mkdtempSync(join(tmpdir(), 'manatee-og-'));
   const css = pathToFileURL(join(SRC, 'css', 'manatee.css')).href;
   const fonts = pathToFileURL(join(SRC, 'fonts')).href;
@@ -52,9 +58,9 @@ for (const [key, t] of Object.entries(COPY)) {
     '--window-size=1200,630',
     `--user-data-dir=${join(dir, 'profile')}`,
     '--virtual-time-budget=3000',
-    `--screenshot=${join(SRC, 'og', `og-${key}.png`)}`,
+    `--screenshot=${out}`,
     pathToFileURL(join(dir, 'og.html')).href,
   ], { stdio: 'ignore' });
   rmSync(dir, { recursive: true, force: true });
-  console.log(`og-${key}.png`);
+  console.log(t.ogImage);
 }

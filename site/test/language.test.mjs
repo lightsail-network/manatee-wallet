@@ -1,40 +1,161 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
-import { page } from '../build.mjs';
-import { COPY } from '../src/copy.mjs';
+import { alternates, fileFor, langScript, lostScript, lostStyles, page, sitemap } from '../build.mjs';
+import { COPY, LINKS } from '../src/copy.mjs';
 
-const script = readFileSync(new URL('../src/lang.js', import.meta.url), 'utf8');
-
-/** Where lang.js sends a browser with these languages: the path, or null to stay. */
-function sent(languages, language = languages[0]) {
+/** Where lang.js, built from this copy, sends a browser with these languages: the path, or null to stay. */
+function sent(languages, language = languages?.[0], copy = COPY) {
   let to = null;
-  runInNewContext(script, { navigator: { languages, language }, location: { replace: (path) => (to = path) } });
+  runInNewContext(langScript(copy), { navigator: { languages, language }, location: { replace: (path) => (to = path) } });
   return to;
 }
 
-test('a browser whose first language is Chinese goes to /zh/; others stay', () => {
-  for (const zh of [['zh-CN', 'en'], ['zh-TW'], ['zh'], ['ZH-hans-CN']]) assert.equal(sent(zh), '/zh/');
-  for (const other of [['en-US', 'zh-CN'], ['ja'], ['de'], []]) assert.equal(sent(other), null);
-  // No navigator.languages: navigator.language decides.
-  assert.equal(sent(undefined, 'zh-CN'), '/zh/');
-  assert.equal(sent(undefined, 'en-GB'), null);
+/** What lost.js, built from this copy, does to the 404 page: the class, lang and title it sets. */
+function lost(languages, copy = COPY) {
+  const classes = [];
+  const documentElement = { lang: 'en', classList: { add: (c) => classes.push(c) } };
+  const document = { documentElement, title: 'English' };
+  runInNewContext(lostScript(copy), { navigator: { languages, language: languages[0] }, document });
+  return { classes, lang: documentElement.lang, title: document.title };
+}
+
+/** A copy with every language the browser table knows, as the site may come to have. */
+const FULL = {
+  ...COPY,
+  es: { ...COPY.en, lang: 'es', path: '/es/', notFoundTitle: 'es 404' },
+  ptBR: { ...COPY.en, lang: 'pt-BR', path: '/pt-br/', notFoundTitle: 'pt-BR 404' },
+  fr: { ...COPY.en, lang: 'fr', path: '/fr/', notFoundTitle: 'fr 404' },
+  zhHant: { ...COPY.en, lang: 'zh-TW', path: '/zh-tw/', notFoundTitle: 'zh-TW 404' },
+};
+
+/** Where a browser whose first language is this tag belongs: its language's page, or null for English at /. */
+const BELONGS = {
+  'zh-CN': '/zh/',
+  zh: '/zh/',
+  'ZH-hans-CN': '/zh/',
+  'zh-Hans-TW': '/zh/',
+  'zh-SG': '/zh/',
+  'zh-TW': '/zh-tw/',
+  'zh-HK': '/zh-tw/',
+  'zh-MO': '/zh-tw/',
+  'zh-Hant': '/zh-tw/',
+  'zh-Hant-CN': '/zh-tw/',
+  pt: '/pt-br/',
+  'pt-BR': '/pt-br/',
+  'pt-PT': '/pt-br/',
+  es: '/es/',
+  'es-419': '/es/',
+  fr: '/fr/',
+  'fr-CA': '/fr/',
+  'en-US': null,
+  ja: null,
+  de: null,
+  zhx: null,
+  esperanto: null,
+};
+
+/** Where a path goes when the site has only these paths: Traditional Chinese falls back to Simplified, the rest to English. */
+function available(path, copy) {
+  const paths = Object.values(copy).map((t) => t.path);
+  if (path === null || paths.includes(path)) return path;
+  return path === '/zh-tw/' && paths.includes('/zh/') ? '/zh/' : null;
+}
+
+test('lang.js sends a browser whose first language the site has to its page; others stay', () => {
+  for (const copy of [COPY, FULL]) {
+    for (const [tag, path] of Object.entries(BELONGS)) assert.equal(sent([tag, 'en']), available(path, COPY), tag);
+    for (const [tag, path] of Object.entries(BELONGS)) assert.equal(sent([tag, 'en'], tag, copy), available(path, copy), `${tag} with ${Object.keys(copy)}`);
+    // Only the first language counts.
+    assert.equal(sent(['en-US', 'zh-CN'], 'en-US', copy), null);
+    assert.equal(sent([], undefined, copy), null);
+    // No navigator.languages: navigator.language decides.
+    assert.equal(sent(undefined, 'zh-CN', copy), '/zh/');
+    assert.equal(sent(undefined, 'en-GB', copy), null);
+  }
 });
 
-test('only the English page loads it, in <head>; both keep the hreflang alternates and no language link in the header', () => {
+test('the 404 page shows the browser’s first language when the site has it, else English', () => {
+  for (const copy of [COPY, FULL]) {
+    for (const [tag, path] of Object.entries(BELONGS)) {
+      const to = available(path, copy);
+      const [key, t] = Object.entries(copy).find(([, t]) => t.path === (to ?? '/'));
+      const seen = lost([tag], copy);
+      assert.deepEqual(seen, key === 'en' ? { classes: [], lang: 'en', title: 'English' } : { classes: [`lang-${key}`], lang: t.lang, title: t.notFoundTitle }, tag);
+    }
+  }
+  // lost.css hides each language unless lost.js chose it, and English when it chose another.
+  const css = lostStyles(FULL);
+  for (const key of ['zh', 'es', 'ptBR', 'fr', 'zhHant']) {
+    assert.match(css, new RegExp(`html:not\\(\\.lang-${key}\\) \\.only-${key}[,{ ]`));
+    assert.match(css, new RegExp(`html\\.lang-${key} \\.only-en[,{ ]`));
+  }
+  assert.doesNotMatch(css, /lang-en/);
+});
+
+test('every language has its page at its path, with every other as an hreflang alternate, also in the sitemap', () => {
+  assert.equal(fileFor('/'), 'index.html');
+  assert.equal(fileFor('/zh/'), 'zh/index.html');
+  assert.equal(fileFor('/pt-br/'), 'pt-br/index.html');
+  assert.deepEqual(alternates(FULL), [
+    ['en', 'https://manateewallet.com/'],
+    ['zh-CN', 'https://manateewallet.com/zh/'],
+    ['es', 'https://manateewallet.com/es/'],
+    ['pt-BR', 'https://manateewallet.com/pt-br/'],
+    ['fr', 'https://manateewallet.com/fr/'],
+    ['zh-TW', 'https://manateewallet.com/zh-tw/'],
+    ['x-default', 'https://manateewallet.com/'],
+  ]);
+  const xml = sitemap();
+  for (const t of Object.values(COPY)) {
+    const html = page(t);
+    assert.match(html, new RegExp(`<link rel="canonical" href="${LINKS.site}${t.path}">`));
+    for (const [hreflang, href] of alternates()) {
+      assert.match(html, new RegExp(`<link rel="alternate" hreflang="${hreflang}" href="${href}">`));
+      assert.match(xml, new RegExp(`<xhtml:link rel="alternate" hreflang="${hreflang}" href="${href}"/>`));
+    }
+    assert.match(xml, new RegExp(`<loc>${LINKS.site}${t.path}</loc>`));
+  }
+  assert.deepEqual(alternates().at(-1), ['x-default', 'https://manateewallet.com/']);
+  assert.equal(alternates().length, Object.keys(COPY).length + 1);
+});
+
+test('only the English page loads lang.js, in <head>; no page has a language link in the header', () => {
   const en = page(COPY.en);
-  const zh = page(COPY.zh);
   assert.match(en.split('</head>')[0], /<script src="\/lang\.js"><\/script>/);
   assert.doesNotMatch(en.split('</head>')[0], /lang\.js"[^>]*(defer|async)/);
-  assert.doesNotMatch(zh, /lang\.js/);
-  for (const html of [en, zh]) {
-    assert.match(html, /hreflang="en" href="https:\/\/manateewallet\.com\/"/);
-    assert.match(html, /hreflang="zh-CN" href="https:\/\/manateewallet\.com\/zh\/"/);
+  for (const t of Object.values(COPY)) {
+    const html = page(t);
+    if (t !== COPY.en) assert.doesNotMatch(html, /lang\.js/);
     const nav = /<nav class="wrap top"[\s\S]*?<\/nav>/.exec(html)?.[0] ?? '';
     const links = [...nav.matchAll(/<a [^>]*href="([^"]*)"/g)].map((m) => m[1]);
-    assert.deepEqual(links, [html === en ? '/' : '/zh/', '/developers'], 'the header has the brand and the developers page, and no link to the other language');
+    assert.deepEqual(links, [t.path, '/developers'], 'the header has the brand and the developers page, and no link to another language');
   }
+});
+
+test('the footer names every language in itself; the page’s own is not a link', () => {
+  for (const t of Object.values(COPY)) {
+    const row = /<p class="langs">([\s\S]*?)<\/p>/.exec(page(t))?.[1] ?? '';
+    const names = [...row.matchAll(/<(a|span) [^>]*>([^<]*)<\/\1>/g)].map((m) => [m[1], m[2]]);
+    assert.deepEqual(
+      names,
+      Object.values(COPY).map((other) => [other === t ? 'span' : 'a', other.languageName]),
+    );
+    for (const other of Object.values(COPY)) if (other !== t) assert.match(row, new RegExp(`<a href="${other.path}" lang="${other.lang}" hreflang="${other.lang}">`));
+  }
+  assert.deepEqual(
+    Object.values(COPY).map((t) => t.languageName),
+    ['English', '中文'],
+  );
+});
+
+test('every language has its own share image, and its page names it', () => {
+  for (const t of Object.values(COPY)) {
+    assert.ok(existsSync(new URL(`../src${t.ogImage}`, import.meta.url)), t.ogImage);
+    assert.match(page(t), new RegExp(`<meta property="og:image" content="${LINKS.site}${t.ogImage}">`));
+  }
+  assert.equal(new Set(Object.values(COPY).map((t) => t.ogImage)).size, Object.keys(COPY).length);
 });
 
 test('the supported list names tested setups only', () => {

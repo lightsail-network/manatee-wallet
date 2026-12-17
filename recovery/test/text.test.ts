@@ -20,14 +20,43 @@ function strings(value: unknown, path = ''): [string, string][] {
 describe('languages', () => {
   it('opens in the browser’s first language when there is a table for it, else English', () => {
     expect(defaultLang(['zh-CN', 'en'])).toBe('zh');
-    expect(defaultLang(['zh-TW'])).toBe('zh');
     expect(defaultLang(['zh-Hans-CN'])).toBe('zh');
     expect(defaultLang(['ZH'])).toBe('zh');
     expect(defaultLang(['en-US', 'zh-CN'])).toBe('en');
-    expect(defaultLang(['fr-FR'])).toBe('en');
+    expect(defaultLang(['de-DE'])).toBe('en');
     expect(defaultLang(['zu'])).toBe('en');
     expect(defaultLang([''])).toBe('en');
     expect(defaultLang([])).toBe('en');
+  });
+
+  it('maps a browser language tag to a table', () => {
+    const wanted: Record<string, string> = {
+      'zh-CN': 'zh',
+      zh: 'zh',
+      'zh-Hans-TW': 'zh',
+      'zh-SG': 'zh',
+      'zh-TW': 'zhHant',
+      'zh-HK': 'zhHant',
+      'zh-MO': 'zhHant',
+      'zh-Hant': 'zhHant',
+      'ZH-hant-CN': 'zhHant',
+      pt: 'ptBR',
+      'pt-BR': 'ptBR',
+      'pt-PT': 'ptBR',
+      es: 'es',
+      'es-419': 'es',
+      fr: 'fr',
+      'fr-CA': 'fr',
+      'en-GB': 'en',
+      ja: 'en',
+      zhx: 'en',
+      esperanto: 'en',
+    };
+    for (const [tag, l] of Object.entries(wanted)) {
+      // A language without a table yet falls back: Traditional to Simplified, the rest to English.
+      const shipped = Object.hasOwn(TEXT, l) ? l : l === 'zhHant' ? 'zh' : 'en';
+      expect(defaultLang([tag]), tag).toBe(shipped);
+    }
   });
 
   it('has every key in every language, in the same shape, none empty', () => {

@@ -16,7 +16,31 @@ function isLocale(value: string | null): value is Locale {
   return value !== null && Object.hasOwn(LOCALES, value);
 }
 
-/** The saved choice, else Chinese for a Chinese browser (any variant), else English. */
+/**
+ * Which translation a browser language tag asks for, by its leading subtags:
+ * Taiwan, Hong Kong, Macau and Traditional script read Traditional Chinese
+ * (Simplified when there is none), other Chinese Simplified, any Portuguese
+ * the Brazilian one. Only languages the app ships; else English.
+ */
+const BROWSER_TAGS: readonly (readonly [RegExp, readonly string[]])[] = [
+  [/^zh-(tw|hk|mo|hant)(-|$)/, ['zhHant', 'zh']],
+  [/^zh(-|$)/, ['zh']],
+  [/^pt(-|$)/, ['ptBR']],
+  [/^es(-|$)/, ['es']],
+  [/^fr(-|$)/, ['fr']],
+];
+
+export function localeForTag(tag: string): Locale {
+  const lower = tag.trim().toLowerCase();
+  for (const [pattern, wanted] of BROWSER_TAGS) {
+    if (!pattern.test(lower)) continue;
+    const found = wanted.find(isLocale);
+    if (found) return found;
+  }
+  return 'en';
+}
+
+/** The saved choice, else the browser's first language, else English. */
 export function initialLocale(): Locale {
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
@@ -24,8 +48,8 @@ export function initialLocale(): Locale {
   } catch {
     // Storage can be blocked; the default is fine.
   }
-  const browser = typeof navigator === 'undefined' ? '' : navigator.language.slice(0, 2).toLowerCase();
-  return isLocale(browser) ? browser : 'en';
+  if (typeof navigator === 'undefined') return 'en';
+  return localeForTag(navigator.languages?.[0] ?? navigator.language ?? '');
 }
 
 interface I18n {

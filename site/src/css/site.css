@@ -123,6 +123,8 @@
 .foot { padding-top: 28px; padding-bottom: 40px; display: grid; gap: 10px; }
 .foot p { max-width: 40em; color: var(--on-bed-soft); font-weight: 500; }
 .foot a { color: var(--on-bed); overflow-wrap: anywhere; }
+.foot .langs { display: flex; flex-wrap: wrap; gap: 4px 18px; max-width: none; }
+.foot .langs span { color: var(--on-bed); }
 
 /* ---------- Narrow phones ---------- */
 
@@ -166,6 +168,7 @@
   .start-note { text-align: left; }
 
   .foot { grid-template-columns: 1fr auto; align-items: baseline; gap: 32px; }
+  .foot .langs { grid-column: 1 / -1; margin-top: -16px; }
 }
 
 /* ---------- Added for the real site ---------- */
@@ -180,8 +183,7 @@
 .beach.short { padding-bottom: 36px; }
 .lost-body { display: grid; gap: 28px; }
 .lost .manatee { display: block; width: 260px; max-width: 80%; margin: 0 0 0 auto; }
-/* The 404 page holds both languages; lost.js marks <html> for Chinese. */
-html:not(.zh) .only-zh, html.zh .only-en { display: none !important; }
+/* The 404 page holds every language; lost.css, built with lost.js, shows one. */
 .lost-home { margin-top: 22px; }
 .lost-home .btn { display: inline-block; width: auto; padding: 14px 32px; }
 

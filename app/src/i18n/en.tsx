@@ -708,7 +708,10 @@ export const en = {
     address: 'Address',
     muxedId: 'Muxed ID',
     upTo: 'Up to',
-    unlimited: 'Unlimited',
+    /** An allowance with no limit, in a line with its asset code. */
+    unlimited: (code: string) => `Unlimited ${code}`,
+    /** The same, in large type where the amount would be, opposite the asset. */
+    unlimitedAmount: 'Unlimited',
     expires: 'Expires',
     inAbout: (count: number, unit: 'minute' | 'hour' | 'day' | 'month') => `in about ${count} ${unit}${count === 1 ? '' : 's'}`,
     lineTo: 'to',

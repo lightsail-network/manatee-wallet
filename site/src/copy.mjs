@@ -1,5 +1,6 @@
-// The words of the landing page, in English and Chinese. Kept short; the
-// Chinese is written for Chinese readers, not translated word for word.
+// The words of the landing page, one entry per language; each is built at its
+// path. Kept short; each language is written for its readers, not translated
+// word for word.
 
 const GITHUB = 'https://github.com/lightsail-network/manatee-wallet';
 
@@ -9,6 +10,8 @@ export const COPY = {
     path: '/',
     ogImage: '/og/og-en.png',
     ogLocale: 'en_US',
+    /** The language's name in itself, for the list of languages in the footer. */
+    languageName: 'English',
     title: 'Manatee Wallet: a Stellar wallet you open with a passkey',
     description: 'A wallet for Stellar that you open with Face ID, your fingerprint or your device PIN. No browser extension, no app to install, no password.',
     brand: 'Manatee Wallet',
@@ -78,6 +81,7 @@ export const COPY = {
     path: '/zh/',
     ogImage: '/og/og-zh.png',
     ogLocale: 'zh_CN',
+    languageName: '中文',
     title: 'Manatee Wallet：用通行密钥打开的 Stellar 钱包',
     description: '用面容 ID、指纹或设备密码打开 Stellar 钱包，无需安装浏览器扩展或应用，也无需另设密码。',
     brand: 'Manatee Wallet',

@@ -1,5 +1,5 @@
-// Builds manateewallet.com into dist/: plain HTML and CSS, English at / and
-// Chinese at /zh/, a 404 page, the developers page at /developers (see
+// Builds manateewallet.com into dist/: plain HTML and CSS, one landing page
+// per language in src/copy.mjs at its path (English at /), a 404 page, the developers page at /developers (see
 // developers.mjs: the only page with a bundled script), the page at
 // /post-quantum (see post-quantum.mjs), and the files Cloudflare reads. `npm ci`, then `node build.mjs`; run `node
 // check-headers.mjs` after it (the "build" script does both).
@@ -39,6 +39,43 @@ export const CSP = [
   "form-action 'none'",
 ].join('; ');
 
+/** Every language of the landing page, as [key, copy], in COPY's order. */
+const languages = (copy) => Object.entries(copy);
+
+/** The page a language's path is built into, under dist/. */
+export const fileFor = (path) => join(...path.split('/').filter(Boolean), 'index.html');
+
+/**
+ * Which language a browser's first language asks for, by its leading
+ * subtags, as the wallet decides it: each pattern with the COPY keys to try,
+ * in order. Taiwan, Hong Kong, Macau and Traditional script read Traditional
+ * Chinese (Simplified when there is none), other Chinese Simplified, any
+ * Portuguese the Brazilian one; anything else English.
+ */
+export const BROWSER_TAGS = [
+  [/^zh-(tw|hk|mo|hant)(-|$)/, ['zhHant', 'zh']],
+  [/^zh(-|$)/, ['zh']],
+  [/^pt(-|$)/, ['ptBR']],
+  [/^es(-|$)/, ['es']],
+  [/^fr(-|$)/, ['fr']],
+];
+
+/** The table for the browser's scripts: [pattern, key] for each pattern with a language the site has. */
+function browserRules(copy) {
+  return BROWSER_TAGS.flatMap(([pattern, keys]) => {
+    const key = keys.find((k) => Object.hasOwn(copy, k));
+    return key ? [[pattern.source, key]] : [];
+  });
+}
+
+/** The browser's script that finds the key for its first language, else 'en'; for lang.js and lost.js. */
+function pickSource(copy) {
+  return `const rules = ${JSON.stringify(browserRules(copy))};
+  const first = ((navigator.languages && navigator.languages[0]) || navigator.language || '').trim().toLowerCase();
+  const rule = rules.find(([pattern]) => new RegExp(pattern).test(first));
+  const key = rule ? rule[1] : 'en';`;
+}
+
 const esc = (text) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 const MANATEE_BODY = 'M36 82C34 60 52 51 78 38c32-16 98-20 136 6 16 10 26 20 36 24 8-16 46-20 50 8 4 28-32 36-48 16-12 8-26 16-44 20-38 14-96 14-128 2-22-4-42-12-44-32z';
@@ -68,15 +105,20 @@ function manatee(label) {
       </svg>`;
 }
 
-function head(t, { title, description, path, noindex = false, languageRedirect = false, script = null }) {
+/** Every language's page, and English for everyone else: as [hreflang, url]. */
+export function alternates(copy = COPY) {
+  return [...languages(copy).map(([, t]) => [t.lang, LINKS.site + t.path]), ['x-default', LINKS.site + copy.en.path]];
+}
+
+function head(t, { title, description, path, noindex = false, languageRedirect = false, script = null, stylesheet = null }) {
   const url = LINKS.site + path;
-  const alternates = noindex
+  const links = noindex
     ? ''
     : `
 <link rel="canonical" href="${url}">
-<link rel="alternate" hreflang="en" href="${LINKS.site}/">
-<link rel="alternate" hreflang="zh-CN" href="${LINKS.site}/zh/">
-<link rel="alternate" hreflang="x-default" href="${LINKS.site}/">`;
+${alternates()
+  .map(([hreflang, href]) => `<link rel="alternate" hreflang="${hreflang}" href="${href}">`)
+  .join('\n')}`;
   return `<!doctype html>
 <html lang="${t.lang}">
 <head>
@@ -86,7 +128,7 @@ function head(t, { title, description, path, noindex = false, languageRedirect =
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#f7eedc">
 <title>${esc(title)}</title>
-<meta name="description" content="${esc(description)}">${noindex ? '\n<meta name="robots" content="noindex">' : ''}${alternates}${languageRedirect ? '\n<script src="/lang.js"></script>' : ''}${script ? `\n<script src="${script}"></script>` : ''}
+<meta name="description" content="${esc(description)}">${noindex ? '\n<meta name="robots" content="noindex">' : ''}${links}${languageRedirect ? '\n<script src="/lang.js"></script>' : ''}${script ? `\n<script src="${script}"></script>` : ''}
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="${esc(t.brand)}">
 <meta property="og:title" content="${esc(title)}">
@@ -104,7 +146,7 @@ function head(t, { title, description, path, noindex = false, languageRedirect =
 <link rel="apple-touch-icon" href="/icons/icon-180.png">
 <link rel="preload" href="/fonts/mplus-rounded-1c-800.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/css/manatee.css">
-<link rel="stylesheet" href="/css/site.css">
+<link rel="stylesheet" href="/css/site.css">${stylesheet ? `\n<link rel="stylesheet" href="${stylesheet}">` : ''}
 </head>`;
 }
 
@@ -143,9 +185,17 @@ function goButtons(t, className) {
     </div>`;
 }
 
+/** Every language by its own name: the others as links, this one not. */
+function languageRow(t) {
+  const names = languages(COPY).map(([, other]) =>
+    other === t ? `<span lang="${other.lang}" aria-current="page">${esc(other.languageName)}</span>` : `<a href="${other.path}" lang="${other.lang}" hreflang="${other.lang}">${esc(other.languageName)}</a>`,
+  );
+  return `<p class="langs">${names.join(' ')}</p>`;
+}
+
 export function page(t) {
   const githubLink = (label) => `<a href="${LINKS.github}">${esc(label)}</a>`;
-  // Only the English page at / sends Chinese readers on (lang.js); /zh/ sends no one back.
+  // Only the English page at / sends readers of another language on (lang.js); the others send no one back.
   return `${head(t, { title: t.title, description: t.description, path: t.path, languageRedirect: t.path === '/' })}
 <body class="site">
 
@@ -249,6 +299,7 @@ export function page(t) {
   <div class="wrap foot">
     <p>${t.foot1(githubLink)}</p>
     <p>${esc(t.foot2)}</p>
+    ${languageRow(t)}
   </div>
 </footer>
 
@@ -260,30 +311,33 @@ export function page(t) {
 
 /**
  * One 404 page for every path, so it cannot know the visitor's language from
- * the address. It holds both; lost.js, in <head>, shows the browser's first
- * language before anything is drawn. Without scripts it stays English.
+ * the address. It holds every language; lost.js, in <head>, shows the
+ * browser's first language before anything is drawn (lost.css hides the
+ * rest). Without scripts it stays English.
  */
 function notFound() {
-  const { en, zh } = COPY;
-  const lost = (t, cls, home) => `<section class="${cls}" lang="${t.lang}">
+  const { en } = COPY;
+  const lost = (key, t) => `<section class="only-${key}" lang="${t.lang}">
       <h1 class="hero-title">${esc(t.notFoundTitle)}</h1>
       <p class="hero-lead">${esc(t.notFoundLead)}</p>
-      <p class="lost-home"><a class="btn" href="${home}">${esc(t.notFoundHome)}</a></p>
+      <p class="lost-home"><a class="btn" href="${t.path}">${esc(t.notFoundHome)}</a></p>
     </section>`;
-  return `${head(en, { title: en.notFoundTitle, description: en.description, path: '/404', noindex: true, script: '/lost.js' })}
+  return `${head(en, { title: en.notFoundTitle, description: en.description, path: '/404', noindex: true, script: '/lost.js', stylesheet: '/lost.css' })}
 <body class="site">
 
 <header class="beach short">
-  <div class="only-en">${topBar(en)}</div>
-  <div class="only-zh" lang="${zh.lang}">${topBar(zh)}</div>
+  ${languages(COPY)
+    .map(([key, t]) => `<div class="only-${key}"${t === en ? '' : ` lang="${t.lang}"`}>${topBar(t)}</div>`)
+    .join('\n  ')}
 </header>
 
 <main class="water lost">
   <div class="surf" aria-hidden="true"></div>
   <div class="wrap lost-body">
     ${manatee(en.manatee)}
-    ${lost(en, 'only-en', '/')}
-    ${lost(zh, 'only-zh', '/zh/')}
+    ${languages(COPY)
+      .map(([key, t]) => lost(key, t))
+      .join('\n    ')}
   </div>
 </main>
 </body>
@@ -291,30 +345,66 @@ function notFound() {
 `;
 }
 
-/** lost.js: the 404 page's switch to Chinese for a browser that reads Chinese first. */
-function lostScript() {
-  const { zh } = COPY;
-  return `// The 404 page: a browser whose first language is Chinese sees its Chinese half.
+/** lost.css: on the 404 page, English unless lost.js marked <html> for another language, which then shows alone. */
+export function lostStyles(copy = COPY) {
+  const others = languages(copy)
+    .map(([key]) => key)
+    .filter((key) => key !== 'en');
+  const rules = [
+    ...others.map((key) => `html:not(.lang-${key}) .only-${key}`),
+    ...others.map((key) => `html.lang-${key} .only-en`),
+  ];
+  return `/* The 404 page holds every language; lost.js marks <html> for one. Built by build.mjs. */
+${rules.join(',\n')} { display: none !important; }
+`;
+}
+
+/** lost.js: the 404 page's switch to the browser's first language, when the site has it. */
+export function lostScript(copy = COPY) {
+  const pages = Object.fromEntries(languages(copy).map(([key, t]) => [key, { lang: t.lang, title: t.notFoundTitle }]));
+  return `// The 404 page: a browser whose first language the site has sees that language.
 // Loaded in <head>, before anything is drawn. Built by build.mjs.
 (() => {
-  const first = (navigator.languages && navigator.languages[0]) || navigator.language || '';
-  if (!first.toLowerCase().startsWith('zh')) return;
-  document.documentElement.classList.add('zh');
-  document.documentElement.lang = ${JSON.stringify(zh.lang)};
-  document.title = ${JSON.stringify(zh.notFoundTitle)};
+  ${pickSource(copy)}
+  if (key === 'en') return;
+  const pages = ${JSON.stringify(pages)};
+  document.documentElement.classList.add('lang-' + key);
+  document.documentElement.lang = pages[key].lang;
+  document.title = pages[key].title;
 })();
 `;
 }
 
-export function sitemap() {
+/**
+ * lang.js, loaded by / only: a browser whose first language the site has
+ * goes to that language's page. Loaded in <head>, before anything is drawn.
+ * The other pages never send anyone back, so each stays reachable (and
+ * indexable) for everyone.
+ */
+export function langScript(copy = COPY) {
+  const paths = Object.fromEntries(languages(copy).map(([key, t]) => [key, t.path]));
+  return `// manateewallet.com/ only: a browser whose first language the site has goes
+// to its page. Loaded in <head>, before anything is drawn. The other pages
+// never send anyone back. Built by build.mjs.
+(() => {
+  ${pickSource(copy)}
+  const paths = ${JSON.stringify(paths)};
+  if (key !== 'en' && paths[key]) location.replace(paths[key]);
+})();
+`;
+}
+
+export function sitemap(copy = COPY) {
+  const links = alternates(copy)
+    .map(([hreflang, href]) => `    <xhtml:link rel="alternate" hreflang="${hreflang}" href="${href}"/>`)
+    .join('\n');
   return `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
-${['/', '/zh/']
+${languages(copy)
   .map(
-    (path) => `  <url>
-    <loc>${LINKS.site}${path}</loc>
-    <xhtml:link rel="alternate" hreflang="en" href="${LINKS.site}/"/>
-    <xhtml:link rel="alternate" hreflang="zh-CN" href="${LINKS.site}/zh/"/>
+    ([, t]) => `  <url>
+    <loc>${LINKS.site}${t.path}</loc>
+${links}
   </url>`,
   )
   .join('\n')}
@@ -346,19 +436,25 @@ export function developmentWallet(value) {
 async function build() {
   const walletUrl = developmentWallet(process.env.MANATEE_WALLET_URL);
   rmSync(DIST, { recursive: true, force: true });
-  mkdirSync(join(DIST, 'zh'), { recursive: true });
-  writeFileSync(join(DIST, 'index.html'), page(COPY.en));
-  writeFileSync(join(DIST, 'zh', 'index.html'), page(COPY.zh));
+  const sizes = [];
+  for (const [, t] of languages(COPY)) {
+    const file = join(DIST, fileFor(t.path));
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, page(t));
+    sizes.push(readFileSync(file).length);
+  }
   writeFileSync(join(DIST, '404.html'), notFound());
   writeFileSync(join(DIST, 'lost.js'), lostScript());
+  writeFileSync(join(DIST, 'lost.css'), lostStyles());
+  writeFileSync(join(DIST, 'lang.js'), langScript());
   writeFileSync(join(DIST, 'sitemap.xml'), sitemap());
   writeFileSync(join(DIST, 'developers.html'), developersPage(walletUrl ? { walletOrigin: walletUrl } : {}));
   await bundleDevelopers({ outfile: join(DIST, 'developers.js'), walletUrl });
   writeFileSync(join(DIST, 'post-quantum.html'), postQuantumPage());
   for (const dir of ['css', 'fonts', 'icons', 'og']) cpSync(join(SRC, dir), join(DIST, dir), { recursive: true });
   cpSync(join(SRC, 'icons', 'favicon.ico'), join(DIST, 'favicon.ico'));
-  for (const file of ['demo.js', 'lang.js', 'post-quantum.js', 'robots.txt', '_headers']) cpSync(join(SRC, file), join(DIST, file));
-  console.log(`built ${readFileSync(join(DIST, 'index.html')).length} + ${readFileSync(join(DIST, 'zh', 'index.html')).length} bytes of HTML into dist/`);
+  for (const file of ['demo.js', 'post-quantum.js', 'robots.txt', '_headers']) cpSync(join(SRC, file), join(DIST, file));
+  console.log(`built ${sizes.length} landing pages, ${sizes.join(' + ')} bytes of HTML, into dist/`);
   console.log(`built ${DEVELOPERS}: ${readFileSync(join(DIST, 'developers.js')).length} bytes of script${walletUrl ? `, for the wallet at ${walletUrl}` : ''}`);
 }
 

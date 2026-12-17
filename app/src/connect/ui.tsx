@@ -246,7 +246,7 @@ export function Brief({ call, token }: { call: CallView; token?: TokenView | nul
   const fmt = useFormatXlm();
   if (token) {
     const code = token.asset.code;
-    const what = token.amount === null ? code : token.amount.kind === 'unlimited' ? `${m.connect.unlimited} ${code}` : `${token.amount.kind === 'up-to' ? `${m.connect.upTo} ` : ''}${fmt(token.amount.stroops)} ${code}`;
+    const what = token.amount === null ? code : token.amount.kind === 'unlimited' ? m.connect.unlimited(code) : `${token.amount.kind === 'up-to' ? `${m.connect.upTo} ` : ''}${fmt(token.amount.stroops)} ${code}`;
     return (
       <p className="callline token">
         {token.asset.issuer === null ? (
@@ -289,7 +289,7 @@ export function tokenTitle(m: Messages, token: TokenView): string {
 function Quantity({ amount, claimed }: { amount: TokenAmount; claimed: boolean }) {
   const m = useMessages();
   const fmt = useFormatXlm();
-  return <Figure text={amount.kind === 'unlimited' ? m.connect.unlimited : fmt(amount.stroops)} claimed={claimed} {...(amount.kind === 'up-to' ? { over: m.connect.upTo } : {})} />;
+  return <Figure text={amount.kind === 'unlimited' ? m.connect.unlimitedAmount : fmt(amount.stroops)} claimed={claimed} {...(amount.kind === 'up-to' ? { over: m.connect.upTo } : {})} />;
 }
 
 function Figure({ text, over, claimed }: { text: string; over?: string; claimed?: boolean }) {

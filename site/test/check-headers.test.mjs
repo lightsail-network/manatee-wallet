@@ -24,7 +24,7 @@ test('a difference in any directive is caught', () => {
 });
 
 test('the landing pages stay as strict as they were: no connections, COOP same-origin', () => {
-  for (const [path, html] of [['/', page(COPY.en)], ['/zh/', page(COPY.zh)]]) {
+  for (const [path, html] of Object.values(COPY).map((t) => [t.path, page(t)])) {
     assert.deepEqual(checkPage(headers, path, html), []);
     const { headers: sent } = headersFor(headers, path);
     assert.equal(sent.get('cross-origin-opener-policy'), 'same-origin');

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { fireEvent, screen } from '@testing-library/react';
 import { en } from '../src/i18n/en';
 import { zh } from '../src/i18n/zh';
-import { initialLocale } from '../src/i18n';
+import { LOCALES, initialLocale, localeForTag } from '../src/i18n';
 import { heading, renderApp } from './renderApp';
 
 function shape(value: unknown): unknown {
@@ -14,8 +14,9 @@ function shape(value: unknown): unknown {
   return typeof value;
 }
 
-function setBrowserLanguage(language: string) {
+function setBrowserLanguage(language: string, languages: readonly string[] = [language]) {
   Object.defineProperty(window.navigator, 'language', { value: language, configurable: true });
+  Object.defineProperty(window.navigator, 'languages', { value: languages, configurable: true });
 }
 
 afterEach(() => {
@@ -36,13 +37,54 @@ describe('message catalogues', () => {
 });
 
 describe('choosing the language', () => {
-  it('follows a Chinese browser, and English otherwise', () => {
+  it('follows the browser’s first language when the app has it, and English otherwise', () => {
     setBrowserLanguage('zh-CN');
     expect(initialLocale()).toBe('zh');
-    setBrowserLanguage('zh-TW');
-    expect(initialLocale()).toBe('zh');
-    setBrowserLanguage('fr-FR');
+    setBrowserLanguage('de-DE');
     expect(initialLocale()).toBe('en');
+    // The first of navigator.languages decides; navigator.language only without them.
+    setBrowserLanguage('en-US', ['zh-CN', 'en-US']);
+    expect(initialLocale()).toBe('zh');
+    setBrowserLanguage('zh-CN', ['en-US', 'zh-CN']);
+    expect(initialLocale()).toBe('en');
+    setBrowserLanguage('zh-CN', []);
+    expect(initialLocale()).toBe('zh');
+  });
+
+  it('maps a browser language tag to a language the app ships', () => {
+    const wanted: Record<string, string> = {
+      'zh-CN': 'zh',
+      zh: 'zh',
+      'ZH-hans-CN': 'zh',
+      'zh-Hans-TW': 'zh',
+      'zh-SG': 'zh',
+      'zh-TW': 'zhHant',
+      'zh-HK': 'zhHant',
+      'zh-MO': 'zhHant',
+      'zh-Hant': 'zhHant',
+      'zh-Hant-CN': 'zhHant',
+      pt: 'ptBR',
+      'pt-BR': 'ptBR',
+      'pt-PT': 'ptBR',
+      es: 'es',
+      'es-419': 'es',
+      'es-MX': 'es',
+      fr: 'fr',
+      'fr-CA': 'fr',
+      en: 'en',
+      'en-GB': 'en',
+      de: 'en',
+      ja: 'en',
+      zu: 'en',
+      zhx: 'en',
+      esperanto: 'en',
+      '': 'en',
+    };
+    for (const [tag, locale] of Object.entries(wanted)) {
+      // A language the app does not ship yet falls back: Traditional to Simplified, the rest to English.
+      const shipped = Object.hasOwn(LOCALES, locale) ? locale : locale === 'zhHant' ? 'zh' : 'en';
+      expect(localeForTag(tag), tag).toBe(shipped);
+    }
   });
 
   it('remembers a choice made in settings', async () => {

@@ -406,11 +406,31 @@ export const TEXT = { en, zh } satisfies Record<string, Text>;
 export type Lang = keyof typeof TEXT;
 export const LANGS = Object.keys(TEXT) as Lang[];
 
-/** The language whose tag starts as the browser's first language does (`zh-TW` is Chinese), else English. */
+/**
+ * Which table a browser language tag asks for, by its leading subtags:
+ * Taiwan, Hong Kong, Macau and Traditional script read Traditional Chinese
+ * (Simplified when there is none), other Chinese Simplified, any Portuguese
+ * the Brazilian one. Only languages there is a table for.
+ */
+const BROWSER_TAGS: readonly (readonly [RegExp, readonly string[]])[] = [
+  [/^zh-(tw|hk|mo|hant)(-|$)/, ['zhHant', 'zh']],
+  [/^zh(-|$)/, ['zh']],
+  [/^pt(-|$)/, ['ptBR']],
+  [/^es(-|$)/, ['es']],
+  [/^fr(-|$)/, ['fr']],
+];
+
+const isLang = (value: string): value is Lang => Object.hasOwn(TEXT, value);
+
+/** The language for the browser's first language (`zh-TW` is Traditional Chinese), else English. */
 export function defaultLang(languages: readonly string[]): Lang {
-  const primary = (tag: string) => tag.toLowerCase().split('-')[0];
-  const first = primary(languages[0] ?? '');
-  return LANGS.find((l) => primary(TEXT[l].locale) === first) ?? 'en';
+  const first = (languages[0] ?? '').trim().toLowerCase();
+  for (const [pattern, wanted] of BROWSER_TAGS) {
+    if (!pattern.test(first)) continue;
+    const found = wanted.find(isLang);
+    if (found) return found;
+  }
+  return 'en';
 }
 
 /** The language in use, and its text. Never stored: the page opens in the browser's language each time. */
