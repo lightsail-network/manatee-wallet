@@ -14,7 +14,8 @@
   },
   "dependencies": {
     "@manatee/chain": "file:../packages/chain",
-    "@manatee/core": "file:../packages/core"
+    "@manatee/core": "file:../packages/core",
+    "qrcode-generator": "2.0.4"
   },
   "devDependencies": {
     "@playwright/test": "1.65.2",

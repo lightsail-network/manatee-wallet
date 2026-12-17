@@ -1,5 +1,5 @@
 /** The page's logic that does not touch the DOM or the network. */
-import type { RecoveryCodeCheck } from '@manatee/core';
+import { NETWORK_PASSPHRASE, RECOVERY_CODE_WORDLIST, normaliseRecoveryCode } from '@manatee/core';
 
 /** The most decimals a token may have here: an i128 holds 38 digits. More is refused, not computed. */
 export const MAX_DECIMALS = 38;
@@ -26,32 +26,66 @@ export function parseAmount(text: string, decimals: number): bigint | null {
   return v > 0n && v <= I128_MAX ? v : null;
 }
 
-/** An amount in the token's units, without trailing zeros. */
-export function formatAmount(value: bigint, decimals: number): string {
+/**
+ * An amount in the token's units, never rounded: thousands separated, at
+ * least `minDecimals` places (fewer when the token has fewer), trailing zeros
+ * beyond them dropped.
+ */
+export function formatAmount(value: bigint, decimals: number, minDecimals = 0): string {
   const neg = value < 0n;
   const v = neg ? -value : value;
   const base = 10n ** BigInt(decimals);
   const whole = (v / base).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-  const frac = decimals === 0 ? '' : (v % base).toString().padStart(decimals, '0').replace(/0+$/, '');
+  let frac = decimals === 0 ? '' : (v % base).toString().padStart(decimals, '0').replace(/0+$/, '');
+  const min = Math.min(minDecimals, decimals);
+  if (frac.length < min) frac = frac.padEnd(min, '0');
   return `${neg ? '-' : ''}${whole}${frac ? '.' + frac : ''}`;
 }
 
-/** `GABC…WXYZ`. */
-export function shorten(address: string): string {
-  return address.length > 14 ? `${address.slice(0, 6)}…${address.slice(-6)}` : address;
+/** As the wallet shows amounts: at least two decimals, every one there is. */
+export function showAmount(value: bigint, decimals: number): string {
+  return formatAmount(value, decimals, 2);
 }
 
-export type WordsProblem =
-  | { readonly kind: 'count'; readonly count: number }
-  | { readonly kind: 'unknown'; readonly positions: readonly number[] }
-  | { readonly kind: 'checksum' };
+/** As the wallet's home shows its balance: two decimals, cut toward zero (never more than there is). */
+export function showBalance(value: bigint, decimals: number): string {
+  const cut = decimals > 2 ? (value / 10n ** BigInt(decimals - 2)) * 10n ** BigInt(decimals - 2) : value;
+  return formatAmount(cut, decimals, 2);
+}
 
-/** The first thing to tell the person about their words, or null when they are valid. */
-export function wordsProblem(check: RecoveryCodeCheck): WordsProblem | null {
-  if (check.valid) return null;
-  if (check.problems.includes('unknown-words')) return { kind: 'unknown', positions: check.unknownWords.map((w) => w.position) };
-  if (check.problems.includes('word-count')) return { kind: 'count', count: check.wordCount };
-  return { kind: 'checksum' };
+/** An amount as typed into the amount field: no separators. */
+export function plainAmount(value: bigint, decimals: number): string {
+  return formatAmount(value, decimals).replace(/,/g, '');
+}
+
+/** The balance's width in digits (separators count about half a digit), for the stylesheet to size it. */
+export function amountDigits(text: string): number {
+  return Math.max([...text].reduce((n, c) => n + (/\d/.test(c) ? 1 : 0.5), 0), 6);
+}
+
+/** `GABC…WXYZ`, as the wallet shortens an address or a hash. */
+export function shorten(text: string): string {
+  return text.length <= 9 ? text : `${text.slice(0, 4)}…${text.slice(-4)}`;
+}
+
+const WORDS = new Set(RECOVERY_CODE_WORDLIST);
+
+/** Whether one box holds a word of the list (after the same normalisation as the whole code). An empty box is not unknown. */
+export function isKnownWord(word: string): boolean {
+  const w = normaliseRecoveryCode(word);
+  return w === '' || WORDS.has(w);
+}
+
+/**
+ * What a paste or a typed space puts into the boxes: the words it carries,
+ * from the first box when it holds the whole code, else from the box it went
+ * into. Null for a single word (left to the box itself).
+ */
+export function spreadWords(text: string, box: number, boxes = 24): { readonly from: number; readonly words: readonly string[] } | null {
+  const words = text.trim().split(/\s+/).filter((w) => w !== '');
+  if (words.length < 2) return null;
+  const from = words.length >= boxes ? 0 : box;
+  return { from, words: words.slice(0, boxes - from) };
 }
 
 /** The next `manatee#NN` name after the names in use. */
@@ -64,14 +98,18 @@ export function nextPasskeyName(names: readonly string[]): string {
   return `manatee#${String(Math.min(max + 1, 99)).padStart(2, '0')}`;
 }
 
-/** The person typed the new words back exactly (after normalisation). */
-export function sameWords(shown: string, typed: string, normalise: (s: string) => string): boolean {
-  return normalise(shown) === normalise(typed) && normalise(typed).split(' ').length === 24;
+/** Where a transaction can be looked at, on the networks StellarExpert shows; null on others. */
+export function explorerLink(passphrase: string, hash: string): string | null {
+  const net = passphrase === NETWORK_PASSPHRASE.mainnet ? 'public' : passphrase === NETWORK_PASSPHRASE.testnet ? 'testnet' : null;
+  return net === null ? null : `https://stellar.expert/explorer/${net}/tx/${hash}`;
 }
 
-export type Lang = 'en' | 'zh';
-
-/** Chinese when the browser's first language is Chinese, English otherwise. */
-export function defaultLang(languages: readonly string[]): Lang {
-  return (languages[0] ?? '').toLowerCase().startsWith('zh') ? 'zh' : 'en';
+/**
+ * The name a token gives itself, made safe to show: control and separator
+ * characters become spaces, at most 24 characters. Still only what the
+ * contract says.
+ */
+export function tokenName(symbol: string): string {
+  const clean = [...symbol.replace(/[\p{C}\p{Z}]+/gu, ' ').trim()];
+  return clean.length > 24 ? `${clean.slice(0, 23).join('')}…` : clean.join('');
 }

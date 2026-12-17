@@ -1,65 +1,45 @@
 /**
  * What the tool does on the chain, as tasks of one or more transactions.
- * The page shows a task's summary, asks once, then runs its steps in order.
+ * The page shows what a task does, asks once, then runs its steps in order.
  */
 import {
   type ChainConfig,
-  type ContractCall,
-  type ListedAsset,
-  byOrder,
-  NEW_ACCOUNT_MINIMUM,
-  canReceiveAsset,
-  readContract,
-  prepareRecoveryTransfers,
-  readBalances,
+  type ClassicAccount,
   type FeePayer,
   type FeeSource,
-  type Outcome,
+  type ListedAsset,
   type RecoveryLookup,
+  type SignerChange,
   type TxRecord,
   type WalletAccount,
+  byOrder,
+  checkPasskeyRule,
+  feeAccountStatus,
   feeSignerHousekeeping,
-  findWalletByRecoveryCode,
   prepareAddPasskey,
-  prepareBatch,
+  prepareContractCall,
   prepareFeeSignerChange,
+  prepareMoveExcess,
   prepareRecoveryTransfer,
   prepareRemoveRule,
-  prepareSweepFeeAccount,
+  readBalances,
   readClassicAccount,
   readWalletAccount,
-  recordFee,
-  externalFeePayer,
-  softwareFeePayer,
-  checkRecoveryRule,
-  checkPasskeyRule,
-  walletContracts,
   recoveryAuthorization,
   recoveryFeeSources,
-  prepareContractCall,
+  softwareFeePayer,
   transferCall,
-  type ClassicAccount,
 } from '@manatee/chain';
-import {
-  classifyDestination,
-  type NewPasskey,
-  type RecoveryPublicKeys,
-  addRecoveryRuleOp,
-  deriveRecoveryKeys,
-  recoveryCodeToSeed64,
-  registerRecoveryOp,
-  selfCheckRecoveryKeys,
-  wipe,
-} from '@manatee/core';
+import { type NewPasskey, wipe } from '@manatee/core';
 
 export type Found = Extract<RecoveryLookup, { state: 'found' }>;
 
 export interface Session {
-  /** Changed only while a task runs with a fee limit the person agreed to. */
+  /** Changed only while a task runs with a fee limit the person agreed to, or when the RPC is changed. */
   cfg: ChainConfig;
-  found: Found;
+  readonly found: Found;
   /** The assets the network lists besides XLM. */
-  assets: readonly ListedAsset[];
+  readonly assets: readonly ListedAsset[];
 }
 
 /** A token the wallet holds: XLM (`asset` null) or a listed asset. */
@@ -70,30 +50,52 @@ export interface Holding {
   readonly amount: bigint;
 }
 
+/** Something in the Relay account that belongs in the wallet: a listed asset, or XLM above the fee balance (`asset` null). */
+export interface RelayItem {
+  readonly code: string;
+  readonly asset: ListedAsset | null;
+  readonly amount: bigint;
+}
+
+export interface RelayInfo {
+  readonly address: string;
+  /** Null when it does not exist. */
+  readonly account: ClassicAccount | null;
+  /** Whether the recovery code's backup signer can sign for it alone. */
+  readonly signs: boolean;
+  /** What it keeps for fees and can spend: at most 2 XLM when more is in it. */
+  readonly feeBalance: bigint;
+  /** What else is in it: the listed assets in order, then XLM above the fee balance. */
+  readonly items: readonly RelayItem[];
+  /** How its signers differ from the wallet's keys; null when they match (or it cannot be told). */
+  readonly change: SignerChange | null;
+}
+
 export interface WalletInfo {
   readonly wallet: WalletAccount;
   /** XLM. */
   readonly balance: bigint;
   /** What it holds above zero: XLM first, then the listed assets in order. */
   readonly holdings: readonly Holding[];
-  readonly feeAccount: ClassicAccount | null;
+  readonly relay: RelayInfo;
   readonly sources: { readonly walletFeeAccount: FeeSource; readonly ownAccount: FeeSource };
 }
 
-/**
- * The wallet's fee account paying through the backup signer of the code the
- * session holds now: after a replacement switched the session, the new
- * code's.
- */
-export function feeAccountPayer(s: Session): FeePayer {
+/** The Relay account paying through the recovery code's backup signer. */
+export function relayPayer(s: Session): FeePayer {
   return softwareFeePayer(s.found.feeAccount, s.found.keys.backup.secretKey);
 }
 
 export async function loadWallet(s: Session): Promise<WalletInfo> {
   const [wallet, read, sources] = await Promise.all([
     readWalletAccount(s.cfg, s.found.account),
-    // XLM, every listed asset and the fee account, in one request.
-    readBalances(s.cfg, { holder: s.found.account, tokens: [s.cfg.nativeToken, ...s.assets.map((a) => a.contract)], account: s.found.feeAccount }),
+    // XLM and every listed asset in the wallet, and the Relay account with its lines, in one request.
+    readBalances(s.cfg, {
+      holder: s.found.account,
+      tokens: [s.cfg.nativeToken, ...s.assets.map((a) => a.contract)],
+      account: s.found.feeAccount,
+      accountAssets: s.assets,
+    }),
     recoveryFeeSources(s.cfg, s.found),
   ]);
   // An archived wallet is read in full; the first transaction restores what is archived.
@@ -103,31 +105,72 @@ export async function loadWallet(s: Session): Promise<WalletInfo> {
     { token: s.cfg.nativeToken, code: 'XLM', asset: null, amount: amount(s.cfg.nativeToken) },
     ...byOrder(s.assets).map((a) => ({ token: a.contract, code: a.code, asset: a, amount: amount(a.contract) })),
   ].filter((h) => h.amount > 0n);
-  const feeAccount = read.account?.state === 'live' ? read.account.value : null;
-  return { wallet: wallet.value, balance: amount(s.cfg.nativeToken), holdings, feeAccount, sources };
+  const relay = sources.walletFeeAccount;
+  const account = relay.account;
+  const status = account === null ? null : feeAccountStatus(account);
+  const items: RelayItem[] = [];
+  for (const a of byOrder(s.assets)) {
+    const line = read.lines.get(a.contract);
+    if (line !== undefined && line.authorized && line.balance > 0n) items.push({ code: a.code, asset: a, amount: line.balance });
+  }
+  // XLM last: moved after the assets, whose fees it pays, so that what it leaves is the fee balance.
+  if (status?.shouldMoveExcess) items.push({ code: 'XLM', asset: null, amount: status.excess });
+  return {
+    wallet: wallet.value,
+    balance: amount(s.cfg.nativeToken),
+    holdings,
+    relay: {
+      address: s.found.feeAccount,
+      account,
+      signs: relay.signs,
+      feeBalance: status === null ? 0n : status.shouldMoveExcess ? status.spendable - status.excess : status.spendable,
+      items,
+      change: account !== null && relay.signs ? feeSignerHousekeeping(wallet.value.view, account, s.found.keys.backup.publicKey) : null,
+    },
+    sources,
+  };
 }
 
-export type StepName =
-  | 'move'
-  | 'sweep'
-  | 'removeRule'
-  | 'feeSigners'
-  | 'addRecovery'
-  | 'addBackupSigner'
-  | 'removeOldRecovery'
-  | 'addFeeSigner'
-  | 'addRule';
+/** Who pays a task's fees. */
+export type Payment =
+  /** Pays now; `relay` when it is the Relay account. */
+  | { readonly kind: 'pay'; readonly payer: FeePayer; readonly relay: boolean }
+  /** Needs a few XLM at `address` first. */
+  | { readonly kind: 'fund'; readonly address: string; readonly relay: boolean }
+  /** The task needs the Relay account, and this recovery code cannot use it. */
+  | { readonly kind: 'none' };
+
+/**
+ * The Relay account, through the backup signer; when it holds too little, a
+ * few XLM sent to it first. Only when it does not exist (or the backup
+ * signer cannot sign for it) does the backup signer's own account pay, for
+ * tasks that do not need the Relay account itself.
+ */
+export function payment(info: WalletInfo, relayOnly: boolean): Payment {
+  const relay = info.sources.walletFeeAccount;
+  const own = info.sources.ownAccount;
+  if (relay.usable) return { kind: 'pay', payer: relay.payer, relay: true };
+  if (relay.account !== null && relay.signs) return { kind: 'fund', address: relay.payer.address, relay: true };
+  if (relayOnly) return { kind: 'none' };
+  if (own.usable) return { kind: 'pay', payer: own.payer, relay: false };
+  return { kind: 'fund', address: own.payer.address, relay: false };
+}
 
 export interface Step {
-  readonly name: StepName;
-  /** `fee-account`: must be paid by the wallet's fee account through the backup signer of the code the session holds at that step (`feeAccountPayer`). */
-  readonly payer: 'chosen' | 'fee-account';
-  /** Builds and signs the transaction; null when there is nothing to do. */
-  readonly prepare: (payer: FeePayer, previous: readonly Outcome[]) => Promise<TxRecord | null>;
+  /** What the checklist says while it runs. */
+  readonly label: string;
+  /** `relay`: paid by the Relay account through the backup signer, whatever pays the rest. */
+  readonly payer: 'chosen' | 'relay';
+  /** Builds and signs the transaction; null when there is nothing (more) to do. */
+  readonly prepare: (payer: FeePayer) => Promise<TxRecord | null>;
   /** Runs as soon as this step's transaction is confirmed, before the next step. */
   readonly confirmed?: () => Promise<void>;
   /** Run again after it was confirmed, until it has nothing left to do (at most this many times in all). */
   readonly repeat?: number;
+}
+
+export interface Task {
+  readonly steps: readonly Step[];
 }
 
 /** A task found nothing to move: the amount left after the fee is not above zero. */
@@ -138,146 +181,55 @@ export class NothingToMoveError extends Error {
   }
 }
 
-export interface Task {
-  readonly steps: readonly Step[];
-  /** A single contract call that can be exported instead (only moving assets). */
-  readonly exportCall?: ContractCall;
-  /** Runs after every step went through (switching to a new recovery code, for example). */
-  readonly after?: (outcomes: readonly Outcome[]) => Promise<void>;
-  /** Runs when the task ends, whatever happened: forgets keys it kept. */
-  readonly cleanup?: () => void;
-}
-
-export function moveTask(s: Session, params: { to: string; amount: bigint; token: string }): Task {
+/** One asset out of the wallet, signed by the recovery code. */
+export function moveTask(s: Session, params: { readonly to: string; readonly amount: bigint; readonly token: string; readonly label: string }): Task {
   return {
     steps: [
       {
-        name: 'move',
+        label: params.label,
         payer: 'chosen',
         prepare: async (payer) =>
-          (await prepareRecoveryTransfer(s.cfg, { found: s.found, feePayer: payer, to: params.to, amount: params.amount, token: params.token }))
-            .record,
+          (await prepareRecoveryTransfer(s.cfg, { found: s.found, feePayer: payer, to: params.to, amount: params.amount, token: params.token })).record,
       },
     ],
-    exportCall: transferCall(params.token, s.found.account, params.to, params.amount),
   };
 }
 
-export interface MovePlan {
-  /** What goes, in the order held. */
-  readonly moving: readonly Holding[];
-  /** What the destination cannot receive: another asset to an account without its trustline, or under 1 XLM to an account that does not exist. */
-  readonly staying: readonly Holding[];
-  /** For a `C…`/`W…` destination: whether a contract is there (null for accounts). */
-  readonly contractExists: boolean | null;
-}
-
 /**
- * What moving everything to `to` would take along, checked before anything
- * is signed. To a `G…`/`M…` account: XLM needs the account to exist or at
- * least 1 XLM to create it, another asset an authorised trustline with room
- * (`canReceiveAsset`). To a contract nothing more is asked.
+ * What is in the Relay account, into the wallet: each listed asset by the
+ * amount shown, in its own transaction from the Relay account; XLM above
+ * the fee balance less this transaction's fee, so that the fee balance
+ * stays. Trustlines stay as they are.
  */
-export async function planMoveAll(s: Session, to: string, holdings: readonly Holding[]): Promise<MovePlan> {
-  const d = classifyDestination(to);
-  if (d.kind === 'invalid') throw new Error('not a destination');
-  const base = d.kind === 'M' || d.kind === 'W' ? d.base : d.address;
-  if (base === s.found.account) throw new Error('the wallet itself');
-  if (d.kind === 'C' || d.kind === 'W') {
-    return { moving: holdings, staying: [], contractExists: (await readContract(s.cfg, base)).state !== 'missing' };
-  }
-  const account = await readClassicAccount(s.cfg, base);
-  const can = await Promise.all(
-    holdings.map((h) =>
-      h.asset === null ? account.state !== 'missing' || h.amount >= NEW_ACCOUNT_MINIMUM : account.state !== 'missing' && canReceiveAsset(s.cfg, { account: base, asset: h.asset, amount: h.amount }),
+export function intoWalletTask(s: Session, items: readonly (RelayItem & { readonly label: string })[]): Task {
+  return {
+    steps: items.map(
+      (item): Step => ({
+        label: item.label,
+        payer: 'relay',
+        prepare: async (payer) => {
+          if (item.asset === null) {
+            const prepared = await prepareMoveExcess(s.cfg, { feePayer: payer, wallet: s.found.account });
+            if (prepared === null) throw new NothingToMoveError();
+            return prepared.record;
+          }
+          const call = transferCall(item.asset.contract, s.found.feeAccount, s.found.account, item.amount);
+          return (await prepareContractCall(s.cfg, { feePayer: payer, call, label: 'move-relay-asset' })).record;
+        },
+      }),
     ),
-  );
-  return { moving: holdings.filter((_, i) => can[i]), staying: holdings.filter((_, i) => !can[i]), contractExists: null };
-}
-
-/**
- * Moves everything of the given tokens out, in as few transactions as the
- * network's limits allow: each round reads what is left of them (one
- * request) and moves as many as fit in one transaction, until nothing is
- * left. What arrived in the meantime goes too.
- */
-export function moveAllTask(s: Session, params: { to: string; holdings: readonly Holding[] }): Task {
-  const [only] = params.holdings;
-  let rounds = 0;
-  return {
-    steps: [
-      {
-        name: 'move',
-        payer: 'chosen',
-        repeat: params.holdings.length,
-        prepare: async (payer) => {
-          const first = rounds++ === 0;
-          const read = await readBalances(s.cfg, { holder: s.found.account, tokens: params.holdings.map((h) => h.token) });
-          const transfers = params.holdings.map((h) => ({ token: h.token, amount: read.tokens.get(h.token)?.amount ?? 0n })).filter((t) => t.amount > 0n);
-          if (transfers.length === 0) {
-            if (first) throw new NothingToMoveError();
-            return null;
-          }
-          return (await prepareRecoveryTransfers(s.cfg, { found: s.found, feePayer: payer, to: params.to, transfers })).prepared.record;
-        },
-      },
-    ],
-    // Exported, it is one call: only for a single asset.
-    ...(params.holdings.length === 1 && only ? { exportCall: transferCall(only.token, s.found.account, params.to, only.amount) } : {}),
   };
 }
 
 /**
- * Empties the fee account: merged into a `G…` account (everything arrives,
- * reserves included, less the fee), or its spendable XLM less this
- * transaction's own fee sent to a contract (the reserves stay).
- */
-export function takeBackTask(s: Session, params: { to: string }): Task {
-  return {
-    steps: [
-      {
-        name: 'sweep',
-        payer: 'fee-account',
-        prepare: async (payer) => {
-          if (params.to === s.found.feeAccount) throw new Error('the fee account cannot be emptied into itself');
-          if (params.to.startsWith('G')) return prepareSweepFeeAccount(s.cfg, { feePayer: payer, destination: params.to });
-          const fee = await readClassicAccount(s.cfg, s.found.feeAccount);
-          if (fee.state !== 'live') throw new NothingToMoveError();
-          const spendable = fee.value.spendable;
-          const prepare = (amount: bigint, by: FeePayer) =>
-            prepareContractCall(s.cfg, {
-              feePayer: by,
-              call: transferCall(s.cfg.nativeToken, s.found.feeAccount, params.to, amount),
-              label: 'take-back',
-            });
-          if (spendable <= 0n) throw new NothingToMoveError();
-          // A pass nobody signs gives this transaction's fee (the amount does not change it). The signed one may
-          // come out dearer: then it is sized again, so that amount and fee never exceed what can be spent.
-          let cost = recordFee((await prepare(spendable, externalFeePayer(s.found.feeAccount))).record);
-          for (let pass = 0; pass < 3; pass++) {
-            const amount = spendable - cost;
-            if (amount <= 0n) throw new NothingToMoveError();
-            const prepared = await prepare(amount, payer);
-            const charged = recordFee(prepared.record);
-            if (charged <= cost) return prepared.record;
-            cost = charged;
-          }
-          throw new Error('the fee kept rising; try again');
-        },
-      },
-    ],
-  };
-}
-
-/**
- * The fee account's signers brought in line with the account's rules, paid
- * by the fee account through the backup signer: each change in its own
+ * The Relay account's signers brought in line with the wallet's keys, paid
+ * by the Relay account through the backup signer: each change in its own
  * transaction (removals first, the backup signer's own removal last).
  */
-function feeSignerStep(s: Session, name: StepName = 'feeSigners'): Step {
+function relaySignersStep(s: Session, label: string): Step {
   return {
-    name,
-    payer: 'fee-account',
+    label,
+    payer: 'relay',
     repeat: 4,
     prepare: async (payer) => {
       const [wallet, fee] = await Promise.all([readWalletAccount(s.cfg, s.found.account), readClassicAccount(s.cfg, s.found.feeAccount)]);
@@ -288,150 +240,36 @@ function feeSignerStep(s: Session, name: StepName = 'feeSigners'): Step {
   };
 }
 
-/** Design 2: only the fee account's signers, brought in line with the account. */
-export function feeSignersTask(s: Session): Task {
-  return { steps: [feeSignerStep(s)] };
+export function relaySignersTask(s: Session, label: string): Task {
+  return { steps: [relaySignersStep(s, label)] };
 }
 
-export function removePasskeyTask(s: Session, ruleId: number, withFeeAccount: boolean): Task {
+/** Removes a passkey; with the Relay account (`relay`: that step's label), its fee key leaves the Relay account's signers after it. */
+export function removePasskeyTask(s: Session, params: { readonly ruleId: number; readonly label: string; readonly relay: string | null }): Task {
   const steps: Step[] = [
     {
-      name: 'removeRule',
+      label: params.label,
       payer: 'chosen',
-      prepare: async (payer) => (await prepareRemoveRule(s.cfg, { feePayer: payer, authorization: recoveryAuthorization(s.found), ruleId })).record,
+      prepare: async (payer) => (await prepareRemoveRule(s.cfg, { feePayer: payer, authorization: recoveryAuthorization(s.found), ruleId: params.ruleId })).record,
     },
   ];
-  if (withFeeAccount) steps.push(feeSignerStep(s));
+  if (params.relay !== null) steps.push(relaySignersStep(s, params.relay));
   return { steps };
 }
 
-/**
- * Replacing the recovery code with only the old code at hand takes two
- * batches (a batch may not remove the rule that signs it): add and register
- * the new code, signed by the old; remove the old, signed by the new. From
- * then on the session holds the new code. With the fee account, the new
- * code's backup signer joins it between the two batches (signed by the old
- * backup signer), and the old one leaves last (signed by the new): whatever
- * step fails, the code that is on the account can act on the fee account. Keys are derived from the new words only while a step
- * needs them. The new code's ML-DSA public key reaches the RPC first in the
- * removal it signs: it is checked locally before it is added, and its rule
- * is read back and compared before it signs.
- */
-export function replaceCodeTask(s: Session, newWords: string, withFeeAccount: boolean): Task {
-  const oldRuleId = s.found.rule.rule.id;
-  // The old code's keys once the new one took over; its backup key still signs the fee account steps.
-  let retired: Found | null = null;
-  // The new code's public keys as added (no secret), and whether the account's rule was found to be exactly that.
-  let added: RecoveryPublicKeys | null = null;
-  let checked = false;
-  const steps: Step[] = [
-    {
-      name: 'addRecovery',
-      payer: 'chosen',
-      prepare: async (payer) => {
-        const seed = recoveryCodeToSeed64(newWords);
-        let keys;
-        try {
-          keys = deriveRecoveryKeys(seed);
-        } finally {
-          wipe(seed);
-        }
-        try {
-          // Checked here, while the words are in memory, by signatures that stay on this page: a signature
-          // sent to the RPC, even only for a simulation, would carry the new code's public key.
-          if (!selfCheckRecoveryKeys(keys)) throw new Error('the new recovery code does not sign as it should');
-          const contracts = walletContracts(s.cfg);
-          const recovery: RecoveryPublicKeys = {
-            publicKey: keys.signing.publicKey,
-            backupFeeSignerPublicKey: keys.backupFeeSigner.publicKey,
-            feeAccountPublicKey: s.found.rule.feeAccountPublicKey,
-          };
-          const ops = [
-            addRecoveryRuleOp({ contracts, recovery }),
-            registerRecoveryOp({ contracts, account: s.found.account, lookupSecretKey: keys.lookup.secretKey }),
-          ];
-          const record = (await prepareBatch(s.cfg, { feePayer: payer, authorization: recoveryAuthorization(s.found), ops, label: 'add-recovery-code' })).record;
-          added = recovery;
-          checked = false;
-          return record;
-        } finally {
-          wipe(keys.signing.secretKey, keys.lookup.secretKey, keys.backupFeeSigner.secretKey);
-        }
-      },
-      // Once confirmed, before the old code is removed and before the new one signs anything: the account's
-      // rule for the new code is exactly the one computed for it (read only; nothing is signed).
-      confirmed: async () => {
-        if (added === null) throw new Error('the new recovery code was not added');
-        const check = await checkRecoveryRule(s.cfg, { account: s.found.account, recovery: added });
-        if (check.state !== 'ok') throw new Error('the new recovery code is not on the wallet as it should be');
-        checked = true;
-      },
-    },
-    ...(withFeeAccount
-      ? [
-          {
-            name: 'addBackupSigner' as const,
-            payer: 'fee-account' as const,
-            prepare: async (payer: FeePayer) => {
-              if (!checked || added === null) throw new Error('the new recovery code was not checked on the wallet');
-              return prepareFeeSignerChange(s.cfg, { feePayer: payer, change: { add: [added.backupFeeSignerPublicKey] } });
-            },
-          },
-        ]
-      : []),
-    {
-      name: 'removeOldRecovery',
-      payer: 'chosen',
-      prepare: async (payer) => {
-        if (!checked) throw new Error('the new recovery code was not checked on the wallet');
-        const next = await findWalletByRecoveryCode(s.cfg, newWords, s.found.account);
-        try {
-          if (next.state !== 'found') throw new Error('the new recovery code is not on the wallet');
-          return (
-            await prepareBatch(s.cfg, {
-              feePayer: payer,
-              authorization: recoveryAuthorization(next),
-              ops: [{ op: 'RemoveRule', ruleId: oldRuleId }],
-              label: 'remove-old-recovery-code',
-            })
-          ).record;
-        } finally {
-          forgetKeys(next);
-        }
-      },
-      // The old code is gone from the account: from here on the session is the new code's.
-      confirmed: async () => {
-        const next = await findWalletByRecoveryCode(s.cfg, newWords, s.found.account);
-        if (next.state !== 'found') {
-          forgetKeys(next);
-          throw new Error('the new recovery code is not on the wallet');
-        }
-        retired = s.found;
-        s.found = next;
-        forgetKeys(retired, { keepBackup: true });
-      },
-    },
-  ];
-  if (withFeeAccount) steps.push(feeSignerStep(s));
-  return {
-    steps,
-    cleanup: () => {
-      if (retired !== null) wipe(retired.keys.backup.secretKey);
-    },
-  };
-}
-
-export function addPasskeyTask(s: Session, passkey: NewPasskey, name: string, withFeeAccount: boolean): Task {
+/** Adds a passkey from an add request; with the Relay account (`relay`: that step's label), its fee key joins the Relay account's signers first. */
+export function addPasskeyTask(s: Session, params: { readonly passkey: NewPasskey; readonly name: string; readonly label: string; readonly relay: string | null }): Task {
+  const { passkey, name } = params;
   const steps: Step[] = [];
-  if (withFeeAccount) {
+  if (params.relay !== null) {
     steps.push({
-      name: 'addFeeSigner',
-      payer: 'fee-account',
+      label: params.relay,
+      payer: 'relay',
       prepare: (payer) => prepareFeeSignerChange(s.cfg, { feePayer: payer, change: { add: [passkey.feePublicKey] } }),
     });
   }
   steps.push({
-    name: 'addRule',
+    label: params.label,
     payer: 'chosen',
     // An ML-DSA passkey's key is registered in the same batch, before its rule (core's addPasskeyOps).
     // A P-256 passkey is added hardened, with the hardening hash its request carries.
@@ -446,12 +284,7 @@ export function addPasskeyTask(s: Session, passkey: NewPasskey, name: string, wi
   return { steps };
 }
 
-/**
- * Overwrites the secret keys derived from the words. `keepBackup` leaves the
- * backup signer's key for the fee account steps still to come (it signs its
- * own removal last); the caller forgets it after them.
- */
-export function forgetKeys(found: Pick<Found, 'keys'>, options: { keepBackup?: boolean } = {}): void {
-  wipe(found.keys.signing.secretKey, found.keys.lookup.secretKey);
-  if (!options.keepBackup) wipe(found.keys.backup.secretKey);
+/** Overwrites the secret keys derived from the words. */
+export function forgetKeys(found: Pick<Found, 'keys'>): void {
+  wipe(found.keys.signing.secretKey, found.keys.lookup.secretKey, found.keys.backup.secretKey);
 }

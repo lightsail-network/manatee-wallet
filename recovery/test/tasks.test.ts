@@ -1,28 +1,24 @@
 /**
- * Replacing the recovery code: the new code's rule is read back and compared
- * after the first batch confirms, and the new code signs nothing until that
- * comparison passed. The chain calls are stubbed; nothing goes to a network.
+ * The tool's tasks with the chain calls stubbed; nothing goes to a network.
+ * Reading the wallet and its Relay account, choosing who pays, moving what
+ * is in the Relay account into the wallet, adding and removing passkeys.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { MAINNET_ASSETS } from '@manatee/chain';
-import { deriveRecoveryKeys, ed25519KeyPairFromSeed, encodeAccountAddress, encodeContractAddress, generateRecoveryCode, recoveryCodeToSeed64, secureRandomBytes } from '@manatee/core';
+import { FEE_RULES, MAINNET_ASSETS } from '@manatee/chain';
+import { encodeAccountAddress, encodeContractAddress, secureRandomBytes } from '@manatee/core';
 
 const chain = vi.hoisted(() => ({
-  prepareBatch: vi.fn(),
   prepareAddPasskey: vi.fn(),
+  prepareRemoveRule: vi.fn(),
   checkPasskeyRule: vi.fn(),
-  checkRecoveryRule: vi.fn(),
-  findWalletByRecoveryCode: vi.fn(),
   prepareFeeSignerChange: vi.fn(),
   prepareContractCall: vi.fn(),
+  prepareMoveExcess: vi.fn(),
   readClassicAccount: vi.fn(),
-  recordFee: vi.fn((r: { fee: bigint }) => r.fee),
   readBalances: vi.fn(),
-  prepareRecoveryTransfers: vi.fn(),
-  canReceiveAsset: vi.fn(),
-  readContract: vi.fn(),
   readWalletAccount: vi.fn(),
   recoveryFeeSources: vi.fn(),
+  feeSignerHousekeeping: vi.fn(),
 }));
 
 vi.mock('@manatee/chain', async (original) => ({
@@ -31,250 +27,178 @@ vi.mock('@manatee/chain', async (original) => ({
   recoveryAuthorization: () => ({ account: 'stub', ruleId: 0, sign: async () => new Uint8Array() }),
 }));
 
-const { replaceCodeTask, addPasskeyTask, feeAccountPayer, takeBackTask, moveAllTask, planMoveAll, loadWallet, NothingToMoveError } = await import('../src/tasks.ts');
-type Session = Parameters<typeof replaceCodeTask>[0];
+const { addPasskeyTask, removePasskeyTask, intoWalletTask, loadWallet, payment, NothingToMoveError } = await import('../src/tasks.ts');
+type Session = Parameters<typeof loadWallet>[0];
+type Info = Awaited<ReturnType<typeof loadWallet>>;
 
+const XLM = 10_000_000n;
 const contract = () => encodeContractAddress(secureRandomBytes(32));
-const feeAccountPublicKey = secureRandomBytes(32);
 const account = contract();
+const relay = encodeAccountAddress(secureRandomBytes(32));
+const XLM_TOKEN = contract();
+const backup = { publicKey: secureRandomBytes(32), secretKey: secureRandomBytes(32) };
 const session = (): Session =>
   ({
-    cfg: { contracts: { deployer: contract(), recoveryIndex: contract(), mlDsaVerifier: contract(), p256Verifier: contract() } },
-    found: { account, rule: { rule: { id: 1 }, feeAccountPublicKey }, keys: {} },
+    cfg: { nativeToken: XLM_TOKEN, contracts: { deployer: contract(), recoveryIndex: contract(), mlDsaVerifier: contract(), p256Verifier: contract() } },
+    found: { account, feeAccount: relay, rule: { rule: { id: 1 } }, keys: { backup } },
+    assets: MAINNET_ASSETS,
   }) as unknown as Session;
-const payer = {} as never;
+const payer = { address: relay, signerPublicKey: backup.publicKey } as never;
 const record = { label: 'stub' };
 
-describe('replacing the recovery code', () => {
-  const words = generateRecoveryCode();
-  const keys = deriveRecoveryKeys(recoveryCodeToSeed64(words));
+const USDC = MAINNET_ASSETS.find((a) => a.code === 'USDC')!;
+const EURC = MAINNET_ASSETS.find((a) => a.code === 'EURC')!;
+const BTC = MAINNET_ASSETS.find((a) => a.code === 'BTC')!;
 
-  beforeEach(() => {
-    vi.clearAllMocks();
-    chain.prepareBatch.mockResolvedValue({ record });
+/** A classic account as the chain reads it: `balance` with `locked` held back. */
+const classic = (balance: bigint, locked: bigint) => ({ address: relay, balance, locked, spendable: balance > locked ? balance - locked : 0n, signers: [] });
+const line = (balance: bigint, authorized = true) => ({ balance, authorized, room: 10n ** 15n, lastModified: 1 });
+const source = (address: string, account: unknown, usable: boolean, signs = true) => ({ payer: { address }, account, usable, signs });
+
+describe('reading the wallet', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('reads the wallet, every listed asset and the Relay account with its lines in one request', async () => {
+    const s = session();
+    const fee = classic(15n * XLM, 2n * XLM);
+    chain.readWalletAccount.mockResolvedValue({ state: 'live', value: { view: {} } });
+    chain.recoveryFeeSources.mockResolvedValue({ walletFeeAccount: source(relay, fee, true), ownAccount: source('GOWN', null, false, false) });
+    chain.feeSignerHousekeeping.mockReturnValue(null);
+    chain.readBalances.mockResolvedValue({
+      tokens: new Map([
+        [XLM_TOKEN, { amount: 5n, archived: false }],
+        [EURC.contract, { amount: 7n, archived: false }],
+        [USDC.contract, { amount: 3n, archived: false }],
+        [BTC.contract, { amount: 0n, archived: false }],
+      ]),
+      account: { state: 'live', value: fee },
+      lines: new Map([
+        [USDC.contract, line(250n * XLM)],
+        [EURC.contract, line(0n)],
+        [BTC.contract, line(4n, false)],
+      ]),
+      latestLedger: 1,
+    });
+    const info = await loadWallet(s);
+    expect(chain.readBalances).toHaveBeenCalledTimes(1);
+    const [, params] = chain.readBalances.mock.calls[0] as [unknown, { tokens: string[]; account: string; accountAssets: unknown[] }];
+    expect(params.tokens).toEqual([XLM_TOKEN, ...MAINNET_ASSETS.map((a) => a.contract)]);
+    expect(params.account).toBe(relay);
+    expect(params.accountAssets).toBe(MAINNET_ASSETS);
+    expect(info.holdings.map((h) => [h.code, h.amount])).toEqual([['XLM', 5n], ['USDC', 3n], ['EURC', 7n]]);
+    expect(info.balance).toBe(5n);
+    // In the Relay account: the listed assets with an authorised balance, then XLM above what it keeps (2 XLM spendable).
+    expect(info.relay.items.map((i) => [i.code, i.amount])).toEqual([['USDC', 250n * XLM], ['XLM', 11n * XLM]]);
+    expect(info.relay.feeBalance).toBe(FEE_RULES.keepSpendable);
+    expect(info.relay.change).toBeNull();
+    // Its signers are compared with the wallet's keys, the backup signer being the one that signs.
+    expect(chain.feeSignerHousekeeping.mock.calls[0]?.[2]).toBe(backup.publicKey);
   });
 
-  it('compares the new rule after the first batch, and only then lets the new code sign', async () => {
-    const task = replaceCodeTask(session(), words, false);
-    const [add, remove] = task.steps as [(typeof task.steps)[number], (typeof task.steps)[number]];
-    expect(add.name).toBe('addRecovery');
-    expect(remove.name).toBe('removeOldRecovery');
-
-    // The removal is refused before the new rule was compared.
-    await expect(remove.prepare(payer, [])).rejects.toThrow('not checked');
-
-    expect(await add.prepare(payer, [])).toBe(record);
-    expect(chain.prepareBatch).toHaveBeenCalledTimes(1);
-    expect(chain.prepareBatch.mock.calls[0]?.[1].ops.map((o: { op: string }) => o.op)).toEqual(['AddRule', 'Call']);
-
-    // A rule that differs from the one computed: the task stops, the new code signs nothing.
-    chain.checkRecoveryRule.mockResolvedValueOnce({ state: 'different', ruleId: 2, reason: 'key-data' });
-    await expect(add.confirmed?.()).rejects.toThrow('not on the wallet as it should be');
-    await expect(remove.prepare(payer, [])).rejects.toThrow('not checked');
-    expect(chain.findWalletByRecoveryCode).not.toHaveBeenCalled();
-    expect(chain.prepareBatch).toHaveBeenCalledTimes(1);
-
-    // The rule as computed: the comparison used the new code's public keys and the wallet's fee account.
-    chain.checkRecoveryRule.mockResolvedValueOnce({ state: 'ok', ruleId: 2 });
-    await add.confirmed?.();
-    const [, params] = chain.checkRecoveryRule.mock.calls[1] as [unknown, { account: string; recovery: Record<string, Uint8Array> }];
-    expect(params.account).toBe(account);
-    expect(params.recovery['publicKey']).toEqual(keys.signing.publicKey);
-    expect(params.recovery['backupFeeSignerPublicKey']).toEqual(keys.backupFeeSigner.publicKey);
-    expect(params.recovery['feeAccountPublicKey']).toEqual(feeAccountPublicKey);
-
-    chain.findWalletByRecoveryCode.mockResolvedValueOnce({ state: 'found', keys: { signing: { secretKey: new Uint8Array(1) }, lookup: { secretKey: new Uint8Array(1) }, backup: { secretKey: new Uint8Array(1) } } });
-    expect(await remove.prepare(payer, [])).toBe(record);
-    expect(chain.prepareBatch.mock.calls[1]?.[1].ops).toEqual([{ op: 'RemoveRule', ruleId: 1 }]);
-  });
-
-  it('the missing rule stops the task too', async () => {
-    const task = replaceCodeTask(session(), words, false);
-    const add = task.steps[0] as (typeof task.steps)[number];
-    await add.prepare(payer, []);
-    chain.checkRecoveryRule.mockResolvedValueOnce({ state: 'missing' });
-    await expect(add.confirmed?.()).rejects.toThrow();
-    await expect((task.steps[1] as (typeof task.steps)[number]).prepare(payer, [])).rejects.toThrow('not checked');
+  it('shows the whole spendable balance as the fee balance when there is nothing above it, and no Relay account as none', async () => {
+    chain.readWalletAccount.mockResolvedValue({ state: 'live', value: { view: {} } });
+    chain.readBalances.mockResolvedValue({ tokens: new Map(), account: null, lines: new Map(), latestLedger: 1 });
+    chain.feeSignerHousekeeping.mockReturnValue({ add: [secureRandomBytes(32)] });
+    chain.recoveryFeeSources.mockResolvedValue({ walletFeeAccount: source(relay, classic((35n * XLM) / 10n, 2n * XLM), true), ownAccount: source('GOWN', null, false, false) });
+    const low = await loadWallet(session());
+    expect(low.relay.feeBalance).toBe((15n * XLM) / 10n);
+    expect(low.relay.items).toEqual([]);
+    expect(low.relay.change).not.toBeNull();
+    chain.recoveryFeeSources.mockResolvedValue({ walletFeeAccount: source(relay, null, false, false), ownAccount: source('GOWN', null, false, false) });
+    const gone = await loadWallet(session());
+    expect(gone.relay.account).toBeNull();
+    expect(gone.relay.feeBalance).toBe(0n);
+    expect(gone.relay.change).toBeNull();
   });
 });
 
-describe('adding a passkey from an add request', () => {
+describe('who pays', () => {
+  const info = (walletFeeAccount: unknown, ownAccount: unknown) => ({ sources: { walletFeeAccount, ownAccount } }) as unknown as Info;
+  const live = classic(3n * XLM, XLM);
+
+  it('the Relay account; a few XLM to it first when it holds too little', () => {
+    expect(payment(info(source(relay, live, true), source('GOWN', live, true)), false)).toMatchObject({ kind: 'pay', relay: true });
+    expect(payment(info(source(relay, live, false), source('GOWN', live, true)), false)).toEqual({ kind: 'fund', address: relay, relay: true });
+    expect(payment(info(source(relay, live, false), source('GOWN', live, true)), true)).toEqual({ kind: 'fund', address: relay, relay: true });
+  });
+
+  it("the backup signer's own account only when there is no Relay account it can use", () => {
+    expect(payment(info(source(relay, null, false, false), source('GOWN', live, true)), false)).toMatchObject({ kind: 'pay', relay: false, payer: { address: 'GOWN' } });
+    expect(payment(info(source(relay, null, false, false), source('GOWN', null, false, false)), false)).toEqual({ kind: 'fund', address: 'GOWN', relay: false });
+    expect(payment(info(source(relay, live, false, false), source('GOWN', live, true)), false)).toMatchObject({ kind: 'pay', relay: false });
+    // The Relay account's own transactions cannot be paid by anyone else.
+    expect(payment(info(source(relay, null, false, false), source('GOWN', live, true)), true)).toEqual({ kind: 'none' });
+  });
+});
+
+describe('moving what is in the Relay account into the wallet', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('moves each asset by the amount shown, from the Relay account to the wallet, one transaction each', async () => {
+    chain.prepareContractCall.mockResolvedValue({ record });
+    const task = intoWalletTask(session(), [
+      { code: 'USDC', asset: USDC, amount: 250n * XLM, label: 'usdc' },
+      { code: 'EURC', asset: EURC, amount: 3n, label: 'eurc' },
+    ]);
+    expect(task.steps.map((st) => [st.label, st.payer])).toEqual([['usdc', 'relay'], ['eurc', 'relay']]);
+    expect(await task.steps[0]!.prepare(payer)).toBe(record);
+    const { call } = chain.prepareContractCall.mock.calls[0]?.[1] as { call: { contract: string; fn: string; args: { type: string; value: unknown }[] } };
+    expect(call.contract).toBe(USDC.contract);
+    expect(call.fn).toBe('transfer');
+    expect(call.args[2]).toEqual({ type: 'i128', value: 250n * XLM });
+    expect(chain.prepareMoveExcess).not.toHaveBeenCalled();
+  });
+
+  it('moves the XLM above the fee balance less its own fee, and says so when nothing is left', async () => {
+    chain.prepareMoveExcess.mockResolvedValueOnce({ record });
+    const [step] = intoWalletTask(session(), [{ code: 'XLM', asset: null, amount: 11n * XLM, label: 'xlm' }]).steps;
+    expect(await step!.prepare(payer)).toBe(record);
+    expect(chain.prepareMoveExcess.mock.calls[0]?.[1]).toMatchObject({ feePayer: payer, wallet: account });
+    chain.prepareMoveExcess.mockResolvedValueOnce(null);
+    await expect(step!.prepare(payer)).rejects.toBeInstanceOf(NothingToMoveError);
+  });
+});
+
+describe('passkeys', () => {
+  beforeEach(() => vi.clearAllMocks());
+
   it('adds a P-256 passkey hardened, with the request’s hardening hash, and checks both signers', async () => {
-    vi.clearAllMocks();
     chain.prepareAddPasskey.mockResolvedValue({ record });
     chain.checkPasskeyRule.mockResolvedValue({ state: 'ok', ruleId: 2 });
     const hardeningKeyHash = secureRandomBytes(32);
     const passkey = { publicKey: { algorithm: 'P-256' as const, bytes: new Uint8Array(65) }, hardeningKeyHash, feePublicKey: secureRandomBytes(32), credentialId: secureRandomBytes(16) };
-    const step = addPasskeyTask(session(), passkey, 'manatee#02', false).steps[0]!;
-    expect(await step.prepare(payer, [])).toBe(record);
+    const task = addPasskeyTask(session(), { passkey, name: 'manatee#02', label: 'add', relay: null });
+    expect(task.steps).toHaveLength(1);
+    const step = task.steps[0]!;
+    expect(await step.prepare(payer)).toBe(record);
     expect(chain.prepareAddPasskey.mock.calls[0]?.[1]).toMatchObject({ name: 'manatee#02', passkey, hardeningKeyHash });
     await step.confirmed?.();
     expect(chain.checkPasskeyRule.mock.calls[0]?.[1]).toMatchObject({ passkey, hardeningKeyHash });
     chain.checkPasskeyRule.mockResolvedValue({ state: 'different', ruleId: 2, reason: 'signers' });
     await expect(step.confirmed?.()).rejects.toThrow('not on the wallet as it should be');
   });
-});
 
-describe('replacing the code with the fee account', () => {
-  const words = generateRecoveryCode();
-  const keys = deriveRecoveryKeys(recoveryCodeToSeed64(words));
-
-  it('puts the new backup signer on the fee account before the old code is removed', async () => {
-    vi.clearAllMocks();
-    chain.prepareBatch.mockResolvedValue({ record });
+  it("with the Relay account, the new passkey's fee key joins it first, paid by it", async () => {
     chain.prepareFeeSignerChange.mockResolvedValue(record);
-    const task = replaceCodeTask(session(), words, true);
-    expect(task.steps.map((x) => x.name)).toEqual(['addRecovery', 'addBackupSigner', 'removeOldRecovery', 'feeSigners']);
-    const [add, backup] = task.steps as [(typeof task.steps)[number], (typeof task.steps)[number]];
-    expect(backup.payer).toBe('fee-account');
-    await add.prepare(payer, []);
-    chain.checkRecoveryRule.mockResolvedValueOnce({ state: 'ok', ruleId: 2 });
-    await add.confirmed?.();
-    expect(await backup.prepare(payer, [])).toBe(record);
-    expect(chain.prepareFeeSignerChange.mock.calls[0]?.[1].change).toEqual({ add: [keys.backupFeeSigner.publicKey] });
+    const passkey = { publicKey: { algorithm: 'P-256' as const, bytes: new Uint8Array(65) }, hardeningKeyHash: secureRandomBytes(32), feePublicKey: secureRandomBytes(32), credentialId: secureRandomBytes(16) };
+    const task = addPasskeyTask(session(), { passkey, name: 'manatee#02', label: 'add', relay: 'relay' });
+    expect(task.steps.map((st) => [st.label, st.payer])).toEqual([['relay', 'relay'], ['add', 'chosen']]);
+    await task.steps[0]!.prepare(payer);
+    expect(chain.prepareFeeSignerChange.mock.calls[0]?.[1].change).toEqual({ add: [passkey.feePublicKey] });
   });
 
-  it("pays the fee account steps after the switch with the new code's backup key", async () => {
-    vi.clearAllMocks();
-    chain.prepareBatch.mockResolvedValue({ record });
-    const s = session();
-    const oldBackup = ed25519KeyPairFromSeed(secureRandomBytes(32));
-    (s.found as unknown as { keys: unknown; feeAccount: string }).keys = { signing: { secretKey: new Uint8Array(1) }, lookup: { secretKey: new Uint8Array(1) }, backup: oldBackup };
-    (s.found as unknown as { feeAccount: string }).feeAccount = 'GFEE';
-    expect(feeAccountPayer(s).signerPublicKey).toEqual(oldBackup.publicKey);
-    const task = replaceCodeTask(s, words, true);
-    const remove = task.steps[2] as (typeof task.steps)[number];
-    chain.findWalletByRecoveryCode.mockResolvedValueOnce({
-      state: 'found',
-      feeAccount: 'GFEE',
-      keys: { signing: { secretKey: new Uint8Array(1) }, lookup: { secretKey: new Uint8Array(1) }, backup: { publicKey: keys.backupFeeSigner.publicKey, secretKey: keys.backupFeeSigner.secretKey.slice() } },
-    });
-    await remove.confirmed?.();
-    expect(feeAccountPayer(s).signerPublicKey).toEqual(keys.backupFeeSigner.publicKey);
-  });
-});
-
-describe('taking back the fee account into a contract', () => {
-  it('sizes the amount from a pass nobody signs, and again if the signed one costs more', async () => {
-    vi.clearAllMocks();
-    const s = session();
-    const feeAccount = encodeAccountAddress(secureRandomBytes(32));
-    (s.found as unknown as { feeAccount: string }).feeAccount = feeAccount;
-    (s as unknown as { cfg: { nativeToken: string } }).cfg.nativeToken = contract();
-    chain.readClassicAccount.mockResolvedValue({ state: 'live', value: { spendable: 10_000n } });
-    const payers: unknown[] = [];
-    const fees = [100n, 150n, 150n];
-    chain.prepareContractCall.mockImplementation(async (_cfg: unknown, o: { feePayer: { sign?: unknown }; call: { args: { value: bigint }[] } }) => {
-      payers.push(o.feePayer.sign);
-      return { record: { fee: fees.shift(), amount: o.call.args[2]!.value } };
-    });
-    const step = takeBackTask(s, { to: contract() }).steps[0]!;
-    const signer = { address: feeAccount, signerPublicKey: new Uint8Array(32), sign: async () => new Uint8Array(64) };
-    const r = (await step.prepare(signer, [])) as unknown as { amount: bigint };
-    expect(payers[0]).toBeUndefined();
-    expect(r.amount).toBe(10_000n - 150n);
-  });
-});
-
-// ------------------------------------------------------------------ moving every listed asset
-
-const USDC = MAINNET_ASSETS.find((a) => a.code === 'USDC')!;
-const EURC = MAINNET_ASSETS.find((a) => a.code === 'EURC')!;
-const BTC = MAINNET_ASSETS.find((a) => a.code === 'BTC')!;
-const XLM_TOKEN = contract();
-const withAssets = () => {
-  const s = session();
-  (s as unknown as { cfg: { nativeToken: string } }).cfg.nativeToken = XLM_TOKEN;
-  (s as unknown as { assets: unknown }).assets = MAINNET_ASSETS;
-  (s.found as unknown as { feeAccount: string }).feeAccount = encodeAccountAddress(secureRandomBytes(32));
-  return s;
-};
-const balances = (amounts: Record<string, bigint>) => ({ tokens: new Map(Object.entries(amounts).map(([k, v]) => [k, { amount: v, archived: false }])), account: null, latestLedger: 1 });
-
-describe('reading the wallet', () => {
-  it('reads XLM, every listed asset and the fee account in one request, and lists what is held in our order', async () => {
-    vi.clearAllMocks();
-    const s = withAssets();
-    chain.readWalletAccount.mockResolvedValue({ state: 'live', value: {} });
-    chain.recoveryFeeSources.mockResolvedValue({});
-    chain.readBalances.mockResolvedValue(balances({ [XLM_TOKEN]: 5n, [EURC.contract]: 7n, [USDC.contract]: 3n, [BTC.contract]: 0n }));
-    const info = await loadWallet(s);
-    expect(chain.readBalances).toHaveBeenCalledTimes(1);
-    const [, params] = chain.readBalances.mock.calls[0] as [unknown, { tokens: string[]; account: string }];
-    expect(params.tokens).toEqual([XLM_TOKEN, ...MAINNET_ASSETS.map((a) => a.contract)]);
-    expect(params.account).toBe(s.found.feeAccount);
-    expect(info.holdings.map((h) => [h.code, h.amount])).toEqual([['XLM', 5n], ['USDC', 3n], ['EURC', 7n]]);
-    expect(info.balance).toBe(5n);
-  });
-});
-
-describe('moving everything out', () => {
-  const holdings = [
-    { token: XLM_TOKEN, code: 'XLM', asset: null, amount: 30n },
-    { token: USDC.contract, code: 'USDC', asset: USDC, amount: 20n },
-    { token: EURC.contract, code: 'EURC', asset: EURC, amount: 10n },
-  ];
-
-  it('moves every asset held, as many in each transaction as the limits allow, until nothing is left', async () => {
-    vi.clearAllMocks();
-    const s = withAssets();
-    const dest = contract();
-    const task = moveAllTask(s, { to: dest, holdings });
-    const [step] = task.steps;
-    expect(step?.repeat).toBe(3);
-    // Round 1: all three held; two fit in one transaction.
-    chain.readBalances.mockResolvedValueOnce(balances({ [XLM_TOKEN]: 30n, [USDC.contract]: 20n, [EURC.contract]: 10n }));
-    chain.prepareRecoveryTransfers.mockResolvedValueOnce({ prepared: { record: 'r1' }, count: 2 });
-    expect(await step?.prepare(payer, [])).toBe('r1');
-    expect(chain.prepareRecoveryTransfers.mock.calls[0]?.[1].transfers).toEqual([
-      { token: XLM_TOKEN, amount: 30n },
-      { token: USDC.contract, amount: 20n },
-      { token: EURC.contract, amount: 10n },
-    ]);
-    // Round 2: the rest.
-    chain.readBalances.mockResolvedValueOnce(balances({ [XLM_TOKEN]: 0n, [USDC.contract]: 0n, [EURC.contract]: 10n }));
-    chain.prepareRecoveryTransfers.mockResolvedValueOnce({ prepared: { record: 'r2' }, count: 1 });
-    expect(await step?.prepare(payer, [])).toBe('r2');
-    expect(chain.prepareRecoveryTransfers.mock.calls[1]?.[1].transfers).toEqual([{ token: EURC.contract, amount: 10n }]);
-    // Round 3: nothing left.
-    chain.readBalances.mockResolvedValueOnce(balances({ [XLM_TOKEN]: 0n, [USDC.contract]: 0n, [EURC.contract]: 0n }));
-    expect(await step?.prepare(payer, [])).toBeNull();
-    expect(chain.prepareRecoveryTransfers).toHaveBeenCalledTimes(2);
-    // Several assets are not one call: nothing to export.
-    expect(task.exportCall).toBeUndefined();
-    expect(moveAllTask(s, { to: dest, holdings: holdings.slice(0, 1) }).exportCall?.fn).toBe('transfer');
-  });
-
-  it('says so when there is nothing to move at all', async () => {
-    vi.clearAllMocks();
-    const [step] = moveAllTask(withAssets(), { to: contract(), holdings }).steps;
-    chain.readBalances.mockResolvedValueOnce(balances({}));
-    await expect(step?.prepare(payer, [])).rejects.toBeInstanceOf(NothingToMoveError);
-  });
-
-  it('leaves behind, before anything is signed, what a G account cannot receive', async () => {
-    vi.clearAllMocks();
-    const s = withAssets();
-    const to = encodeAccountAddress(secureRandomBytes(32));
-    chain.readClassicAccount.mockResolvedValue({ state: 'live', value: {} });
-    chain.canReceiveAsset.mockImplementation(async (_cfg: unknown, p: { asset: { code: string } }) => p.asset.code === 'USDC');
-    const plan = await planMoveAll(s, to, holdings);
-    expect(plan.moving.map((h) => h.code)).toEqual(['XLM', 'USDC']);
-    expect(plan.staying.map((h) => h.code)).toEqual(['EURC']);
-    // An account that does not exist yet: only XLM, and only 1 XLM or more.
-    chain.readClassicAccount.mockResolvedValue({ state: 'missing' });
-    expect((await planMoveAll(s, to, holdings)).moving).toEqual([]);
-    expect((await planMoveAll(s, to, [{ ...holdings[0]!, amount: 10_000_000n }, holdings[1]!])).moving.map((h) => h.code)).toEqual(['XLM']);
-    expect(chain.prepareRecoveryTransfers).not.toHaveBeenCalled();
-  });
-
-  it('takes everything to a contract, saying whether one is there', async () => {
-    vi.clearAllMocks();
-    chain.readContract.mockResolvedValue({ state: 'missing' });
-    const plan = await planMoveAll(withAssets(), contract(), holdings);
-    expect(plan.moving).toEqual(holdings);
-    expect(plan.contractExists).toBe(false);
-    expect(chain.canReceiveAsset).not.toHaveBeenCalled();
-    await expect(planMoveAll(withAssets(), account, holdings)).rejects.toThrow('the wallet itself');
+  it('removes a passkey, then brings the Relay account in line with what is left', async () => {
+    chain.prepareRemoveRule.mockResolvedValue({ record });
+    chain.readWalletAccount.mockResolvedValue({ state: 'live', value: { view: {} } });
+    chain.readClassicAccount.mockResolvedValue({ state: 'live', value: classic(3n * XLM, XLM) });
+    chain.feeSignerHousekeeping.mockReturnValueOnce({ remove: [secureRandomBytes(32)] }).mockReturnValueOnce(null);
+    chain.prepareFeeSignerChange.mockResolvedValue(record);
+    const task = removePasskeyTask(session(), { ruleId: 3, label: 'remove', relay: 'relay' });
+    expect(task.steps.map((st) => [st.label, st.payer])).toEqual([['remove', 'chosen'], ['relay', 'relay']]);
+    expect(await task.steps[0]!.prepare(payer)).toBe(record);
+    expect(chain.prepareRemoveRule.mock.calls[0]?.[1]).toMatchObject({ ruleId: 3 });
+    expect(await task.steps[1]!.prepare(payer)).toBe(record);
+    expect(await task.steps[1]!.prepare(payer)).toBeNull();
+    expect(removePasskeyTask(session(), { ruleId: 3, label: 'remove', relay: null }).steps).toHaveLength(1);
   });
 });

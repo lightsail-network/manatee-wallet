@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { checkRecoveryCode, normaliseRecoveryCode, generateRecoveryCode, P256_VERIFIER } from '@manatee/core';
-import { defaultLang, formatAmount, nextPasskeyName, parseAmount, sameWords, shorten, wordsProblem } from '../src/logic.ts';
+import { NETWORK_PASSPHRASE, generateRecoveryCode, P256_VERIFIER } from '@manatee/core';
+import { amountDigits, explorerLink, formatAmount, isKnownWord, nextPasskeyName, parseAmount, plainAmount, shorten, showAmount, showBalance, spreadWords, tokenName } from '../src/logic.ts';
 import { DEFAULT_RPC_URL, KNOWN_NETWORKS, isAllowedRpcUrl, knownSettings, missingContracts, settingsFromNetworkFile, toChainConfig } from '../src/networks.ts';
-import { TEXT, fill } from '../src/i18n.ts';
+import { T, list } from '../src/text.ts';
 
 describe('amounts', () => {
   it('parses and formats decimal amounts', () => {
@@ -24,6 +24,8 @@ describe('amounts', () => {
     expect(formatAmount(1n, 7)).toBe('0.0000001');
     expect(formatAmount(0n, 7)).toBe('0');
     expect(formatAmount(-25n, 1)).toBe('-2.5');
+    expect(formatAmount(10_000_000n, 7, 2)).toBe('1.00');
+    expect(formatAmount(7n, 0, 2)).toBe('7');
   });
 });
 
@@ -42,37 +44,66 @@ describe('amounts with commas', () => {
   });
 });
 
-describe('words', () => {
-  it('reports the first problem', () => {
-    expect(wordsProblem(checkRecoveryCode('abandon abandon'))).toEqual({ kind: 'count', count: 2 });
-    expect(wordsProblem(checkRecoveryCode('abandon foo'))).toEqual({ kind: 'unknown', positions: [2] });
-    expect(wordsProblem(checkRecoveryCode('abandon '.repeat(24)))).toEqual({ kind: 'checksum' });
-    expect(wordsProblem(checkRecoveryCode(generateRecoveryCode()))).toBeNull();
+describe('amounts as the wallet shows them', () => {
+  it('keeps at least two decimals and never rounds', () => {
+    expect(showAmount(2_500_000_000n, 7)).toBe('250.00');
+    expect(showAmount(12_345_678n, 7)).toBe('1.2345678');
+    expect(showAmount(5n, 0)).toBe('5');
+    expect(showAmount(15n, 1)).toBe('1.5');
+    // The balance on the wallet page: two decimals, cut toward zero.
+    expect(showBalance(12_845_099_999n, 7)).toBe('1,284.50');
+    expect(showBalance(0n, 7)).toBe('0.00');
+    expect(showBalance(99_999n, 7)).toBe('0.00');
+    // Max fills the field without separators.
+    expect(plainAmount(12_340_000_000n, 7)).toBe('1234');
+    expect(plainAmount(12_345_678n, 7)).toBe('1.2345678');
+    expect(amountDigits('1,284.50')).toBe(7);
+    expect(amountDigits('1.00')).toBe(6);
+  });
+});
+
+describe('words in their boxes', () => {
+  it('knows the words of the list, and an empty box is not unknown', () => {
+    expect(isKnownWord('abandon')).toBe(true);
+    expect(isKnownWord(' Abandon ')).toBe(true);
+    expect(isKnownWord('')).toBe(true);
+    expect(isKnownWord('bacom')).toBe(false);
   });
 
-  it('compares the typed-back words after normalisation', () => {
-    const w = generateRecoveryCode();
-    expect(sameWords(w, ` ${w.toUpperCase()} `, normaliseRecoveryCode)).toBe(true);
-    expect(sameWords(w, w.split(' ').slice(0, 23).join(' '), normaliseRecoveryCode)).toBe(false);
+  it('spreads a paste of the whole code from the first box, a few words from the box they went into', () => {
+    const words = generateRecoveryCode();
+    expect(spreadWords(words, 7)).toEqual({ from: 0, words: words.split(' ') });
+    expect(spreadWords(`  ${words.replace(/ /g, '\n')} `, 3)?.words).toHaveLength(24);
+    expect(spreadWords('one two three', 22)).toEqual({ from: 22, words: ['one', 'two'] });
+    expect(spreadWords('abandon', 0)).toBeNull();
+    expect(spreadWords('   ', 0)).toBeNull();
   });
 });
 
 describe('small helpers', () => {
-  it('names passkeys, shortens addresses, picks the language', () => {
+  it('names passkeys, shortens addresses, links transactions', () => {
     expect(nextPasskeyName(['manatee#01', 'phone', 'manatee#03'])).toBe('manatee#04');
     expect(nextPasskeyName([])).toBe('manatee#01');
-    expect(shorten('GABCDEFGHIJKLMNOPQRSTUVWXYZ')).toBe('GABCDE…UVWXYZ');
-    expect(defaultLang(['zh-CN', 'en'])).toBe('zh');
-    expect(defaultLang(['zh-TW'])).toBe('zh');
-    expect(defaultLang(['en-US', 'zh-CN'])).toBe('en');
-    expect(defaultLang([])).toBe('en');
-    expect(fill(TEXT.en.wordsCount, { count: 3 })).toBe('Enter all 24 words (3 so far).');
+    expect(shorten('GABCDEFGHIJKLMNOPQRSTUVWXYZ')).toBe('GABC…WXYZ');
+    expect(shorten('short')).toBe('short');
+    expect(explorerLink(NETWORK_PASSPHRASE.mainnet, 'ab')).toBe('https://stellar.expert/explorer/public/tx/ab');
+    expect(explorerLink(NETWORK_PASSPHRASE.testnet, 'ab')).toBe('https://stellar.expert/explorer/testnet/tx/ab');
+    expect(explorerLink('Standalone Network ; February 2017', 'ab')).toBeNull();
+    expect(list(['3'])).toBe('3');
+    expect(list(['3', '7', '9'])).toBe('3, 7 and 9');
+    expect(T.unknownWords([7])).toBe('Word 7 is not in the word list.');
+    expect(T.unknownWords([3, 7])).toBe('Words 3 and 7 are not in the word list.');
+    // Everything in the Relay account in one line: up to three named, past three the first two and how many more.
+    expect(T.inRelay(['250.00 USDC'])).toBe('250.00 USDC is in the Relay account');
+    expect(T.inRelay(['250.00 USDC', '3.00 XLM'])).toBe('250.00 USDC and 3.00 XLM are in the Relay account');
+    expect(T.inRelay(['250.00 USDC', '18.00 AQUA', '3.00 XLM'])).toBe('250.00 USDC, 18.00 AQUA and 3.00 XLM are in the Relay account');
+    expect(T.inRelay(['250.00 USDC', '18.00 AQUA', '40.00 EURC', '3.00 XLM'])).toBe('250.00 USDC, 18.00 AQUA and 2 more are in the Relay account');
   });
 
-  it('has the same keys in both languages', () => {
-    expect(Object.keys(TEXT.zh).sort()).toEqual(Object.keys(TEXT.en).sort());
-    expect(Object.keys(TEXT.zh.steps).sort()).toEqual(Object.keys(TEXT.en.steps).sort());
-    for (const v of Object.values(TEXT.zh)) if (typeof v === 'string') expect(v).not.toContain('助记词');
+  it('shows the name a token gives itself only as plain, short text', () => {
+    expect(tokenName('SHELL')).toBe('SHELL');
+    expect(tokenName(' US\u200bDC\n\u0000 ')).toBe('US DC');
+    expect(tokenName('A'.repeat(40))).toBe(`${'A'.repeat(23)}…`);
   });
 });
 

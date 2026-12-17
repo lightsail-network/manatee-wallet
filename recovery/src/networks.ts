@@ -1,5 +1,5 @@
 /**
- * Networks the tool knows, and the settings a person can type or load.
+ * Networks the tool knows, and the settings a network file can load.
  *
  * The table holds every address the tool needs per network. Entries that are
  * null are not deployed yet: the tool then says the network is not available

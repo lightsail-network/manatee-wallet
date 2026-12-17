@@ -1,24 +1,25 @@
 /**
- * The recovery tool's page. One column, one thing asked at a time. Nothing is
- * stored in the browser; the words and the keys derived from them are
- * cleared when the person is done or leaves.
+ * The recovery tool's page: the wallet's own screens, reached with the 24
+ * words. Nothing is stored in the browser; the words and the keys derived
+ * from them are cleared when the person leaves.
  */
 import {
-  type ChainConfig,
+  type ClassicAsset,
   type FeePayer,
   type ListedAsset,
   type Outcome,
+  type TxRecord,
   ArchivedEntriesError,
   AuthorizationMismatchError,
+  ContractCallError,
   FeeTooHighError,
   NetworkError,
   RpcError,
   SharedCodeArchivedError,
+  canReceiveAsset,
   checkSend,
-  exportRecoveryCall,
   findWalletByRecoveryCode,
-  readClassicAccount,
-  readContract,
+  readStellarAsset,
   readTokenBalance,
   simulateRead,
   submitRecord,
@@ -26,729 +27,1021 @@ import {
 } from '@manatee/chain';
 import {
   type ClassifiedRule,
+  type NewPasskey,
   type PairingCode,
   PAIRING,
   checkRecoveryCode,
   classifyDestination,
   decodeContractAddress,
-  encodeAccountAddress,
+  expectStringBytes,
   expectU32,
-  generateRecoveryCode,
   makePairingCode,
-  normaliseRecoveryCode,
   verifyAddRequest,
 } from '@manatee/core';
-import { TEXT, type Text, fill } from './i18n.ts';
-import { type Lang, MAX_DECIMALS, defaultLang, formatAmount, nextPasskeyName, parseAmount, sameWords, shorten, wordsProblem } from './logic.ts';
 import {
-  KNOWN_NETWORKS,
-  type NetworkChoice,
-  type NetworkSettings,
-  DEFAULT_RPC_URL,
-  isAllowedRpcUrl,
-  knownSettings,
-  missingContracts,
-  settingsFromNetworkFile,
-  toChainConfig,
-} from './networks.ts';
+  MAX_DECIMALS,
+  amountDigits,
+  explorerLink,
+  isKnownWord,
+  nextPasskeyName,
+  parseAmount,
+  plainAmount,
+  shorten,
+  showAmount,
+  showBalance,
+  spreadWords,
+  tokenName,
+} from './logic.ts';
+import { type NetworkChoice, type NetworkSettings, DEFAULT_RPC_URL, isAllowedRpcUrl, knownSettings, missingContracts, settingsFromNetworkFile, toChainConfig } from './networks.ts';
 import {
+  type Payment,
+  type RelayItem,
   type Session,
   type Task,
   type WalletInfo,
   NothingToMoveError,
-  moveAllTask,
-  planMoveAll,
   addPasskeyTask,
-  feeSignersTask,
-  feeAccountPayer,
   forgetKeys,
+  intoWalletTask,
   loadWallet,
   moveTask,
+  payment,
+  relayPayer,
+  relaySignersTask,
   removePasskeyTask,
-  replaceCodeTask,
-  takeBackTask,
 } from './tasks.ts';
+import { T } from './text.ts';
+import {
+  type Child,
+  type Screen,
+  address,
+  assetName,
+  bed,
+  btn,
+  bubbles,
+  chevronDown,
+  coin,
+  copyButton,
+  deviceMark,
+  diveBack,
+  downloadMark,
+  errorLine,
+  h,
+  home,
+  kv,
+  lead,
+  manatee,
+  qr,
+  right,
+  shoreBack,
+  shoreBrand,
+  stack,
+  tick,
+  title,
+  unverified,
+  waiting,
+  water,
+} from './ui.ts';
 
 // ------------------------------------------------------------------ state (memory only)
 
-let lang: Lang = defaultLang(navigator.languages ?? [navigator.language]);
-let t: Text = TEXT[lang];
-let settings: NetworkSettings | null = null;
 let choice: NetworkChoice = 'mainnet';
-let cfg: ChainConfig | null = null;
+/** A loaded network file (choice 'custom'). */
+let fileSettings: NetworkSettings | null = null;
+/** An RPC URL the person typed; otherwise the network's default. */
+let typedRpc: string | null = null;
+let rpcOpen = false;
+/** The words in their boxes, until the wallet is found or the person leaves. */
+let typed: string[] = Array.from({ length: 24 }, () => '');
+let settings: NetworkSettings | null = null;
 let session: Session | null = null;
 let info: WalletInfo | null = null;
-/** Re-renders the current screen (after a language switch). */
-let current: () => void = () => screenNetwork();
+let pairing: { code: PairingCode; madeAt: number; used: boolean } | null = null;
 
-const main = document.getElementById('main') as HTMLElement;
 const XLM_DECIMALS = 7;
+const XLM_COIN = { code: 'XLM', icon: 'XLM.png' } as const;
+/** About what one transaction costs, as the wallet estimates a payment. */
+const FEE = 100_000n;
 
-// ------------------------------------------------------------------ DOM helpers
+const page = document.getElementById('page') as HTMLElement;
+/** Counts what was drawn: work that finishes after the person moved on draws nothing. */
+let view = 0;
 
-type Child = Node | string | null | undefined | false;
-type Props = Record<string, string | boolean | ((e: Event) => void) | undefined>;
-
-function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Props = {}, ...children: Child[]): HTMLElementTagNameMap[K] {
-  const el = document.createElement(tag);
-  for (const [k, v] of Object.entries(props)) {
-    if (v === undefined || v === false) continue;
-    if (typeof v === 'function') el.addEventListener(k.slice(2), v);
-    else if (k === 'class') el.className = v as string;
-    else if (v === true) el.setAttribute(k, '');
-    else el.setAttribute(k, v);
-  }
-  for (const c of children) if (c !== null && c !== undefined && c !== false) el.append(c);
-  return el;
+function render(screen: Screen, options: { focus?: boolean } = {}): void {
+  view += 1;
+  page.className = screen.group;
+  page.replaceChildren(screen.root);
+  if (options.focus === false) return;
+  window.scrollTo(0, 0);
+  const heading = page.querySelector('h1');
+  heading?.setAttribute('tabindex', '-1');
+  heading?.focus({ preventScroll: true });
 }
 
-function show(render: () => Child[]): void {
-  current = () => show(render);
-  main.replaceChildren(...render().filter((c): c is Node | string => c !== null && c !== undefined && c !== false));
-  const title = main.querySelector('h1');
-  title?.setAttribute('tabindex', '-1');
-  title?.focus();
+/** The network's name beside the tool's, when it is not Mainnet. */
+function networkLabel(): string | null {
+  return choice === 'mainnet' ? null : choice === 'testnet' ? T.testnet : T.otherNetwork;
 }
 
-const title = (text: string) => h('h1', { class: 'title' }, text);
-const lead = (text: string) => h('p', { class: 'lead' }, text);
-const btn = (text: string, onclick: () => void, cls = 'btn') => h('button', { class: cls, type: 'button', onclick }, text);
-const errorLine = () => h('p', { class: 'error', role: 'alert' });
-const field = (label: string, input: HTMLInputElement | HTMLTextAreaElement, id: string) => {
-  input.id = id;
-  return h('div', { class: 'field' }, h('label', { for: id }, label), input);
-};
-const input = (props: Props = {}) =>
-  h('input', { class: 'input', type: 'text', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', ...props });
-const kv = (rows: readonly [string, Node | string][]) => h('dl', { class: 'kv' }, ...rows.flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)]));
-const addr = (text: string) => h('p', { class: 'addr' }, text);
-
-function waiting(text: string): Node[] {
-  return [h('div', { class: 'waiting', role: 'status' }, h('span', { class: 'bubbles', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')), h('b', {}, text))];
-}
-
-async function copy(text: string, button: HTMLButtonElement): Promise<void> {
-  try {
-    await navigator.clipboard.writeText(text);
-    button.textContent = t.copied;
-  } catch {
-    /* the text is on screen to select by hand */
-  }
-}
+const s = () => session as Session;
+const wallet = () => info as WalletInfo;
 
 /** What to tell the person about an error. */
 function explain(e: unknown): string {
-  if (e instanceof NetworkError || e instanceof RpcError) return t.unreachable;
-  if (e instanceof NothingToMoveError) return t.nothingToMove;
-  if (e instanceof AuthorizationMismatchError) return t.untrustedRpc;
-  if (e instanceof ArchivedEntriesError) return t.oldRpc;
-  if (e instanceof SharedCodeArchivedError) return t.codeArchived;
-  if (e instanceof FeeTooHighError) return fill(t.feeHighLead, { amount: formatAmount(e.fee, XLM_DECIMALS) });
+  if (e instanceof NetworkError || e instanceof RpcError) return T.unreachable;
+  if (e instanceof NothingToMoveError) return T.nothingToMove;
+  if (e instanceof AuthorizationMismatchError) return T.untrustedRpc;
+  if (e instanceof ArchivedEntriesError) return T.oldRpc;
+  if (e instanceof SharedCodeArchivedError) return T.codeArchived;
+  if (e instanceof FeeTooHighError) return T.feeHighLead(showAmount(e.fee, XLM_DECIMALS));
   return e instanceof Error ? e.message : String(e);
 }
 
 /**
- * Runs `work` behind a waiting panel. On failure it shows the reason with a
- * retry, which runs `work` again and, once it succeeds, resolves the same
- * promise, so the caller goes on from where it was. Back resolves undefined.
+ * Runs `work` behind a waiting line in `frame`. On failure it shows the
+ * reason with a retry, which runs `work` again and, once it succeeds,
+ * resolves the same promise, so the caller goes on from where it was.
  */
-function busy<T>(text: string, work: () => Promise<T>, back: () => void): Promise<T | undefined> {
+function busy<R>(frame: (body: Child[]) => Screen, text: string, work: () => Promise<R>, back: () => void): Promise<R | undefined> {
   return new Promise((resolve) => {
     const attempt = async () => {
-      show(() => waiting(text));
+      render(frame([waiting(text)]));
+      const mine = view;
       try {
-        resolve(await work());
+        const result = await work();
+        if (mine === view) resolve(result);
       } catch (e) {
-        const message = explain(e);
-        show(() => [
-          title(t.failedTitle),
-          h('p', { class: 'error', role: 'alert' }, message),
-          h('div', { class: 'stack' }, btn(t.retry, () => void attempt()), btn(t.back, () => (resolve(undefined), back()), 'btn quiet')),
-        ]);
+        if (mine !== view) return;
+        render(frame([errorLine(explain(e)), stack(btn(T.retry, () => void attempt()), btn(T.back, back, 'btn quiet'))]));
       }
     };
     void attempt();
   });
 }
 
-// ------------------------------------------------------------------ header
+// ------------------------------------------------------------------ 0. the intro
 
-function renderHeader(): void {
-  const header = document.getElementById('header') as HTMLElement;
-  document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
-  document.title = `${t.brand} · ${t.toolTitle}`;
-  header.replaceChildren(
-    h('span', { class: 'brand' }, t.brand),
-    h('button', {
-      class: 'link',
-      type: 'button',
-      lang: lang === 'zh' ? 'en' : 'zh-CN',
-      onclick: () => {
-        lang = lang === 'zh' ? 'en' : 'zh';
-        t = TEXT[lang];
-        renderHeader();
-        // The screen is drawn again in the other language with what was typed in it.
-        const typed = [...main.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input[id], textarea[id]')]
-          .filter((el) => el.type !== 'file')
-          .map((el) => [el.id, el.value] as const);
-        current();
-        for (const [id, value] of typed) {
-          const el = document.getElementById(id) as HTMLInputElement | HTMLTextAreaElement | null;
-          if (el !== null && el.value === '') el.value = value;
-        }
-      },
-    }, t.switchLang),
+function screenIntro(): void {
+  // Served from a site there is an address to check; opened from a file there is not.
+  const served = location.protocol === 'https:' || location.protocol === 'http:';
+  const can = ([what, rest]: readonly [string, string]) => h('li', { class: 'done' }, h('span', {}, h('b', {}, what), rest));
+  const download = h('a', { class: 'download', href: location.href.split('#')[0] ?? '', download: 'manatee-recovery.html' }, downloadMark(), h('span', {}, h('b', {}, T.downloadTitle), T.downloadLine));
+  render(
+    water(
+      shoreBrand(null),
+      [
+        h(
+          'section',
+          { class: 'two intro' },
+          h('div', { class: 'aside' }, manatee()),
+          title(T.introTitle),
+          lead(T.introLead),
+          h('ul', { class: 'checklist can' }, can(T.canMove), can(T.canAdd)),
+          served
+            ? h('div', { class: 'notice warn domain' }, h('b', {}, T.checkTitle), h('span', { class: 'host' }, T.host), T.checkLine)
+            : h('div', { class: 'notice warn domain' }, h('b', {}, T.fileTitle), T.fileLine),
+          stack(btn(T.haveCard, () => screenWords())),
+          h('div', { class: 'tool-foot' }, h('p', { class: 'keep' }, deviceMark(), h('span', {}, h('b', {}, T.keepTitle), T.keepLine)), served ? download : null),
+        ),
+      ],
+      { wide: true },
+    ),
   );
 }
 
-// ------------------------------------------------------------------ 1. network
+// ------------------------------------------------------------------ 1. the words
 
-function screenNetwork(): void {
-  show(() => {
-    const err = errorLine();
-    const defaultRpc = (c: NetworkChoice): string => (c === 'custom' ? '' : DEFAULT_RPC_URL[c]);
-    const rpc = input({ type: 'url', inputmode: 'url', placeholder: 'https://', value: settings?.rpcUrl ?? defaultRpc(choice) });
-    const custom = {
-      passphrase: input({ value: choice === 'custom' ? (settings?.passphrase ?? '') : '' }),
-      recoveryIndex: input({ value: choice === 'custom' ? (settings?.recoveryIndex ?? '') : '' }),
-      mlDsaVerifier: input({ value: choice === 'custom' ? (settings?.mlDsaVerifier ?? '') : '' }),
-      p256Verifier: input({ value: choice === 'custom' ? (settings?.p256Verifier ?? '') : '' }),
-      mlDsaPasskeyVerifier: input({ value: choice === 'custom' ? (settings?.mlDsaPasskeyVerifier ?? '') : '' }),
-      keyRegistry: input({ value: choice === 'custom' ? (settings?.keyRegistry ?? '') : '' }),
-      hashes: input({ value: choice === 'custom' ? (settings?.accountWasmHashes.join(' ') ?? '') : '' }),
-      rpId: input({ value: choice === 'custom' ? (settings?.rpId ?? '') : '' }),
-      origin: input({ value: choice === 'custom' ? (settings?.origin ?? '') : '' }),
-    };
-    // The assets a loaded network file lists; typed settings have none.
-    let fileAssets: readonly ListedAsset[] = choice === 'custom' ? (settings?.assets ?? []) : [];
-    const file = h('input', { type: 'file', accept: '.json,application/json', class: 'file', id: 'network-file' });
-    file.addEventListener('change', () => {
-      const f = file.files?.[0];
-      if (!f) return;
-      void f.text().then((text) => {
-        try {
-          const s = settingsFromNetworkFile(text);
-          rpc.value = s.rpcUrl;
-          custom.passphrase.value = s.passphrase;
-          custom.recoveryIndex.value = s.recoveryIndex ?? '';
-          custom.mlDsaVerifier.value = s.mlDsaVerifier ?? '';
-          custom.p256Verifier.value = s.p256Verifier ?? '';
-          custom.mlDsaPasskeyVerifier.value = s.mlDsaPasskeyVerifier ?? '';
-          custom.keyRegistry.value = s.keyRegistry ?? '';
-          custom.hashes.value = s.accountWasmHashes.join(' ');
-          custom.rpId.value = s.rpId ?? '';
-          custom.origin.value = s.origin ?? '';
-          fileAssets = s.assets;
-          err.textContent = '';
-        } catch {
-          err.textContent = t.badFile;
-        }
-      });
+function rpcUrl(): string {
+  if (typedRpc !== null) return typedRpc;
+  if (choice === 'custom') return fileSettings?.rpcUrl ?? '';
+  return DEFAULT_RPC_URL[choice];
+}
+
+function chosenSettings(): NetworkSettings | null {
+  if (choice === 'custom') return fileSettings === null ? null : { ...fileSettings, rpcUrl: rpcUrl() };
+  return knownSettings(choice, rpcUrl());
+}
+
+const hostOf = (url: string) => {
+  try {
+    return new URL(url).host;
+  } catch {
+    return url;
+  }
+};
+
+function screenWords(message = '', options: { focus?: boolean } = {}): void {
+  const bad = new Set<number>();
+  const err = errorLine(message);
+  const go = btn(T.continue, () => void submit());
+  const boxes: HTMLLIElement[] = [];
+  const inputs: HTMLInputElement[] = [];
+
+  const showBad = () => {
+    boxes.forEach((li, i) => li.classList.toggle('bad', bad.has(i)));
+    go.disabled = bad.size > 0;
+    err.textContent = bad.size > 0 ? T.unknownWords([...bad].sort((a, b) => a - b).map((i) => i + 1)) : err.dataset['other'] ?? '';
+  };
+  const check = (i: number) => {
+    if (isKnownWord(typed[i] ?? '')) bad.delete(i);
+    else bad.add(i);
+  };
+  /** Words spread over the boxes from a paste, or a space typed into one. */
+  const spread = (text: string, box: number): boolean => {
+    const s = spreadWords(text, box);
+    if (s === null) return false;
+    s.words.forEach((w, k) => {
+      const i = s.from + k;
+      typed[i] = w;
+      (inputs[i] as HTMLInputElement).value = w;
+      check(i);
     });
-    const customBox = h(
-      'div',
-      { class: 'custom', hidden: choice !== 'custom' },
-      field(t.passphrase, custom.passphrase, 'passphrase'),
-      field(t.recoveryIndex, custom.recoveryIndex, 'recovery-index'),
-      field(t.mlDsaVerifier, custom.mlDsaVerifier, 'ml-dsa-verifier'),
-      field(t.p256Verifier, custom.p256Verifier, 'p256-verifier'),
-      field(t.mlDsaPasskeyVerifier, custom.mlDsaPasskeyVerifier, 'ml-dsa-passkey-verifier'),
-      field(t.keyRegistry, custom.keyRegistry, 'key-registry'),
-      field(t.codeHashes, custom.hashes, 'code-hashes'),
-      field(t.rpId, custom.rpId, 'rp-id'),
-      field(t.origin, custom.origin, 'origin'),
-      h('div', { class: 'field' }, h('label', { for: 'network-file', class: 'filelabel' }, t.loadFile), file),
-    );
-    const options = (['mainnet', 'testnet', 'custom'] as const).map((c) =>
-      h('button', {
-        type: 'button',
-        role: 'radio',
-        class: 'seg',
-        'aria-checked': c === choice ? 'true' : 'false',
-        onclick: () => {
-          // A default RPC follows the network; one the person typed stays.
-          const typed = rpc.value.trim();
-          if (typed === '' || Object.values(DEFAULT_RPC_URL).includes(typed)) rpc.value = defaultRpc(c);
-          choice = c;
-          for (const b of seg.children) b.setAttribute('aria-checked', b === options[(['mainnet', 'testnet', 'custom'] as const).indexOf(c)] ? 'true' : 'false');
-          customBox.hidden = c !== 'custom';
-        },
-      }, t[c]),
-    );
-    const seg = h('div', { class: 'segments', role: 'radiogroup', 'aria-label': t.network }, ...options);
-    const go = async () => {
-      err.textContent = '';
-      const url = rpc.value.trim();
-      if (!isAllowedRpcUrl(url)) {
-        err.textContent = t.badRpcUrl;
-        return;
-      }
-      const s: NetworkSettings =
-        choice === 'custom'
-          ? {
-              rpcUrl: url,
-              passphrase: custom.passphrase.value.trim(),
-              recoveryIndex: custom.recoveryIndex.value.trim() || null,
-              mlDsaVerifier: custom.mlDsaVerifier.value.trim() || null,
-              p256Verifier: custom.p256Verifier.value.trim() || null,
-              mlDsaPasskeyVerifier: custom.mlDsaPasskeyVerifier.value.trim() || null,
-              keyRegistry: custom.keyRegistry.value.trim() || null,
-              accountWasmHashes: custom.hashes.value.split(/[\s,]+/).filter((x) => /^[0-9a-f]{64}$/i.test(x)),
-              rpId: custom.rpId.value.trim() || null,
-              origin: custom.origin.value.trim() || null,
-              assets: fileAssets,
-            }
-          : knownSettings(choice, url);
-      if (missingContracts(s).length > 0) {
-        err.textContent = t.notAvailable;
-        return;
-      }
-      settings = s;
-      const c = toChainConfig(s);
-      const net = await busy(t.working, () => c.rpc.getNetwork(), screenNetwork);
-      if (net === undefined) return;
-      if (net.passphrase !== s.passphrase) {
-        screenNetwork();
-        (main.querySelector('.error') as HTMLElement).textContent = t.otherNetwork;
-        return;
-      }
-      cfg = c;
-      screenWords();
-    };
-    return [
-      title(t.toolTitle),
-      h('div', { class: 'field' }, h('span', { class: 'label' }, t.network), seg),
-      customBox,
-      field(t.rpcUrl, rpc, 'rpc-url'),
-      err,
-      h('div', { class: 'stack' }, btn(t.continue, () => void go())),
-    ];
-  });
-  void KNOWN_NETWORKS;
-}
+    showBad();
+    (inputs[Math.min(s.from + s.words.length, 23)] as HTMLInputElement).focus();
+    return true;
+  };
 
-// ------------------------------------------------------------------ 2. words
-
-function screenWords(): void {
-  show(() => {
-    const words = h('textarea', { class: 'input words-input', rows: '5', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', autocorrect: 'off' });
-    words.setAttribute('data-secret', '');
-    const err = errorLine();
-    const go = () => {
-      const check = checkRecoveryCode(words.value);
-      const p = wordsProblem(check);
-      if (p !== null) {
-        err.textContent =
-          p.kind === 'count'
-            ? fill(t.wordsCount, { count: p.count })
-            : p.kind === 'unknown'
-              ? fill(t.wordsUnknown, { positions: p.positions.map((n) => fill(t.wordN, { n })).join(lang === 'zh' ? '、' : ', ') })
-              : t.wordsChecksum;
-        return;
+  for (let i = 0; i < 24; i += 1) {
+    const input = h('input', {
+      'aria-label': T.word(i + 1),
+      autocomplete: 'off',
+      autocapitalize: 'none',
+      autocorrect: 'off',
+      spellcheck: 'false',
+      'data-secret': '',
+    });
+    input.value = typed[i] ?? '';
+    input.addEventListener('paste', (e) => {
+      const text = e.clipboardData?.getData('text') ?? '';
+      if (spread(text, i)) e.preventDefault();
+    });
+    input.addEventListener('input', () => {
+      if (/\s/.test(input.value.trim()) && spread(input.value, i)) return;
+      const word = input.value.trim();
+      typed[i] = word;
+      if (bad.has(i) && isKnownWord(word)) {
+        bad.delete(i);
+        showBad();
       }
-      const normalised = check.normalised;
-      words.value = '';
-      void find(normalised);
-    };
-    return [title(t.wordsTitle), lead(t.wordsLead), field(t.wordsTitle, words, 'words'), err, h('div', { class: 'stack' }, btn(t.continue, go), btn(t.back, screenNetwork, 'btn quiet'))];
-  });
-}
-
-async function find(words: string, address?: string): Promise<void> {
-  const c = cfg as ChainConfig;
-  const result = await busy(t.looking, () => findWalletByRecoveryCode(c, words, address), screenWords);
-  if (result === undefined) return;
-  if (result.state === 'found') {
-    session = { cfg: c, found: result, assets: settings?.assets ?? [] };
-    await openWallet();
-    return;
+    });
+    input.addEventListener('change', () => {
+      check(i);
+      showBad();
+    });
+    inputs.push(input);
+    boxes.push(h('li', {}, input));
   }
-  if ('keys' in result) {
-    const k = result.keys;
-    forgetKeys({ keys: k } as Parameters<typeof forgetKeys>[0]);
-  }
-  if (result.state === 'not-registered') return screenAddress(words);
-  const message = { 'no-account': t.noAccount, revoked: t.revoked, unsupported: t.unsupported }[result.state];
-  show(() => [title(t.wordsTitle), h('p', { class: 'notice warn', role: 'alert' }, message), h('div', { class: 'stack' }, btn(t.startAgain, clearAll))]);
-}
+  for (let i = 0; i < 24; i += 1) if ((typed[i] ?? '') !== '') check(i);
 
-function screenAddress(words: string): void {
-  show(() => {
-    const a = input({ placeholder: 'C…' });
-    const err = errorLine();
-    const go = () => {
-      const v = a.value.trim();
+  const pick = (c: NetworkChoice) => {
+    // A default RPC follows the network; one the person typed stays.
+    if (typedRpc === DEFAULT_RPC_URL.mainnet || typedRpc === DEFAULT_RPC_URL.testnet) typedRpc = null;
+    choice = c;
+    screenWords('', { focus: false });
+  };
+  const seg = h(
+    'div',
+    { class: 'seg', role: 'radiogroup', 'aria-label': T.network },
+    ...(['mainnet', 'testnet'] as const).map((c) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(choice === c), onclick: () => pick(c) }, c === 'mainnet' ? T.mainnet : T.testnet)),
+  );
+
+  const rpc = h('input', { class: 'input', id: 'rpc-url', type: 'url', inputmode: 'url', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', placeholder: 'https://' });
+  rpc.value = rpcUrl();
+  rpc.addEventListener('input', () => {
+    const v = rpc.value.trim();
+    typedRpc = v === '' ? null : v;
+  });
+  const file = h('input', { type: 'file', accept: '.json,application/json', id: 'network-file', hidden: true });
+  file.addEventListener('change', () => {
+    const f = file.files?.[0];
+    if (!f) return;
+    void f.text().then((text) => {
       try {
-        decodeContractAddress(v);
+        fileSettings = settingsFromNetworkFile(text);
+        choice = 'custom';
+        typedRpc = null;
+        screenWords('', { focus: false });
       } catch {
-        err.textContent = t.badAddress;
-        return;
+        err.dataset['other'] = T.badFile;
+        showBad();
       }
-      void find(words, v);
-    };
-    return [title(t.addressTitle), lead(t.addressLead), field(t.walletAddress, a, 'wallet-address'), err, h('div', { class: 'stack' }, btn(t.continue, go), btn(t.back, clearAll, 'btn quiet'))];
+    });
   });
+  const more = h(
+    'button',
+    { class: 'more-row', type: 'button', 'aria-expanded': String(rpcOpen), onclick: () => ((rpcOpen = !rpcOpen), screenWords('', { focus: false })) },
+    T.rpcServer,
+    h('span', {}, rpcOpen ? '' : hostOf(rpcUrl()), chevronDown()),
+  );
+  const panel = rpcOpen
+    ? [
+        h('div', { class: 'field' }, h('label', { for: 'rpc-url' }, T.rpcUrl), rpc),
+        h(
+          'p',
+          { class: 'hint network-file' },
+          choice === 'custom' ? `${T.networkFileLoaded} ` : '',
+          T.networkFile[0],
+          h('button', { type: 'button', onclick: () => file.click() }, T.networkFile[1]),
+          T.networkFile[2],
+        ),
+        file,
+      ]
+    : [file];
+
+  const submit = async () => {
+    err.dataset['other'] = '';
+    const code = checkRecoveryCode(typed.join(' '));
+    if (!code.valid) {
+      if (code.problems.includes('unknown-words')) {
+        for (const w of code.unknownWords) bad.add(w.position - 1);
+        return showBad();
+      }
+      err.dataset['other'] = code.problems.includes('word-count') ? T.wordsCount : T.wordsChecksum;
+      return showBad();
+    }
+    const chosen = chosenSettings();
+    const fail = (text: string) => {
+      err.dataset['other'] = text;
+      showBad();
+    };
+    if (chosen === null || missingContracts(chosen).length > 0) return fail(T.notAvailable);
+    if (!isAllowedRpcUrl(chosen.rpcUrl)) {
+      rpcOpen = true;
+      return screenWords(T.badRpcUrl, { focus: false });
+    }
+    await find(chosen, code.normalised);
+  };
+
+  render(
+    water(
+      shoreBack(networkLabel(), T.back, screenIntro),
+      [
+        title(T.wordsTitle),
+        lead(T.wordsLead),
+        h('div', { class: 'field net' }, seg),
+        h('ol', { class: 'word-boxes' }, ...boxes),
+        err,
+        stack(go),
+        more,
+        ...panel,
+      ],
+    ),
+    options,
+  );
+  err.dataset['other'] = message;
+  showBad();
 }
 
-// ------------------------------------------------------------------ 3. the wallet
+const lookingFrame = (body: Child[]) => water(shoreBack(networkLabel(), T.back, () => screenWords()), [title(T.wordsTitle), ...body]);
+
+/** Checks the RPC is on the chosen network, then looks the wallet up (from the index, or at the address given). */
+async function find(chosen: NetworkSettings, words: string, at?: string): Promise<void> {
+  const cfg = toChainConfig(chosen);
+  const result = await busy(
+    lookingFrame,
+    T.looking,
+    async () => {
+      const net = await cfg.rpc.getNetwork();
+      if (net.passphrase !== chosen.passphrase) return 'other-network' as const;
+      return findWalletByRecoveryCode(cfg, words, at);
+    },
+    () => screenWords(),
+  );
+  if (result === undefined) return;
+  if (result === 'other-network') {
+    rpcOpen = true;
+    return screenWords(T.rpcOtherNetwork);
+  }
+  if (result.state === 'found') {
+    settings = chosen;
+    session = { cfg, found: result, assets: chosen.assets };
+    typed = typed.map(() => '');
+    return openWallet();
+  }
+  forgetKeys(result);
+  if (result.state === 'not-registered') return screenAddress(chosen, words);
+  const message = { 'no-account': T.noAccount, revoked: T.revoked, unsupported: T.unsupported }[result.state];
+  render(lookingFrame([h('p', { class: 'notice warn', role: 'alert' }, message), stack(btn(T.startAgain, clearAll, 'btn quiet'))]));
+}
+
+function screenAddress(chosen: NetworkSettings, words: string): void {
+  const a = h('textarea', { class: 'input', id: 'wallet-address', rows: 3, autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', placeholder: 'C…' });
+  const err = errorLine();
+  const go = () => {
+    const v = a.value.replace(/\s+/g, '').toUpperCase();
+    try {
+      decodeContractAddress(v);
+    } catch {
+      err.textContent = T.badWalletAddress;
+      return;
+    }
+    void find(chosen, words, v);
+  };
+  render(
+    water(shoreBack(networkLabel(), T.back, () => screenWords()), [
+      title(T.addressTitle),
+      lead(T.addressLead),
+      h('div', { class: 'field' }, h('label', { for: 'wallet-address' }, T.walletAddress), a),
+      err,
+      stack(btn(T.continue, go)),
+    ]),
+  );
+}
+
+// ------------------------------------------------------------------ 2. the wallet: home
 
 async function openWallet(): Promise<void> {
-  const s = session as Session;
-  const loaded = await busy(t.working, () => loadWallet(s), clearAll);
+  const loaded = await busy(
+    (body) => water(shoreBrand(networkLabel()), [title(T.wordsTitle), ...body]),
+    T.looking,
+    () => loadWallet(s()),
+    clearAll,
+  );
   if (loaded === undefined) return;
   info = loaded;
   screenWallet();
 }
 
-const kindLabel = (r: ClassifiedRule) =>
-  r.kind === 'ml-dsa-passkey'
-    ? fill(t.kindMlDsa, { algorithm: r.passkey.algorithm })
-    : ({ p256: t.kindP256, 'p256-hardened': t.kindHardened, recovery: t.kindRecovery, custom: t.kindCustom })[r.kind];
+/** The Relay account's signers need changing: added keys (a passkey cannot pay fees yet) or only removed ones. */
+const relayUpdateLine = (i: WalletInfo) => ((i.relay.change?.add?.length ?? 0) > 0 || i.relay.change?.masterWeight !== undefined ? T.updateRelayAdd : T.updateRelayRemove);
 
 function screenWallet(): void {
-  const s = session as Session;
-  const i = info as WalletInfo;
-  show(() => {
-    const keys = h(
-      'ul',
-      { class: 'list keys' },
-      ...i.wallet.view.rules.map((r) =>
+  const i = wallet();
+  const text = showBalance(i.balance, XLM_DECIMALS);
+  const amount = h('p', { class: 'amount' }, text, h('small', {}, 'XLM'));
+  amount.style.setProperty('--digits', String(amountDigits(text)));
+  const listed = i.holdings.filter((x) => x.asset !== null);
+  render(
+    home(
+      shoreBrand(networkLabel(), h('button', { class: 'leave', type: 'button', onclick: clearAll }, T.leave)),
+      [
+        manatee('float'),
         h(
-          'li',
-          { class: 'item' },
-          h('span', { class: 'what' }, r.rule.name || '—', h('span', { class: 'value' }, kindLabel(r))),
-          r.rule.id === s.found.rule.rule.id ? h('span', { class: 'tag' }, t.thisCode) : null,
+          'div',
+          { class: 'balance' },
+          h('h1', { class: 'vh' }, T.balance),
+          amount,
+          h('p', { class: 'addr-copy' }, h('span', { class: 'vh' }, T.walletAddress), h('code', {}, shorten(s().found.account)), copyButton(s().found.account, T.copyAddress)),
         ),
-      ),
-    );
-    return [
-      title(t.walletTitle),
-      !i.wallet.knownCode ? h('p', { class: 'notice warn' }, t.unknownCode) : null,
-      h('p', { class: 'label' }, t.walletAddress),
-      addr(s.found.account),
-      kv([
-        [t.balance, balanceLines(i)],
-        [t.feeAccount, shorten(s.found.feeAccount)],
-        [t.feeBalance, i.feeAccount === null ? t.none : `${formatAmount(i.feeAccount.spendable, XLM_DECIMALS)} XLM`],
-      ]),
-      h('section', { class: 'section' }, h('h2', {}, t.keys), keys),
-      h(
-        'div',
-        { class: 'stack' },
-        btn(t.moveAssets, () => screenMove()),
-        btn(t.takeBack, () => screenTakeBack(), 'btn quiet'),
-        btn(t.removePasskey, () => screenRemove(), 'btn quiet'),
-        btn(t.replaceCode, () => screenReplace(), 'btn quiet'),
-        btn(t.addPasskey, () => screenAdd(), 'btn quiet'),
-        btn(t.feeSigners, () => screenFeeSigners(), 'btn quiet'),
-        btn(t.done, clearAll, 'btn ghost'),
-      ),
-    ];
-  });
-}
-
-// ------------------------------------------------------------------ tasks
-
-function screenMove(withToken = false): void {
-  const s = session as Session;
-  const i = info as WalletInfo;
-  show(() => {
-    const to = input({ placeholder: 'G… M… C… W…' });
-    const amount = input({ inputmode: 'decimal', placeholder: '0' });
-    const token = input({ placeholder: 'C…' });
-    let all = false;
-    const allBtn = btn(t.everything, () => {
-      all = !all;
-      allBtn.setAttribute('aria-pressed', all ? 'true' : 'false');
-      amount.disabled = all;
-      if (all) amount.value = '';
-    }, 'link');
-    allBtn.setAttribute('aria-pressed', 'false');
-    const err = errorLine();
-    const go = async () => {
-      err.textContent = '';
-      const dest = to.value.trim();
-      if (classifyDestination(dest).kind === 'invalid') return void (err.textContent = t.badDestination);
-      const tokenAddress = withToken ? token.value.trim() : s.cfg.nativeToken;
-      const facts = await busy(
-        t.working,
-        async () => {
-          let decimals = XLM_DECIMALS;
-          if (withToken) {
-            decodeContractAddress(tokenAddress);
-            decimals = expectU32(await simulateRead(s.cfg, tokenAddress, 'decimals', []), 'decimals');
-            if (decimals > MAX_DECIMALS) throw new Error(t.badToken);
-          }
-          const balance = await readTokenBalance(s.cfg, tokenAddress, s.found.account);
-          return { decimals, balance };
-        },
-        () => screenMove(withToken),
-      ).catch(() => undefined);
-      if (facts === undefined) return;
-      screenMoveForm(dest, tokenAddress, facts, all, amount.value);
-    };
-    return [
-      title(withToken ? t.moveTokenTitle : t.moveTitle),
-      withToken ? field(t.tokenContract, token, 'token') : null,
-      field(t.to, to, 'to'),
-      field(t.amount, amount, 'amount'),
-      allBtn,
-      err,
-      h('div', { class: 'stack' }, btn(t.continue, () => void go()), !withToken ? btn(t.otherToken, () => screenMove(true), 'link') : null, btn(t.back, screenWallet, 'btn quiet')),
-    ];
-  });
-  void i;
-}
-
-/** XLM, then each listed asset held, one line each. */
-function balanceLines(i: WalletInfo): Node {
-  const lines = i.holdings.length === 0 ? [`0 XLM`] : i.holdings.map((x) => `${formatAmount(x.amount, XLM_DECIMALS)} ${x.code}`);
-  return h('span', { class: 'lines' }, ...lines.map((line) => h('span', { class: 'line' }, line)));
-}
-
-function screenMoveForm(dest: string, token: string, facts: { decimals: number; balance: bigint }, all: boolean, amountText: string): void {
-  const s = session as Session;
-  // Everything: XLM and every listed asset held, not only XLM.
-  if (all && token === s.cfg.nativeToken) return void screenMoveAll(dest);
-  const amount = all ? facts.balance : parseAmount(amountText, facts.decimals);
-  const back = () => screenMove(token !== s.cfg.nativeToken);
-  const fail = (message: string) =>
-    show(() => [title(t.moveTitle), h('p', { class: 'error', role: 'alert' }, message), h('div', { class: 'stack' }, btn(t.back, back, 'btn quiet'))]);
-  if (amount === null || amount <= 0n) return fail(t.badAmount);
-  if (amount > facts.balance) return fail(t.tooMuch);
-  void (async () => {
-    const check = await busy(t.working, () => checkSend(s.cfg, { from: s.found.account, to: dest, amount, token }), back);
-    if (check === undefined) return;
-    if (check.problems.includes('new-account-minimum')) return fail(t.newAccountMinimum);
-    if (check.problems.length > 0) return fail(t.badDestination);
-    const symbol = token === s.cfg.nativeToken ? 'XLM' : shorten(token);
-    choosePayment(moveTask(s, { to: dest, amount, token }), [
-      [t.what, `${t.steps.move} ${formatAmount(amount, facts.decimals)} ${symbol}`],
-      [t.to, shorten(dest)],
-    ], check.contractExists === false ? t.contractMissing : check.contractDestination ? t.contractWarning : null);
-  })();
-}
-
-/**
- * Moving everything out: what is held, checked against the destination (an
- * account must be able to hold each asset), then one summary, in as few
- * transactions as the network's limits allow.
- */
-async function screenMoveAll(dest: string): Promise<void> {
-  const s = session as Session;
-  const fail = (message: string) =>
-    show(() => [title(t.moveTitle), h('p', { class: 'error', role: 'alert' }, message), h('div', { class: 'stack' }, btn(t.back, () => screenMove(), 'btn quiet'))]);
-  const d = classifyDestination(dest);
-  if (d.kind === 'invalid' || (d.kind === 'M' || d.kind === 'W' ? d.base : d.address) === s.found.account) return fail(t.badDestination);
-  // Read again: what is held now.
-  const fresh = await busy(t.working, () => loadWallet(s), () => screenMove());
-  if (fresh === undefined) return;
-  info = fresh;
-  if (fresh.holdings.length === 0) return fail(t.nothingHeld);
-  const plan = await busy(t.working, () => planMoveAll(s, dest, fresh.holdings), () => screenMove());
-  if (plan === undefined) return;
-  if (plan.moving.length === 0) return fail(plan.staying.some((x) => x.asset === null) && plan.staying.length === 1 ? t.newAccountMinimum : t.nothingCanGo);
-  const warnings = [
-    plan.staying.length > 0 ? fill(t.staysBehind, { codes: plan.staying.map((x) => x.code).join(lang === 'zh' ? '、' : ', ') }) : null,
-    plan.contractExists === false ? t.contractMissing : plan.contractExists === true ? t.contractWarning : null,
-  ].filter((w): w is string => w !== null);
-  choosePayment(
-    moveAllTask(s, { to: dest, holdings: plan.moving }),
-    [[t.what, t.everythingWhat], ...plan.moving.map((x): [string, string] => [x.code, formatAmount(x.amount, XLM_DECIMALS)]), [t.to, shorten(dest)]],
-    warnings.length > 0 ? warnings.join(' ') : null,
-  );
-}
-
-function screenTakeBack(): void {
-  const s = session as Session;
-  const i = info as WalletInfo;
-  const fee = i.feeAccount;
-  if (fee === null) return showMessage(t.takeBackTitle, t.feeAccountGone);
-  if (!i.sources.walletFeeAccount.usable) return showMessage(t.takeBackTitle, t.feeAccountUnreachable);
-  show(() => {
-    const to = input({ placeholder: 'G… C…' });
-    const err = errorLine();
-    const go = async () => {
-      const dest = to.value.trim();
-      const kind = classifyDestination(dest).kind;
-      if ((kind !== 'G' && kind !== 'C') || dest === s.found.feeAccount) return void (err.textContent = t.badDestination);
-      const exists = await busy(
-        t.working,
-        async () => (kind === 'G' ? (await readClassicAccount(s.cfg, dest)).state : (await readContract(s.cfg, dest)).state),
-        screenTakeBack,
-      );
-      if (exists === undefined) return;
-      if (exists === 'missing') return showMessage(t.takeBackTitle, t.destinationMissing);
-      // Merged into a G… account, everything arrives (the reserves too); to a contract, what can be spent.
-      const amount = kind === 'G' ? fee.balance : fee.spendable;
-      confirmTask(takeBackTask(s, { to: dest }), i.sources.walletFeeAccount.payer, [
-        [t.what, `${t.steps.sweep}: ${kind === 'G' ? '' : '≤ '}${formatAmount(amount, XLM_DECIMALS)} XLM`],
-        [t.to, shorten(dest)],
-      ]);
-    };
-    return [title(t.takeBackTitle), lead(t.takeBackLead), field(t.to, to, 'to'), err, h('div', { class: 'stack' }, btn(t.continue, () => void go()), btn(t.back, screenWallet, 'btn quiet'))];
-  });
-}
-
-function screenRemove(): void {
-  const s = session as Session;
-  const i = info as WalletInfo;
-  const passkeys = i.wallet.view.passkeys;
-  if (passkeys.length === 0) return showMessage(t.removeTitle, t.noPasskeys);
-  show(() => [
-    title(t.removeTitle),
-    h(
-      'div',
-      { class: 'stack' },
-      ...passkeys.map((p) =>
-        btn(`${p.rule.name} · ${kindLabel(p)}`, () =>
-          choosePayment(removePasskeyTask(s, p.rule.id, i.sources.walletFeeAccount.usable), [[t.what, `${t.steps.removeRule}: ${p.rule.name}`]], null),
-          'btn quiet'),
-      ),
-      btn(t.back, screenWallet, 'btn ghost'),
+        h('div', { class: 'actions' }, btn(T.moveAssets, () => screenMove(newMove())), btn(T.addPasskey, () => screenAdd('wallet'), 'btn quiet')),
+        i.relay.change !== null
+          ? h('div', { class: 'notice relay-first' }, h('b', {}, T.updateRelay), relayUpdateLine(i), h('br'), btn(T.update, () => screenRelayUpdate(screenWallet), 'btn small'))
+          : null,
+        // Everything in the Relay account, in one notice with one way into the wallet.
+        i.relay.items.length > 0
+          ? h(
+              'div',
+              { class: 'notice relay-first' },
+              h('b', {}, T.inRelay(i.relay.items.map((item) => `${showAmount(item.amount, XLM_DECIMALS)} ${item.code}`))),
+              btn(T.moveIntoWallet, () => confirmInto(i.relay.items, screenWallet), 'btn small'),
+            )
+          : null,
+        listed.length > 0 ? holdings(listed.map((x) => ({ code: x.code, domain: x.asset?.domain ?? '', icon: x.asset?.icon ?? null, amount: x.amount, open: () => screenMove(newMove(x.token)) }))) : null,
+        i.wallet.knownCode ? null : h('p', { class: 'notice warn' }, T.unknownCode),
+      ],
+      [h('a', { class: 'more only', href: '#', onclick: (e: Event) => (e.preventDefault(), screenSettings()) }, T.passkeysAndSettings, right())],
     ),
-  ]);
-}
-
-/** New words to write down; coming back from typing them shows the same words again. */
-function screenReplace(words: string = generateRecoveryCode()): void {
-  show(() => [
-    title(t.replaceTitle),
-    lead(t.replaceLead),
-    h('ol', { class: 'words', 'data-secret': '' }, ...words.split(' ').map((w) => h('li', {}, w))),
-    h('div', { class: 'stack' }, btn(t.wroteDown, () => screenTypeBack(words)), btn(t.back, screenWallet, 'btn quiet')),
-  ]);
-}
-
-function screenTypeBack(words: string): void {
-  const s = session as Session;
-  const i = info as WalletInfo;
-  show(() => {
-    const typed = h('textarea', { class: 'input words-input', rows: '5', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', 'data-secret': '' });
-    const err = errorLine();
-    const go = () => {
-      if (!sameWords(words, typed.value, normaliseRecoveryCode)) return void (err.textContent = t.typeBackWrong);
-      typed.value = '';
-      choosePayment(replaceCodeTask(s, words, i.sources.walletFeeAccount.usable), [[t.what, t.replaceCode]], null, async (hashes) => {
-        screenResult(hashes, t.newCodeActive);
-      });
-    };
-    return [title(t.typeBackTitle), field(t.wordsTitle, typed, 'words-again'), err, h('div', { class: 'stack' }, btn(t.continue, go), btn(t.back, () => screenReplace(words), 'btn quiet'))];
-  });
-}
-
-let pairing: { code: PairingCode; madeAt: number; used: boolean } | null = null;
-
-function screenAdd(): void {
-  const s = session as Session;
-  const i = info as WalletInfo;
-  if (settings?.rpId == null || settings.origin == null) return showMessage(t.addTitle, t.noSite);
-  pairing = { code: makePairingCode({ networkPassphrase: s.cfg.networkPassphrase, contractId: decodeContractAddress(s.found.account) }), madeAt: Date.now(), used: false };
-  const p = pairing;
-  show(() => {
-    const request = h('textarea', { class: 'input', rows: '4', autocomplete: 'off', spellcheck: 'false' });
-    const err = errorLine();
-    const copyBtn = btn(t.copy, () => void copy(p.code.text, copyBtn), 'link');
-    const go = () => {
-      if (p.used || Date.now() - p.madeAt > PAIRING.lifetimeMs) return void (err.textContent = t.usedPairing);
-      const check = verifyAddRequest({ request: request.value.trim(), pairing: p.code, origin: settings?.origin ?? '', rpId: settings?.rpId ?? '' });
-      if (!check.ok) return void (err.textContent = t.badRequest);
-      if (check.passkey.publicKey.algorithm !== 'P-256' && !supportsMlDsaPasskeys(s.cfg)) return void (err.textContent = t.noMlDsa);
-      p.used = true;
-      const name = nextPasskeyName(i.wallet.view.passkeys.map((x) => x.rule.name));
-      const withFee = i.sources.walletFeeAccount.usable;
-      choosePayment(addPasskeyTask(s, check.passkey, name, withFee), [[t.what, `${t.steps.addRule}: ${name}`]], withFee ? null : t.addNoFee);
-    };
-    return [title(t.addTitle), lead(t.addLead), addr(p.code.text), copyBtn, field(t.addRequest, request, 'add-request'), err, h('div', { class: 'stack' }, btn(t.continue, go), btn(t.back, screenWallet, 'btn quiet'))];
-  });
-}
-
-/**
- * Design 2: the fee account's signers brought in line with the wallet's keys
- * (after a passkey was added while the fee account could not pay, for
- * example). Paid by the fee account through the backup signer; when it holds
- * too little, the page asks for a few XLM there and goes on when they arrive.
- */
-function screenFeeSigners(): void {
-  const s = session as Session;
-  const i = info as WalletInfo;
-  const source = i.sources.walletFeeAccount;
-  if (i.feeAccount === null) return showMessage(t.feeSignersTitle, t.feeAccountGone);
-  if (!source.signs) return showMessage(t.feeSignersTitle, t.feeAccountUnreachable);
-  const rows: Rows = [[t.what, t.steps.feeSigners]];
-  if (source.usable) return confirmTask(feeSignersTask(s), source.payer, rows);
-  waitForFunds(s.found.feeAccount, t.fundFeeTitle, null, (fresh) => fresh.sources.walletFeeAccount.usable, (fresh) => confirmTask(feeSignersTask(s), fresh.sources.walletFeeAccount.payer, rows));
-}
-
-function showMessage(heading: string, message: string): void {
-  show(() => [title(heading), h('p', { class: 'notice warn', role: 'alert' }, message), h('div', { class: 'stack' }, btn(t.back, screenWallet, 'btn quiet'))]);
-}
-
-// ------------------------------------------------------------------ paying and confirming
-
-type Rows = readonly [string, string][];
-type After = (hashes: readonly string[]) => Promise<void>;
-
-/** The tool picks who pays: the wallet's fee account, else the backup signer's own account (funding it first), or export on request. */
-function choosePayment(task: Task, rows: Rows, warning: string | null, after?: After): void {
-  const i = info as WalletInfo;
-  const needsFeeAccount = task.steps.every((st) => st.payer === 'fee-account');
-  if (i.sources.walletFeeAccount.usable) return confirmTask(task, i.sources.walletFeeAccount.payer, rows, warning, after);
-  if (needsFeeAccount) return showMessage(t.payTitle, t.feeAccountUnreachable);
-  if (i.sources.ownAccount.usable) return confirmTask(task, i.sources.ownAccount.payer, rows, warning, after);
-  screenFund(task, rows, warning, after);
-}
-
-function screenFund(task: Task, rows: Rows, warning: string | null, after?: After): void {
-  const s = session as Session;
-  waitForFunds(
-    encodeAccountAddress(s.found.keys.backup.publicKey),
-    t.fundTitle,
-    task.exportCall !== undefined ? () => screenExport(task, rows) : null,
-    (fresh) => fresh.sources.ownAccount.usable,
-    (fresh) => confirmTask(task, fresh.sources.ownAccount.payer, rows, warning, after),
   );
 }
 
-/** Shows an address to send a few XLM to, and goes on once `ready` says they arrived. */
-function waitForFunds(
-  address: string,
-  heading: string,
-  exportInstead: (() => void) | null,
-  ready: (fresh: WalletInfo) => boolean,
-  then: (fresh: WalletInfo) => void,
-): void {
-  const s = session as Session;
-  let stopped = false;
-  const stop = () => {
-    stopped = true;
-  };
-  show(() => {
-    const copyBtn = btn(t.copy, () => void copy(address, copyBtn), 'link');
-    return [
-      title(heading),
-      lead(t.fundLead),
-      addr(address),
-      copyBtn,
-      ...waiting(t.waitingFunds),
-      h(
-        'div',
-        { class: 'stack' },
-        exportInstead !== null ? btn(t.exportInstead, () => { stop(); exportInstead(); }, 'btn quiet') : null,
-        btn(t.back, () => { stop(); screenWallet(); }, 'btn ghost'),
-      ),
-    ];
+/** The other assets held, as the wallet's home lists them: three rows, the rest folded behind a toggle. */
+function holdings(rows: readonly { code: string; domain: string; icon: string | null; amount: bigint; open: () => void }[]): HTMLElement {
+  const row = (r: (typeof rows)[number]) =>
+    h('li', {}, h('a', { class: 'holding', href: '#', onclick: (e: Event) => (e.preventDefault(), r.open()) }, coin(r), assetName(r.code, r.domain), h('span', { class: 'bal' }, showAmount(r.amount, XLM_DECIMALS))));
+  const shown = rows.slice(0, 3);
+  const folded = rows.slice(3);
+  const card = h('section', { class: 'holdings-card' }, h('h2', { class: 'vh' }, T.otherAssets), h('ul', { class: 'holdings' }, ...shown.map(row)));
+  if (folded.length === 0) return card;
+  const fold = h('div', { class: 'fold', id: 'assets-more' }, h('div', {}, h('ul', { class: 'holdings' }, ...folded.map(row))));
+  fold.inert = true;
+  const label = h('span', { class: 'label' }, T.more(folded.length));
+  const down = chevronDown();
+  down.setAttribute('class', 'down');
+  const toggle = h('button', { class: 'fold-toggle', type: 'button', 'aria-expanded': 'false', 'aria-controls': 'assets-more' }, h('span', { class: 'peek', 'aria-hidden': 'true' }, ...folded.slice(0, 3).map((r) => coin(r))), label, down);
+  toggle.addEventListener('click', () => {
+    const open = !fold.classList.contains('open');
+    fold.classList.toggle('open', open);
+    fold.inert = !open;
+    toggle.setAttribute('aria-expanded', String(open));
+    label.textContent = open ? T.showLess : T.more(folded.length);
   });
+  card.append(fold, toggle);
+  return card;
+}
+
+// ------------------------------------------------------------------ 3. settings
+
+/** The algorithm under a passkey's name, and whether it is post-quantum, as the wallet's settings say. */
+function passkeyKind(r: ClassifiedRule): { alg: string; strong: boolean } {
+  if (r.kind === 'ml-dsa-passkey') return { alg: r.passkey.algorithm, strong: true };
+  if (r.kind === 'p256-hardened') return { alg: 'P-256 + ML-DSA-87', strong: true };
+  return { alg: 'P-256', strong: false };
+}
+
+function screenSettings(): void {
+  const i = wallet();
+  const cards = i.wallet.view.passkeys.map((p) => {
+    const { alg, strong } = passkeyKind(p);
+    return h(
+      'div',
+      { class: 'card' },
+      h('div', { class: 'head' }, h('p', {}, h('span', { class: 'name' }, p.rule.name), h('span', { class: 'alg' }, alg)), h('span', { class: strong ? 'tag strong' : 'tag' }, strong ? T.postQuantum : T.standard)),
+      h('div', { class: 'acts' }, btn(T.remove, () => screenRemove(p.rule.id, p.rule.name, alg), 'link')),
+    );
+  });
+  const row = (label: string, go: () => void) => h('a', { class: 'more first', href: '#', onclick: (e: Event) => (e.preventDefault(), go()) }, label, right());
+  render(
+    bed(
+      diveBack(networkLabel(), T.wallet, screenWallet),
+      [
+        title(T.settings),
+        h(
+          'div',
+          { class: 'split' },
+          h('div', { class: 'col-keys' }, h('section', { class: 'section' }, h('h2', {}, T.passkeys), ...cards, stack(btn(T.addPasskey, () => screenAdd('settings'), 'btn ghost')))),
+          h(
+            'div',
+            { class: 'col-more' },
+            h('section', { class: 'section' }, h('h2', {}, T.wallet), row(T.relayAccount, screenRelay)),
+            h('section', { class: 'section' }, h('h2', {}, T.general), row(T.rpcServer, screenRpc)),
+          ),
+        ),
+      ],
+      { wide: true },
+    ),
+  );
+}
+
+const relayCoin = (item: RelayItem) => (item.asset === null ? XLM_COIN : item.asset);
+
+function screenRelay(): void {
+  const r = wallet().relay;
+  render(
+    bed(diveBack(networkLabel(), T.settings, screenSettings), [
+      title(T.relayAccount),
+      lead(T.relayLead),
+      h('section', { class: 'section' }, h('h2', {}, T.feeBalance), h('p', { class: 'fee-bal' }, `${showBalance(r.feeBalance, XLM_DECIMALS)} XLM`)),
+      r.items.length > 0
+        ? h(
+            'section',
+            { class: 'section' },
+            h('h2', {}, T.inIt),
+            h(
+              'ul',
+              { class: 'holdings in-relay' },
+              ...r.items.map((item) =>
+                h('li', {}, h('span', { class: 'holding' }, coin(relayCoin(item)), assetName(item.code, item.asset?.domain ?? 'Stellar'), h('span', { class: 'bal' }, showAmount(item.amount, XLM_DECIMALS)))),
+              ),
+            ),
+            stack(btn(T.moveIntoWallet, () => confirmInto(r.items, screenRelay), 'btn quiet')),
+          )
+        : null,
+      r.change !== null ? h('div', { class: 'notice' }, h('b', {}, T.updateRelay), relayUpdateLine(wallet())) : null,
+      r.change !== null ? stack(btn(T.update, () => screenRelayUpdate(screenRelay), 'btn quiet')) : null,
+      r.account !== null && !r.signs ? h('p', { class: 'notice warn' }, T.relayUnreachable) : null,
+      h('section', { class: 'section' }, h('h2', {}, T.address), address(r.address)),
+    ]),
+  );
+}
+
+function screenRpc(): void {
+  const rpc = h('input', { class: 'input', id: 'rpc-url', type: 'url', inputmode: 'url', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false' });
+  rpc.value = settings?.rpcUrl ?? '';
+  const err = errorLine();
+  const save = btn(
+    T.save,
+    () =>
+      void (async () => {
+        const url = rpc.value.trim();
+        const current = settings as NetworkSettings;
+        if (!isAllowedRpcUrl(url)) return void (err.textContent = T.badRpcUrl);
+        const next = { ...current, rpcUrl: url };
+        const cfg = toChainConfig(next);
+        save.disabled = true;
+        try {
+          const net = await cfg.rpc.getNetwork();
+          if (net.passphrase !== current.passphrase) return void (err.textContent = T.rpcOtherNetwork);
+        } catch (e) {
+          return void (err.textContent = explain(e));
+        } finally {
+          save.disabled = false;
+        }
+        settings = next;
+        typedRpc = url === DEFAULT_RPC_URL.mainnet || url === DEFAULT_RPC_URL.testnet ? null : url;
+        s().cfg = cfg;
+        screenSettings();
+      })(),
+    'btn quiet',
+  );
+  render(bed(diveBack(networkLabel(), T.settings, screenSettings), [title(T.rpcServer), h('div', { class: 'field' }, h('label', { for: 'rpc-url' }, T.rpcUrl), rpc), err, stack(save)]));
+}
+
+function screenRemove(ruleId: number, name: string, alg: string): void {
+  render(
+    bed(diveBack(networkLabel(), T.settings, screenSettings), [
+      title(T.removeTitle(name)),
+      lead(T.removeLead),
+      stack(
+        btn(
+          T.remove,
+          () =>
+            screenConfirm({
+              heading: T.youAreRemoving,
+              going: () => [going(name, alg, 'next')],
+              relayOnly: false,
+              back: () => screenRemove(ruleId, name, alg),
+              task: (viaRelay) => removePasskeyTask(s(), { ruleId, label: T.steps.remove(name), relay: viaRelay ? T.steps.relay : null }),
+            }),
+          'btn quiet',
+        ),
+        btn(T.keepIt, screenSettings, 'btn ghost'),
+      ),
+    ]),
+  );
+}
+
+function screenRelayUpdate(back: () => void): void {
+  const job: Job = {
+    heading: T.youAreUpdating,
+    going: () => [going(T.relayAccount, '', 'next')],
+    relayOnly: true,
+    back: () => screenRelayUpdate(back),
+    task: () => relaySignersTask(s(), T.steps.relay),
+  };
+  render(bed(diveBack(networkLabel(), T.back, back), [title(T.updateRelay), lead(T.updateLead), stack(btn(T.review, () => screenConfirm(job), 'btn quiet'))]));
+}
+
+/** What is in the Relay account, into the wallet, after the person confirms: never on its own. */
+function confirmInto(items: readonly RelayItem[], back: () => void): void {
+  screenConfirm({
+    heading: T.youAreMoving,
+    // The first large; the rest a size down.
+    going: () => items.map((item, k) => going(showAmount(item.amount, XLM_DECIMALS), item.code, k > 0 ? 'next' : undefined)),
+    after: () => [h('section', { class: 'to' }, h('h2', {}, T.from), h('p', { class: 'lead from' }, T.intoWallet))],
+    // One transaction each.
+    fee: items.length > 1 ? T.aboutEach(showAmount(FEE, XLM_DECIMALS)) : T.about(showAmount(FEE, XLM_DECIMALS)),
+    relayOnly: true,
+    back,
+    task: () => intoWalletTask(s(), items.map((item) => ({ ...item, label: T.steps.into(showAmount(item.amount, XLM_DECIMALS), item.code) }))),
+  });
+}
+
+// ------------------------------------------------------------------ adding a passkey
+
+function screenAdd(from: 'wallet' | 'settings', keep = false): void {
+  const back = from === 'wallet' ? screenWallet : screenSettings;
+  const current = settings as NetworkSettings;
+  if (current.rpId === null || current.origin === null) {
+    return render(bed(diveBack(networkLabel(), from === 'wallet' ? T.wallet : T.settings, back), [title(T.addPasskey), h('p', { class: 'notice warn', role: 'alert' }, T.noSite)]));
+  }
+  if (!keep || pairing === null) {
+    pairing = { code: makePairingCode({ networkPassphrase: s().cfg.networkPassphrase, contractId: decodeContractAddress(s().found.account) }), madeAt: Date.now(), used: false };
+  }
+  const code = pairing.code.text;
+  render(
+    bed(
+      diveBack(networkLabel(), from === 'wallet' ? T.wallet : T.settings, back),
+      [
+        h(
+          'section',
+          { class: 'two' },
+          h('p', { class: 'steps' }, T.step(1)),
+          title(T.addTitle),
+          lead(T.addLead),
+          h('div', { class: 'qr-block aside' }, qr(code), copyButton(code, T.copyPairing)),
+          stack(btn(T.next, () => screenAddRequest(from), 'btn quiet')),
+        ),
+      ],
+      { wide: true },
+    ),
+  );
+}
+
+function screenAddRequest(from: 'wallet' | 'settings'): void {
+  const p = pairing as NonNullable<typeof pairing>;
+  const current = settings as NetworkSettings;
+  const request = h('textarea', { class: 'input', id: 'add-request', rows: 4, autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', placeholder: 'MANATEE-ADD-…' });
+  const err = errorLine();
+  const go = () => {
+    if (p.used || Date.now() - p.madeAt > PAIRING.lifetimeMs) return void (err.textContent = T.usedPairing);
+    const check = verifyAddRequest({ request: request.value.trim(), pairing: p.code, origin: current.origin ?? '', rpId: current.rpId ?? '' });
+    if (!check.ok) return void (err.textContent = T.badRequest);
+    if (check.passkey.publicKey.algorithm !== 'P-256' && !supportsMlDsaPasskeys(s().cfg)) return void (err.textContent = T.noMlDsa);
+    const passkey: NewPasskey = check.passkey;
+    const name = nextPasskeyName(wallet().wallet.view.passkeys.map((x) => x.rule.name));
+    const alg = passkey.publicKey.algorithm === 'P-256' ? (passkey.hardeningKeyHash ? 'P-256 + ML-DSA-87' : 'P-256') : passkey.publicKey.algorithm;
+    screenConfirm({
+      heading: T.youAreAdding,
+      going: () => [going(name, alg, 'next')],
+      relayOnly: false,
+      back: () => screenAddRequest(from),
+      task: (viaRelay) => {
+        p.used = true;
+        return addPasskeyTask(s(), { passkey, name, label: T.steps.add(name), relay: viaRelay ? T.steps.relay : null });
+      },
+    });
+  };
+  render(
+    bed(diveBack(networkLabel(), T.back, () => screenAdd(from, true)), [
+      h('p', { class: 'steps' }, T.step(2)),
+      title(T.requestTitle),
+      h('div', { class: 'field' }, h('label', { for: 'add-request' }, T.request), request),
+      err,
+      stack(btn(T.checkRequest, go, 'btn quiet')),
+    ]),
+  );
+}
+
+// ------------------------------------------------------------------ 4. moving assets
+
+interface OtherToken {
+  readonly contract: string;
+  readonly name: string;
+  readonly decimals: number;
+  readonly balance: bigint;
+  /** Its classic asset when it is a Stellar Asset Contract (to check a `G…` account can receive it), 'native' for XLM's. */
+  readonly asset: ClassicAsset | 'native' | null;
+}
+
+interface MoveForm {
+  to: string;
+  /** A held asset's token, or 'other'. */
+  pick: string;
+  contract: string;
+  other: OtherToken | null;
+  /** The contract could not be read as a token. */
+  otherBad: boolean;
+  amount: string;
+}
+
+const newMove = (token?: string): MoveForm => ({ to: '', pick: token ?? s().cfg.nativeToken, contract: '', other: null, otherBad: false, amount: '' });
+
+/** The destination as typed, without the spaces and line breaks people paste along with it. */
+const cleanAddress = (text: string) => text.replace(/\s+/g, '').toUpperCase();
+
+function screenMove(form: MoveForm, options: { focus?: boolean } = {}): void {
+  const i = wallet();
+  const cfg = s().cfg;
+  const xlm = { token: cfg.nativeToken, code: 'XLM', asset: null as ListedAsset | null, amount: i.balance };
+  const choices = [xlm, ...i.holdings.filter((x) => x.asset !== null)];
+  const held = form.pick === 'other' ? null : (choices.find((c) => c.token === form.pick) ?? xlm);
+  const other = form.pick === 'other' ? form.other : null;
+  // What moves: a held asset, or a token read from its contract.
+  const token = held ? { contract: held.token, code: held.code, decimals: XLM_DECIMALS, balance: held.amount, asset: held.asset as ClassicAsset | 'native' | null } : other ? { contract: other.contract, code: other.name, decimals: other.decimals, balance: other.balance, asset: other.asset } : null;
+
+  const to = h('textarea', { class: 'input address', id: 'to', rows: 3, spellcheck: 'false', autocomplete: 'off', autocapitalize: 'characters', placeholder: T.toPlaceholder });
+  to.value = form.to;
+  const toErr = errorLine();
+  const pickErr = errorLine();
+  const amountErr = errorLine();
+  const review = btn(token ? T.review : T.continue, () => void (token ? onReview() : readOther()));
+  let blocked = false;
+  const setBlocked = (code: string | null) => {
+    blocked = code !== null;
+    pickErr.textContent = code === null ? '' : T.cannotReceive(code);
+    review.disabled = blocked;
+  };
+
+  // Whether a G/M account can receive the asset: checked as soon as both are known, before anything is signed.
+  let checking = 0;
+  const checkReceive = async () => {
+    const mine = (checking += 1);
+    setBlocked(null);
+    const d = classifyDestination(cleanAddress(form.to));
+    if (token === null || (d.kind !== 'G' && d.kind !== 'M') || token.asset === null || token.asset === 'native') return;
+    try {
+      const ok = await canReceiveAsset(cfg, { account: d.kind === 'M' ? d.base : d.address, asset: token.asset, amount: 0n });
+      if (mine === checking && !ok) setBlocked(token.code);
+    } catch {
+      /* checked again before signing */
+    }
+  };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  to.addEventListener('input', () => {
+    form.to = to.value;
+    toErr.textContent = '';
+    clearTimeout(timer);
+    timer = setTimeout(() => void checkReceive(), 300);
+  });
+
+  const chip = (label: (Node | string)[], selected: boolean, onclick: () => void) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(selected), onclick }, ...label);
+  const chips = h(
+    'div',
+    { class: 'pick-assets', role: 'radiogroup', 'aria-label': T.asset },
+    ...choices.map((c) => chip([coin(c.asset ?? XLM_COIN), c.code], form.pick === c.token, () => screenMove({ ...form, pick: c.token, amount: form.pick === c.token ? form.amount : '' }, { focus: false }))),
+    chip([h('span', { class: 'coin blank', 'aria-hidden': 'true' }, '?'), T.otherToken], form.pick === 'other', () => screenMove({ ...form, pick: 'other', amount: '' }, { focus: false })),
+  );
+
+  const contract = h('textarea', { class: 'input address', id: 'token', rows: 3, spellcheck: 'false', autocomplete: 'off', autocapitalize: 'characters', placeholder: 'C…' });
+  contract.value = form.contract;
+  contract.addEventListener('input', () => {
+    form.contract = contract.value;
+    // Another contract: read again.
+    if (form.other !== null || form.otherBad) {
+      screenMove({ ...form, other: null, otherBad: false }, { focus: false });
+      (document.getElementById('token') as HTMLTextAreaElement | null)?.focus();
+    }
+  });
+
+  const amount = h('input', { id: 'amount', inputmode: 'decimal', autocomplete: 'off', placeholder: '0' });
+  amount.value = form.amount;
+  amount.addEventListener('input', () => {
+    form.amount = amount.value;
+    amountErr.textContent = '';
+  });
+
+  /** Reads the other token's name, decimals and the wallet's balance of it. */
+  const readOther = async () => {
+    const address = cleanAddress(form.contract);
+    review.disabled = true;
+    review.setAttribute('aria-busy', 'true');
+    try {
+      decodeContractAddress(address);
+      const [symbol, decimals, balance, asset] = await Promise.all([
+        simulateRead(cfg, address, 'symbol', []),
+        simulateRead(cfg, address, 'decimals', []),
+        readTokenBalance(cfg, address, s().found.account),
+        readStellarAsset(cfg, address),
+      ]);
+      const places = expectU32(decimals, 'decimals');
+      if (places > MAX_DECIMALS) throw new ContractCallError('decimals', 'too many decimals', []);
+      const name = tokenName(new TextDecoder().decode(expectStringBytes(symbol, 'symbol'))) || shorten(address);
+      screenMove({ ...form, contract: address, other: { contract: address, name, decimals: places, balance, asset }, otherBad: false }, { focus: false });
+    } catch (e) {
+      if (e instanceof NetworkError || e instanceof RpcError) {
+        review.disabled = false;
+        review.removeAttribute('aria-busy');
+        return void (pickErr.textContent = T.unreachable);
+      }
+      screenMove({ ...form, other: null, otherBad: true }, { focus: false });
+    }
+  };
+
+  const onReview = async () => {
+    if (token === null || blocked) return;
+    const dest = cleanAddress(form.to);
+    const d = classifyDestination(dest);
+    if (d.kind === 'invalid') return void (toErr.textContent = T.badDestination);
+    if ((d.kind === 'M' || d.kind === 'W' ? d.base : d.address) === s().found.account) return void (toErr.textContent = T.toSelf);
+    const value = parseAmount(form.amount, token.decimals);
+    if (value === null) return void (amountErr.textContent = T.badAmount);
+    if (value > token.balance) return void (amountErr.textContent = T.tooMuch);
+    review.disabled = true;
+    review.setAttribute('aria-busy', 'true');
+    const mine = view;
+    try {
+      const check = await checkSend(cfg, { from: s().found.account, to: dest, amount: value, token: token.contract, ...(token.asset !== null && token.asset !== 'native' ? { asset: token.asset } : {}) });
+      if (mine !== view) return;
+      review.disabled = false;
+      review.removeAttribute('aria-busy');
+      if (check.problems.includes('cannot-receive')) return setBlocked(token.code);
+      if (check.problems.includes('new-account-minimum')) return void (amountErr.textContent = T.newAccountMinimum);
+      if (check.problems.includes('insufficient-balance')) return void (amountErr.textContent = T.tooMuch);
+      if (check.problems.includes('to-self')) return void (toErr.textContent = T.toSelf);
+      if (check.problems.length > 0) return void (toErr.textContent = T.badDestination);
+      const shown = showAmount(value, token.decimals);
+      screenConfirm({
+        heading: T.youAreMoving,
+        going: () => [going(shown, token.code)],
+        after: () => [
+          ...(other ? [h('div', { class: 'token-read on-confirm' }, ...unverified(other.name)), kv([[T.tokenContract, shorten(other.contract)]], 'kv token-kv')] : []),
+          h('section', { class: 'to' }, h('h2', {}, T.to), address(dest)),
+        ],
+        warning: check.contractExists === false ? T.contractMissing : check.contractDestination ? T.contractWarning : null,
+        fee: T.about(showAmount(FEE, XLM_DECIMALS)),
+        relayOnly: false,
+        back: () => screenMove({ ...form, to: dest }),
+        task: () => moveTask(s(), { to: dest, amount: value, token: token.contract, label: T.steps.move(shown, token.code) }),
+      });
+    } catch (e) {
+      if (mine !== view) return;
+      review.disabled = false;
+      review.removeAttribute('aria-busy');
+      toErr.textContent = explain(e);
+    }
+  };
+
+  const amountField = token
+    ? h(
+        'div',
+        { class: 'field' },
+        h('label', { for: 'amount' }, T.amount),
+        h('div', { class: 'amount-box' }, amount, h('span', { class: 'unit' }, token.code), btn(T.max, () => ((amount.value = form.amount = plainAmount(token.balance, token.decimals)), (amountErr.textContent = '')), 'chip')),
+        amountErr,
+        h('p', { class: 'hint avail' }, h('span', {}, T.available), h('span', {}, `${showAmount(token.balance, token.decimals)} ${token.code}`)),
+      )
+    : null;
+
+  render(
+    water(shoreBack(networkLabel(), T.wallet, screenWallet), [
+      h('h1', { class: 'title form-title' }, T.moveAssets),
+      h('div', { class: 'field' }, h('label', { for: 'to' }, T.to), to, toErr),
+      h('div', { class: 'field' }, h('label', {}, T.asset), chips, pickErr),
+      form.pick === 'other'
+        ? h(
+            'div',
+            { class: 'field' },
+            h('label', { for: 'token' }, T.tokenContract),
+            contract,
+            form.otherBad ? errorLine(T.notToken) : null,
+            other ? h('div', { class: 'token-read' }, ...unverified(other.name), h('span', { class: 'bal' }, showAmount(other.balance, other.decimals))) : null,
+          )
+        : null,
+      amountField,
+      stack(review),
+    ]),
+    options,
+  );
+  void checkReceive();
+}
+
+// ------------------------------------------------------------------ confirming, paying, running
+
+interface Job {
+  readonly heading: string;
+  readonly going: () => readonly HTMLElement[];
+  /** Below what goes: the token, the address. */
+  readonly after?: () => readonly HTMLElement[];
+  readonly warning?: string | null;
+  /**
+   * About what it costs, said only where assets move: a transfer's fee is
+   * known. Adding or removing a passkey and updating the Relay account also
+   * pay rent that is not, so for them only who pays is said.
+   */
+  readonly fee?: string;
+  /** It is the Relay account's own transaction (nobody else can pay). */
+  readonly relayOnly: boolean;
+  readonly back: () => void;
+  /** The task, with or without the Relay account's part. */
+  readonly task: (viaRelay: boolean) => Task;
+}
+
+/** One line of what goes: the amount (or name) large, the code (or kind) small after it. */
+function going(big: string, small: string, cls?: string): HTMLElement {
+  return h('li', cls ? { class: cls } : {}, big, small ? h('small', {}, small) : null);
+}
+
+function paidBy(p: Payment): string {
+  if (p.kind === 'none') return '';
+  return p.relay ? T.relayAccount : shorten(p.kind === 'pay' ? p.payer.address : p.address);
+}
+
+function screenConfirm(job: Job): void {
+  const p = payment(wallet(), job.relayOnly);
+  render(
+    water(shoreBack(networkLabel(), T.back, job.back), [
+      title(job.heading),
+      h('ul', { class: 'going' }, ...job.going()),
+      ...(job.after?.() ?? []),
+      p.kind === 'none' ? h('p', { class: 'notice warn', role: 'alert' }, T.relayUnreachable) : kv([[T.feesPaidBy, paidBy(p)], ...(job.fee === undefined ? [] : [[T.networkFee, job.fee] as const])]),
+      job.warning ? h('p', { class: 'notice warn' }, job.warning) : null,
+      h('div', {}, p.kind === 'none' ? null : stack(btn(T.confirm, () => start(job))), h('a', { class: 'link cancel', href: '#', onclick: (e: Event) => (e.preventDefault(), screenWallet()) }, T.cancel)),
+    ]),
+  );
+}
+
+/** Confirmed: run it, once whoever pays can. */
+function start(job: Job): void {
+  const p = payment(wallet(), job.relayOnly);
+  if (p.kind === 'pay') return void runTask(job, job.task(p.relay), p.payer);
+  if (p.kind === 'fund') return screenFees(job, p.address, p.relay);
+}
+
+/**
+ * The Relay account cannot pay: a few XLM to it first (laid out as the
+ * wallet's Activate page). When it does not exist, the backup signer's own
+ * account, on the same page. Goes on by itself once they arrive.
+ */
+function screenFees(job: Job, to: string, relay: boolean): void {
+  render(
+    water(
+      shoreBack(networkLabel(), T.back, () => screenConfirm(job)),
+      [
+        h(
+          'div',
+          { class: 'two' },
+          title(T.topUpTitle),
+          lead(T.topUpLead),
+          h('p', { class: 'status', role: 'status' }, bubbles(), h('span', {}, T.waitingXlm)),
+          h('div', { class: 'fee-addr' }, qr(to), address(to), copyButton(to, T.copyAddress, 'btn quiet')),
+          h('div', { class: 'min' }, h('span', {}, T.sendAbout), h('b', {}, T.sendAboutAmount)),
+        ),
+      ],
+      { wide: true, group: 'ui-onboarding' },
+    ),
+  );
+  const mine = view;
+  const current = session;
   const poll = async () => {
-    while (!stopped) {
+    while (mine === view && session === current) {
       await new Promise((r) => setTimeout(r, 4000));
-      if (stopped || session !== s) return;
+      if (mine !== view || session !== current) return;
       try {
-        const fresh = await loadWallet(s);
-        if (ready(fresh)) {
+        const fresh = await loadWallet(s());
+        if (mine !== view) return;
+        if ((relay ? fresh.sources.walletFeeAccount : fresh.sources.ownAccount).usable) {
           info = fresh;
-          if (!stopped) then(fresh);
-          return;
+          return start(job);
         }
       } catch {
         /* keep waiting */
@@ -758,140 +1051,128 @@ function waitForFunds(
   void poll();
 }
 
-function screenExport(task: Task, rows: Rows): void {
-  const s = session as Session;
-  show(() => {
-    const source = input({ placeholder: 'G…' });
-    const err = errorLine();
-    const go = async () => {
-      const v = source.value.trim();
-      if (classifyDestination(v).kind !== 'G') return void (err.textContent = t.badDestination);
-      const prepared = await busy(
-        t.working,
-        () => exportRecoveryCall(s.cfg, { found: s.found, source: v, call: task.exportCall! }),
-        () => screenExport(task, rows),
-      );
-      if (prepared === undefined) return;
-      show(() => {
-        const out = h('textarea', { class: 'input', rows: '8', readonly: true, spellcheck: 'false' });
-        out.value = prepared.record.envelope;
-        const copyBtn = btn(t.copy, () => void copy(prepared.record.envelope, copyBtn), 'link');
-        return [title(t.exportTitle), lead(t.exportLead), kv([...rows, [t.hash, shorten(prepared.record.hash)]]), field(t.envelope, out, 'envelope'), copyBtn, h('div', { class: 'stack' }, btn(t.toWallet, () => void openWallet(), 'btn quiet'))];
-      });
-    };
-    return [title(t.exportTitle), field(t.exportSource, source, 'export-source'), err, h('div', { class: 'stack' }, btn(t.continue, () => void go()), btn(t.back, screenWallet, 'btn quiet'))];
-  });
-}
-
-function confirmTask(task: Task, payer: FeePayer, rows: Rows, warning: string | null = null, after?: After): void {
-  show(() => [
-    title(t.confirmTitle),
-    kv([...rows, [t.paidBy, shorten(payer.address)]]),
-    warning ? h('p', { class: 'notice warn' }, warning) : null,
-    h(
-      'div',
-      { class: 'stack' },
-      btn(t.confirm, () => void runTask(task, payer, after)),
-      task.exportCall !== undefined ? btn(t.exportInstead, () => screenExport(task, rows), 'link') : null,
-      btn(t.back, screenWallet, 'btn quiet'),
-    ),
-  ]);
-}
-
 interface Progress {
   readonly step: number;
-  readonly outcomes: Outcome[];
   readonly hashes: string[];
+  /** A transaction sent without a conclusive answer: looked for (and sent again) before anything new is built. */
+  readonly pending: TxRecord | null;
 }
 
 /**
- * Runs a task's steps in order. A step that would cost more than the usual
- * limit stops with the amount; if the person agrees, the task goes on from
- * that step with that amount as the limit.
+ * Runs a task's steps in order, ticking them off. A step that would cost
+ * more than the usual limit stops with the amount; if the person agrees, the
+ * task goes on from that step with that amount as the limit.
  */
-async function runTask(task: Task, payer: FeePayer, after?: After, from: Progress = { step: 0, outcomes: [], hashes: [] }, maxFee?: bigint): Promise<void> {
-  const s = session as Session;
-  const { outcomes, hashes } = from;
-  const base = s.cfg;
-  if (maxFee !== undefined) s.cfg = { ...base, feeLimits: { ...base.feeLimits, call: maxFee } };
+async function runTask(job: Job, task: Task, payer: FeePayer, from: Progress = { step: 0, hashes: [], pending: null }, maxFee?: bigint): Promise<void> {
+  const session_ = s();
+  const base = session_.cfg;
+  if (maxFee !== undefined) session_.cfg = { ...base, feeLimits: { ...base.feeLimits, call: maxFee } };
+  const hashes = from.hashes;
+  let pending = from.pending;
   let index = from.step;
-  let waitingForYes = false;
-  show(() => waiting(t.working));
+  const lines = task.steps.map((st) => h('li', {}, st.label));
+  const mark = () => lines.forEach((li, k) => {
+    li.className = k < index ? 'done' : k === index ? 'now' : '';
+    li.querySelector('.bubbles')?.remove();
+    if (k === index) li.append(' ', bubbles());
+  });
+  mark();
+  render(water(shoreBrand(networkLabel()), [title(T.working), h('ol', { class: 'checklist' }, ...lines)]));
+  const mine = view;
   try {
-    for (; index < task.steps.length; index++) {
+    for (; index < task.steps.length; index += 1) {
+      mark();
       const step = task.steps[index] as Task['steps'][number];
-      // The backup signer of the code the session holds now: after a replacement switched it, the new one's.
-      const p = step.payer === 'fee-account' ? feeAccountPayer(s) : payer;
-      for (let round = 0; round < (step.repeat ?? 1); round++) {
-        const record = await step.prepare(p, outcomes);
+      const p = step.payer === 'relay' ? relayPayer(session_) : payer;
+      for (let round = 0; round < (step.repeat ?? 1); round += 1) {
+        const record = pending ?? (await step.prepare(p));
+        pending = null;
         if (record === null) break;
-        const { outcome } = await submitRecord(s.cfg, record, { feePayer: p });
-        outcomes.push(outcome);
+        const { outcome, record: sent } = await submitRecord(session_.cfg, record, { feePayer: p });
+        if (outcome.status === 'no-answer') return screenFailed(job, task, payer, outcome, { step: index, hashes, pending: sent });
+        if (outcome.status !== 'confirmed') return screenFailed(job, task, payer, outcome, { step: index, hashes, pending: null });
         hashes.push(outcome.hash);
-        if (outcome.status !== 'confirmed') return screenFailure(outcome, hashes);
         await step.confirmed?.();
       }
     }
-    await task.after?.(outcomes);
-    if (after) await after(hashes);
-    else screenResult(hashes, null);
+    if (mine === view) screenDone(hashes);
   } catch (e) {
     if (e instanceof FeeTooHighError) {
-      waitingForYes = true;
-      const resume: Progress = { step: index, outcomes, hashes };
-      const amount = formatAmount(e.fee, XLM_DECIMALS);
-      show(() => [
-        title(t.feeHighTitle),
-        h('p', { class: 'notice warn', role: 'alert' }, fill(t.feeHighLead, { amount })),
-        hashList(hashes),
-        h(
-          'div',
-          { class: 'stack' },
-          btn(fill(t.payFee, { amount }), () => void runTask(task, payer, after, resume, e.fee)),
-          btn(t.back, () => (task.cleanup?.(), void openWallet()), 'btn quiet'),
-        ),
-      ]);
+      const fee = showAmount(e.fee, XLM_DECIMALS);
+      render(
+        water(shoreBrand(networkLabel()), [
+          title(T.feeHighTitle),
+          h('p', { class: 'notice warn', role: 'alert' }, T.feeHighLead(fee)),
+          stack(btn(T.payFee(fee), () => void runTask(job, task, payer, { step: index, hashes, pending: null }, e.fee)), btn(T.back, () => void backAfter(job, hashes), 'btn quiet')),
+        ]),
+      );
       return;
     }
-    const message = explain(e);
-    show(() => [title(t.failedTitle), h('p', { class: 'error', role: 'alert' }, message), hashList(hashes), h('div', { class: 'stack' }, btn(t.toWallet, () => void openWallet(), 'btn quiet'))]);
+    screenFailed(job, task, payer, explain(e), { step: index, hashes, pending: null });
   } finally {
-    s.cfg = base;
-    if (!waitingForYes) task.cleanup?.();
+    session_.cfg = base;
   }
 }
 
-const hashList = (hashes: readonly string[]) =>
-  hashes.length === 0 ? null : h('ul', { class: 'list hashes' }, ...hashes.map((x) => h('li', { class: 'item' }, h('span', { class: 'what' }, t.hash, h('span', { class: 'value hash' }, x)))));
-
-function screenFailure(outcome: Outcome, hashes: readonly string[]): void {
-  const message = outcome.status === 'expired' ? t.expired : outcome.status === 'no-answer' ? t.noAnswer : outcome.status === 'failed' ? outcome.codes.join(' · ') : '';
-  show(() => [title(t.failedTitle), h('p', { class: 'error', role: 'alert' }, message), hashList(hashes), h('div', { class: 'stack' }, btn(t.toWallet, () => void openWallet(), 'btn quiet'))]);
+/** Back from a task that stopped: to its confirmation if nothing went through, else to the wallet as it is now. */
+async function backAfter(job: Job, hashes: readonly string[]): Promise<void> {
+  if (hashes.length === 0) return screenConfirm(job);
+  await openWallet();
 }
 
-function screenResult(hashes: readonly string[], message: string | null): void {
-  show(() => [title(t.doneTitle), message ? lead(message) : null, hashList(hashes), h('div', { class: 'stack' }, btn(t.toWallet, () => void openWallet()), btn(t.done, clearAll, 'btn ghost'))]);
+function screenFailed(job: Job, task: Task, payer: FeePayer, why: Outcome | string, resume: Progress): void {
+  const message =
+    typeof why === 'string' ? why : why.status === 'expired' ? T.expired : why.status === 'no-answer' ? T.noAnswer : why.status === 'failed' ? why.codes.join(' · ') : '';
+  render(
+    water(shoreBrand(networkLabel()), [
+      title(T.failedTitle),
+      errorLine(message),
+      stack(btn(T.retry, () => void runTask(job, task, payer, resume)), btn(T.back, () => void backAfter(job, resume.hashes), 'btn quiet')),
+    ]),
+  );
+}
+
+function screenDone(hashes: readonly string[]): void {
+  const passphrase = s().cfg.networkPassphrase;
+  render(
+    water(shoreBrand(networkLabel()), [
+      h(
+        'section',
+        { class: 'result' },
+        h('div', { class: 'mark', 'aria-hidden': 'true' }, tick()),
+        title(T.done),
+        h(
+          'ul',
+          { class: 'hashes' },
+          ...hashes.map((hash) => {
+            const link = explorerLink(passphrase, hash);
+            return h('li', { title: hash }, T.transaction(shorten(hash)), link ? ' · ' : null, link ? h('a', { href: link, target: '_blank', rel: 'noopener noreferrer' }, T.explorer) : null);
+          }),
+        ),
+        stack(btn(T.toWallet, () => void openWallet())),
+      ),
+    ]),
+  );
 }
 
 // ------------------------------------------------------------------ leaving
 
-/** Forgets the words, the keys and the wallet; empties every field and every list of words on the page. */
+/** Forgets the words, the keys and the wallet; empties every field on the page. */
 function forgetEverything(): void {
   if (session !== null) forgetKeys(session.found);
   session = null;
   info = null;
   pairing = null;
+  typed = typed.map(() => '');
   for (const el of document.querySelectorAll('textarea, input')) (el as HTMLInputElement).value = '';
-  for (const el of document.querySelectorAll('[data-secret]')) if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)) el.replaceChildren();
 }
 
 function clearAll(): void {
   forgetEverything();
-  show(() => [title(t.clearedTitle), lead(t.clearedLead), h('div', { class: 'stack' }, btn(t.startAgain, () => (cfg === null ? screenNetwork() : screenWords())))]);
+  render(water(shoreBrand(null), [title(T.clearedTitle), lead(T.clearedLead), stack(btn(T.startAgain, screenIntro, 'btn quiet'))]));
 }
 
 // Leaving (or being put in the back-forward cache) clears everything; coming back shows the cleared page.
 window.addEventListener('pagehide', clearAll);
 
-renderHeader();
-screenNetwork();
+screenIntro();
