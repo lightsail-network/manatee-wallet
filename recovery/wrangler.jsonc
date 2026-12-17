@@ -1,0 +1,13 @@
+// The recovery tool on Cloudflare Workers: static assets only, served from
+// the custom domain recovery.manateewallet.com. The page is the built file
+// itself, at / and as /manatee-recovery.html; anything else is a 404.
+{
+  "name": "manatee-wallet-recovery",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "assets": {
+    "directory": "./dist/site",
+    "not_found_handling": "none"
+  }
+}

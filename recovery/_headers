@@ -1,0 +1,16 @@
+# Cloudflare Workers static-asset headers for recovery.manateewallet.com.
+# The page carries its own Content-Security-Policy in a meta tag (script and
+# style hashes, connect-src for the RPC); the header adds what only a header
+# can: frame-ancestors, so no other site can frame the page that takes the
+# 24 words. Both policies apply. The page never uses passkeys or the camera;
+# its Copy buttons write to the clipboard. no-cache: every visit checks for a
+# newer file, so a fix reaches people at once.
+
+/*
+  Content-Security-Policy: frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'
+  Strict-Transport-Security: max-age=31536000
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  Cross-Origin-Opener-Policy: same-origin
+  Permissions-Policy: publickey-credentials-get=(), publickey-credentials-create=(), camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), hid=(), bluetooth=(), midi=(), display-capture=(), accelerometer=(), gyroscope=(), magnetometer=(), browsing-topics=(), clipboard-read=(), clipboard-write=(self), fullscreen=()
+  Cache-Control: no-cache

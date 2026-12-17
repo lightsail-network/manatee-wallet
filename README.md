@@ -167,6 +167,15 @@ npx wrangler deploy --config site/wrangler.jsonc
 
 The site script installs the site's build tools, runs its tests and builds into `site/dist`. The developers page bundles the SDK from `packages/sdk`, so the build needs the whole repository, not `site/` alone. A missing path gets `404.html` with status 404.
 
+**Recovery tool.** Worker `manatee-wallet-recovery`, custom domain `recovery.manateewallet.com`. Like the mainnet wallet, it deploys from the `prod` branch only.
+
+```
+bash recovery/scripts/build-for-cloudflare.sh
+npx wrangler deploy --config recovery/wrangler.jsonc
+```
+
+The script installs, runs the unit tests and builds the one file, then serves it from `recovery/dist/site` as `index.html` and as `manatee-recovery.html`, with its SHA-256 and `recovery/_headers`. The page carries its own Content-Security-Policy; the header adds `frame-ancestors 'none'`, which only a header can.
+
 **SDK.** Published to npm by hand: `npm run release` in `packages/sdk`, which type-checks, tests and builds it, then publishes. Not a bare `npm publish`: the package's `.npmrc` turns install and publish scripts off, so nothing would build it first. The developers page does not wait for a release: it is built from the SDK's source.
 
 ## License
