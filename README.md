@@ -84,7 +84,7 @@ contracts/scripts/local-network.sh fund G...
 
 To use testnet instead of the local network, run `VITE_WALLET=real VITE_NETWORK=testnet npm --prefix app run dev` and fund the Relay account from `https://friendbot.stellar.org?addr=G...`. A wallet made this way keeps its passkey under `localhost` and opens only on that machine.
 
-The recovery tool is built with `npm run build` in `recovery/`, which writes `dist/manatee-recovery.html` and its SHA-256.
+The recovery tool is built with `npm run build` in `recovery/`, which writes `dist/manatee-recovery.html` and its SHA-256. The build takes the wallet's own stylesheets, fonts and coin icons from `app/` and puts them inside the file, so the tool looks like the wallet and loads nothing. `npm run test:browser` there runs the file in Chrome against the local network and saves every screen, at phone and desktop width, to `dist/screenshots`.
 
 The developers page talks to the testnet wallet. To try it against a wallet on this machine instead, build the site with `MANATEE_WALLET_URL=http://localhost:5173 npm run build` in `site/` and serve `site/dist`.
 

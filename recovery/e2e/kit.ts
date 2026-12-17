@@ -10,8 +10,10 @@ import {
   passkeyAccountSigner,
   planWalletCreation,
   prepareAddBackupSigner,
+  changeTrustOp,
   prepareClassic,
   prepareContractCall,
+  stellarAssetContract,
   prepareDeployment,
   prepareMoveExcess,
   softwareFeePayer,
@@ -24,6 +26,11 @@ import {
 import {
   type MlDsaParam,
   PRF_INPUT,
+  addRequestChallenge,
+  buildAddRequest,
+  deriveHardeningKeyPair,
+  mlDsaPublicKeyHash,
+  parsePairingCode,
   decodeContractAddress,
   deriveFeeKeyPair,
   deriveRecoveryKeys,
@@ -35,7 +42,12 @@ import {
   secureRandomBytes,
 } from '@manatee/core';
 import { SoftAuthenticator, SoftMlDsaAuthenticator } from '@manatee/core/testing';
-import { Keypair, Operation } from '@stellar/stellar-sdk/base';
+import { Asset, Keypair, Operation, TransactionBuilder } from '@stellar/stellar-sdk/base';
+import { Server } from '@stellar/stellar-sdk/rpc';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { pathToFileURL } from 'node:url';
+import type { Page } from '@playwright/test';
 
 export const XLM = 10_000_000n;
 /** `MANATEE_NETWORK_FILE` selects another network file (the archive network's, for example). */
@@ -50,9 +62,11 @@ if (!isLocal && !isTestnetOnRequest) throw new Error(`refusing to run against ${
 export const cfg: ChainConfig = configFromNetworkFile(network, { timeoutMs: 30_000 });
 
 /** A copy of the network file for the page to load, with a wallet site for add requests. */
-export function networkFileFor(dir: string): string {
+export function networkFileFor(dir: string, more: readonly IssuedAsset[] = []): string {
   const path = join(dir, 'network.json');
-  writeFileSync(path, JSON.stringify({ ...network, site: { rpId: 'localhost', origin: 'http://localhost' } }));
+  // The listed assets in the order given: the network's own first, then `more`.
+  const assets = [...((network as { assets?: object[] }).assets ?? []), ...more].map((a, i) => ({ ...a, order: i + 1 }));
+  writeFileSync(path, JSON.stringify({ ...network, assets, site: { rpId: 'localhost', origin: 'http://localhost' } }));
   return path;
 }
 
@@ -125,8 +139,100 @@ export const testAsset = file.assets?.[0] ?? null;
 export async function mintTestAsset(to: string, amount: bigint): Promise<void> {
   const secret = file.fixtures?.testAssetIssuerSecret;
   if (testAsset === null || secret === undefined) throw new Error('the network file has no test asset: run contracts/scripts/local-network.sh deploy');
-  const issuer = Keypair.fromSecret(secret);
+  await mint({ ...testAsset, issuerKey: Keypair.fromSecret(secret) }, to, amount);
+}
+
+/** A transfer from the issuer mints. */
+export async function mint(asset: { readonly contract: string; readonly issuerKey: Keypair }, to: string, amount: bigint): Promise<void> {
+  const issuer = asset.issuerKey;
   const payer = softwareFeePayer(issuer.publicKey(), new Uint8Array(issuer.rawSecretKey()));
-  const prepared = await prepareContractCall(cfg, { feePayer: payer, call: transferCall(testAsset.contract, issuer.publicKey(), to, amount), label: 'mint' });
+  const prepared = await prepareContractCall(cfg, { feePayer: payer, call: transferCall(asset.contract, issuer.publicKey(), to, amount), label: 'mint' });
   await confirm(prepared.record, payer);
+}
+
+/** A classic asset issued just now on the local network, its contract deployed: listed in a network file with `icon`. */
+export interface IssuedAsset {
+  readonly code: string;
+  readonly issuer: string;
+  readonly contract: string;
+  readonly domain: string;
+  readonly icon: string | null;
+  readonly issuerKey: Keypair;
+}
+
+export async function issueAsset(code: string, icon: string | null): Promise<IssuedAsset> {
+  const { keypair } = await newExchange();
+  const server = new Server(network.rpcUrl, { allowHttp: true });
+  const asset = new Asset(code, keypair.publicKey());
+  const tx = new TransactionBuilder(await server.getAccount(keypair.publicKey()), { fee: '10000000', networkPassphrase: network.networkPassphrase })
+    .addOperation(Operation.createStellarAssetContract({ asset }))
+    .setTimeout(60)
+    .build();
+  const prepared = await server.prepareTransaction(tx);
+  prepared.sign(keypair);
+  const sent = await server.sendTransaction(prepared);
+  for (let i = 0; i < 60; i++) {
+    const r = await server.getTransaction(sent.hash);
+    if (r.status === 'SUCCESS') break;
+    if (r.status === 'FAILED') throw new Error(`deploying ${code} failed`);
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+  }
+  const issuer = keypair.publicKey();
+  return { code, issuer, contract: stellarAssetContract({ code, issuer }, network.networkPassphrase), domain: 'localhost', icon, issuerKey: keypair };
+}
+
+/** The Relay account of `w` takes the test asset (its own key signs, as the wallet's would). */
+export async function relayTakesTestAsset(w: Awaited<ReturnType<typeof createWallet>>, asset: { readonly code: string; readonly issuer: string } | null = testAsset): Promise<void> {
+  if (asset === null) throw new Error('the network file has no test asset');
+  await confirm(await prepareClassic(cfg, { feePayer: w.feePayer, operations: [changeTrustOp(asset)], label: 'trust' }), w.feePayer);
+}
+
+/** The built file, opened from disk. */
+export const PAGE = pathToFileURL(join(import.meta.dirname, '../dist/manatee-recovery.html')).href;
+
+/** From the intro to the wallet: this network's file loaded, the words typed into the first box. */
+export async function enterWords(page: Page, words: string, options: { readonly goto?: boolean; readonly assets?: readonly IssuedAsset[] } = {}): Promise<void> {
+  if (options.goto !== false) await page.goto(PAGE);
+  await page.getByRole('button', { name: 'I have my recovery card' }).click();
+  await loadNetworkFile(page, options.assets);
+  await page.getByRole('textbox', { name: 'Word 1', exact: true }).fill(words);
+  await page.getByRole('button', { name: 'Continue' }).click();
+}
+
+/** Opens the RPC row on the words page and loads this network's file. */
+export async function loadNetworkFile(page: Page, assets: readonly IssuedAsset[] = []): Promise<void> {
+  const row = page.getByRole('button', { name: /^RPC server/ });
+  if ((await row.getAttribute('aria-expanded')) !== 'true') await row.click();
+  await page.locator('#network-file').setInputFiles(networkFileFor(mkdtempSync(join(tmpdir(), 'recovery-')), assets));
+  await page.getByText('Using the network file.').waitFor();
+}
+
+/** The pairing code on the first page of Add a passkey (the text the QR code and the copy button carry). */
+export async function pairingCode(page: Page): Promise<string> {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.getByRole('button', { name: 'Copy pairing code' }).click();
+  return page.evaluate(() => navigator.clipboard.readText());
+}
+
+/**
+ * A new device's request, made on the wallet's site (here: localhost) for
+ * the pairing code shown: a P-256 passkey with its hardening hash, or an
+ * ML-DSA passkey of `mlDsa`. Returns the request and the passkey's keys.
+ */
+export function addRequest(account: string, pairingText: string, options: { readonly mlDsa?: MlDsaParam } = {}) {
+  const pairing = parsePairingCode(pairingText);
+  const site = { rpId: 'localhost', origin: 'http://localhost' };
+  const contractId = decodeContractAddress(account);
+  if (options.mlDsa !== undefined) {
+    const a = new SoftMlDsaAuthenticator({ seed: secureRandomBytes(32), credentialId: secureRandomBytes(16), param: options.mlDsa, ...site });
+    const fee = deriveFeeKeyPair(a.prf(PRF_INPUT), contractId);
+    const passkey = { publicKey: a.key, feePublicKey: fee.publicKey, credentialId: a.credentialId };
+    return { request: buildAddRequest(passkey, a.assert(addRequestChallenge(pairing, passkey))), passkey, hardeningKeyHash: undefined };
+  }
+  const a = new SoftAuthenticator({ secretKey: secureRandomBytes(32), credentialId: secureRandomBytes(16), ...site });
+  const prf = secureRandomBytes(32);
+  const fee = deriveFeeKeyPair(prf, contractId);
+  const hardeningKeyHash = mlDsaPublicKeyHash(deriveHardeningKeyPair(prf, contractId).publicKey);
+  const passkey = { publicKey: a.key, hardeningKeyHash, feePublicKey: fee.publicKey, credentialId: a.credentialId };
+  return { request: buildAddRequest(passkey, a.assert(addRequestChallenge(pairing, passkey))), passkey, hardeningKeyHash };
 }
