@@ -52,6 +52,11 @@
 /* Activity lives on StellarExpert, not in the wallet */
 :where(.ui-wallet) .activity { display: inline-block; margin-top: 24px; font-size: 15px; font-weight: 500; }
 
+/* Home ends on the bed. The water, not the bed, takes the spare height of a
+   short page, so the bed is only as tall as what it holds. */
+:where(.ui-wallet) .home .sea.to-bed { flex: 1; }
+:where(.ui-wallet) .home .bed { flex: none; padding: 16px 22px calc(18px + env(safe-area-inset-bottom)); }
+:where(.ui-wallet) .home .bed .more { margin-top: 12px; padding-top: 12px; font-size: 18px; font-weight: 500; }
 :where(.ui-wallet) .key { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
 :where(.ui-wallet) .key b { display: block; font-weight: 500; font-size: 18px; }
 :where(.ui-wallet) .key .here { font-size: 13px; color: var(--on-bed-soft); }
@@ -137,7 +142,7 @@
   :where(.ui-wallet) .home .float { width: 460px; right: var(--side); top: 0; }
   :where(.ui-wallet) .balance { padding-top: 28px; }
   :where(.ui-wallet) .amount { --amount-max: 72px; }
-  :where(.ui-wallet) .home .bed { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 72px; align-items: center; align-content: start; }
+  :where(.ui-wallet) .home .bed { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 72px; align-items: center; padding: 28px var(--side) calc(30px + env(safe-area-inset-bottom)); }
   :where(.ui-wallet) .home .bed .more { margin-top: 0; padding-top: 0; border-top: 0; }
 
   /* Receive: the code on the left, the address and copy on the right */

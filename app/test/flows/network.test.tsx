@@ -21,7 +21,7 @@ describe("the build's network", () => {
     // Beside the brand, not beside Settings.
     expect(screen.getByText('Testnet').closest('.brand-line')?.textContent).toBe('Manatee WalletTestnet');
     expect(screen.getByRole('link', { name: 'View activity on StellarExpert' }).getAttribute('href')).toMatch(/^https:\/\/stellar\.expert\/explorer\/testnet\/contract\//);
-    await click('Manage passkeys and recovery code', 'link');
+    await click(/^Passkeys and settings/, 'link');
     await heading('Settings');
     expect(screen.getByText('Testnet')).toBeTruthy();
   });

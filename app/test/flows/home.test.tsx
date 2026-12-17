@@ -11,7 +11,7 @@ describe('the balance on home', () => {
     await click('Sign in with a passkey');
     await tapPasskey();
     await screen.findByText('1,284.50');
-    await click('Settings', 'link');
+    await click(/^Passkeys and settings/, 'link');
     await screen.findByText('manatee#01');
 
     // Hold the refresh open so a fast response cannot hide a blank first render.

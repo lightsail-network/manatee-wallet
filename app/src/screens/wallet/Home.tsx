@@ -24,6 +24,7 @@ export function Home() {
   const balanceText = balances ? fmt(balances.wallet, { maxDecimals: 2 }) : '';
   const flow = useSendFlow();
   const pendingSend = usePendingSend();
+  const postQuantum = session.passkey.protection === 'post-quantum';
   usePage(m.common.brand);
   // Back home, a send in progress is over.
   useOnce(() => flow.clear());
@@ -32,7 +33,6 @@ export function Home() {
     <Screen group="wallet" wide className="home">
       <Shore>
         <Brand />
-        <Link to={PATHS.settings}>{m.common.settings}</Link>
       </Shore>
 
       <Sea toBed>
@@ -114,15 +114,14 @@ export function Home() {
         )}
       </Sea>
 
-      <Bed as="section" label={m.home.passkeySection}>
+      {/* The one way into settings: under the passkey in use on a phone, beside it in a wide window. */}
+      <Bed as="section" label={m.home.manage}>
         <div className="key">
           <p>
             <b>{session.passkey.name}</b>
             <span className="here">{m.home.inUse}</span>
           </p>
-          <span className={session.passkey.protection === 'post-quantum' ? 'tag strong' : 'tag'}>
-            {session.passkey.protection === 'post-quantum' ? m.common.postQuantum : m.common.standard}
-          </span>
+          <span className={postQuantum ? 'tag strong' : 'tag'}>{postQuantum ? m.common.postQuantum : m.common.standard}</span>
         </div>
         <MoreLink to={PATHS.settings}>{m.home.manage}</MoreLink>
       </Bed>

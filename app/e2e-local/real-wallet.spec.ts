@@ -213,7 +213,7 @@ test('create, activate, send, reload and sign in again', async ({ page }) => {
 
   // Rename the passkey: a sheet whose Save is prepared as the name is typed.
   await page.getByRole('link', { name: 'Back to home' }).click();
-  await page.getByRole('link', { name: 'Manage passkeys and recovery code' }).click();
+  await page.getByRole('link', { name: 'Passkeys and settings' }).click();
   await heading(page, 'Settings').waitFor();
   if (withAsset) {
     await page.getByRole('link', { name: /^Relay account/ }).click();

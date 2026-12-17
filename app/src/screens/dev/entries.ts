@@ -168,6 +168,7 @@ export const DEV_GROUPS: { title: string; screens: DevScreen[] }[] = [
         name: 'Home',
         states: [
           { label: 'Normal', setup: SIGNED_IN, path: PATHS.home },
+          { label: 'Post-quantum passkey in use', setup: { ...SIGNED_IN, wallet: 'all-pq' }, path: PATHS.home },
           { label: 'Fee balance low', setup: { ...SIGNED_IN, fee: 'low' }, path: PATHS.home },
           { label: 'Fee balance empty', setup: { ...SIGNED_IN, fee: 'empty' }, path: PATHS.home },
           { label: 'Moving in from Relay account', setup: { ...SIGNED_IN, incoming: true }, path: PATHS.home },
