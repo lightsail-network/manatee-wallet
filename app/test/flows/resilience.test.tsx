@@ -139,7 +139,7 @@ describe('after a reload', () => {
   });
 
   it('shows an unfinished recovery code replacement, and finishes it', async () => {
-    const first = renderApp('/settings/recovery-code', { ...SIGNED_IN, flags: { operationStopsOnce: true } });
+    const first = renderApp('/settings/recovery-code/replace', { ...SIGNED_IN, flags: { operationStopsOnce: true } });
     await heading('Replace your recovery code');
     await click('Show new recovery code');
     await heading('Write these 24 words down');

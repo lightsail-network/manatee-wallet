@@ -182,7 +182,7 @@ export function Settings() {
             {/* The wallet's own, the same on every device. */}
             <section className="section" aria-labelledby="wallet">
               <h2 id="wallet">{m.settings.wallet}</h2>
-              <MoreLink className="first" to={PATHS.replaceRecovery}>
+              <MoreLink className="first" to={PATHS.recoverySettings}>
                 {m.settings.recovery}
               </MoreLink>
               <MoreLink to={PATHS.feeAccount}>{m.settings.feeAccount}</MoreLink>

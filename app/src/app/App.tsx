@@ -35,6 +35,7 @@ import { AddPasskey } from '../screens/settings/AddPasskey';
 import { PairDevice } from '../screens/settings/PairDevice';
 import { Protection } from '../screens/settings/Protection';
 import { ReplaceRecovery } from '../screens/settings/ReplaceRecovery';
+import { RecoverySettings } from '../screens/settings/RecoverySettings';
 import { FeeAccount } from '../screens/settings/FeeAccount';
 import { Network } from '../screens/settings/Network';
 import { Contacts } from '../screens/contacts/Contacts';
@@ -86,6 +87,7 @@ export function AppRoutes() {
             <Route path={PATHS.addPasskey} element={<AddPasskey />} />
             <Route path={PATHS.addDevice} element={<PairDevice />} />
             <Route path="/settings/protection/:id" element={<Protection />} />
+            <Route path={PATHS.recoverySettings} element={<RecoverySettings />} />
             <Route path={PATHS.replaceRecovery} element={<ReplaceRecovery />} />
             <Route path={PATHS.feeAccount} element={<FeeAccount />} />
             <Route path={PATHS.contacts} element={<Contacts />} />

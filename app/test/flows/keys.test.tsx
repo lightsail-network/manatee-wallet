@@ -389,9 +389,80 @@ describe('post-quantum protection', () => {
   });
 });
 
+describe('the recovery code page', () => {
+  it('opens from Settings, links to the recovery tool, and leads into Replace and back', async () => {
+    renderApp('/settings', SIGNED_IN);
+    await heading('Settings');
+    await click('Recovery code', 'link');
+    await heading('Recovery code');
+    expect(await screen.findByText('Works for this wallet')).toBeTruthy();
+    expect(screen.getByText('Active', { selector: '.tag' })).toBeTruthy();
+    expect(screen.getByText('Move your assets').tagName).toBe('B');
+    expect(screen.getByText('Add a passkey').tagName).toBe('B');
+    const tool = screen.getByRole('link', { name: 'recovery.manateewallet.com' });
+    expect(tool.getAttribute('href')).toBe('https://recovery.manateewallet.com');
+    expect(tool.getAttribute('target')).toBe('_blank');
+    expect(tool.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(screen.getByRole('button', { name: 'Print a blank card' })).toBeTruthy();
+
+    await click('Replace recovery code', 'link');
+    await heading('Replace your recovery code');
+    await click('Recovery code', 'link');
+    await heading('Recovery code');
+    await click('Settings', 'link');
+    await heading('Settings');
+  });
+
+  it('shows a replacement that did not finish, and finishes it from there', async () => {
+    renderApp('/settings/recovery-code', { ...SIGNED_IN, flags: { operationStopsOnce: true } });
+    await heading('Recovery code');
+    await click('Replace recovery code', 'link');
+    await click('Show new recovery code');
+    const words = within(await screen.findByRole('list', { name: 'Your 24-word recovery code' }))
+      .getAllByRole('listitem')
+      .map((li) => li.textContent ?? '');
+    await click('I have saved it');
+    type('Word 4', words[3] ?? '');
+    type('Word 11', words[10] ?? '');
+    type('Word 19', words[18] ?? '');
+    await click('Check words');
+    await click('Confirm with passkey');
+    await tapPasskey();
+    await heading('Replacing the recovery code did not finish');
+
+    await click('Recovery code', 'link');
+    await heading('Recovery code');
+    expect(await screen.findByText('Replacing did not finish')).toBeTruthy();
+    expect(screen.getByText('Not finished', { selector: '.tag' })).toBeTruthy();
+    expect(screen.queryByText('Active')).toBeNull();
+    await click('Finish replacing', 'link');
+    await heading('Replacing the recovery code did not finish');
+    await click('Try again');
+    await heading('New recovery code is active');
+  });
+
+  it('says so when the account has no recovery code rule, and offers no replacement', async () => {
+    renderApp('/settings/recovery-code', { ...SIGNED_IN, noRecoveryRule: true });
+    await heading('Recovery code');
+    expect(await screen.findByText('Not on this wallet')).toBeTruthy();
+    expect(screen.getByText('Not set', { selector: '.tag' })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Replace recovery code' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'recovery.manateewallet.com' })).toBeNull();
+  });
+
+  it('offers Try again when the network cannot be reached', async () => {
+    const { service } = renderApp('/settings/recovery-code', { ...SIGNED_IN, flags: { networkDown: true } });
+    await heading('Recovery code');
+    await screen.findByRole('alert');
+    service.setNetworkDown(false);
+    await click('Try again');
+    expect(await screen.findByText('Works for this wallet')).toBeTruthy();
+  });
+});
+
 describe('replacing the recovery code', () => {
   it('lets the new words go when the screen is left before they are used', async () => {
-    const { service, unmount } = renderApp('/settings/recovery-code', SIGNED_IN);
+    const { service, unmount } = renderApp('/settings/recovery-code/replace', SIGNED_IN);
     const forget = vi.spyOn(service, 'forgetNewRecoveryCode');
     await heading('Replace your recovery code');
     await click('Show new recovery code');
@@ -402,7 +473,7 @@ describe('replacing the recovery code', () => {
   });
 
   it('replaces it after a stop at the fee account', async () => {
-    renderApp('/settings/recovery-code', { ...SIGNED_IN, flags: { operationStopsOnce: true } });
+    renderApp('/settings/recovery-code/replace', { ...SIGNED_IN, flags: { operationStopsOnce: true } });
     await heading('Replace your recovery code');
     await click('Show new recovery code');
     await heading('Write these 24 words down');

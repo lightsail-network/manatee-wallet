@@ -501,6 +501,26 @@ export const en = {
     mismatchLead: (name: string) => `Nothing was changed. Sign in again with ${name} on this device and try once more.`,
   },
 
+  recoveryPage: {
+    title: 'Recovery code',
+    lead: 'The 24 words you wrote down when you created the wallet. They open it if you lose every passkey.',
+    status: 'Recovery code',
+    works: 'Works for this wallet',
+    active: 'Active',
+    unfinished: 'Replacing did not finish',
+    notFinished: 'Not finished',
+    missing: 'Not on this wallet',
+    notSet: 'Not set',
+    move: (b: Link) => <>{b('Move your assets')} out, to any address.</>,
+    addPasskey: (b: Link) => <>{b('Add a passkey')} on a new device.</>,
+    useAt: (link: ReactNode) => <>Use it at {link}</>,
+    onlyYou: 'Only you have it. It is not on this device, and we do not have it.',
+    replaceTitle: 'Replace',
+    replaceLead: 'If someone may have seen your words, or you lost your card. The old words stop working.',
+    replaceButton: 'Replace recovery code',
+    finishReplacing: 'Finish replacing',
+  },
+
   replace: {
     title: 'Replace your recovery code',
     lead: 'You get a new recovery code, and the old one stops working.',

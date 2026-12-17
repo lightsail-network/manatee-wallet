@@ -132,11 +132,23 @@ describe('printing a blank card while creating a wallet', () => {
   });
 });
 
+describe('printing a blank card from the recovery code page', () => {
+  it('prints the card with the wallet address and no words', async () => {
+    asPhone();
+    renderApp('/settings/recovery-code', SIGNED_IN);
+    await heading('Recovery code');
+    await click('Print a blank card');
+    const card = host();
+    expect(card?.querySelector('.rc-addr')?.textContent).toBe(WALLET_ADDRESS);
+    expect(wordsIn(card?.outerHTML ?? '', FIRST_RECOVERY_CODE)).toEqual([]);
+  });
+});
+
 describe('printing a blank card while replacing the recovery code', () => {
   it('prints the card with the wallet address and none of the new words; words and check print nothing', async () => {
     expect(checkRecoveryCode(NEW_RECOVERY_CODE.join(' ')).valid).toBe(true);
     asPhone();
-    renderApp('/settings/recovery-code', SIGNED_IN);
+    renderApp('/settings/recovery-code/replace', SIGNED_IN);
     await heading('Replace your recovery code');
     expect(document.documentElement.classList.contains('print-nothing')).toBe(false);
     await click('Show new recovery code');

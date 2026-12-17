@@ -280,7 +280,7 @@ describe('creating a wallet', () => {
   it.each([
     '/create/ready', '/home', '/send', '/send/review', '/send/status', '/receive', '/top-up',
     '/settings', '/settings/add-passkey', '/settings/add-device', '/settings/protection/pk-1?turn=on',
-    '/settings/recovery-code', '/settings/fee-account',
+    '/settings/recovery-code', '/settings/recovery-code/replace', '/settings/fee-account',
   ])('redirects signed-out visitors from %s to the welcome screen', async (path) => {
     renderApp(path);
     await heading('A Stellar wallet you open with a passkey');

@@ -495,6 +495,26 @@ export const zh: Messages = {
     mismatchLead: (name: string) => `没有做任何改动。请在这台设备上用 ${name} 重新登录后再试。`,
   },
 
+  recoveryPage: {
+    title: '恢复码',
+    lead: '创建钱包时你抄下的 24 个单词。通行密钥全丢了，用它也能打开钱包。',
+    status: '恢复码',
+    works: '对这个钱包有效',
+    active: '有效',
+    unfinished: '更换没有完成',
+    notFinished: '未完成',
+    missing: '这个钱包没有恢复码',
+    notSet: '未设置',
+    move: (b: Link) => <>{b('把资产转走')}，转到任何地址。</>,
+    addPasskey: (b: Link) => <>{b('添加通行密钥')}，在新设备上。</>,
+    useAt: (link: ReactNode) => <>在这里使用：{link}</>,
+    onlyYou: '只有你有。它不在这台设备上，我们也没有。',
+    replaceTitle: '更换',
+    replaceLead: '如果有人可能看到过你的单词，或者恢复卡丢了。旧的单词会立即失效。',
+    replaceButton: '更换恢复码',
+    finishReplacing: '完成更换',
+  },
+
   replace: {
     title: '更换恢复码',
     lead: '你会得到新的恢复码，旧的随即失效。',

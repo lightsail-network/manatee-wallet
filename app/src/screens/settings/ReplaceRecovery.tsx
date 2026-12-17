@@ -122,7 +122,7 @@ export function ReplaceRecovery() {
   return (
     <Screen group="settings">
       <Dive>
-        <BackLink to={PATHS.settings} label={m.common.settings} />
+        <BackLink to={PATHS.recoverySettings} label={m.recoveryPage.title} />
       </Dive>
       <Bed>
         {phase === 'intro' && (
