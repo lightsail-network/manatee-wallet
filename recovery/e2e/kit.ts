@@ -51,7 +51,7 @@ import type { Page } from '@playwright/test';
 import { TEXT } from '../src/text.ts';
 
 /** The page's language in these tests: `MANATEE_LANG=zh` opens it in a Chinese browser (playwright.config.ts). */
-export const t = TEXT[process.env['MANATEE_LANG'] === 'zh' ? 'zh' : 'en'];
+export const t = TEXT[process.env['MANATEE_LANG'] === 'zh' ? 'zhHans' : 'en'];
 
 export const XLM = 10_000_000n;
 /** `MANATEE_NETWORK_FILE` selects another network file (the archive network's, for example). */

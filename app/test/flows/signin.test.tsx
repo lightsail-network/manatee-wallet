@@ -21,7 +21,7 @@ describe('signing in', () => {
     await heading('A Stellar wallet you open with a passkey');
     expect(document.title).toBe('Manatee Wallet');
     first.unmount();
-    renderApp('/welcome', {}, 'zh');
+    renderApp('/welcome', {}, 'zhHans');
     await screen.findByRole('heading', { level: 1 });
     expect(document.title).toBe('Manatee Wallet');
   });

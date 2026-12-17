@@ -12,7 +12,7 @@ import { DEV_GROUPS, devEntryId } from '../src/screens/dev/entries';
 
 const BASE = 'http://localhost:5174';
 const SIZES = { phone: { width: 390, height: 844 }, desktop: { width: 1280, height: 800 } } as const;
-const LANGS = { en: 'en', zh: 'zh-CN' } as const;
+const LANGS = { en: 'en', zhHans: 'zh-Hans' } as const;
 
 const ENTRIES = DEV_GROUPS.flatMap((g) => g.screens.flatMap((s) => s.states.map((e) => devEntryId(s.name, e.label))));
 

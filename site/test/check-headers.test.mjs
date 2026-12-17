@@ -12,7 +12,7 @@ const headers = readFileSync(new URL('../src/_headers', import.meta.url), 'utf8'
 test('src/_headers carries the pages’ policy plus frame-ancestors', () => {
   assert.deepEqual(compare(headerPolicy(headers), CSP), []);
   assert.deepEqual(compare(headerPolicy(headers, '/'), CSP), []);
-  assert.deepEqual(compare(headerPolicy(headers, '/zh/'), CSP), []);
+  assert.deepEqual(compare(headerPolicy(headers, '/zh-hans/'), CSP), []);
   assert.deepEqual(compare(headerPolicy(headers, '/developers'), DEVELOPERS_CSP), []);
 });
 
@@ -66,7 +66,7 @@ test('the checks catch a page that would cut the wallet off, or a landing page t
 
 test('built files map to the paths they are served at', () => {
   assert.equal(servedPath('index.html'), '/');
-  assert.equal(servedPath('zh/index.html'), '/zh/');
+  assert.equal(servedPath('zh-hans/index.html'), '/zh-hans/');
   assert.equal(servedPath('developers.html'), '/developers');
   assert.equal(servedPath('post-quantum.html'), '/post-quantum');
   assert.equal(servedPath('404.html'), '/404');

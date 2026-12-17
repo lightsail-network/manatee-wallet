@@ -17,10 +17,10 @@ const MM = 96 / 25.4;
 const PAPERS = { A4: { width: 186, height: 273 }, Letter: { width: 191.9, height: 255.4 } } as const;
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
 const SCREENS = {
-  create: { id: devEntryId('Save your recovery code', 'Words shown'), title: { en: 'Save your recovery code', zh: '保存恢复码' } },
-  replace: { id: devEntryId('Recovery code', 'New words'), title: { en: 'Write these 24 words down', zh: '把这 24 个单词抄下来' } },
+  create: { id: devEntryId('Save your recovery code', 'Words shown'), title: { en: 'Save your recovery code', zhHans: '保存恢复码' } },
+  replace: { id: devEntryId('Recovery code', 'New words'), title: { en: 'Write these 24 words down', zhHans: '把这 24 个单词抄下来' } },
 } as const;
-const PRINT = { en: 'Print a blank card', zh: '打印空白恢复卡' } as const;
+const PRINT = { en: 'Print a blank card', zhHans: '打印空白恢复卡' } as const;
 
 /** Console errors and warnings, failed requests: a blocked frame, stylesheet or font shows here. */
 function watch(page: Page): string[] {
@@ -33,7 +33,7 @@ function watch(page: Page): string[] {
   return problems;
 }
 
-async function open(page: Page, screen: keyof typeof SCREENS, lang: 'en' | 'zh'): Promise<string[]> {
+async function open(page: Page, screen: keyof typeof SCREENS, lang: 'en' | 'zhHans'): Promise<string[]> {
   await page.goto(`${BASE}/dev?lang=${lang}&go=${encodeURIComponent(SCREENS[screen].id)}`);
   await expect(page.getByRole('heading', { name: SCREENS[screen].title[lang] })).toBeVisible();
   await expect(page.locator('ol.words li').first()).not.toHaveText(/•/);
@@ -84,7 +84,7 @@ test.describe('the blank recovery card', () => {
     }
   });
 
-  for (const lang of ['en', 'zh'] as const) {
+  for (const lang of ['en', 'zhHans'] as const) {
     test(`desktop: printed from a hidden iframe, one page (${lang})`, async ({ page, browserName }) => {
       const problems = watch(page);
       const words = await open(page, 'create', lang);

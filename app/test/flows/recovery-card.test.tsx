@@ -44,9 +44,9 @@ describe('the blank recovery card', () => {
   });
 
   it('is in the app language', () => {
-    const { container } = render(<RecoveryCard address={WALLET_ADDRESS} locale="zh" />);
+    const { container } = render(<RecoveryCard address={WALLET_ADDRESS} locale="zhHans" />);
     const card = container.querySelector('.rc') as HTMLElement;
-    expect(card.getAttribute('lang')).toBe('zh-CN');
+    expect(card.getAttribute('lang')).toBe('zh-Hans');
     expect(card.querySelector('.rc-head p')?.textContent).toBe('Manatee Wallet');
     expect(card.querySelector('h1')?.textContent).toBe('恢复卡');
     expect(card.querySelector('.rc-tool b')?.textContent).toBe('recovery.manateewallet.com');
@@ -104,7 +104,7 @@ describe('printing a blank card while creating a wallet', () => {
   });
 
   it('prints from a hidden frame on desktop browsers, made of the card alone', async () => {
-    const { unmount } = renderApp('/create/recovery-code', { creation: { stage: 'recovery-code' } }, 'zh', undefined, 'mainnet');
+    const { unmount } = renderApp('/create/recovery-code', { creation: { stage: 'recovery-code' } }, 'zhHans', undefined, 'mainnet');
     await heading('保存恢复码');
     await click('显示 24 个单词');
     await screen.findByText(FIRST_RECOVERY_CODE[0] ?? '');

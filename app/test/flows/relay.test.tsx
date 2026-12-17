@@ -94,7 +94,7 @@ describe('listed exchange deposits', () => {
   });
 
   it('clears the memo and updates the Chinese label and switch when scanning or changing recipients', async () => {
-    const { scanner } = renderApp('/send', { signedIn: true }, 'zh');
+    const { scanner } = renderApp('/send', { signedIn: true }, 'zhHans');
     vi.spyOn(scanner, 'scan').mockResolvedValue(coinbase);
     await screen.findByLabelText('收款地址');
     type('收款地址', binance);
@@ -260,7 +260,7 @@ describe('sending through the Relay account', () => {
   });
 
   it('explains both memo errors in Chinese and keeps an empty memo valid', async () => {
-    renderApp('/send', { signedIn: true }, 'zh');
+    renderApp('/send', { signedIn: true }, 'zhHans');
     await screen.findByLabelText('收款地址');
     type('收款地址', SAMPLE_ACCOUNT);
     fireEvent.click(screen.getByRole('switch'));

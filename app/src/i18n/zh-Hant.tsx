@@ -8,7 +8,7 @@ import type { Messages } from './index';
 type Link = (label: string) => ReactNode;
 
 export const zhHant: Messages = {
-  locale: 'zh-TW',
+  locale: 'zh-Hant',
   languageName: '繁體中文',
   format: { group: ',', decimal: '.' },
   description: '用通行密鑰開啟的 Stellar 錢包。',

@@ -53,7 +53,7 @@ describe('when the network cannot be reached', () => {
   });
 
   it('says it in Chinese too', async () => {
-    renderApp('/home', { ...SIGNED_IN, flags: { networkDown: true } }, 'zh');
+    renderApp('/home', { ...SIGNED_IN, flags: { networkDown: true } }, 'zhHans');
     expect((await screen.findByRole('alert')).textContent).toBe('无法连接网络。');
     expect(screen.getByRole('button', { name: '重试' })).toBeTruthy();
   });

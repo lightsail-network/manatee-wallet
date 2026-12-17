@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { fireEvent, screen } from '@testing-library/react';
 import { en } from '../src/i18n/en';
-import { zh } from '../src/i18n/zh';
+import { zhHans } from '../src/i18n/zh-Hans';
 import { LOCALES, initialLocale, localeForTag } from '../src/i18n';
 import { heading, renderApp } from './renderApp';
 
@@ -26,14 +26,14 @@ afterEach(() => {
 
 describe('message catalogues', () => {
   it('have the same keys and the same parameters', () => {
-    expect(Object.keys(LOCALES)).toEqual(['en', 'es', 'ptBR', 'fr', 'zh', 'zhHant']);
+    expect(Object.keys(LOCALES)).toEqual(['en', 'es', 'ptBR', 'fr', 'zhHans', 'zhHant']);
     for (const [id, messages] of Object.entries(LOCALES)) expect(shape(messages), id).toEqual(shape(en));
   });
 
   it('put an unlimited allowance’s asset code where each language does', () => {
     expect(Object.fromEntries(Object.entries(LOCALES).map(([id, m]) => [id, m.connect.unlimited('USDC')]))).toEqual({
       en: 'Unlimited USDC',
-      zh: '不限额 USDC',
+      zhHans: '不限额 USDC',
       es: 'USDC ilimitado',
       ptBR: 'USDC ilimitado',
       fr: 'USDC illimité',
@@ -42,7 +42,7 @@ describe('message catalogues', () => {
   });
 
   it('use the agreed Chinese terms and never 助记词', () => {
-    const text = JSON.stringify(zh);
+    const text = JSON.stringify(zhHans);
     expect(text).not.toContain('助记词');
     for (const term of ['通行密钥', '恢复码', '中转账户', '手续费余额', '网络手续费', '后量子保护']) expect(text).toContain(term);
   });
@@ -51,25 +51,25 @@ describe('message catalogues', () => {
 describe('choosing the language', () => {
   it('follows the browser’s first language when the app has it, and English otherwise', () => {
     setBrowserLanguage('zh-CN');
-    expect(initialLocale()).toBe('zh');
+    expect(initialLocale()).toBe('zhHans');
     setBrowserLanguage('de-DE');
     expect(initialLocale()).toBe('en');
     // The first of navigator.languages decides; navigator.language only without them.
     setBrowserLanguage('en-US', ['zh-CN', 'en-US']);
-    expect(initialLocale()).toBe('zh');
+    expect(initialLocale()).toBe('zhHans');
     setBrowserLanguage('zh-CN', ['en-US', 'zh-CN']);
     expect(initialLocale()).toBe('en');
     setBrowserLanguage('zh-CN', []);
-    expect(initialLocale()).toBe('zh');
+    expect(initialLocale()).toBe('zhHans');
   });
 
   it('maps a browser language tag to a language the app ships', () => {
     const wanted: Record<string, string> = {
-      'zh-CN': 'zh',
-      zh: 'zh',
-      'ZH-hans-CN': 'zh',
-      'zh-Hans-TW': 'zh',
-      'zh-SG': 'zh',
+      'zh-CN': 'zhHans',
+      zh: 'zhHans',
+      'ZH-hans-CN': 'zhHans',
+      'zh-Hans-TW': 'zhHans',
+      'zh-SG': 'zhHans',
       'zh-TW': 'zhHant',
       'zh-HK': 'zhHant',
       'zh-MO': 'zhHant',
@@ -92,11 +92,7 @@ describe('choosing the language', () => {
       esperanto: 'en',
       '': 'en',
     };
-    for (const [tag, locale] of Object.entries(wanted)) {
-      // A language the app does not ship yet falls back: Traditional to Simplified, the rest to English.
-      const shipped = Object.hasOwn(LOCALES, locale) ? locale : locale === 'zhHant' ? 'zh' : 'en';
-      expect(localeForTag(tag), tag).toBe(shipped);
-    }
+    for (const [tag, locale] of Object.entries(wanted)) expect(localeForTag(tag), tag).toBe(locale);
   });
 
   it('remembers a choice made in settings', async () => {
@@ -106,14 +102,14 @@ describe('choosing the language', () => {
     await screen.findByRole('dialog', { name: 'Language' });
     fireEvent.click(screen.getByRole('radio', { name: '简体中文' }));
     await heading('设置');
-    expect(localStorage.getItem('manatee.locale')).toBe('zh');
-    expect(document.documentElement.lang).toBe('zh-CN');
+    expect(localStorage.getItem('manatee.locale')).toBe('zhHans');
+    expect(document.documentElement.lang).toBe('zh-Hans');
     setBrowserLanguage('en-US');
-    expect(initialLocale()).toBe('zh');
+    expect(initialLocale()).toBe('zhHans');
   });
 
   it('shows Chinese amounts and steps the same way', async () => {
-    renderApp('/home', { signedIn: true }, 'zh');
+    renderApp('/home', { signedIn: true }, 'zhHans');
     await heading('余额');
     expect(await screen.findByText('1,284.50')).toBeTruthy();
     expect(screen.getByRole('link', { name: '转账' })).toBeTruthy();

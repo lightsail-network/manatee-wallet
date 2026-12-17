@@ -282,10 +282,10 @@ export const COPY = {
     notFoundLead: 'Le lien est peut-être ancien ou mal saisi.',
     notFoundHome: 'Aller à la page d’accueil',
   },
-  zh: {
-    lang: 'zh-CN',
-    path: '/zh/',
-    ogImage: '/og/og-zh.png',
+  zhHans: {
+    lang: 'zh-Hans',
+    path: '/zh-hans/',
+    ogImage: '/og/og-zh-hans.png',
     ogLocale: 'zh_CN',
     languageName: '简体中文',
     title: 'Manatee Wallet：用通行密钥打开的 Stellar 钱包',
@@ -351,9 +351,9 @@ export const COPY = {
     notFoundHome: '返回首页',
   },
   zhHant: {
-    lang: 'zh-TW',
-    path: '/zh-tw/',
-    ogImage: '/og/og-zh-tw.png',
+    lang: 'zh-Hant',
+    path: '/zh-hant/',
+    ogImage: '/og/og-zh-hant.png',
     ogLocale: 'zh_TW',
     languageName: '繁體中文',
     title: 'Manatee Wallet：用通行密鑰開啟的 Stellar 錢包',

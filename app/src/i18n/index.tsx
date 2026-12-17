@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { en } from './en';
-import { zh } from './zh';
+import { zhHans } from './zh-Hans';
 import { es } from './es';
 import { ptBR } from './pt-BR';
 import { fr } from './fr';
@@ -11,7 +11,7 @@ import { formatXlm, type FormatOptions, type Stroops } from '../lib/amount';
 export type Messages = typeof en;
 
 /** Translations the app ships. The language sheet lists them in this order. */
-export const LOCALES = { en, es, ptBR, fr, zh, zhHant } satisfies Record<string, Messages>;
+export const LOCALES = { en, es, ptBR, fr, zhHans, zhHant } satisfies Record<string, Messages>;
 export type Locale = keyof typeof LOCALES;
 
 const STORAGE_KEY = 'manatee.locale';
@@ -22,26 +22,20 @@ function isLocale(value: string | null): value is Locale {
 
 /**
  * Which translation a browser language tag asks for, by its leading subtags:
- * Taiwan, Hong Kong, Macau and Traditional script read Traditional Chinese
- * (Simplified when there is none), other Chinese Simplified, any Portuguese
- * the Brazilian one. Only languages the app ships; else English.
+ * Taiwan, Hong Kong, Macau and Traditional script read Traditional Chinese,
+ * other Chinese Simplified, any Portuguese the Brazilian one; else English.
  */
-const BROWSER_TAGS: readonly (readonly [RegExp, readonly string[]])[] = [
-  [/^zh-(tw|hk|mo|hant)(-|$)/, ['zhHant', 'zh']],
-  [/^zh(-|$)/, ['zh']],
-  [/^pt(-|$)/, ['ptBR']],
-  [/^es(-|$)/, ['es']],
-  [/^fr(-|$)/, ['fr']],
+const BROWSER_TAGS: readonly (readonly [RegExp, Locale])[] = [
+  [/^zh-(tw|hk|mo|hant)(-|$)/, 'zhHant'],
+  [/^zh(-|$)/, 'zhHans'],
+  [/^pt(-|$)/, 'ptBR'],
+  [/^es(-|$)/, 'es'],
+  [/^fr(-|$)/, 'fr'],
 ];
 
 export function localeForTag(tag: string): Locale {
   const lower = tag.trim().toLowerCase();
-  for (const [pattern, wanted] of BROWSER_TAGS) {
-    if (!pattern.test(lower)) continue;
-    const found = wanted.find(isLocale);
-    if (found) return found;
-  }
-  return 'en';
+  return BROWSER_TAGS.find(([pattern]) => pattern.test(lower))?.[1] ?? 'en';
 }
 
 /** The saved choice, else the browser's first language, else English. */

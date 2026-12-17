@@ -47,34 +47,24 @@ export const fileFor = (path) => join(...path.split('/').filter(Boolean), 'index
 
 /**
  * Which language a browser's first language asks for, by its leading
- * subtags, as the wallet decides it: each pattern with the COPY keys to try,
- * in order. Taiwan, Hong Kong, Macau and Traditional script read Traditional
- * Chinese (Simplified when there is none), other Chinese Simplified, any
- * Portuguese the Brazilian one; anything else English.
+ * subtags, as the wallet decides it: each pattern with its COPY key.
+ * Taiwan, Hong Kong, Macau and Traditional script read Traditional
+ * Chinese, other Chinese Simplified, any Portuguese the Brazilian one;
+ * anything else English.
  */
 export const BROWSER_TAGS = [
-  [/^zh-(tw|hk|mo|hant)(-|$)/, ['zhHant', 'zh']],
-  [/^zh(-|$)/, ['zh']],
-  [/^pt(-|$)/, ['ptBR']],
-  [/^es(-|$)/, ['es']],
-  [/^fr(-|$)/, ['fr']],
+  [/^zh-(tw|hk|mo|hant)(-|$)/, 'zhHant'],
+  [/^zh(-|$)/, 'zhHans'],
+  [/^pt(-|$)/, 'ptBR'],
+  [/^es(-|$)/, 'es'],
+  [/^fr(-|$)/, 'fr'],
 ];
 
-/** The table for the browser's scripts: [pattern, key] for each pattern with a language the site has. */
-function browserRules(copy) {
-  return BROWSER_TAGS.flatMap(([pattern, keys]) => {
-    const key = keys.find((k) => Object.hasOwn(copy, k));
-    return key ? [[pattern.source, key]] : [];
-  });
-}
-
 /** The browser's script that finds the key for its first language, else 'en'; for lang.js and lost.js. */
-function pickSource(copy) {
-  return `const rules = ${JSON.stringify(browserRules(copy))};
+const PICK = `const rules = ${JSON.stringify(BROWSER_TAGS.map(([pattern, key]) => [pattern.source, key]))};
   const first = ((navigator.languages && navigator.languages[0]) || navigator.language || '').trim().toLowerCase();
   const rule = rules.find(([pattern]) => new RegExp(pattern).test(first));
   const key = rule ? rule[1] : 'en';`;
-}
 
 const esc = (text) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
@@ -106,8 +96,8 @@ function manatee(label) {
 }
 
 /** Every language's page, and English for everyone else: as [hreflang, url]. */
-export function alternates(copy = COPY) {
-  return [...languages(copy).map(([, t]) => [t.lang, LINKS.site + t.path]), ['x-default', LINKS.site + copy.en.path]];
+export function alternates() {
+  return [...languages(COPY).map(([, t]) => [t.lang, LINKS.site + t.path]), ['x-default', LINKS.site + COPY.en.path]];
 }
 
 function head(t, { title, description, path, noindex = false, languageRedirect = false, script = null, stylesheet = null }) {
@@ -346,8 +336,8 @@ function notFound() {
 }
 
 /** lost.css: on the 404 page, English unless lost.js marked <html> for another language, which then shows alone. */
-export function lostStyles(copy = COPY) {
-  const others = languages(copy)
+export function lostStyles() {
+  const others = languages(COPY)
     .map(([key]) => key)
     .filter((key) => key !== 'en');
   const rules = [
@@ -360,12 +350,12 @@ ${rules.join(',\n')} { display: none !important; }
 }
 
 /** lost.js: the 404 page's switch to the browser's first language, when the site has it. */
-export function lostScript(copy = COPY) {
-  const pages = Object.fromEntries(languages(copy).map(([key, t]) => [key, { lang: t.lang, title: t.notFoundTitle }]));
+export function lostScript() {
+  const pages = Object.fromEntries(languages(COPY).map(([key, t]) => [key, { lang: t.lang, title: t.notFoundTitle }]));
   return `// The 404 page: a browser whose first language the site has sees that language.
 // Loaded in <head>, before anything is drawn. Built by build.mjs.
 (() => {
-  ${pickSource(copy)}
+  ${PICK}
   if (key === 'en') return;
   const pages = ${JSON.stringify(pages)};
   document.documentElement.classList.add('lang-' + key);
@@ -381,26 +371,26 @@ export function lostScript(copy = COPY) {
  * The other pages never send anyone back, so each stays reachable (and
  * indexable) for everyone.
  */
-export function langScript(copy = COPY) {
-  const paths = Object.fromEntries(languages(copy).map(([key, t]) => [key, t.path]));
+export function langScript() {
+  const paths = Object.fromEntries(languages(COPY).map(([key, t]) => [key, t.path]));
   return `// manateewallet.com/ only: a browser whose first language the site has goes
 // to its page. Loaded in <head>, before anything is drawn. The other pages
 // never send anyone back. Built by build.mjs.
 (() => {
-  ${pickSource(copy)}
+  ${PICK}
   const paths = ${JSON.stringify(paths)};
-  if (key !== 'en' && paths[key]) location.replace(paths[key]);
+  if (key !== 'en') location.replace(paths[key]);
 })();
 `;
 }
 
-export function sitemap(copy = COPY) {
-  const links = alternates(copy)
+export function sitemap() {
+  const links = alternates()
     .map(([hreflang, href]) => `    <xhtml:link rel="alternate" hreflang="${hreflang}" href="${href}"/>`)
     .join('\n');
   return `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
-${languages(copy)
+${languages(COPY)
   .map(
     ([, t]) => `  <url>
     <loc>${LINKS.site}${t.path}</loc>

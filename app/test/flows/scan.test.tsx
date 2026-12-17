@@ -200,7 +200,7 @@ describe('the camera on a request shown as a series of codes', () => {
 
   it('says how far it is in Chinese', async () => {
     const camera = fakeCamera();
-    const { service } = renderApp('/settings/add-device', { signedIn: true }, 'zh', undefined, 'mainnet', undefined, camera.scanner);
+    const { service } = renderApp('/settings/add-device', { signedIn: true }, 'zhHans', undefined, 'mainnet', undefined, camera.scanner);
     await screen.findByRole('button', { name: '扫描请求' });
     await click('扫描请求');
     await screen.findByRole('button', { name: '关闭摄像头' });

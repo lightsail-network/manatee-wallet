@@ -108,7 +108,7 @@ describe('creating a wallet', () => {
   });
 
   it('shows the full wallet balance and the actual amount set aside for fees in Chinese', async () => {
-    renderApp('/create/ready', { signedIn: true, balance: xlm(9_996, 6_969_245), fee: 'low' }, 'zh');
+    renderApp('/create/ready', { signedIn: true, balance: xlm(9_996, 6_969_245), fee: 'low' }, 'zhHans');
     await heading('钱包已就绪');
     expect((await screen.findByText('9,996.6969245')).textContent).toBe('9,996.6969245 XLM');
     expect(screen.getByText(/用于支付手续费/).textContent).toBe('另有 0.82 XLM 用于支付手续费');

@@ -29,7 +29,7 @@ export default function DevPage() {
 
   // /dev?go=<id> opens a state directly, for bookmarks and screenshots.
   useEffect(() => {
-    // /dev?lang=zh switches the language first.
+    // /dev?lang=zhHans switches the language first.
     if (lang && Object.hasOwn(LOCALES, lang)) setLocale(lang as Locale);
     const entry = goTo ? findDevEntry(goTo) : undefined;
     if (entry && service instanceof MockWalletService) void go(entry);

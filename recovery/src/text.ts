@@ -200,7 +200,7 @@ export function list(items: readonly string[]): string {
 }
 
 /** `a`, `a 和 b`, `a、b 和 c`. */
-function listZh(items: readonly string[]): string {
+function listZhHans(items: readonly string[]): string {
   if (items.length < 2) return items.join('');
   return `${items.slice(0, -1).join('、')} 和 ${items[items.length - 1]}`;
 }
@@ -215,9 +215,9 @@ type Widen<V> = V extends string
       : { readonly [K in keyof V]: Widen<V[K]> };
 export type Text = Widen<typeof en>;
 
-const zh: Text = {
+const zhHans: Text = {
   languageName: '简体中文',
-  locale: 'zh-CN',
+  locale: 'zh-Hans',
   language: '语言',
   pageTitle: 'Manatee Wallet · 恢复',
   brand: 'Manatee Wallet',
@@ -283,7 +283,7 @@ const zh: Text = {
   updateRelayRemove: '更新前，已移除的通行密钥仍可使用中转账户。',
   update: '更新',
   inRelay: (items: readonly string[]) =>
-    `中转账户里有 ${items.length <= 3 ? listZh(items) : `${items.slice(0, 2).join('、')} 和另外 ${items.length - 2} 种`}`,
+    `中转账户里有 ${items.length <= 3 ? listZhHans(items) : `${items.slice(0, 2).join('、')} 和另外 ${items.length - 2} 种`}`,
   moveIntoWallet: '转入钱包',
   passkeysAndSettings: '通行密钥和设置',
 
@@ -991,7 +991,7 @@ function listZhHant(items: readonly string[]): string {
 
 const zhHant: Text = {
   languageName: '繁體中文',
-  locale: 'zh-TW',
+  locale: 'zh-Hant',
   language: '語言',
   pageTitle: 'Manatee Wallet · 復原',
   brand: 'Manatee Wallet',
@@ -1176,35 +1176,27 @@ const zhHant: Text = {
  * Every language, in the order the language list shows them. Another
  * language is one more table of the same shape and one more entry here.
  */
-export const TEXT = { en, es, ptBR, fr, zh, zhHant } satisfies Record<string, Text>;
+export const TEXT = { en, es, ptBR, fr, zhHans, zhHant } satisfies Record<string, Text>;
 export type Lang = keyof typeof TEXT;
 export const LANGS = Object.keys(TEXT) as Lang[];
 
 /**
  * Which table a browser language tag asks for, by its leading subtags:
- * Taiwan, Hong Kong, Macau and Traditional script read Traditional Chinese
- * (Simplified when there is none), other Chinese Simplified, any Portuguese
- * the Brazilian one. Only languages there is a table for.
+ * Taiwan, Hong Kong, Macau and Traditional script read Traditional Chinese,
+ * other Chinese Simplified, any Portuguese the Brazilian one.
  */
-const BROWSER_TAGS: readonly (readonly [RegExp, readonly string[]])[] = [
-  [/^zh-(tw|hk|mo|hant)(-|$)/, ['zhHant', 'zh']],
-  [/^zh(-|$)/, ['zh']],
-  [/^pt(-|$)/, ['ptBR']],
-  [/^es(-|$)/, ['es']],
-  [/^fr(-|$)/, ['fr']],
+const BROWSER_TAGS: readonly (readonly [RegExp, Lang])[] = [
+  [/^zh-(tw|hk|mo|hant)(-|$)/, 'zhHant'],
+  [/^zh(-|$)/, 'zhHans'],
+  [/^pt(-|$)/, 'ptBR'],
+  [/^es(-|$)/, 'es'],
+  [/^fr(-|$)/, 'fr'],
 ];
 
-const isLang = (value: string): value is Lang => Object.hasOwn(TEXT, value);
-
-/** The language for the browser's first language (`zh-TW` is Traditional Chinese), else English. */
+/** The language for the browser's first language (`zh-TW` and `zh-Hant` are Traditional Chinese), else English. */
 export function defaultLang(languages: readonly string[]): Lang {
   const first = (languages[0] ?? '').trim().toLowerCase();
-  for (const [pattern, wanted] of BROWSER_TAGS) {
-    if (!pattern.test(first)) continue;
-    const found = wanted.find(isLang);
-    if (found) return found;
-  }
-  return 'en';
+  return BROWSER_TAGS.find(([pattern]) => pattern.test(first))?.[1] ?? 'en';
 }
 
 /** The language in use, and its text. Never stored: the page opens in the browser's language each time. */

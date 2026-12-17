@@ -19,9 +19,9 @@ function strings(value: unknown, path = ''): [string, string][] {
 
 describe('languages', () => {
   it('opens in the browser’s first language when there is a table for it, else English', () => {
-    expect(defaultLang(['zh-CN', 'en'])).toBe('zh');
-    expect(defaultLang(['zh-Hans-CN'])).toBe('zh');
-    expect(defaultLang(['ZH'])).toBe('zh');
+    expect(defaultLang(['zh-CN', 'en'])).toBe('zhHans');
+    expect(defaultLang(['zh-Hans-CN'])).toBe('zhHans');
+    expect(defaultLang(['ZH'])).toBe('zhHans');
     expect(defaultLang(['en-US', 'zh-CN'])).toBe('en');
     expect(defaultLang(['de-DE'])).toBe('en');
     expect(defaultLang(['zu'])).toBe('en');
@@ -31,10 +31,10 @@ describe('languages', () => {
 
   it('maps a browser language tag to a table', () => {
     const wanted: Record<string, string> = {
-      'zh-CN': 'zh',
-      zh: 'zh',
-      'zh-Hans-TW': 'zh',
-      'zh-SG': 'zh',
+      'zh-CN': 'zhHans',
+      zh: 'zhHans',
+      'zh-Hans-TW': 'zhHans',
+      'zh-SG': 'zhHans',
       'zh-TW': 'zhHant',
       'zh-HK': 'zhHant',
       'zh-MO': 'zhHant',
@@ -52,15 +52,11 @@ describe('languages', () => {
       zhx: 'en',
       esperanto: 'en',
     };
-    for (const [tag, l] of Object.entries(wanted)) {
-      // A language without a table yet falls back: Traditional to Simplified, the rest to English.
-      const shipped = Object.hasOwn(TEXT, l) ? l : l === 'zhHant' ? 'zh' : 'en';
-      expect(defaultLang([tag]), tag).toBe(shipped);
-    }
+    for (const [tag, l] of Object.entries(wanted)) expect(defaultLang([tag]), tag).toBe(l);
   });
 
   it('has every key in every language, in the same shape, none empty', () => {
-    expect(LANGS).toEqual(['en', 'es', 'ptBR', 'fr', 'zh', 'zhHant']);
+    expect(LANGS).toEqual(['en', 'es', 'ptBR', 'fr', 'zhHans', 'zhHant']);
     for (const l of LANGS) {
       expect(shape(TEXT[l])).toEqual(shape(TEXT.en));
       for (const [path, text] of strings(TEXT[l])) expect(text.trim(), `${l} ${path}`).not.toBe('');
@@ -73,28 +69,28 @@ describe('languages', () => {
       ['Español', 'es'],
       ['Português', 'pt-BR'],
       ['Français', 'fr'],
-      ['简体中文', 'zh-CN'],
-      ['繁體中文', 'zh-TW'],
+      ['简体中文', 'zh-Hans'],
+      ['繁體中文', 'zh-Hant'],
     ]);
   });
 
   it('switches the text in use, English first', () => {
     expect(lang).toBe('en');
     expect(T.haveCard).toBe('I have my recovery code');
-    setLang('zh');
+    setLang('zhHans');
     expect(T.haveCard).toBe('输入恢复码');
     setLang('en');
     expect(T.haveCard).toBe('I have my recovery code');
   });
 
   it('says lists in Chinese the Chinese way', () => {
-    const zh = TEXT.zh;
-    expect(zh.unknownWords([7])).toBe('第 7 个单词不在词表里，请检查拼写。');
-    expect(zh.unknownWords([3, 7])).toBe('第 3、7 个单词不在词表里，请检查拼写。');
-    expect(zh.inRelay(['250.00 USDC'])).toBe('中转账户里有 250.00 USDC');
-    expect(zh.inRelay(['250.00 USDC', '3.00 XLM'])).toBe('中转账户里有 250.00 USDC 和 3.00 XLM');
-    expect(zh.inRelay(['250.00 USDC', '18.00 AQUA', '3.00 XLM'])).toBe('中转账户里有 250.00 USDC、18.00 AQUA 和 3.00 XLM');
-    expect(zh.inRelay(['250.00 USDC', '18.00 AQUA', '40.00 EURC', '3.00 XLM'])).toBe('中转账户里有 250.00 USDC、18.00 AQUA 和另外 2 种');
+    const zhHans = TEXT.zhHans;
+    expect(zhHans.unknownWords([7])).toBe('第 7 个单词不在词表里，请检查拼写。');
+    expect(zhHans.unknownWords([3, 7])).toBe('第 3、7 个单词不在词表里，请检查拼写。');
+    expect(zhHans.inRelay(['250.00 USDC'])).toBe('中转账户里有 250.00 USDC');
+    expect(zhHans.inRelay(['250.00 USDC', '3.00 XLM'])).toBe('中转账户里有 250.00 USDC 和 3.00 XLM');
+    expect(zhHans.inRelay(['250.00 USDC', '18.00 AQUA', '3.00 XLM'])).toBe('中转账户里有 250.00 USDC、18.00 AQUA 和 3.00 XLM');
+    expect(zhHans.inRelay(['250.00 USDC', '18.00 AQUA', '40.00 EURC', '3.00 XLM'])).toBe('中转账户里有 250.00 USDC、18.00 AQUA 和另外 2 种');
   });
 
   it('says lists in Spanish the Spanish way', () => {
@@ -138,7 +134,7 @@ describe('languages', () => {
       strings(TEXT[l])
         .filter(([path, text]) => text === strings(TEXT.en).find(([p]) => p === path)?.[1])
         .map(([path]) => path);
-    expect(same('zh')).toEqual(['brand', 'host', 'sendAboutAmount', 'explorer']);
+    expect(same('zhHans')).toEqual(['brand', 'host', 'sendAboutAmount', 'explorer']);
     // Mainnet and Testnet stay network names; "General" and the closing full stop are the same in Spanish.
     expect(same('es')).toEqual(['brand', 'testnet', 'host', 'mainnet', 'networkFile[2]', 'general', 'sendAboutAmount', 'explorer']);
     // Mainnet and Testnet stay network names; the closing full stop is the same.
