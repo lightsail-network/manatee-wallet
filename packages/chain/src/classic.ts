@@ -1,4 +1,4 @@
-/** Classic operations on the fee account: signers, master weight, payments, merge. */
+/** Classic operations on the fee account: signers, master weight, payments, trustlines. */
 import { bytesToHex, decodeAccountAddress, encodeAccountAddress } from '@manatee/core';
 import { Asset, Operation, type xdr } from '@stellar/stellar-sdk/base';
 import type { ClassicAsset } from './assets.ts';
@@ -53,11 +53,6 @@ export function createAccountOp(destination: string, stroops: bigint): xdr.Opera
 /** Adds (or, with limit 0, removes) the source account's trustline for a classic asset. Default limit: the most there is. */
 export function changeTrustOp(asset: { readonly code: string; readonly issuer: string }, limitStroops?: bigint): xdr.Operation {
   return Operation.changeTrust({ asset: new Asset(asset.code, asset.issuer), ...(limitStroops === undefined ? {} : { limit: stroopsToAmount(limitStroops) }) });
-}
-
-/** Merges the source account into `destination` (a classic `G…` account), closing it. */
-export function mergeOp(destination: string): xdr.Operation {
-  return Operation.accountMerge({ destination });
 }
 
 /** Stroops as the SDK's 7-decimal amount string. */

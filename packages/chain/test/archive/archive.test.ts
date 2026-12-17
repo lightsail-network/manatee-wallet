@@ -14,12 +14,11 @@
  *   permanent rule exists, and the library extends what it reads by 30 days).
  */
 import { describe, expect, it } from 'vitest';
-import { Keypair, TransactionBuilder } from '@stellar/stellar-sdk/base';
+import { Keypair } from '@stellar/stellar-sdk/base';
 import { bytesToHex, decodeContractAddress, encodeAccountAddress, scvBytes } from '@manatee/core';
 import {
   type PreparedCall,
   contractInstanceLedgerKey,
-  exportRecoveryCall,
   findWalletByRecoveryCode,
   lookupRecoveryIndex,
   prepareRecoveryTransfer,
@@ -30,13 +29,10 @@ import {
   recoveryFeeSources,
   signInData,
   simulateReadDetailed,
-  submitRecord,
-  transferCall,
-  withSignedEnvelope,
 } from '../../src/index.ts';
 import { cfg } from '../e2e/env.ts';
 import { fees } from '../e2e/fees.ts';
-import { type TestWallet, XLM, confirm, fundWallet, passkeyAuthorization, sendFromExchange, settledTestWallet, theExchange } from '../e2e/kit.ts';
+import { type TestWallet, XLM, confirm, fundWallet, passkeyAuthorization, sendFromExchange, settledTestWallet } from '../e2e/kit.ts';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const balance = (a: string) => readTokenBalance(cfg, cfg.nativeToken, a);
@@ -146,18 +142,5 @@ describe('archived entries', () => {
     expect(t.restore?.entries).toBeGreaterThanOrEqual(3);
     await confirm(t.record, sources.ownAccount.payer);
     expect(await balance(to)).toBe(5n * XLM);
-  });
-
-  it('recovers an archived wallet from 24 words, exported for someone else to sign and submit', async () => {
-    const { found } = await archivedAndFound();
-    const ex = await theExchange();
-    const to = Keypair.random().publicKey();
-    const exported = await exportRecoveryCall(cfg, { found, source: ex.keypair.publicKey(), call: transferCall(cfg.nativeToken, found.account, to, 4n * XLM) });
-    expect(exported.restore?.entries).toBeGreaterThanOrEqual(3);
-    const tx = TransactionBuilder.fromXDR(exported.record.envelope, cfg.networkPassphrase);
-    tx.sign(ex.keypair);
-    const { outcome } = await submitRecord(cfg, withSignedEnvelope(exported.record, tx.toEnvelope().toXDR('base64')));
-    expect(outcome.status).toBe('confirmed');
-    expect(await balance(to)).toBe(4n * XLM);
   });
 });

@@ -119,7 +119,7 @@ What a simulated call does inside, from the simulation's own diagnostic events; 
 - `prepareClassic(cfg, { feePayer; operations; label; memo?; validForLedgers?; maxLedger?; maxFee? }): Promise<TxRecord>` — a Relay account transaction.
 - `signerChangeOps(change: SignerChange, account?): xdr.Operation[]` — removals first, then additions, then the master weight. Given the account, its own key goes by the master weight (the network refuses it as a signer).
 - `MAX_ACCOUNT_SIGNERS` — 20.
-- `paymentOp(destination, stroops, asset?)`, `createAccountOp(destination, stroops)`, `mergeOp(destination)` — operations.
+- `paymentOp(destination, stroops, asset?)`, `createAccountOp(destination, stroops)` — operations.
 - `changeTrustOp(asset, limitStroops?)` — a trustline for a classic asset on the source account (limit 0 removes it); for tests and tools.
 - `stroopsToAmount(stroops): string` — the SDK's 7-decimal amount.
 - `SignerChange` — `{ remove?; add?; masterWeight? }`.
@@ -244,15 +244,6 @@ What the wallet's authorisation page takes from a site, and checks, before anyth
 - `recoveryFeeSources(cfg, found)` — `{ walletFeeAccount; ownAccount }`, each `FeeSource` with `usable` (the key signs alone and it holds `RECOVERY_MIN_SPENDABLE`) and `signs` (new).
 - `RECOVERY_MIN_SPENDABLE` — 0.05 XLM.
 - `prepareRecoveryTransfer(cfg, { found; feePayer; to; amount; token?; validForLedgers? }): Promise<PreparedCall>` — move assets out.
-- `prepareRecoveryTransfers(cfg, { found; feePayer; to; transfers; validForLedgers? }): Promise<{ prepared; count }>` — several tokens in one transaction: the first `count` transfers, as many as the network's limits allow (one alone is a plain `transfer`, more a batch of `Call`s). Call again with the rest. `TooLargeError` when not even one fits.
-- `TooLargeError` — a single transfer does not fit within the limits.
-- `TokenTransfer` — `{ token; amount }`.
-- `exportRecoveryCall(cfg, { found; source; call; validForLedgers?; label? }): Promise<PreparedCall>` — unsigned envelope, authorisation valid an hour.
-- `withSignedEnvelope(record, signedEnvelope): TxRecord` — put back an envelope signed elsewhere: it must be the same transaction, signed; another fee or a fee bump changes the hash, and the old one is kept in `supersedes`.
-- `prepareSweepFeeAccount(cfg, { feePayer; destination }): Promise<TxRecord>` — merges the Relay account into an existing account (not itself); `SweepBlockedError` when it holds more than signers, sponsors reserves, or the key cannot sign alone.
-- `SweepBlockedError` — the Relay account cannot be merged as it is.
-- `spendableOf(account: ClassicAccount): bigint` — what the fee balance shows.
-- `EXPORT_VALID_LEDGERS` — one hour of ledgers.
 - `RecoveryCodeKeys`, `RecoveryLookup`, `FeeSource` — types.
 
 ## With `@stellar/stellar-sdk`

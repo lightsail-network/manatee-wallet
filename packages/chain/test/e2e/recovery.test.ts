@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Keypair, TransactionBuilder } from '@stellar/stellar-sdk/base';
+import { Keypair } from '@stellar/stellar-sdk/base';
 import {
   type Op,
   type Signer,
@@ -15,31 +15,25 @@ import {
 import {
   combinedAccountSigner,
   creationAddress,
-  exportRecoveryCall,
   findWalletByRecoveryCode,
   prepareContractCall,
   prepareRecoveryTransfer,
   prepareSend,
-  prepareSweepFeeAccount,
-  readClassicAccount,
   readTokenBalance,
   readWalletAccount,
   recoveryCodeAccountSigner,
   recoveryFeeSources,
   softwareFeePayer,
-  submitRecord,
-  transferCall,
   walletContracts,
-  withSignedEnvelope,
 } from '../../src/index.ts';
 import { cfg, network } from './env.ts';
 import { fees } from './fees.ts';
-import { XLM, confirm, fundWallet, newPasskey, newRecoveryCode, sendFromExchange, settledTestWallet, theExchange } from './kit.ts';
+import { XLM, confirm, fundWallet, newPasskey, newRecoveryCode, sendFromExchange, settledTestWallet } from './kit.ts';
 
 const balance = (a: string) => readTokenBalance(cfg, cfg.nativeToken, a);
 
 describe('recovery from 24 words', () => {
-  it('finds the wallet and pays in each of the three ways', async () => {
+  it('finds the wallet and pays in each of the two ways', async () => {
     const w = await settledTestWallet();
     await fundWallet(w.account, 10n * XLM);
     const found = await findWalletByRecoveryCode(cfg, w.recovery.words);
@@ -66,27 +60,6 @@ describe('recovery from 24 words', () => {
     await confirm(t2.record, sources2.ownAccount.payer);
     expect(await balance(to)).toBe(3n * XLM);
 
-    // 3. Exported: authorisation signed here, envelope signed and submitted elsewhere.
-    const ex = await theExchange();
-    const exported = await exportRecoveryCall(cfg, {
-      found,
-      source: ex.keypair.publicKey(),
-      call: transferCall(cfg.nativeToken, found.account, to, XLM),
-    });
-    expect(exported.record.authExpirationLedger! - (await cfg.rpc.getLatestLedger()).sequence).toBeGreaterThan(600);
-    const tx = TransactionBuilder.fromXDR(exported.record.envelope, cfg.networkPassphrase);
-    expect(tx.signatures).toHaveLength(0);
-    tx.sign(ex.keypair);
-    const signed = withSignedEnvelope(exported.record, tx.toEnvelope().toXDR('base64'));
-    expect((await submitRecord(cfg, signed)).outcome.status).toBe('confirmed');
-    expect(await balance(to)).toBe(4n * XLM);
-
-    // Empty the wallet's fee account too (the backup signer signs).
-    const back = Keypair.random().publicKey();
-    await sendFromExchange(back, 2n * XLM);
-    const sweep = await prepareSweepFeeAccount(cfg, { feePayer: sources.walletFeeAccount.payer, destination: back });
-    await confirm(sweep, sources.walletFeeAccount.payer);
-    expect((await readClassicAccount(cfg, w.plan.feeAccount)).state).toBe('missing');
   });
 
   it('says when a code is not registered or was replaced', async () => {

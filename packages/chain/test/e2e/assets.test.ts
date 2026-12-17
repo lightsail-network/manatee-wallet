@@ -6,18 +6,14 @@ import { Asset, Keypair, Operation } from '@stellar/stellar-sdk/base';
 import {
   type ClassicAsset,
   canReceiveAsset,
-  findWalletByRecoveryCode,
   listedAssetsFromJson,
   prepareClassic,
   prepareContractCall,
-  prepareRecoveryTransfers,
   prepareSend,
   RpcClient,
   readBalances,
   readStellarAsset,
   readTokenBalance,
-  readTransactionLimits,
-  recoveryFeeSources,
   softwareFeePayer,
   transferCall,
 } from '../../src/index.ts';
@@ -101,25 +97,5 @@ describe('a listed asset on the local network', () => {
     await confirm(sent.prepared.record, w.feePayer);
     expect(await readTokenBalance(cfg, test.contract, withLine)).toBe(10n * XLM);
     expect(await readTokenBalance(cfg, test.contract, w.account)).toBe(90n * XLM);
-  });
-
-  it('leaves with XLM in one transaction when the recovery code moves everything', async () => {
-    const w = await settledTestWallet();
-    await fundWallet(w.account, 4n * XLM);
-    await mint(w.account, 75n * XLM);
-    const to = await settledTestWallet();
-    const found = await findWalletByRecoveryCode(cfg, w.recovery.words);
-    if (found.state !== 'found') throw new Error(found.state);
-    const sources = await recoveryFeeSources(cfg, found);
-    const before = await readBalances(cfg, { holder: w.account, tokens: [cfg.nativeToken, test.contract] });
-    const transfers = [...before.tokens.entries()].map(([token, b]) => ({ token, amount: b.amount }));
-    const limits = await readTransactionLimits(cfg);
-    expect(limits.writeEntries).toBeGreaterThan(4);
-    const { prepared, count } = await prepareRecoveryTransfers(cfg, { found, feePayer: sources.walletFeeAccount.payer, to: to.account, transfers });
-    expect(count).toBe(2);
-    await confirm(prepared.record, sources.walletFeeAccount.payer);
-    const after = await readBalances(cfg, { holder: w.account, tokens: [cfg.nativeToken, test.contract] });
-    expect([...after.tokens.values()].map((b) => b.amount)).toEqual([0n, 0n]);
-    expect(await readTokenBalance(cfg, test.contract, to.account)).toBe(75n * XLM);
   });
 });

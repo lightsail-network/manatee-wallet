@@ -1,23 +1,18 @@
 /**
- * Edge cases of the wallet: moving the fee account's excess, emptying it,
- * putting a signed envelope back, a send to a contract that is not there.
+ * Edge cases of the wallet: moving the fee account's excess, a send to a
+ * contract that is not there, verifying a creation.
  */
 import { describe, expect, it } from 'vitest';
-import { FeeBumpTransaction, Keypair, TransactionBuilder, xdr } from '@stellar/stellar-sdk/base';
+import { Keypair, xdr } from '@stellar/stellar-sdk/base';
 import {
-  SweepBlockedError,
   checkSend,
   feeAccountStatus,
   fromSdkScVal,
-  paymentOp,
-  prepareClassic,
   prepareMoveExcess,
-  prepareSweepFeeAccount,
   readClassicAccount,
   recordFee,
   softwareFeePayer,
   verifyCreation,
-  withSignedEnvelope,
   type CreationPlan,
 } from '../../src/index.ts';
 import { fakeChain, randomContract, simResult } from './fake-chain.ts';
@@ -48,40 +43,6 @@ describe('moving the excess', () => {
     const amount = fromSdkScVal(xdr.ScVal.fromXdrObject(body.invokeHostFunctionOp.hostFunction.invokeContract.args[2] as never));
     if (amount.type !== 'i128') throw new Error('not an amount');
     expect(account.value.balance - amount.value - recordFee(prepared.record)).toBeGreaterThanOrEqual(status.keep);
-  });
-});
-
-describe('emptying the fee account', () => {
-  it('merges only into an account that exists, not itself, and only an account of signers alone', async () => {
-    const s = setup();
-    const dest = Keypair.random().publicKey();
-    await expect(prepareSweepFeeAccount(s.chain.cfg, { feePayer: s.feePayer, destination: dest })).rejects.toBeInstanceOf(SweepBlockedError);
-    await expect(prepareSweepFeeAccount(s.chain.cfg, { feePayer: s.feePayer, destination: s.feePayer.address })).rejects.toBeInstanceOf(SweepBlockedError);
-    s.chain.accounts.set(dest, { balance: XLM, sequence: 1n });
-    s.chain.accounts.get(s.feePayer.address)!.numSubEntries = 1; // a trustline, say
-    await expect(prepareSweepFeeAccount(s.chain.cfg, { feePayer: s.feePayer, destination: dest })).rejects.toBeInstanceOf(SweepBlockedError);
-    s.chain.accounts.get(s.feePayer.address)!.numSubEntries = 0;
-    s.chain.accounts.get(s.feePayer.address)!.thresholds = [0, 0, 2];
-    await expect(prepareSweepFeeAccount(s.chain.cfg, { feePayer: s.feePayer, destination: dest })).rejects.toBeInstanceOf(SweepBlockedError);
-    s.chain.accounts.get(s.feePayer.address)!.thresholds = [0, 0, 0];
-    const record = await prepareSweepFeeAccount(s.chain.cfg, { feePayer: s.feePayer, destination: dest });
-    expect(record.operations).toHaveLength(1);
-  });
-});
-
-describe('an envelope signed elsewhere', () => {
-  it('follows the hash of a fee bump, keeps the old one, and refuses another transaction', async () => {
-    const s = setup();
-    const record = await prepareClassic(s.chain.cfg, { feePayer: s.feePayer, operations: [paymentOp(Keypair.random().publicKey(), XLM)], label: 'x' });
-    const tx = TransactionBuilder.fromXDR(record.envelope, record.networkPassphrase);
-    const bumper = Keypair.random();
-    const bump = TransactionBuilder.buildFeeBumpTransaction(bumper, '1000', tx as Exclude<typeof tx, FeeBumpTransaction>, record.networkPassphrase);
-    bump.sign(bumper);
-    const after = withSignedEnvelope(record, bump.toEnvelope().toXDR('base64'));
-    expect(after.hash).toBe(Buffer.from(bump.hash()).toString('hex'));
-    expect(after.supersedes).toEqual([record.hash]);
-    const other = await prepareClassic(s.chain.cfg, { feePayer: s.feePayer, operations: [paymentOp(Keypair.random().publicKey(), XLM)], label: 'y' });
-    expect(() => withSignedEnvelope(record, other.envelope)).toThrow();
   });
 });
 
