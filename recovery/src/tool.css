@@ -106,3 +106,6 @@
 
 /* The address to check, large enough to compare letter by letter with the address bar. */
 .notice.domain .host { display: block; margin: 6px 0 8px; font-size: 21px; font-weight: 800; letter-spacing: .01em; overflow-wrap: anywhere; }
+
+/* Chinese wraps the intro's two lines evenly rather than leaving a character alone. */
+:lang(zh) .intro .checklist.can li { text-wrap: pretty; }

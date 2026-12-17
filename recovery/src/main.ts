@@ -70,7 +70,7 @@ import {
   relaySignersTask,
   removePasskeyTask,
 } from './tasks.ts';
-import { T } from './text.ts';
+import { type Lang, LANGS, T, TEXT, defaultLang, lang, setLang } from './text.ts';
 import {
   type Child,
   type Screen,
@@ -124,6 +124,14 @@ const XLM_COIN = { code: 'XLM', icon: 'XLM.png' } as const;
 const FEE = 100_000n;
 
 const page = document.getElementById('page') as HTMLElement;
+
+/** Switches the page's language: its text, `<html lang>` and the title. Nothing is stored. */
+function applyLang(next: Lang): void {
+  setLang(next);
+  document.documentElement.lang = T.locale;
+  document.title = T.pageTitle;
+}
+
 /** Counts what was drawn: work that finishes after the person moved on draws nothing. */
 let view = 0;
 
@@ -181,14 +189,14 @@ function busy<R>(frame: (body: Child[]) => Screen, text: string, work: () => Pro
 
 // ------------------------------------------------------------------ 0. the intro
 
-function screenIntro(): void {
+function screenIntro(options: { focus?: boolean } = {}): void {
   // Served from a site there is an address to check; opened from a file there is not.
   const served = location.protocol === 'https:' || location.protocol === 'http:';
   const can = ([what, rest]: readonly [string, string]) => h('li', { class: 'done' }, h('span', {}, h('b', {}, what), rest));
   const download = h('a', { class: 'download', href: location.href.split('#')[0] ?? '', download: 'manatee-recovery.html' }, downloadMark(), h('span', {}, h('b', {}, T.downloadTitle), T.downloadLine));
   render(
     water(
-      shoreBrand(null),
+      shoreBrand(null, languageButton(() => screenIntro({ focus: false }))),
       [
         h(
           'section',
@@ -206,7 +214,65 @@ function screenIntro(): void {
       ],
       { wide: true },
     ),
+    options,
   );
+}
+
+/** The intro's way to the language list: the current language's name, as a link. */
+function languageButton(redraw: () => void): HTMLElement {
+  const b = h('button', { class: 'leave', type: 'button', 'aria-haspopup': 'dialog', lang: T.locale }, T.languageName);
+  b.addEventListener('click', () => languageSheet(redraw));
+  return b;
+}
+
+/** Closes the language list, if it is open. */
+let closeSheet: (() => void) | null = null;
+
+/**
+ * The language list, as the wallet's language sheet: each language in its
+ * own words. Choosing one switches, redraws the screen behind (whatever was
+ * typed stays, it lives outside the screen) and closes the list. The page
+ * behind is inert while it is open; Escape and a tap outside close it.
+ */
+function languageSheet(redraw: () => void): void {
+  closeSheet?.();
+  const heading = h('h2', { id: 'language-title', tabindex: '-1' }, T.language);
+  const legend = h('legend', { class: 'sr' }, T.language);
+  const radios = LANGS.map((code) => {
+    const input = h('input', { type: 'radio', name: 'lang', value: code });
+    input.checked = code === lang;
+    input.addEventListener('change', () => {
+      applyLang(code);
+      heading.textContent = legend.textContent = T.language;
+      redraw();
+      setTimeout(() => closeSheet === close && close(), 180);
+    });
+    return h('label', { class: 'radio' }, h('span', { class: 'what', lang: TEXT[code].locale }, TEXT[code].languageName), input);
+  });
+  const sheet = h('div', { class: 'sheet', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'language-title' }, heading, h('fieldset', { class: 'radios' }, legend, ...radios));
+  const backdrop = h('div', { class: 'sheet-backdrop open' }, sheet);
+  backdrop.addEventListener('click', (e) => {
+    if (e.target === backdrop) close();
+  });
+  const holder = h('div', { class: 'ui-settings' }, backdrop);
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key !== 'Escape') return;
+    e.preventDefault();
+    close();
+  };
+  function close(): void {
+    closeSheet = null;
+    document.removeEventListener('keydown', onKey);
+    holder.remove();
+    page.inert = false;
+    // Back to what opened it (drawn again after a switch).
+    page.querySelector<HTMLElement>('[aria-haspopup="dialog"]')?.focus({ preventScroll: true });
+  }
+  closeSheet = close;
+  document.addEventListener('keydown', onKey);
+  page.inert = true;
+  document.body.append(holder);
+  heading.focus();
 }
 
 // ------------------------------------------------------------------ 1. the words
@@ -538,7 +604,7 @@ function passkeyKind(r: ClassifiedRule): { alg: string; strong: boolean } {
   return { alg: 'P-256', strong: false };
 }
 
-function screenSettings(): void {
+function screenSettings(options: { focus?: boolean } = {}): void {
   const i = wallet();
   const cards = i.wallet.view.passkeys.map((p) => {
     const { alg, strong } = passkeyKind(p);
@@ -563,12 +629,19 @@ function screenSettings(): void {
             'div',
             { class: 'col-more' },
             h('section', { class: 'section' }, h('h2', {}, T.wallet), row(T.relayAccount, screenRelay)),
-            h('section', { class: 'section' }, h('h2', {}, T.general), row(T.rpcServer, screenRpc)),
+            h(
+              'section',
+              { class: 'section' },
+              h('h2', {}, T.general),
+              row(T.rpcServer, screenRpc),
+              h('button', { class: 'more', type: 'button', 'aria-haspopup': 'dialog', onclick: () => languageSheet(() => screenSettings({ focus: false })) }, T.language, right()),
+            ),
           ),
         ),
       ],
       { wide: true },
     ),
+    options,
   );
 }
 
@@ -1168,6 +1241,7 @@ function forgetEverything(): void {
 }
 
 function clearAll(): void {
+  closeSheet?.();
   forgetEverything();
   render(water(shoreBrand(null), [title(T.clearedTitle), lead(T.clearedLead), stack(btn(T.startAgain, screenIntro, 'btn quiet'))]));
 }
@@ -1175,4 +1249,6 @@ function clearAll(): void {
 // Leaving (or being put in the back-forward cache) clears everything; coming back shows the cleared page.
 window.addEventListener('pagehide', clearAll);
 
+// The browser's language, each time the page opens.
+applyLang(defaultLang(navigator.languages.length > 0 ? navigator.languages : [navigator.language]));
 screenIntro();

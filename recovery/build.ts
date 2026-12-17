@@ -91,7 +91,7 @@ const html = `<!doctype html>
 <style>${style}</style>
 </head>
 <body>
-<div id="page"><noscript>This tool needs JavaScript.</noscript></div>
+<div id="page"><noscript>This tool needs JavaScript. 这个工具需要 JavaScript。</noscript></div>
 <script>${script}</script>
 </body>
 </html>
