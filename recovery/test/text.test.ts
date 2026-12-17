@@ -60,7 +60,7 @@ describe('languages', () => {
   });
 
   it('has every key in every language, in the same shape, none empty', () => {
-    expect(LANGS).toEqual(['en', 'zh', 'es', 'ptBR', 'fr']);
+    expect(LANGS).toEqual(['en', 'zh', 'es', 'ptBR', 'fr', 'zhHant']);
     for (const l of LANGS) {
       expect(shape(TEXT[l])).toEqual(shape(TEXT.en));
       for (const [path, text] of strings(TEXT[l])) expect(text.trim(), `${l} ${path}`).not.toBe('');
@@ -74,6 +74,7 @@ describe('languages', () => {
       ['Español', 'es'],
       ['Português', 'pt-BR'],
       ['Français', 'fr'],
+      ['繁體中文', 'zh-TW'],
     ]);
   });
 
@@ -123,6 +124,15 @@ describe('languages', () => {
     expect(fr.inRelay(['250.00 USDC', '18.00 AQUA', '40.00 EURC', '3.00 XLM'])).toBe('Le compte relais contient 250.00 USDC, 18.00 AQUA et 2 autres');
   });
 
+  it('says lists in Traditional Chinese the Chinese way', () => {
+    const zhHant = TEXT.zhHant;
+    expect(zhHant.unknownWords([7])).toBe('第 7 個單字不在單字表中，請檢查拼字。');
+    expect(zhHant.unknownWords([3, 7, 9])).toBe('第 3、7、9 個單字不在單字表中，請檢查拼字。');
+    expect(zhHant.inRelay(['250.00 USDC', '3.00 XLM'])).toBe('中繼帳戶裡有 250.00 USDC 和 3.00 XLM');
+    expect(zhHant.inRelay(['250.00 USDC', '18.00 AQUA', '3.00 XLM'])).toBe('中繼帳戶裡有 250.00 USDC、18.00 AQUA 和 3.00 XLM');
+    expect(zhHant.inRelay(['250.00 USDC', '18.00 AQUA', '40.00 EURC', '3.00 XLM'])).toBe('中繼帳戶裡有 250.00 USDC、18.00 AQUA 和另外 2 種');
+  });
+
   it('translates everything but names, addresses and amounts', () => {
     const same = (l: Lang) =>
       strings(TEXT[l])
@@ -135,5 +145,7 @@ describe('languages', () => {
     expect(same('ptBR')).toEqual(['brand', 'testnet', 'host', 'mainnet', 'networkFile[2]', 'sendAboutAmount', 'explorer']);
     // Mainnet and Testnet stay network names; "Standard", "Max" and the closing full stop are the same in French.
     expect(same('fr')).toEqual(['brand', 'testnet', 'host', 'mainnet', 'networkFile[2]', 'standard', 'max', 'sendAboutAmount', 'explorer']);
+    // Only names, the address and the amount, as in Simplified Chinese.
+    expect(same('zhHant')).toEqual(['brand', 'host', 'sendAboutAmount', 'explorer']);
   });
 });

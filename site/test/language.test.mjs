@@ -146,7 +146,7 @@ test('the footer names every language in itself; the page’s own is not a link'
   }
   assert.deepEqual(
     Object.values(COPY).map((t) => t.languageName),
-    ['English', '中文', 'Español', 'Português', 'Français'],
+    ['English', '中文', 'Español', 'Português', 'Français', '繁體中文'],
   );
 });
 

@@ -981,11 +981,202 @@ const fr: Text = {
   startAgain: 'Recommencer',
 };
 
+// Traditional Chinese (Taiwan). Terms: 復原碼, 通行密鑰, 錢包地址, 中繼帳戶.
+
+/** `a`, `a 和 b`, `a、b 和 c`. */
+function listZhHant(items: readonly string[]): string {
+  if (items.length < 2) return items.join('');
+  return `${items.slice(0, -1).join('、')} 和 ${items[items.length - 1]}`;
+}
+
+const zhHant: Text = {
+  languageName: '繁體中文',
+  locale: 'zh-TW',
+  language: '語言',
+  pageTitle: 'Manatee Wallet · 復原',
+  brand: 'Manatee Wallet',
+  tool: '復原',
+  testnet: '測試網',
+  otherNetwork: '其他',
+
+  // The intro.
+  introTitle: '復原工具',
+  introLead: '即使遺失所有通行密鑰，也能用復原碼開啟錢包。',
+  canMove: ['轉出資產', '到另一個 Stellar 錢包。'],
+  canAdd: ['新增通行密鑰', '到新裝置，繼續使用錢包。'],
+  checkTitle: '核對網址列',
+  host: 'recovery.manateewallet.com',
+  checkLine: '如果顯示的不是這個網址，請關閉頁面。Manatee Wallet 絕不會向你索取這些單字。',
+  fileTitle: '你開啟的是下載的副本',
+  fileLine: '只使用從 recovery.manateewallet.com 下載的副本。Manatee Wallet 絕不會向你索取這些單字。',
+  haveCard: '輸入復原碼',
+  keepTitle: '只在本頁處理',
+  keepLine: '不會儲存或傳送你的復原碼。',
+  downloadTitle: '下載這個頁面',
+  downloadLine: '即使網站停止運作，你仍可用這個檔案取回資產。',
+
+  // The words.
+  wordsTitle: '復原錢包',
+  wordsLead: '輸入復原碼的 24 個單字。',
+  network: '網路',
+  mainnet: '主網',
+  word: (n: number) => `第 ${n} 個單字`,
+  unknownWords: (positions: readonly number[]) => `第 ${positions.join('、')} 個單字不在單字表中，請檢查拼字。`,
+  wordsCount: '請輸入全部 24 個單字。',
+  wordsChecksum: '復原碼無效，請檢查單字的拼字和順序。',
+  rpcServer: 'RPC 伺服器',
+  rpcUrl: 'RPC 網址',
+  networkFile: ['其他網路請', '載入網路檔案', '。'],
+  networkFileLoaded: '正在使用網路檔案。',
+  badRpcUrl: '請使用 https:// 網址，或 http://localhost。',
+  badFile: '這不是網路檔案。',
+  rpcOtherNetwork: '這個 RPC 伺服器屬於另一個網路。',
+  notAvailable: '尚不支援這個網路。',
+  looking: '正在尋找錢包',
+  addressTitle: '錢包地址',
+  addressLead: '無法自動找到你的錢包，請輸入錢包地址。',
+  walletAddress: '錢包地址',
+  badWalletAddress: '請輸入以 C 開頭的錢包地址。',
+  noAccount: '這個地址上沒有錢包。',
+  revoked: '這組復原碼對這個錢包已經失效。',
+  unsupported: '這個錢包需要較新版本的復原工具。',
+
+  // The wallet.
+  leave: '離開',
+  balance: '餘額',
+  copyAddress: '複製地址',
+  copied: '已複製',
+  moveAssets: '轉出資產',
+  addPasskey: '新增通行密鑰',
+  otherAssets: '其他資產',
+  more: (n: number) => `還有 ${n} 種`,
+  showLess: '收合',
+  unknownCode: '復原工具無法辨識這個錢包執行的程式碼。',
+  updateRelay: '更新中繼帳戶',
+  updateRelayAdd: '更新前，新的通行密鑰無法支付手續費。',
+  updateRelayRemove: '更新前，已移除的通行密鑰仍可使用中繼帳戶。',
+  update: '更新',
+  inRelay: (items: readonly string[]) =>
+    `中繼帳戶裡有 ${items.length <= 3 ? listZhHant(items) : `${items.slice(0, 2).join('、')} 和另外 ${items.length - 2} 種`}`,
+  moveIntoWallet: '轉入錢包',
+  passkeysAndSettings: '通行密鑰和設定',
+
+  // Settings.
+  wallet: '錢包',
+  settings: '設定',
+  passkeys: '通行密鑰',
+  remove: '移除',
+  standard: '標準',
+  postQuantum: '後量子',
+  relayAccount: '中繼帳戶',
+  general: '一般',
+  relayLead: '用來支付錢包的手續費。',
+  feeBalance: '手續費餘額',
+  inIt: '其他資產',
+  address: '地址',
+  relayUnreachable: '這組復原碼無法使用中繼帳戶。',
+  save: '儲存',
+  removeTitle: (name: string) => `移除 ${name}？`,
+  removeLead: '移除後會立即在這個錢包失效。',
+  keepIt: '保留',
+  step: (n: number) => `第 ${n} 步，共 2 步`,
+  addTitle: '用新裝置掃描配對碼',
+  addLead: '在新裝置上選擇「將這台裝置加入錢包」，再掃描或貼上配對碼。',
+  copyPairing: '複製配對碼',
+  qrLabel: 'QR 碼',
+  next: '下一步',
+  requestTitle: '貼上新裝置上的請求',
+  requestWarn: '切勿接受他人傳來的請求，否則對方就能開啟你的錢包。',
+  request: '請求',
+  checkRequest: '檢查請求',
+  noSite: '這個網路沒有設定錢包網站。',
+  badRequest: '這個請求無效。',
+  noMlDsa: '這個網路還不支援這種通行密鑰。',
+  usedPairing: '這個配對碼已經用過或已過期，請重新開始。',
+  updateLead: '只允許目前的通行密鑰和復原碼使用中繼帳戶。',
+  review: '下一步',
+
+  // Moving assets.
+  to: '收款地址',
+  toPlaceholder: 'G、M、C 或 W 開頭的地址',
+  asset: '資產',
+  otherToken: '其他代幣',
+  cannotReceive: (code: string) => `這個帳戶無法接收 ${code}。`,
+  tokenContract: '代幣合約',
+  notToken: '這不是代幣合約。',
+  unverified: '未驗證',
+  amount: '金額',
+  max: '全部',
+  available: '可用',
+  continue: '繼續',
+  badDestination: '請輸入 G、M、C 或 W 開頭的地址。',
+  toSelf: '這是你自己的錢包地址。',
+  badAmount: '請輸入金額。',
+  tooMuch: '超過餘額。',
+  newAccountMinimum: '新帳戶至少要收到 1 XLM。',
+  contractWarning: '請確認合約支援這種代幣，否則代幣可能遺失。',
+  contractMissing: '這個地址上沒有合約，轉過去的資產會遺失。',
+
+  // Confirming.
+  youAreMoving: '確認轉帳',
+  youAreRemoving: '確認移除',
+  youAreAdding: '確認新增',
+  youAreUpdating: '確認更新',
+  from: '來源',
+  intoWallet: '從中繼帳戶轉入錢包',
+  feeFrom: '手續費來自',
+  networkFee: '網路手續費',
+  about: (amount: string) => `約 ${amount} XLM`,
+  aboutEach: (amount: string) => `每筆約 ${amount} XLM`,
+  confirm: '確認',
+  cancel: '取消',
+  back: '返回',
+
+  // Paying the fees.
+  topUpTitle: '為中繼帳戶補充 XLM',
+  topUpLead: '它用來支付手續費。請將 XLM 轉入這個地址。',
+  waitingXlm: '等待 XLM 入帳',
+  sendAbout: '轉入約',
+  sendAboutAmount: '2 XLM',
+
+  // Running.
+  working: '正在處理',
+  steps: {
+    move: (amount: string, code: string) => `轉出 ${amount} ${code}`,
+    into: (amount: string, code: string) => `將 ${amount} ${code} 轉入錢包`,
+    remove: (name: string) => `移除 ${name}`,
+    add: (name: string) => `新增 ${name}`,
+    relay: '更新中繼帳戶',
+  },
+  done: '完成',
+  transaction: (hash: string) => `交易 ${hash}`,
+  explorer: 'StellarExpert',
+  toWallet: '返回錢包',
+  failedTitle: '未能完成',
+  noAnswerTitle: '尚未收到回應',
+  retry: '重試',
+  unreachable: '無法連線到網路。',
+  expired: '等待太久，請重試。',
+  noAnswer: '交易仍可能成功，重試不會重複執行。',
+  nothingToMove: '扣除手續費後已無可轉出的資產。',
+  untrustedRpc: 'RPC 伺服器要求簽署的內容與操作不符，未進行簽署，請更換伺服器。',
+  oldRpc: '這個 RPC 伺服器版本太舊，請換一個。',
+  codeArchived: '所有錢包共用的程式碼已在網路上封存，請稍後再試。',
+  feeHighTitle: '手續費較高',
+  feeHighLead: (amount: string) => `這筆要支付 ${amount} XLM 手續費，比平常高。`,
+  payFee: (amount: string) => `支付 ${amount} XLM`,
+
+  // Leaving.
+  clearedTitle: '已清除',
+  clearedLead: '本頁輸入的單字已清除，可以關閉頁面或重新開始。',
+  startAgain: '重新開始',
+};
+
 /**
  * Every language, in the order the language list shows them. Another
  * language is one more table of the same shape and one more entry here.
  */
-export const TEXT = { en, zh, es, ptBR, fr } satisfies Record<string, Text>;
+export const TEXT = { en, zh, es, ptBR, fr, zhHant } satisfies Record<string, Text>;
 export type Lang = keyof typeof TEXT;
 export const LANGS = Object.keys(TEXT) as Lang[];
 
