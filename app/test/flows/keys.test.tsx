@@ -488,6 +488,6 @@ describe('passkey algorithms in settings', () => {
     // The P-256 passkeys keep their switch and the hardening text.
     expect(within(card('manatee#01')).getByRole('switch')).toBeTruthy();
     expect(within(card('manatee#01')).getByText(/Every transaction also needs a post-quantum signature/, { selector: 'p' })).toBeTruthy();
-    expect(screen.getByText('24 words')).toBeTruthy();
+    expect(within(screen.getByRole('region', { name: 'Wallet' })).getByRole('link', { name: 'Recovery code' }).getAttribute('href')).toBe('/settings/recovery-code');
   });
 });

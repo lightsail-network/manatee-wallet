@@ -179,25 +179,21 @@ export function Settings() {
           </div>
 
           <div className="col-more">
-            <section className="section" aria-labelledby="recovery">
-              <h2 id="recovery">{m.settings.recovery}</h2>
-              <div className="pair">
-                <b>{m.settings.words}</b>
-              </div>
-              <p className="note">{m.settings.recoveryNote}</p>
-              <div className="stack">
-                <button className="btn ghost" type="button" onClick={() => navigate(PATHS.replaceRecovery)}>
-                  {m.settings.replace}
-                </button>
-              </div>
+            {/* The wallet's own, the same on every device. */}
+            <section className="section" aria-labelledby="wallet">
+              <h2 id="wallet">{m.settings.wallet}</h2>
+              <MoreLink className="first" to={PATHS.replaceRecovery}>
+                {m.settings.recovery}
+              </MoreLink>
+              <MoreLink to={PATHS.feeAccount}>{m.settings.feeAccount}</MoreLink>
             </section>
 
-            <section className="section" aria-labelledby="other">
-              <h2 id="other">{m.settings.other}</h2>
+            {/* Kept in this browser. */}
+            <section className="section" aria-labelledby="general">
+              <h2 id="general">{m.settings.general}</h2>
               <MoreLink className="first" to={PATHS.contacts}>
                 {m.contacts.title}
               </MoreLink>
-              <MoreLink to={PATHS.feeAccount}>{m.settings.feeAccount}</MoreLink>
               <MoreLink to={PATHS.network}>{m.settings.network}</MoreLink>
               <button className="more" type="button" aria-haspopup="dialog" onClick={() => setSheet({ kind: 'language' })}>
                 {m.settings.language}

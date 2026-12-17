@@ -31,8 +31,6 @@
 :where(.ui-settings) .card .info-text { margin-top: 10px; }
 
 /* Settings rows */
-:where(.ui-settings) .pair { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-:where(.ui-settings) .pair b { font-weight: 500; font-size: 17px; }
 
 /* A navigating row on the bed */
 :where(.ui-settings) .bed .more { color: var(--on-bed); }
