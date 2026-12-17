@@ -1,7 +1,7 @@
 import { useId, useRef } from 'react';
 import { useMessages } from '../../i18n';
 
-const BODY = 'M36 82C34 60 52 51 78 38c32-16 98-20 136 6 16 10 26 20 36 24 8-16 46-20 50 8 4 28-32 36-48 16-12 8-26 16-44 20-38 14-96 14-128 2-22-4-42-12-44-32z';
+export const MANATEE_BODY = 'M36 82C34 60 52 51 78 38c32-16 98-20 136 6 16 10 26 20 36 24 8-16 46-20 50 8 4 28-32 36-48 16-12 8-26 16-44 20-38 14-96 14-128 2-22-4-42-12-44-32z';
 
 /** The manatee. Tap it and it blows bubbles. One per page at most. */
 export function Manatee({ className }: { className?: string }) {
@@ -21,7 +21,7 @@ export function Manatee({ className }: { className?: string }) {
     <svg ref={ref} className={className ? `manatee ${className}` : 'manatee'} viewBox="0 0 312 150" role="img" aria-label={m.common.manateeLabel} onClick={hello}>
       <defs>
         <clipPath id={clip}>
-          <path d={BODY} />
+          <path d={MANATEE_BODY} />
         </clipPath>
       </defs>
       <g fill="none" stroke="#fff" strokeWidth="2">
@@ -32,7 +32,7 @@ export function Manatee({ className }: { className?: string }) {
       <circle cx="22" cy="52" r="5" fill="none" stroke="#fff" strokeWidth="2" opacity=".85" />
       <circle cx="11" cy="34" r="3" fill="none" stroke="#fff" strokeWidth="2" opacity=".7" />
       <g className="body">
-        <path fill="#8b97a1" d={BODY} />
+        <path fill="#8b97a1" d={MANATEE_BODY} />
         <g clipPath={`url(#${clip})`}>
           <ellipse cx="56" cy="95" rx="24" ry="18" fill="#a9b3bb" />
           <path fill="#a6b0b9" opacity=".8" d="M84 45c32-18 90-20 124 3-36-10-88-10-124-3z" />

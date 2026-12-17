@@ -114,6 +114,7 @@ export const zh: Messages = {
 
   card: {
     title: '海牛钱包恢复卡',
+    heading: '恢复卡',
     code: '恢复码',
     date: '日期',
     address: '钱包地址',

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import { checkRecoveryCode } from '@manatee/core';
+import { qrPath } from '../../src/design/components/QrCode';
 import { RecoveryCard } from '../../src/design/components/RecoveryCard';
 import { printsInPage } from '../../src/app/printCard';
 import { FIRST_RECOVERY_CODE, NEW_RECOVERY_CODE, WALLET_ADDRESS } from '../../src/wallet/mock/fixtures';
@@ -27,32 +28,28 @@ afterEach(() => {
 });
 
 describe('the blank recovery card', () => {
-  it('holds the address, the date line and 24 blank lines; testnet is named, mainnet is not', () => {
-    const { container, rerender } = render(<RecoveryCard address={WALLET_ADDRESS} network="testnet" locale="en" />);
+  it('holds the full address and its QR, a date line and 24 empty spaces', () => {
+    const { container } = render(<RecoveryCard address={WALLET_ADDRESS} locale="en" />);
     const card = container.querySelector('.rc') as HTMLElement;
-    expect(card.querySelector('h1')?.textContent).toBe('Manatee Wallet recovery card');
-    expect(card.querySelector('.rc-net')?.textContent).toBe('Testnet');
+    expect(card.querySelector('.rc-head p')?.textContent).toBe('Manatee Wallet');
+    expect(card.querySelector('h1')?.textContent).toBe('Recovery card');
     expect(card.querySelector('.rc-date')?.textContent).toBe('Date');
     expect(card.querySelectorAll('.rc-lines li')).toHaveLength(24);
     expect([...card.querySelectorAll('.rc-lines li')].every((li) => li.textContent === '')).toBe(true);
     expect(card.querySelector('.rc-addr')?.textContent).toBe(WALLET_ADDRESS);
     expect(card.querySelectorAll('.rc-group')).toHaveLength(14);
-    expect(card.querySelector('.rc-qr path')?.getAttribute('d')).toMatch(/^M\d/);
-    expect(card.textContent).toContain('manateewallet.com/recovery');
+    expect(card.querySelector('.rc-qr path')?.getAttribute('d')).toBe(qrPath(WALLET_ADDRESS).path);
+    expect(card.querySelector('.rc-tool b')?.textContent).toBe('recovery.manateewallet.com');
     expect(card.textContent).toContain('Do not show this card to anyone.');
-
-    rerender(<RecoveryCard address={WALLET_ADDRESS} network="mainnet" locale="en" />);
-    expect(container.querySelector('.rc-net')).toBeNull();
-    rerender(<RecoveryCard address={WALLET_ADDRESS} network="local" locale="en" />);
-    expect(container.querySelector('.rc-net')?.textContent).toBe('Local');
   });
 
   it('is in the app language', () => {
-    const { container } = render(<RecoveryCard address={WALLET_ADDRESS} network="testnet" locale="zh" />);
+    const { container } = render(<RecoveryCard address={WALLET_ADDRESS} locale="zh" />);
     const card = container.querySelector('.rc') as HTMLElement;
     expect(card.getAttribute('lang')).toBe('zh-CN');
-    expect(card.querySelector('h1')?.textContent).toBe('海牛钱包恢复卡');
-    expect(card.querySelector('.rc-net')?.textContent).toBe('测试网');
+    expect(card.querySelector('.rc-head p')?.textContent).toBe('海牛钱包');
+    expect(card.querySelector('h1')?.textContent).toBe('恢复卡');
+    expect(card.querySelector('.rc-tool b')?.textContent).toBe('recovery.manateewallet.com');
     expect(card.querySelector('.rc-date')?.textContent).toBe('日期');
     expect(card.textContent).toContain('不要给任何人看这张卡。');
   });
@@ -84,7 +81,7 @@ describe('printing a blank card while creating a wallet', () => {
     expect(document.documentElement.classList.contains('print-card')).toBe(true);
     const card = host();
     expect(card?.querySelector('.rc-addr')?.textContent).toBe(WALLET_ADDRESS);
-    expect(card?.querySelector('.rc-net')?.textContent).toBe('Testnet');
+    expect(card?.textContent).not.toContain('Testnet');
     expect(card?.querySelector('.rc-date')?.textContent).toBe('Date');
     // The words are on the page, and none of them on the card.
     expect(shownWords()).toEqual(FIRST_RECOVERY_CODE);
@@ -127,7 +124,7 @@ describe('printing a blank card while creating a wallet', () => {
     expect(printed).toContain('class="card-doc"');
     expect(printed).toContain('海牛钱包恢复卡');
     expect(printed).toContain('日期');
-    expect(printed).not.toContain('rc-net');
+    expect(printed).not.toContain('主网');
     expect(printed).toContain(`aria-label="${WALLET_ADDRESS}"`);
     expect(wordsIn(printed, FIRST_RECOVERY_CODE)).toEqual([]);
     expect(host()).toBeNull();
@@ -151,7 +148,7 @@ describe('printing a blank card while replacing the recovery code', () => {
     await click('Print a blank card');
     const card = host();
     expect(card?.querySelector('.rc-addr')?.textContent).toBe(WALLET_ADDRESS);
-    expect(card?.querySelector('.rc-net')).toBeNull();
+    expect(card?.textContent).not.toContain('Mainnet');
     expect(card?.querySelector('.rc-date')).not.toBeNull();
     expect(shownWords()).toEqual(NEW_RECOVERY_CODE);
     expect(wordsIn(card?.outerHTML ?? '', NEW_RECOVERY_CODE)).toEqual([]);

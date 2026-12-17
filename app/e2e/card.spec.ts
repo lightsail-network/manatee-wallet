@@ -113,7 +113,8 @@ test.describe('the blank recovery card', () => {
       expect(card.sheets).toBeGreaterThan(0);
       expect(card.font).toBe(true);
       expect(card.html).toContain(`aria-label="${address}"`);
-      expect(card.html).toContain(lang === 'en' ? '>Testnet<' : '>测试网<');
+      expect(card.html).not.toContain(lang === 'en' ? 'Testnet' : '测试网');
+      expect(card.html).toContain('recovery.manateewallet.com');
       expect(card.html).toContain(lang === 'en' ? '>Date<' : '>日期<');
       expect(wordsIn(card.html, words)).toEqual([]);
       expect(problems).toEqual([]);
@@ -142,9 +143,14 @@ test.describe('the blank recovery card', () => {
         expect(await page.evaluate(() => document.documentElement.classList.contains('print-card'))).toBe(true);
         expect(wordsIn(await page.locator('.card-host').innerHTML(), words)).toEqual([]);
         await expect(page.locator('.card-host .rc-date')).toHaveText(lang === 'en' ? 'Date' : '日期');
+        await expect(page.locator('.card-host .rc-tool b')).toHaveText('recovery.manateewallet.com');
+        await expect(page.locator('.card-host .rc-lines li')).toHaveCount(24);
 
         const h = await heights(page, '.card-host .rc');
         expectOnePage(h);
+        // Safari may use larger margins than @page. Preserve the previous
+        // phone layout's ~218 mm height on both papers, even on tall A4.
+        expect(Math.max(h.A4, h.Letter)).toBeLessThanOrEqual(220);
         expect(await page.locator('#root').evaluate((el) => getComputedStyle(el).display)).toBe('none');
         if (browserName === 'chromium') {
           expect(await pdfPages(page, 'A4')).toBe(1);

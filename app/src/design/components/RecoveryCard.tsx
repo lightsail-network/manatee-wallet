@@ -1,7 +1,10 @@
-import type { NetworkId } from '../../config/networks';
+import { RECOVERY_TOOL_URL } from '../../app/paths';
 import { LOCALES, type Locale } from '../../i18n';
 import { groupAddress } from '../../lib/address';
 import { qrPath } from './QrCode';
+import { CardHeaderArt, CardFooterArt } from './RecoveryCardArt';
+
+const RECOVERY_HOST = new URL(RECOVERY_TOOL_URL).hostname;
 
 /**
  * Everything the printed recovery card is made from. Never the words: the
@@ -9,25 +12,22 @@ import { qrPath } from './QrCode';
  */
 export interface CardInput {
   readonly address: string;
-  readonly network: NetworkId;
   readonly locale: Locale;
 }
 
-/**
- * The blank recovery card, as printed: the title (with the network's name
- * off mainnet), 24 numbered lines and a date line to write on, the wallet
- * address with its QR code, and where the recovery tool is. Black only.
- * Styles: card.css.
- */
-export function RecoveryCard({ address, network, locale }: CardInput) {
+/** The same blank card on every network. Print layout in card.css. */
+export function RecoveryCard({ address, locale }: CardInput) {
   const m = LOCALES[locale];
   const groups = groupAddress(address);
   const qr = qrPath(address);
   return (
     <article className="rc" lang={m.locale}>
       <header className="rc-head">
-        <h1>{m.card.title}</h1>
-        {network !== 'mainnet' && <span className="rc-net">{m.common.networks[network]}</span>}
+        <CardHeaderArt />
+        <div>
+          <p>{m.common.brand}</p>
+          <h1>{m.card.heading}</h1>
+        </div>
       </header>
       <section className="rc-code">
         <div className="rc-code-head">
@@ -56,21 +56,23 @@ export function RecoveryCard({ address, network, locale }: CardInput) {
               </span>
             ))}
           </p>
+          <p className="rc-tool">
+            <span>{m.card.tool}</span>
+            <b>{RECOVERY_HOST}</b>
+          </p>
         </div>
-        <svg className="rc-qr" viewBox={`0 0 ${qr.size} ${qr.size}`} role="img" aria-label={m.common.qrLabel} shapeRendering="crispEdges">
-          <path fill="#000" d={qr.path} />
-        </svg>
+        <div className="rc-qr-tile">
+          <svg className="rc-qr" viewBox={`0 0 ${qr.size} ${qr.size}`} role="img" aria-label={m.common.qrLabel} shapeRendering="crispEdges">
+            <path fill="#000" d={qr.path} />
+          </svg>
+        </div>
       </section>
       <footer className="rc-foot">
-        <p className="rc-tool">
-          <span>{m.card.tool}</span>
-          <b>manateewallet.com/recovery</b>
-        </p>
+        <CardFooterArt />
         <p className="rc-keep">
-          <svg viewBox="0 0 20 20" aria-hidden="true">
-            <path d="M10 2.2 18.6 17.4H1.4z" fill="none" stroke="#000" strokeWidth="1.9" strokeLinejoin="round" />
-            <path d="M10 7.6v4.6" stroke="#000" strokeWidth="2" strokeLinecap="round" />
-            <circle cx="10" cy="14.7" r="1.15" />
+          <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+            <rect x="4" y="10" width="16" height="12" rx="3" fill="#ffce7a" />
+            <path d="M7 10V7a5 5 0 0 1 10 0v3M12 15v2" />
           </svg>
           {m.card.keep}
         </p>

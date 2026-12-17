@@ -118,6 +118,7 @@ export const en = {
   /** The printed recovery card: blank lines for the words, filled in by hand. */
   card: {
     title: 'Manatee Wallet recovery card',
+    heading: 'Recovery card',
     code: 'Recovery code',
     date: 'Date',
     address: 'Wallet address',

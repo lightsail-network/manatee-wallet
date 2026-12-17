@@ -5,8 +5,8 @@ import { RecoveryCard, type CardInput } from '../design/components/RecoveryCard'
 import { LOCALES } from '../i18n';
 
 /**
- * Printing the blank recovery card. The card is made from the wallet address,
- * the network and the language only (CardInput); the words never reach it.
+ * Printing the blank recovery card. Only the wallet address and language
+ * reach the card (CardInput). The words stay on screen.
  *
  * Desktop browsers print it from its own document in a hidden iframe, once
  * its fonts are in. Phones cannot be trusted with that: iOS Safari prints the
@@ -18,8 +18,8 @@ import { LOCALES } from '../i18n';
  * address in a URL, and in an installed app a new tab leaves the app.
  */
 export function printBlankCard(input: CardInput): void {
-  // A fresh object of the three fields, whatever the caller's object held.
-  const card: CardInput = { address: input.address, network: input.network, locale: input.locale };
+  // Only forward these two fields, whatever the caller's object held.
+  const card: CardInput = { address: input.address, locale: input.locale };
   if (printsInPage()) printInPage(card);
   else void printInFrame(card);
 }

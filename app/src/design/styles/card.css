@@ -7,59 +7,62 @@
    and on phones from a host beside #root that only print shows
    (html.print-card); see app/printCard.tsx.
 
-   Black on white only, sized in mm. One layout for A4 and Letter: the page
-   box is A4's width by Letter's height less a 12 mm margin, at most
-   186 x 255 mm, and the card stays under that. No @page size, so the paper
-   picked in the print dialog decides. */
+   The base layout fits Letter and A4 with 12 mm margins. Only the desktop
+   print document uses the extra height on A4. Phones keep the shorter layout
+   and their own scale below, even if Safari ignores the requested margins. */
 
 @page { margin: 12mm; }
 
 .rc {
-  --rule: .3mm solid #000;
-  display: flex; flex-direction: column;
-  border: .5mm solid #000; border-radius: 4mm; break-inside: avoid;
-  color: #000; background: #fff;
-  font: 500 10.5pt/1.4 var(--font);
+  max-width: 192mm; margin: 0 auto; padding: 1.5mm 5mm 0; break-inside: avoid;
+  color: #104c49; background: #fff; font: 500 10.5pt/1.4 var(--font);
   -webkit-print-color-adjust: exact; print-color-adjust: exact;
 }
-.rc > * { padding: 0 8mm; }
 .rc h1, .rc h2, .rc p, .rc ol { margin: 0; }
+.rc h2 { font-size: 12.5pt; line-height: 1.2; font-weight: 800; }
 
-.rc-head { display: flex; align-items: center; justify-content: space-between; gap: 6mm; padding-top: 6mm; padding-bottom: 5mm; border-bottom: var(--rule); }
-.rc-head h1 { font-size: 17pt; font-weight: 800; line-height: 1.2; }
-/* Off mainnet only, filled, so a test card is never taken for the real one. */
-.rc-net { flex: none; padding: 1.2mm 4.5mm; border: .45mm solid #000; border-radius: 99mm; background: #000; color: #fff; font-size: 11pt; font-weight: 800; line-height: 1.2; white-space: nowrap; }
-
-.rc h2 { font-size: 10pt; font-weight: 700; }
-
-/* 24 write-in lines, two per row in the order the phone shows the words, and
-   a date line beside the heading: after a replacement, it tells which card is current. */
-.rc-code { padding-top: 3mm; padding-bottom: 6mm; border-bottom: var(--rule); }
-.rc-code-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 8mm; height: 9mm; }
-.rc-code-head h2 { line-height: 1; }
-.rc-date { display: flex; align-items: flex-end; gap: 2.5mm; font-size: 10pt; font-weight: 700; line-height: 1; }
-.rc-date::after { content: ""; width: 48mm; border-bottom: .3mm solid #000; }
-.rc-lines { list-style: none; padding: 0; margin-top: 1mm; display: grid; grid-template-columns: 1fr 1fr; column-gap: 12mm; counter-reset: line; }
-.rc-lines li { counter-increment: line; display: flex; align-items: flex-end; gap: 2.5mm; height: 12mm; }
-.rc-lines li::before { content: counter(line); flex: none; width: 7mm; padding-bottom: .6mm; text-align: right; font-size: 11pt; font-weight: 800; line-height: 1; }
-.rc-lines li::after { content: ""; flex: 1; border-bottom: .3mm solid #000; }
-
-/* The address in groups of four, every character in a cell of one width, and its QR code. */
-.rc-where { display: flex; align-items: center; gap: 8mm; padding-top: 5mm; padding-bottom: 5mm; border-bottom: var(--rule); }
-.rc-who { flex: 1; min-width: 0; }
-.rc-addr { margin-top: 2mm; font-size: 12.5pt; font-weight: 700; line-height: 1.55; --cell: .8em; }
-.rc-row { display: block; white-space: nowrap; }
-.rc-group { display: inline-block; margin-right: .75em; }
-.rc-group span { display: inline-block; width: var(--cell); text-align: center; }
-.rc-qr { flex: none; display: block; width: 32mm; height: 32mm; }
-
-.rc-foot { display: grid; gap: 2.5mm; padding-top: 4.5mm; padding-bottom: 5.5mm; }
-.rc-tool { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 3mm; }
-.rc-tool b { font-size: 12.5pt; font-weight: 800; }
-.rc-keep { display: flex; align-items: center; gap: 2.5mm; font-size: 11pt; font-weight: 800; }
-.rc-keep svg { flex: none; width: 5mm; height: 5mm; }
-
+.rc-head { position: relative; display: flex; align-items: center; height: 36.5mm; padding: 0 0 .5mm 8.5mm; }
+.rc-head svg { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 5mm; overflow: hidden; }
+.rc-head div { position: relative; font-weight: 800; line-height: 1.2; }
+.rc-head p { color: #155d52; font-size: 12pt; letter-spacing: .025em; margin-bottom: 1mm; }
+.rc-head h1 { font-size: 28pt; font-weight: 800; letter-spacing: -.025em; }
 .rc:lang(zh) .rc-head h1 { letter-spacing: .04em; }
+
+/* Two words per row, in the order shown on the phone. The handwritten date
+   distinguishes the current card after the user replaces the recovery code. */
+.rc-code { padding: 5.6mm 0; }
+.rc-code-head { display: flex; align-items: baseline; justify-content: space-between; height: 7mm; padding: 0 1mm; }
+.rc-date { display: flex; align-items: flex-end; gap: 3mm; font-weight: 700; line-height: 1.1; }
+.rc-date::after { content: ""; width: 42mm; border-bottom: .32mm solid #416c71; }
+.rc .rc-lines { list-style: none; padding: 0; margin-top: 1mm; display: grid; grid-template-columns: 1fr 1fr; column-gap: 5mm; counter-reset: line; }
+.rc-lines li { counter-increment: line; position: relative; display: flex; align-items: center; padding: 0 3mm; height: 11.6mm; }
+.rc-lines li::before { content: counter(line, decimal-leading-zero); color: #135b53; width: 5mm; text-align: center; font-size: 10pt; font-weight: 800; line-height: 1; }
+.rc-lines li::after { content: ""; position: absolute; inset: 1mm 0; border: .35mm solid #549488; border-radius: 2.8mm; }
+
+/* Two rows of seven groups. Leave at least four white modules around the QR. */
+.rc-where { display: flex; align-items: center; gap: 4.65mm; padding: .65mm 1.65mm .65mm 5.5mm; background: #e8f5ec; border-radius: 4mm; }
+.rc-who { flex: 1; min-width: 0; }
+.rc .rc-addr { color: #152f3d; margin: 1.4mm 0 2mm; font: 500 13.25pt/1.45 var(--font); letter-spacing: 0; }
+.rc-row { display: flex; justify-content: space-between; white-space: nowrap; }
+/* Every character in a cell of one width, in the wallet's own font, so the groups line up in columns. */
+.rc-group span { display: inline-block; width: .8em; text-align: center; }
+.rc-row:first-child .rc-group:first-child, .rc-row:last-child .rc-group:last-child { font-weight: 800; }
+.rc-tool { display: flex; align-items: baseline; gap: 3mm; }
+.rc-tool b { color: #185c50; font-size: 11.5pt; font-weight: 800; }
+/* The code on a white tile with rounded corners, as the wallet shows one; the tile is its quiet zone. */
+.rc-qr-tile { flex: none; padding: 3.85mm; border-radius: 3mm; background: #fff; }
+.rc-qr { display: block; width: 30mm; height: 30mm; }
+
+.rc-foot { position: relative; padding-top: 6mm; }
+.rc-foot > svg { position: absolute; bottom: 0; left: 0; width: 100%; height: 12mm; }
+.rc-keep { display: flex; align-items: center; justify-content: center; gap: 2mm; font-size: 11pt; font-weight: 800; }
+.rc-keep svg { flex: none; width: 5.5mm; height: 5.5mm; }
+
+/* A4 is taller and narrower than Letter, with or without page margins. */
+@media print and (min-height: 264mm) and (max-aspect-ratio: 18/25) {
+  html.card-doc .rc { padding-top: 2.75mm; }
+  html.card-doc .rc-lines li { height: 12.95mm; }
+}
 
 /* The card's own document, in the hidden iframe: white, nothing else. */
 html.card-doc, html.card-doc body { margin: 0; background: #fff; }
