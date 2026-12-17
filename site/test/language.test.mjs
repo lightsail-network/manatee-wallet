@@ -100,10 +100,10 @@ test('every language has its page at its path, with every other as an hreflang a
   assert.equal(fileFor('/pt-br/'), 'pt-br/index.html');
   assert.deepEqual(alternates(FULL), [
     ['en', 'https://manateewallet.com/'],
-    ['zh-CN', 'https://manateewallet.com/zh/'],
     ['es', 'https://manateewallet.com/es/'],
     ['pt-BR', 'https://manateewallet.com/pt-br/'],
     ['fr', 'https://manateewallet.com/fr/'],
+    ['zh-CN', 'https://manateewallet.com/zh/'],
     ['zh-TW', 'https://manateewallet.com/zh-tw/'],
     ['x-default', 'https://manateewallet.com/'],
   ]);
@@ -146,7 +146,7 @@ test('the footer names every language in itself; the page’s own is not a link'
   }
   assert.deepEqual(
     Object.values(COPY).map((t) => t.languageName),
-    ['English', '中文', 'Español', 'Português', 'Français', '繁體中文'],
+    ['English', 'Español', 'Português', 'Français', '简体中文', '繁體中文'],
   );
 });
 

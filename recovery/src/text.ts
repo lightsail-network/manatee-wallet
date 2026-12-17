@@ -216,7 +216,7 @@ type Widen<V> = V extends string
 export type Text = Widen<typeof en>;
 
 const zh: Text = {
-  languageName: '中文',
+  languageName: '简体中文',
   locale: 'zh-CN',
   language: '语言',
   pageTitle: 'Manatee Wallet · 恢复',
@@ -1176,7 +1176,7 @@ const zhHant: Text = {
  * Every language, in the order the language list shows them. Another
  * language is one more table of the same shape and one more entry here.
  */
-export const TEXT = { en, zh, es, ptBR, fr, zhHant } satisfies Record<string, Text>;
+export const TEXT = { en, es, ptBR, fr, zh, zhHant } satisfies Record<string, Text>;
 export type Lang = keyof typeof TEXT;
 export const LANGS = Object.keys(TEXT) as Lang[];
 

@@ -11,7 +11,7 @@ import { formatXlm, type FormatOptions, type Stroops } from '../lib/amount';
 export type Messages = typeof en;
 
 /** Translations the app ships. The language sheet lists them in this order. */
-export const LOCALES = { en, zh, es, ptBR, fr, zhHant } satisfies Record<string, Messages>;
+export const LOCALES = { en, es, ptBR, fr, zh, zhHant } satisfies Record<string, Messages>;
 export type Locale = keyof typeof LOCALES;
 
 const STORAGE_KEY = 'manatee.locale';

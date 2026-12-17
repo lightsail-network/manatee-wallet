@@ -60,7 +60,7 @@ describe('languages', () => {
   });
 
   it('has every key in every language, in the same shape, none empty', () => {
-    expect(LANGS).toEqual(['en', 'zh', 'es', 'ptBR', 'fr', 'zhHant']);
+    expect(LANGS).toEqual(['en', 'es', 'ptBR', 'fr', 'zh', 'zhHant']);
     for (const l of LANGS) {
       expect(shape(TEXT[l])).toEqual(shape(TEXT.en));
       for (const [path, text] of strings(TEXT[l])) expect(text.trim(), `${l} ${path}`).not.toBe('');
@@ -70,10 +70,10 @@ describe('languages', () => {
   it('names each language in itself, with its own tag', () => {
     expect(LANGS.map((l) => [TEXT[l].languageName, TEXT[l].locale])).toEqual([
       ['English', 'en'],
-      ['中文', 'zh-CN'],
       ['Español', 'es'],
       ['Português', 'pt-BR'],
       ['Français', 'fr'],
+      ['简体中文', 'zh-CN'],
       ['繁體中文', 'zh-TW'],
     ]);
   });

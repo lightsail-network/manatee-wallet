@@ -26,7 +26,7 @@ afterEach(() => {
 
 describe('message catalogues', () => {
   it('have the same keys and the same parameters', () => {
-    expect(Object.keys(LOCALES)).toEqual(['en', 'zh', 'es', 'ptBR', 'fr', 'zhHant']);
+    expect(Object.keys(LOCALES)).toEqual(['en', 'es', 'ptBR', 'fr', 'zh', 'zhHant']);
     for (const [id, messages] of Object.entries(LOCALES)) expect(shape(messages), id).toEqual(shape(en));
   });
 
@@ -104,7 +104,7 @@ describe('choosing the language', () => {
     await heading('Settings');
     fireEvent.click(screen.getByRole('button', { name: /Language/ }));
     await screen.findByRole('dialog', { name: 'Language' });
-    fireEvent.click(screen.getByRole('radio', { name: '中文' }));
+    fireEvent.click(screen.getByRole('radio', { name: '简体中文' }));
     await heading('设置');
     expect(localStorage.getItem('manatee.locale')).toBe('zh');
     expect(document.documentElement.lang).toBe('zh-CN');

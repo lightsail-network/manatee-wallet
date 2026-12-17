@@ -76,7 +76,7 @@ test('the squares: one per byte, the same columns in every block', () => {
 });
 
 test('the landing page’s post-quantum band leads here, in every language, with an outlined button', () => {
-  const labels = { en: 'See how it works', zh: '了解原理', es: 'Ver cómo funciona', ptBR: 'Veja como funciona', fr: 'Voir comment ça marche', zhHant: '了解原理' };
+  const labels = { en: 'See how it works', es: 'Ver cómo funciona', ptBR: 'Veja como funciona', fr: 'Voir comment ça marche', zh: '了解原理', zhHant: '了解原理' };
   assert.deepEqual(Object.keys(labels), Object.keys(COPY));
   for (const [t, label] of Object.entries(labels).map(([key, label]) => [COPY[key], label])) {
     const band = /<section class="wrap band pq"[\s\S]*?<\/section>/.exec(page(t))[0];

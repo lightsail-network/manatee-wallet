@@ -9,7 +9,7 @@ type Link = (label: string) => ReactNode;
 
 export const zh: Messages = {
   locale: 'zh-CN',
-  languageName: '中文',
+  languageName: '简体中文',
   format: { group: ',', decimal: '.' },
   description: '用通行密钥打开的 Stellar 钱包。',
 

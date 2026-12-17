@@ -32,7 +32,7 @@ test.describe('a Chinese browser', () => {
     await expect(page.getByRole('button', { name: zh.haveCard })).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN');
     await expect(page).toHaveTitle(zh.pageTitle);
-    await expect(page.getByRole('button', { name: '中文' })).toHaveAttribute('aria-haspopup', 'dialog');
+    await expect(page.getByRole('button', { name: '简体中文' })).toHaveAttribute('aria-haspopup', 'dialog');
   });
 });
 
@@ -50,7 +50,7 @@ test.describe('an English browser', () => {
     const sheet = page.getByRole('dialog', { name: en.language });
     await expect(sheet.getByRole('radio')).toHaveCount(2);
     await expect(sheet.getByRole('radio', { name: 'English' })).toBeChecked();
-    await expect(sheet.getByRole('radio', { name: '中文' })).not.toBeChecked();
+    await expect(sheet.getByRole('radio', { name: '简体中文' })).not.toBeChecked();
     await page.keyboard.press('Escape');
     await expect(sheet).toBeHidden();
     await expect(opener).toBeFocused();
@@ -58,14 +58,14 @@ test.describe('an English browser', () => {
     await page.mouse.click(195, 20);
     await expect(sheet).toBeHidden();
 
-    await choose(page, opener, '中文');
+    await choose(page, opener, '简体中文');
     await expect(page.getByRole('heading', { name: zh.introTitle })).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN');
     await expect(page).toHaveTitle(zh.pageTitle);
-    await expect(page.getByRole('button', { name: '中文' })).toBeFocused();
-    await choose(page, page.getByRole('button', { name: '中文' }), 'English');
+    await expect(page.getByRole('button', { name: '简体中文' })).toBeFocused();
+    await choose(page, page.getByRole('button', { name: '简体中文' }), 'English');
     await expect(page.getByRole('heading', { name: en.introTitle })).toBeVisible();
-    await choose(page, page.getByRole('button', { name: 'English' }), '中文');
+    await choose(page, page.getByRole('button', { name: 'English' }), '简体中文');
 
     // Not remembered: the page opens in the browser's language again.
     expect(await stored(page)).toBe(0);
@@ -85,7 +85,7 @@ test.describe('an English browser', () => {
     await page.getByRole('textbox', { name: en.word(1), exact: true }).fill(words);
     await page.getByRole('link', { name: en.back }).click();
 
-    await choose(page, page.getByRole('button', { name: 'English' }), '中文');
+    await choose(page, page.getByRole('button', { name: 'English' }), '简体中文');
     await page.getByRole('button', { name: zh.haveCard }).click();
     await expect(page.getByRole('heading', { name: zh.wordsTitle })).toBeVisible();
     const typed = await page.locator('.word-boxes input').evaluateAll((inputs) => (inputs as HTMLInputElement[]).map((i) => i.value));
@@ -105,7 +105,7 @@ test.describe('an English browser', () => {
 
     const row = page.getByRole('button', { name: en.language });
     await expect(row).toHaveAttribute('aria-haspopup', 'dialog');
-    await choose(page, row, '中文');
+    await choose(page, row, '简体中文');
     await expect(page.getByRole('heading', { name: zh.settings, level: 1 })).toBeVisible();
     await expect(page.getByRole('heading', { name: zh.general })).toBeVisible();
     await expect(page.getByRole('button', { name: zh.language })).toBeFocused();
