@@ -60,7 +60,7 @@ describe('languages', () => {
   });
 
   it('has every key in every language, in the same shape, none empty', () => {
-    expect(LANGS).toEqual(['en', 'zh', 'es']);
+    expect(LANGS).toEqual(['en', 'zh', 'es', 'ptBR']);
     for (const l of LANGS) {
       expect(shape(TEXT[l])).toEqual(shape(TEXT.en));
       for (const [path, text] of strings(TEXT[l])) expect(text.trim(), `${l} ${path}`).not.toBe('');
@@ -72,6 +72,7 @@ describe('languages', () => {
       ['English', 'en'],
       ['中文', 'zh-CN'],
       ['Español', 'es'],
+      ['Português', 'pt-BR'],
     ]);
   });
 
@@ -103,6 +104,15 @@ describe('languages', () => {
     expect(es.inRelay(['250.00 USDC', '18.00 AQUA', '40.00 EURC', '3.00 XLM'])).toBe('La cuenta intermediaria tiene 250.00 USDC, 18.00 AQUA y 2 más');
   });
 
+  it('says lists in Portuguese the Portuguese way', () => {
+    const ptBR = TEXT.ptBR;
+    expect(ptBR.unknownWords([7])).toBe('A palavra 7 não está na lista de palavras. Confira a grafia.');
+    expect(ptBR.unknownWords([3, 7, 9])).toBe('As palavras 3, 7 e 9 não estão na lista de palavras. Confira a grafia.');
+    expect(ptBR.inRelay(['250.00 USDC', '3.00 XLM'])).toBe('A conta intermediária tem 250.00 USDC e 3.00 XLM');
+    expect(ptBR.inRelay(['250.00 USDC', '18.00 AQUA', '3.00 XLM'])).toBe('A conta intermediária tem 250.00 USDC, 18.00 AQUA e 3.00 XLM');
+    expect(ptBR.inRelay(['250.00 USDC', '18.00 AQUA', '40.00 EURC', '3.00 XLM'])).toBe('A conta intermediária tem 250.00 USDC, 18.00 AQUA e mais 2');
+  });
+
   it('translates everything but names, addresses and amounts', () => {
     const same = (l: Lang) =>
       strings(TEXT[l])
@@ -111,5 +121,7 @@ describe('languages', () => {
     expect(same('zh')).toEqual(['brand', 'host', 'sendAboutAmount', 'explorer']);
     // Mainnet and Testnet stay network names; "General" and the closing full stop are the same in Spanish.
     expect(same('es')).toEqual(['brand', 'testnet', 'host', 'mainnet', 'networkFile[2]', 'general', 'sendAboutAmount', 'explorer']);
+    // Mainnet and Testnet stay network names; the closing full stop is the same.
+    expect(same('ptBR')).toEqual(['brand', 'testnet', 'host', 'mainnet', 'networkFile[2]', 'sendAboutAmount', 'explorer']);
   });
 });

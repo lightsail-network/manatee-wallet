@@ -101,7 +101,7 @@ test('the page is the drawing: English, the three calls, the errors with -5 prop
 });
 
 test('the landing page links here from its top bar, in every language', () => {
-  const labels = { en: 'Developers', zh: '开发者', es: 'Desarrolladores' };
+  const labels = { en: 'Developers', zh: '开发者', es: 'Desarrolladores', ptBR: 'Desenvolvedores' };
   assert.deepEqual(Object.keys(labels), Object.keys(COPY));
   for (const [key, label] of Object.entries(labels)) assert.match(page(COPY[key]), new RegExp(`<nav[\\s\\S]*<a href="/developers">${label}</a>[\\s\\S]*</nav>`));
 });

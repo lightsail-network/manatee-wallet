@@ -593,11 +593,205 @@ const es: Text = {
   startAgain: 'Empezar de nuevo',
 };
 
+// Brazilian Portuguese. Terms: código de recuperação, chave de acesso, endereço da carteira, conta intermediária.
+
+/** `a`, `a e b`, `a, b e c`. */
+function listPtBR(items: readonly string[]): string {
+  if (items.length < 2) return items.join('');
+  return `${items.slice(0, -1).join(', ')} e ${items[items.length - 1]}`;
+}
+
+const ptBR: Text = {
+  languageName: 'Português',
+  locale: 'pt-BR',
+  language: 'Idioma',
+  pageTitle: 'Manatee Wallet · Recuperação',
+  brand: 'Manatee Wallet',
+  tool: 'Recuperar',
+  testnet: 'Testnet',
+  otherNetwork: 'Outra',
+
+  // The intro.
+  introTitle: 'Ferramenta de recuperação',
+  introLead: 'Perdeu todas as chaves de acesso? Seu código de recuperação de 24 palavras ainda abre sua carteira.',
+  canMove: ['Transfira seus ativos', ' para outra carteira Stellar.'],
+  canAdd: ['Adicione uma chave de acesso', ' em um novo dispositivo e continue usando a carteira.'],
+  checkTitle: 'Confira a barra de endereços',
+  host: 'recovery.manateewallet.com',
+  checkLine: 'Se aparecer qualquer outra coisa, feche esta página. O Manatee Wallet nunca vai pedir suas palavras.',
+  fileTitle: 'Você abriu uma cópia baixada',
+  fileLine: 'Use-a só se você a baixou de recovery.manateewallet.com. O Manatee Wallet nunca vai pedir suas palavras.',
+  haveCard: 'Inserir código de recuperação',
+  keepTitle: 'Suas palavras ficam aqui',
+  keepLine: 'Não são salvas nem enviadas para lugar nenhum.',
+  downloadTitle: 'Baixar esta página',
+  downloadLine: 'Mesmo que este site saia do ar um dia, este arquivo ainda recupera seus ativos.',
+
+  // The words.
+  wordsTitle: 'Recupere sua carteira',
+  wordsLead: 'Digite as 24 palavras do seu código de recuperação.',
+  network: 'Rede',
+  mainnet: 'Mainnet',
+  word: (n: number) => `Palavra ${n}`,
+  unknownWords: (positions: readonly number[]) =>
+    positions.length === 1
+      ? `A palavra ${positions[0]} não está na lista de palavras. Confira a grafia.`
+      : `As palavras ${listPtBR(positions.map(String))} não estão na lista de palavras. Confira a grafia.`,
+  wordsCount: 'Digite todas as 24 palavras.',
+  wordsChecksum: 'Estas palavras não formam um código de recuperação. Confira a grafia e a ordem.',
+  rpcServer: 'Servidor RPC',
+  rpcUrl: 'URL do RPC',
+  networkFile: ['Para outra rede, ', 'carregue um arquivo de rede', '.'],
+  networkFileLoaded: 'Usando o arquivo de rede.',
+  badRpcUrl: 'Use um endereço https:// ou http://localhost.',
+  badFile: 'Este não é um arquivo de rede.',
+  rpcOtherNetwork: 'Este servidor RPC é de outra rede.',
+  notAvailable: 'Ainda não disponível nesta rede.',
+  looking: 'Procurando sua carteira',
+  addressTitle: 'Endereço da carteira',
+  addressLead: 'Não foi possível encontrar sua carteira automaticamente. Digite o endereço da sua carteira.',
+  walletAddress: 'Endereço da carteira',
+  badWalletAddress: 'Digite um endereço de carteira que comece com C.',
+  noAccount: 'Não há carteira neste endereço.',
+  revoked: 'Este código de recuperação não funciona mais para esta carteira.',
+  unsupported: 'Esta carteira precisa de uma versão mais nova da ferramenta de recuperação.',
+
+  // The wallet.
+  leave: 'Sair',
+  balance: 'Saldo',
+  copyAddress: 'Copiar endereço',
+  copied: 'Copiado',
+  moveAssets: 'Transferir ativos',
+  addPasskey: 'Adicionar chave de acesso',
+  otherAssets: 'Outros ativos',
+  more: (n: number) => `Mais ${n}`,
+  showLess: 'Mostrar menos',
+  unknownCode: 'Esta carteira executa um código que esta ferramenta não reconhece.',
+  updateRelay: 'Atualizar a conta intermediária',
+  updateRelayAdd: 'Até lá, a nova chave de acesso não pode pagar taxas.',
+  updateRelayRemove: 'Até lá, uma chave de acesso removida ainda pode usar a conta intermediária.',
+  update: 'Atualizar',
+  inRelay: (items: readonly string[]) =>
+    `A conta intermediária tem ${listPtBR(items.length <= 3 ? items : [...items.slice(0, 2), `mais ${items.length - 2}`])}`,
+  moveIntoWallet: 'Transferir para a carteira',
+  passkeysAndSettings: 'Chaves de acesso e configurações',
+
+  // Settings.
+  wallet: 'Carteira',
+  settings: 'Configurações',
+  passkeys: 'Chaves de acesso',
+  remove: 'Remover',
+  standard: 'Padrão',
+  postQuantum: 'Pós-quântica',
+  relayAccount: 'Conta intermediária',
+  general: 'Geral',
+  relayLead: 'Ela paga as taxas da carteira.',
+  feeBalance: 'Saldo para taxas',
+  inIt: 'Outros ativos',
+  address: 'Endereço',
+  relayUnreachable: 'Este código de recuperação não pode usar a conta intermediária.',
+  save: 'Salvar',
+  removeTitle: (name: string) => `Remover ${name}?`,
+  removeLead: 'Ela deixa de funcionar nesta carteira imediatamente.',
+  keepIt: 'Manter',
+  step: (n: number) => `${n} de 2`,
+  addTitle: 'Mostre este código ao novo dispositivo',
+  addLead: 'No novo dispositivo, escolha “Adicionar este dispositivo a uma carteira” e escaneie ou cole este código.',
+  copyPairing: 'Copiar código de pareamento',
+  qrLabel: 'Código QR',
+  next: 'Avançar',
+  requestTitle: 'Cole a solicitação do novo dispositivo',
+  requestWarn: 'Se alguém enviou esta solicitação para você, não a adicione: ela permitiria que essa pessoa abrisse sua carteira.',
+  request: 'Solicitação',
+  checkRequest: 'Verificar solicitação',
+  noSite: 'Esta rede não tem um site de carteira definido.',
+  badRequest: 'Esta solicitação não é válida.',
+  noMlDsa: 'Esta rede não aceita este tipo de chave de acesso.',
+  usedPairing: 'Este código de pareamento já foi usado ou é antigo demais. Comece de novo.',
+  updateLead: 'Permite que só suas chaves de acesso atuais e seu código de recuperação usem a conta intermediária.',
+  review: 'Revisar',
+
+  // Moving assets.
+  to: 'Para',
+  toPlaceholder: 'Endereço que começa com G, M, C ou W',
+  asset: 'Ativo',
+  otherToken: 'Outro token',
+  cannotReceive: (code: string) => `Esta conta não pode receber ${code}.`,
+  tokenContract: 'Contrato do token',
+  notToken: 'Este não é um contrato de token.',
+  unverified: 'Não verificado',
+  amount: 'Valor',
+  max: 'Máx.',
+  available: 'Disponível',
+  continue: 'Continuar',
+  badDestination: 'Digite um endereço G, M, C ou W.',
+  toSelf: 'Esta é a própria carteira.',
+  badAmount: 'Digite um valor.',
+  tooMuch: 'Mais do que o saldo.',
+  newAccountMinimum: 'Uma conta nova precisa de pelo menos 1 XLM.',
+  contractWarning: 'Confira se este contrato aceita este token; caso contrário, o token pode ser perdido.',
+  contractMissing: 'Não há contrato neste endereço. Tudo o que for enviado para lá será perdido.',
+
+  // Confirming.
+  youAreMoving: 'Você está transferindo',
+  youAreRemoving: 'Você está removendo',
+  youAreAdding: 'Você está adicionando',
+  youAreUpdating: 'Você está atualizando',
+  from: 'De',
+  intoWallet: 'Da conta intermediária para a carteira',
+  feeFrom: 'Taxa paga por',
+  networkFee: 'Taxa de rede',
+  about: (amount: string) => `cerca de ${amount} XLM`,
+  aboutEach: (amount: string) => `cerca de ${amount} XLM cada`,
+  confirm: 'Confirmar',
+  cancel: 'Cancelar',
+  back: 'Voltar',
+
+  // Paying the fees.
+  topUpTitle: 'Recarregar a conta intermediária',
+  topUpLead: 'Ela paga as taxas. Envie XLM para este endereço.',
+  waitingXlm: 'Aguardando XLM',
+  sendAbout: 'Envie cerca de',
+  sendAboutAmount: '2 XLM',
+
+  // Running.
+  working: 'Processando',
+  steps: {
+    move: (amount: string, code: string) => `Transferir ${amount} ${code}`,
+    into: (amount: string, code: string) => `Transferir ${amount} ${code} para a carteira`,
+    remove: (name: string) => `Remover ${name}`,
+    add: (name: string) => `Adicionar ${name}`,
+    relay: 'Atualizar a conta intermediária',
+  },
+  done: 'Concluído',
+  transaction: (hash: string) => `Transação ${hash}`,
+  explorer: 'StellarExpert',
+  toWallet: 'Voltar à carteira',
+  failedTitle: 'A transação não foi concluída',
+  noAnswerTitle: 'Ainda sem resposta',
+  retry: 'Tentar de novo',
+  unreachable: 'Não foi possível conectar à rede.',
+  expired: 'Demorou demais. Tente de novo.',
+  noAnswer: 'A transação ainda pode ser concluída. Tentar de novo não envia duas vezes.',
+  nothingToMove: 'Não sobra nada para transferir depois da taxa.',
+  untrustedRpc: 'Este servidor RPC pediu para assinar outra coisa. Nada foi assinado. Use outro servidor RPC.',
+  oldRpc: 'Este servidor RPC é antigo demais. Use outro servidor RPC.',
+  codeArchived: 'O código compartilhado por todas as carteiras está arquivado na rede. Tente de novo mais tarde.',
+  feeHighTitle: 'Taxa mais alta',
+  feeHighLead: (amount: string) => `Isto custa ${amount} XLM em taxas, mais do que o normal.`,
+  payFee: (amount: string) => `Pagar ${amount} XLM`,
+
+  // Leaving.
+  clearedTitle: 'Palavras apagadas',
+  clearedLead: 'As palavras foram apagadas desta página. Feche-a ou comece de novo.',
+  startAgain: 'Começar de novo',
+};
+
 /**
  * Every language, in the order the language list shows them. Another
  * language is one more table of the same shape and one more entry here.
  */
-export const TEXT = { en, zh, es } satisfies Record<string, Text>;
+export const TEXT = { en, zh, es, ptBR } satisfies Record<string, Text>;
 export type Lang = keyof typeof TEXT;
 export const LANGS = Object.keys(TEXT) as Lang[];
 
