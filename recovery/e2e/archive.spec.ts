@@ -55,7 +55,7 @@ test('recovers wallets whose entries are archived, paid by the Relay account or 
   const to1 = Keypair.random().publicKey();
   const all1 = await balance(w1.account);
   await moveAll(page, w1, to1);
-  await expect(page.locator('.kv')).toContainText('Fees paid byRelay account');
+  await expect(page.locator('.kv')).toContainText('Fee fromRelay account');
   await page.getByRole('button', { name: 'Confirm' }).click();
   await expect(page.getByRole('heading', { name: 'Done' })).toBeVisible({ timeout: 120_000 });
   expect(await balance(to1)).toBe(all1);

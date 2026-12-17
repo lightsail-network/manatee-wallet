@@ -96,7 +96,7 @@ test('the Relay account signers are put right, after a few XLM sent to it', asyn
   await expect(page.getByText('Until then, the new passkey cannot pay fees.')).toBeVisible();
   await page.getByRole('button', { name: 'Update' }).click();
   await page.getByRole('button', { name: 'Review' }).click();
-  await expect(page.locator('.kv')).toHaveText('Fees paid byRelay account');
+  await expect(page.locator('.kv')).toHaveText('Fee fromRelay account');
   await page.getByRole('button', { name: 'Confirm' }).click();
   // Too little to pay: XLM to the Relay account, then it goes on by itself.
   await expect(page.getByRole('heading', { name: 'Top up the Relay account' })).toBeVisible();

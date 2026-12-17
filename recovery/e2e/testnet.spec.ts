@@ -53,7 +53,7 @@ test('recovers a testnet wallet with the built-in Testnet choice', async ({ page
   await page.getByLabel('Amount').fill('5');
   await page.getByRole('button', { name: 'Review' }).click();
   await expect(page.getByRole('heading', { name: 'You are moving' })).toBeVisible({ timeout: 120_000 });
-  await expect(page.locator('.kv')).toContainText('Fees paid byRelay account');
+  await expect(page.locator('.kv')).toContainText('Fee fromRelay account');
   const confirmAt = Date.now();
   await page.getByRole('button', { name: 'Confirm' }).click();
   await expect(page.getByRole('heading', { name: 'Done' })).toBeVisible({ timeout: 300_000 });

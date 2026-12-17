@@ -53,7 +53,7 @@ test('recovers a wallet from 24 words, from a page opened from disk', async ({ p
   await expect(page.getByRole('heading', { name: 'You are moving' })).toBeVisible();
   await expect(page.locator('.going')).toHaveText('2.00XLM');
   await expect(page.locator('.to .addr-text')).toHaveText(dest);
-  await expect(page.locator('.kv')).toHaveText('Fees paid byRelay accountNetwork feeabout 0.01 XLM');
+  await expect(page.locator('.kv')).toHaveText('Fee fromRelay accountNetwork feeabout 0.01 XLM');
   await page.getByRole('button', { name: 'Confirm' }).click();
   await expect(page.getByRole('heading', { name: 'Done' })).toBeVisible({ timeout: 120_000 });
   await expect(page.locator('.hashes li')).toHaveCount(1);
@@ -70,7 +70,7 @@ test('recovers a wallet from 24 words, from a page opened from disk', async ({ p
   await page.getByRole('button', { name: 'Check request' }).click();
   await expect(page.locator('.going')).toHaveText('manatee#02P-256 + ML-DSA-87');
   // Adding pays rent that is not known in advance: only who pays is said.
-  await expect(page.locator('.kv')).toHaveText('Fees paid byRelay account');
+  await expect(page.locator('.kv')).toHaveText('Fee fromRelay account');
   await page.getByRole('button', { name: 'Confirm' }).click();
   await expect(page.getByRole('heading', { name: 'Done' })).toBeVisible({ timeout: 120_000 });
   // Two transactions: its fee key onto the Relay account, then its rule, hardened with the hash its request carries.
@@ -87,7 +87,7 @@ test('recovers a wallet from 24 words, from a page opened from disk', async ({ p
   await expect(page.getByRole('heading', { name: 'Remove manatee#01?' })).toBeVisible();
   await page.getByRole('button', { name: 'Remove' }).click();
   await expect(page.locator('.going')).toHaveText('manatee#01P-256');
-  await expect(page.locator('.kv')).toHaveText('Fees paid byRelay account');
+  await expect(page.locator('.kv')).toHaveText('Fee fromRelay account');
   await page.getByRole('button', { name: 'Confirm' }).click();
   await expect(page.getByRole('heading', { name: 'Done' })).toBeVisible({ timeout: 120_000 });
   const after = await readWalletAccount(cfg, w.account);

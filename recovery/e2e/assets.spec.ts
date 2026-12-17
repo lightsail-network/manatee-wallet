@@ -105,7 +105,7 @@ test('what is in the Relay account goes into the wallet only when asked, its tru
   await expect(page.locator('.in-relay .bal')).toHaveText(['250.00', showAmount(excess, 7)]);
   await page.getByRole('button', { name: 'Move into the wallet' }).click();
   await expect(page.locator('.going li')).toHaveText(['250.00TEST', `${showAmount(excess, 7)}XLM`]);
-  await expect(page.locator('.kv')).toHaveText('Fees paid byRelay accountNetwork feeabout 0.01 XLM each');
+  await expect(page.locator('.kv')).toHaveText('Fee fromRelay accountNetwork feeabout 0.01 XLM each');
   await page.getByRole('button', { name: 'Confirm' }).click();
   await expect(page.getByRole('heading', { name: 'Done' })).toBeVisible({ timeout: 120_000 });
   await expect(page.locator('.hashes li')).toHaveCount(2);

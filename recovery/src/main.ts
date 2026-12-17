@@ -1066,7 +1066,7 @@ function screenConfirm(job: Job): void {
       title(job.heading),
       h('ul', { class: 'going' }, ...job.going()),
       ...(job.after?.() ?? []),
-      p.kind === 'none' ? h('p', { class: 'notice warn', role: 'alert' }, T.relayUnreachable) : kv([[T.feesPaidBy, paidBy(p)], ...(job.fee === undefined ? [] : [[T.networkFee, job.fee] as const])]),
+      p.kind === 'none' ? h('p', { class: 'notice warn', role: 'alert' }, T.relayUnreachable) : kv([[T.feeFrom, paidBy(p)], ...(job.fee === undefined ? [] : [[T.networkFee, job.fee] as const])]),
       job.warning ? h('p', { class: 'notice warn' }, job.warning) : null,
       h('div', {}, p.kind === 'none' ? null : stack(btn(T.confirm, () => start(job))), h('a', { class: 'link cancel', href: '#', onclick: (e: Event) => (e.preventDefault(), screenWallet()) }, T.cancel)),
     ]),
