@@ -79,6 +79,7 @@ export const en = {
     create: 'Create a wallet',
     signIn: 'Sign in with a passkey',
     join: 'Add this device to a wallet',
+    recoveryTool: (link: Link) => <>Lost every passkey? {link('Recovery tool')}</>,
     resumeNotice: 'A wallet on this device is waiting to be activated',
     continueSetup: 'Continue setup',
     signInOther: 'Sign in with a different passkey',

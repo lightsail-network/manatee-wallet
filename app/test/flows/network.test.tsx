@@ -93,6 +93,14 @@ describe('links out of the wallet', () => {
     expect(link.getAttribute('target')).toBe('_blank');
     expect(link.getAttribute('rel')).toBe('noopener noreferrer');
   });
+
+  it('include the recovery tool on the welcome screen, on its own site', async () => {
+    renderApp('/welcome');
+    const link = await screen.findByRole('link', { name: 'Recovery tool' });
+    expect(link.getAttribute('href')).toBe('https://recovery.manateewallet.com');
+    expect(link.getAttribute('target')).toBe('_blank');
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+  });
 });
 
 describe('the RPC server, signed out', () => {

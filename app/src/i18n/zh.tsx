@@ -76,6 +76,7 @@ export const zh: Messages = {
     create: '创建钱包',
     signIn: '用通行密钥登录',
     join: '把这台设备加入钱包',
+    recoveryTool: (link: Link) => <>通行密钥全丢了？{link('恢复工具')}</>,
     resumeNotice: '这台设备上有一个钱包等待激活',
     continueSetup: '继续设置',
     signInOther: '用其他通行密钥登录',

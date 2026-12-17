@@ -49,6 +49,15 @@ export function AddressBookIcon() {
   );
 }
 
+/** For a link that opens another site. */
+export function OutIcon() {
+  return (
+    <svg className="out" viewBox="0 0 14 14" aria-hidden="true">
+      <path d="M4 2.5h7.5V10M11.5 2.5 2.5 11.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 export function ScanIcon() {
   return (
     <svg viewBox="0 0 20 20" aria-hidden="true">

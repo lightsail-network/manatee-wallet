@@ -1,9 +1,9 @@
 import { useContext, useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router';
-import { Brand, Manatee, NetworkLabelContext, NetworkProblem, PasskeyPanel, Screen, Sea, Shore, Title } from '../../design/components';
+import { Brand, Manatee, NetworkLabelContext, NetworkProblem, OutIcon, PasskeyPanel, Screen, Sea, Shore, Title } from '../../design/components';
 import { useMessages } from '../../i18n';
 import { useWalletService, useWalletState } from '../../wallet/context';
-import { PATHS } from '../../app/paths';
+import { PATHS, RECOVERY_TOOL_URL } from '../../app/paths';
 import { usePage } from '../../app/usePage';
 import { useDevState } from '../../app/devState';
 import { useOnce } from '../../app/useOnce';
@@ -114,6 +114,14 @@ export function Welcome() {
               <Link className="link" to={PATHS.join}>
                 {m.welcome.join}
               </Link>
+              <p className="recovery-line">
+                {m.welcome.recoveryTool((label) => (
+                  <a href={RECOVERY_TOOL_URL} target="_blank" rel="noopener noreferrer">
+                    {label}
+                    <OutIcon />
+                  </a>
+                ))}
+              </p>
             </div>
           </div>
         )}
