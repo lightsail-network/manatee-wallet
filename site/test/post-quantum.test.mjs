@@ -76,7 +76,7 @@ test('the squares: one per byte, the same columns in every block', () => {
 });
 
 test('the landing page’s post-quantum band leads here, in both languages, with an outlined button', () => {
-  for (const [t, label] of [[COPY.en, 'See how it works'], [COPY.zh, '看看是怎么做到的']]) {
+  for (const [t, label] of [[COPY.en, 'See how it works'], [COPY.zh, '了解原理']]) {
     const band = /<section class="wrap band pq"[\s\S]*?<\/section>/.exec(page(t))[0];
     assert.match(band, new RegExp(`<p>[^<]+</p>\\s*<p class="pq-more"><a class="btn ghost" href="${PATH}">${label}</a></p>\\s*</div>`));
   }

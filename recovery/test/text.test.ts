@@ -49,7 +49,7 @@ describe('languages', () => {
     expect(lang).toBe('en');
     expect(T.haveCard).toBe('I have my recovery code');
     setLang('zh');
-    expect(T.haveCard).toBe('我有恢复码');
+    expect(T.haveCard).toBe('输入恢复码');
     setLang('en');
     expect(T.haveCard).toBe('I have my recovery code');
   });
