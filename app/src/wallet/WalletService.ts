@@ -189,6 +189,8 @@ export interface WalletService {
 
   /** The passkeys, then any rules the wallet does not recognise. */
   listRules(): Promise<AccountRule[]>;
+  /** Whether the account has a recovery code rule. */
+  hasRecoveryRule(): Promise<boolean>;
   /** Passkey. Renames on chain. */
   renamePasskey(id: string, name: string): Promise<PasskeyResult<void> | NoAnswer | Refused>;
   /** Passkey. A passkey cannot remove itself. */

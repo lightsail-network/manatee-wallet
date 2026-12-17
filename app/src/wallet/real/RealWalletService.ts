@@ -1352,6 +1352,12 @@ export class RealWalletService implements WalletService {
   }
 
 
+  async hasRecoveryRule(): Promise<boolean> {
+    const s = this.requireSession();
+    return (await reading(() => this.refreshView(s))).view.recoveryRules.length > 0;
+  }
+
+
   async renamePasskey(id: string, name: string): Promise<PasskeyResult<void> | NoAnswer | Refused> {
     const signed = await this.confirmPrepared({ kind: 'rename', passkeyId: id, name });
     if (!signed.ok) return { ok: false, reason: signed.reason === 'network' ? 'network' : 'cancelled' };

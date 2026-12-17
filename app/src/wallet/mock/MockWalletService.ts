@@ -237,6 +237,8 @@ export interface MockSetup {
   networkDownForMs?: number;
   /** The addresses saved in this browser; none unless given. */
   contacts?: readonly Contact[];
+  /** The account has no recovery code rule. */
+  noRecoveryRule?: boolean;
 }
 
 export interface MockOptions {
@@ -267,7 +269,8 @@ interface MockWallet {
   fee: Stroops;
   passkeys: MockPasskey[];
   custom: { id: string; name: string }[];
-  recovery: readonly string[];
+  /** Null: no recovery code rule on the account. */
+  recovery: readonly string[] | null;
   incoming: { amount: Stroops; until: number } | null;
   unknownCode: boolean;
 }
@@ -348,6 +351,7 @@ export class MockWalletService implements WalletService {
     this.flags = { ...DEFAULT_FLAGS, ...setup.flags };
     this.wallet = this.establishedWallet(setup.wallet ?? 'established');
     this.wallet.unknownCode = setup.unknownCode ?? false;
+    if (setup.noRecoveryRule) this.wallet.recovery = null;
     if (setup.balance !== undefined) this.wallet.balance = setup.balance;
     for (const [code, amount] of Object.entries(setup.assets ?? {})) {
       const listed = LISTED.find((a) => a.code === code);
@@ -868,6 +872,11 @@ export class MockWalletService implements WalletService {
   async listRules(): Promise<AccountRule[]> {
     await this.read('quick');
     return [...this.wallet.passkeys.map((p) => this.info(p)), ...this.wallet.custom.map((c) => ({ kind: 'custom' as const, ...c }))];
+  }
+
+  async hasRecoveryRule(): Promise<boolean> {
+    await this.read('quick');
+    return this.wallet.recovery !== null;
   }
 
   async renamePasskey(id: string, name: string): Promise<PasskeyResult<void> | NoAnswer | Refused> {
