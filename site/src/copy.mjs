@@ -66,6 +66,7 @@ export const COPY = {
     pqTitle: 'Post-quantum by default',
     pqBody: 'Every passkey is post-quantum from the start: ML-DSA where the password manager supports it, otherwise P-256 with post-quantum protection added. The recovery code is too. It guards against the signature method being broken.',
     pqMore: 'See how it works',
+    recoverTool: 'Open the recovery tool',
     foot1: (link) => `Open source under the MIT licence, on ${link('GitHub')}.`,
     foot2: 'Built by Lightsail Network.',
     developers: 'Developers',
@@ -133,6 +134,7 @@ export const COPY = {
     pqTitle: '默认后量子',
     pqBody: '每个通行密钥从一开始就是后量子的：密码管理器支持 ML-DSA 的直接用它，不支持的用 P-256 并自动加上后量子保护。恢复码也是。它防的是签名算法被攻破。',
     pqMore: '看看是怎么做到的',
+    recoverTool: '打开恢复工具',
     foot1: (link) => `MIT 许可证开源，代码在 ${link('GitHub')}。`,
     foot2: '由 Lightsail Network 开发。',
     developers: '开发者',
@@ -146,5 +148,6 @@ export const LINKS = {
   site: 'https://manateewallet.com',
   app: 'https://app.manateewallet.com',
   testnet: 'https://testnet.manateewallet.com',
+  recovery: 'https://recovery.manateewallet.com',
   github: GITHUB,
 };

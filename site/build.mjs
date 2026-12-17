@@ -188,6 +188,7 @@ export function page(t) {
       <div class="say">
         <h2 id="recover-title">${esc(t.recoverTitle)}</h2>
         <p>${esc(t.recoverLead)}</p>
+        <p class="recover-tool"><a class="btn" href="${LINKS.recovery}">${esc(t.recoverTool)}</a></p>
       </div>
 
       <figure class="slots">
@@ -354,7 +355,7 @@ async function build() {
   writeFileSync(join(DIST, 'post-quantum.html'), postQuantumPage());
   for (const dir of ['css', 'fonts', 'icons', 'og']) cpSync(join(SRC, dir), join(DIST, dir), { recursive: true });
   cpSync(join(SRC, 'icons', 'favicon.ico'), join(DIST, 'favicon.ico'));
-  for (const file of ['demo.js', 'lang.js', 'post-quantum.js', 'robots.txt', '_headers', '_redirects']) cpSync(join(SRC, file), join(DIST, file));
+  for (const file of ['demo.js', 'lang.js', 'post-quantum.js', 'robots.txt', '_headers']) cpSync(join(SRC, file), join(DIST, file));
   console.log(`built ${readFileSync(join(DIST, 'index.html')).length} + ${readFileSync(join(DIST, 'zh', 'index.html')).length} bytes of HTML into dist/`);
   console.log(`built ${DEVELOPERS}: ${readFileSync(join(DIST, 'developers.js')).length} bytes of script${walletUrl ? `, for the wallet at ${walletUrl}` : ''}`);
 }
