@@ -184,6 +184,7 @@
 :where(.ui-settings) .recovery-page .rp-status { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 24px; padding: 16px 18px; border-radius: 22px; box-shadow: inset 0 0 0 1.5px rgba(241,251,244,.34); }
 :where(.ui-settings) .recovery-page .rp-status p { font-size: 17px; font-weight: 700; }
 :where(.ui-settings) .recovery-page .rp-status p span { display: block; font-size: 13px; font-weight: 500; color: var(--on-bed-soft); }
+:where(.ui-settings) .recovery-page .rp-cols .network-problem { margin-top: 24px; }
 :where(.ui-settings) .recovery-page .rp-facts { list-style: none; margin: 22px 0 0; padding: 0; display: grid; gap: 14px; }
 :where(.ui-settings) .recovery-page .rp-facts li { display: flex; align-items: flex-start; gap: 12px; }
 :where(.ui-settings) .recovery-page .rp-facts li::before { content: ""; flex: none; width: 22px; height: 22px; margin-top: 1px; border-radius: 50%; background: var(--on-bed) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%23225e47' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 14px no-repeat; }
