@@ -43,6 +43,9 @@ const esc = (text) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(
 
 const MANATEE_BODY = 'M36 82C34 60 52 51 78 38c32-16 98-20 136 6 16 10 26 20 36 24 8-16 46-20 50 8 4 28-32 36-48 16-12 8-26 16-44 20-38 14-96 14-128 2-22-4-42-12-44-32z';
 
+/** The recovery tool, linked inside a sentence of the copy. */
+const recoveryLink = (label) => `<a href="${LINKS.recovery}">${esc(label)}</a>`;
+
 function manatee(label) {
   return `<svg class="manatee" viewBox="0 0 312 150" role="img" aria-label="${esc(label)}">
         <defs><clipPath id="hide"><path d="${MANATEE_BODY}"/></clipPath></defs>
@@ -187,8 +190,7 @@ export function page(t) {
     <section class="wrap band recover" aria-labelledby="recover-title">
       <div class="say">
         <h2 id="recover-title">${esc(t.recoverTitle)}</h2>
-        <p>${esc(t.recoverLead)}</p>
-        <p class="recover-tool"><a class="btn" href="${LINKS.recovery}">${esc(t.recoverTool)}</a></p>
+        <p>${t.recoverLead(recoveryLink)}</p>
       </div>
 
       <figure class="slots">

@@ -49,8 +49,6 @@
 /* The way to /post-quantum: second to "Open wallet", so outlined and only as wide as its words */
 .say .pq-more { margin-top: 24px; }
 .pq-more .btn { display: inline-block; width: auto; padding: 13px 30px; font-size: 17px; }
-.say .recover-tool { margin-top: 24px; }
-.recover-tool .btn { display: inline-block; width: auto; padding: 13px 30px; font-size: 17px; }
 
 /* One confirmation per payment */
 
