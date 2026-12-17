@@ -15,7 +15,7 @@ export const zh: Messages = {
 
   common: {
     aboutSwitch: '关于这个选项',
-    brand: '海牛钱包',
+    brand: 'Manatee Wallet',
     back: '返回',
     home: '首页',
     settings: '设置',
@@ -43,7 +43,7 @@ export const zh: Messages = {
     nameEmpty: '请输入名称。',
     supportedHeading: '以下组合已验证可用',
     supported: ['iPhone、Mac：Safari 或 Chrome + iCloud 钥匙串或 1Password', '安卓：Chrome + Google 密码管理器', 'Windows、Linux：Chrome + Google 密码管理器', '安全密钥：YubiKey 5 系列，配 Chrome 或 Firefox，以上平台都可以'],
-    copyLink: '复制海牛钱包链接',
+    copyLink: '复制 Manatee Wallet 链接',
     useP256: '改用标准通行密钥',
     noMlDsa: '没有创建后量子通行密钥。',
     linkCopied: '链接已复制',
@@ -53,7 +53,7 @@ export const zh: Messages = {
     otherRpc: '换一个 RPC 服务器',
     refused: '网络拒绝了这笔交易。',
     feeTooHigh: (fee: string, limit: string) => `网络手续费将是 ${fee} XLM，超过 ${limit} XLM 的上限。没有发送任何内容。`,
-    walletUnavailable: '海牛钱包在这个网络上暂时不可用。',
+    walletUnavailable: 'Manatee Wallet 在这个网络上暂时不可用。',
     signedNotSent: '没有发送。请约 10 分钟后再试，等你的批准失效。',
     cannotFinish: '这项更改无法完成，请在设置里重新开始。',
     networks: { mainnet: '主网', testnet: '测试网', local: '本地' },
@@ -88,7 +88,7 @@ export const zh: Messages = {
     afterCreateTitle: '这个通行密钥用不了',
     afterCreate: '你保存它的密码管理器不支持钱包需要的功能，所以没有创建钱包。请在别的密码管理器里创建新的通行密钥。',
     afterJoin: '你保存它的密码管理器不支持钱包需要的功能。请在别的密码管理器里创建新的通行密钥。',
-    network: '这个网络暂时还不能使用海牛钱包。',
+    network: '这个网络暂时还不能使用 Manatee Wallet。',
   },
 
   create: {
@@ -113,7 +113,7 @@ export const zh: Messages = {
   },
 
   card: {
-    title: '海牛钱包恢复卡',
+    title: 'Manatee Wallet 恢复卡',
     heading: '恢复卡',
     code: '恢复码',
     date: '日期',
@@ -252,7 +252,7 @@ export const zh: Messages = {
     activity: '在 StellarExpert 上查看记录',
     inUse: '这台设备正在使用的通行密钥',
     manage: '通行密钥和设置',
-    unknownCode: '这个钱包运行的代码不在海牛钱包的已知列表里。',
+    unknownCode: '这个钱包运行的代码不在 Manatee Wallet 的已知列表里。',
     otherAssets: '其他资产',
     more: (count: number) => `还有 ${count} 种`,
     showLess: '收起',
@@ -446,8 +446,8 @@ export const zh: Messages = {
     notARequest: '这不是添加请求。请从新设备复制。',
     checksOut: '请求有效',
     checks: {
-      origin: '来自海牛钱包官方网站',
-      originFailed: '不是来自海牛钱包官方网站',
+      origin: '来自 Manatee Wallet 官方网站',
+      originFailed: '不是来自 Manatee Wallet 官方网站',
       originDetail: (origin: string) => `这个通行密钥创建于 ${origin}。`,
       pairing: '与这个配对码一致',
       pairingFailed: '与这个配对码不一致',
@@ -628,7 +628,7 @@ export const zh: Messages = {
     saved: '已保存',
     checking: '正在检查 RPC 服务器…',
     notHttps: '请输入以 https:// 开头的完整地址',
-    otherNetwork: (network: string) => `这个 RPC 服务器在别的网络上，海牛钱包需要${network} RPC 服务器。`,
+    otherNetwork: (network: string) => `这个 RPC 服务器在别的网络上，Manatee Wallet 需要${network} RPC 服务器。`,
     noAnswer: '这个 RPC 服务器没有响应。请检查地址，或稍后再试。',
     connected: (network: string) => `已连接${network}，已保存。`,
   },

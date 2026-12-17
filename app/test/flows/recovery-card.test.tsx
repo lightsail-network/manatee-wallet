@@ -47,7 +47,7 @@ describe('the blank recovery card', () => {
     const { container } = render(<RecoveryCard address={WALLET_ADDRESS} locale="zh" />);
     const card = container.querySelector('.rc') as HTMLElement;
     expect(card.getAttribute('lang')).toBe('zh-CN');
-    expect(card.querySelector('.rc-head p')?.textContent).toBe('海牛钱包');
+    expect(card.querySelector('.rc-head p')?.textContent).toBe('Manatee Wallet');
     expect(card.querySelector('h1')?.textContent).toBe('恢复卡');
     expect(card.querySelector('.rc-tool b')?.textContent).toBe('recovery.manateewallet.com');
     expect(card.querySelector('.rc-date')?.textContent).toBe('日期');
@@ -122,7 +122,7 @@ describe('printing a blank card while creating a wallet', () => {
     await waitFor(() => expect(printed).not.toBe(''));
     seen.disconnect();
     expect(printed).toContain('class="card-doc"');
-    expect(printed).toContain('海牛钱包恢复卡');
+    expect(printed).toContain('Manatee Wallet 恢复卡');
     expect(printed).toContain('日期');
     expect(printed).not.toContain('主网');
     expect(printed).toContain(`aria-label="${WALLET_ADDRESS}"`);

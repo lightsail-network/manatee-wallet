@@ -23,7 +23,7 @@ describe('signing in', () => {
     first.unmount();
     renderApp('/welcome', {}, 'zh');
     await screen.findByRole('heading', { level: 1 });
-    expect(document.title).toBe('海牛钱包');
+    expect(document.title).toBe('Manatee Wallet');
   });
 
   it('names other screens page – brand', async () => {

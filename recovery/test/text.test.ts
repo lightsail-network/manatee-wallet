@@ -68,6 +68,6 @@ describe('languages', () => {
     const same = strings(TEXT.zh)
       .filter(([path, text]) => text === strings(TEXT.en).find(([p]) => p === path)?.[1])
       .map(([path]) => path);
-    expect(same).toEqual(['host', 'sendAboutAmount', 'explorer']);
+    expect(same).toEqual(['brand', 'host', 'sendAboutAmount', 'explorer']);
   });
 });
