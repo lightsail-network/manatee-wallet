@@ -343,6 +343,9 @@ export const DEV_GROUPS: { title: string; screens: DevScreen[] }[] = [
       {
         name: 'Recovery code',
         states: [
+          { label: 'Recovery code', setup: SIGNED_IN, path: PATHS.recoverySettings },
+          { label: 'No recovery code rule', setup: { ...SIGNED_IN, noRecoveryRule: true }, path: PATHS.recoverySettings },
+          { label: 'Network unavailable (5 s)', setup: { ...SIGNED_IN, networkDownForMs: 5000 }, path: PATHS.recoverySettings },
           { label: 'Replace', setup: SIGNED_IN, path: PATHS.replaceRecovery },
           { label: 'New words', setup: SIGNED_IN, path: at(PATHS.replaceRecovery, 'words') },
           { label: 'Type back', setup: SIGNED_IN, path: at(PATHS.replaceRecovery, 'verify') },
