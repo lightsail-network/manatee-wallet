@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LANGS, T, TEXT, defaultLang, lang, setLang } from '../src/text.ts';
+import { type Lang, LANGS, T, TEXT, defaultLang, lang, setLang } from '../src/text.ts';
 
 /** Every key path of a table, with what is there: a string, a function of n arguments, or a list of n. */
 function shape(value: unknown, path = ''): string[] {
@@ -60,7 +60,7 @@ describe('languages', () => {
   });
 
   it('has every key in every language, in the same shape, none empty', () => {
-    expect(LANGS).toEqual(['en', 'zh']);
+    expect(LANGS).toEqual(['en', 'zh', 'es']);
     for (const l of LANGS) {
       expect(shape(TEXT[l])).toEqual(shape(TEXT.en));
       for (const [path, text] of strings(TEXT[l])) expect(text.trim(), `${l} ${path}`).not.toBe('');
@@ -71,6 +71,7 @@ describe('languages', () => {
     expect(LANGS.map((l) => [TEXT[l].languageName, TEXT[l].locale])).toEqual([
       ['English', 'en'],
       ['中文', 'zh-CN'],
+      ['Español', 'es'],
     ]);
   });
 
@@ -93,10 +94,22 @@ describe('languages', () => {
     expect(zh.inRelay(['250.00 USDC', '18.00 AQUA', '40.00 EURC', '3.00 XLM'])).toBe('中转账户里有 250.00 USDC、18.00 AQUA 和另外 2 种');
   });
 
+  it('says lists in Spanish the Spanish way', () => {
+    const es = TEXT.es;
+    expect(es.unknownWords([7])).toBe('La palabra 7 no está en la lista de palabras. Revisa la ortografía.');
+    expect(es.unknownWords([3, 7, 9])).toBe('Las palabras 3, 7 y 9 no están en la lista de palabras. Revisa la ortografía.');
+    expect(es.inRelay(['250.00 USDC', '3.00 XLM'])).toBe('La cuenta intermediaria tiene 250.00 USDC y 3.00 XLM');
+    expect(es.inRelay(['250.00 USDC', '18.00 AQUA', '3.00 XLM'])).toBe('La cuenta intermediaria tiene 250.00 USDC, 18.00 AQUA y 3.00 XLM');
+    expect(es.inRelay(['250.00 USDC', '18.00 AQUA', '40.00 EURC', '3.00 XLM'])).toBe('La cuenta intermediaria tiene 250.00 USDC, 18.00 AQUA y 2 más');
+  });
+
   it('translates everything but names, addresses and amounts', () => {
-    const same = strings(TEXT.zh)
-      .filter(([path, text]) => text === strings(TEXT.en).find(([p]) => p === path)?.[1])
-      .map(([path]) => path);
-    expect(same).toEqual(['brand', 'host', 'sendAboutAmount', 'explorer']);
+    const same = (l: Lang) =>
+      strings(TEXT[l])
+        .filter(([path, text]) => text === strings(TEXT.en).find(([p]) => p === path)?.[1])
+        .map(([path]) => path);
+    expect(same('zh')).toEqual(['brand', 'host', 'sendAboutAmount', 'explorer']);
+    // Mainnet and Testnet stay network names; "General" and the closing full stop are the same in Spanish.
+    expect(same('es')).toEqual(['brand', 'testnet', 'host', 'mainnet', 'networkFile[2]', 'general', 'sendAboutAmount', 'explorer']);
   });
 });

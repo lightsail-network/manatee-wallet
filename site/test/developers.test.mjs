@@ -100,9 +100,10 @@ test('the page is the drawing: English, the three calls, the errors with -5 prop
   assert.doesNotMatch(html, /hreflang/);
 });
 
-test('the landing page links here from its top bar, in both languages', () => {
-  assert.match(page(COPY.en), /<nav[\s\S]*<a href="\/developers">Developers<\/a>[\s\S]*<\/nav>/);
-  assert.match(page(COPY.zh), /<nav[\s\S]*<a href="\/developers">开发者<\/a>[\s\S]*<\/nav>/);
+test('the landing page links here from its top bar, in every language', () => {
+  const labels = { en: 'Developers', zh: '开发者', es: 'Desarrolladores' };
+  assert.deepEqual(Object.keys(labels), Object.keys(COPY));
+  for (const [key, label] of Object.entries(labels)) assert.match(page(COPY[key]), new RegExp(`<nav[\\s\\S]*<a href="/developers">${label}</a>[\\s\\S]*</nav>`));
 });
 
 test('the testnet RPC is the one the testnet wallet uses', () => {

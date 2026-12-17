@@ -1,9 +1,9 @@
 /**
- * Interface text, English and Chinese. The project's rule: a title, at most
- * one short sentence, the controls; warnings only where money or access is at
- * risk, one sentence each. Terms, as the wallet says them: recovery code
+ * Interface text, one table per language. The project's rule: a title, at
+ * most one short sentence, the controls; warnings only where money or access
+ * is at risk, one sentence each. Terms, as the wallet says them: recovery code
  * (恢复码), passkey (通行密钥), wallet address (钱包地址), Relay account
- * (中转账户).
+ * (中转账户); each other language names its own above its table.
  */
 const en = {
   /** This language's name, in itself, and its tag for `<html lang>`. */
@@ -398,11 +398,206 @@ const zh: Text = {
   startAgain: '重新开始',
 };
 
+// Spanish. Terms: código de recuperación, llave de acceso, dirección de la billetera, cuenta intermediaria.
+
+/** `a`, `a y b`, `a, b y c`. */
+function listEs(items: readonly string[]): string {
+  if (items.length < 2) return items.join('');
+  return `${items.slice(0, -1).join(', ')} y ${items[items.length - 1]}`;
+}
+
+const es: Text = {
+  languageName: 'Español',
+  locale: 'es',
+  language: 'Idioma',
+  pageTitle: 'Manatee Wallet · Recuperación',
+  brand: 'Manatee Wallet',
+  tool: 'Recuperación',
+  testnet: 'Testnet',
+  otherNetwork: 'Otra',
+
+  // The intro.
+  introTitle: 'Herramienta de recuperación',
+  introLead: '¿Perdiste todas tus llaves de acceso? Tu código de recuperación de 24 palabras aún abre tu billetera.',
+  canMove: ['Mueve tus activos', ' a otra billetera de Stellar.'],
+  canAdd: ['Agrega una llave de acceso', ' en un dispositivo nuevo y sigue usando la billetera.'],
+  checkTitle: 'Revisa la barra de direcciones',
+  host: 'recovery.manateewallet.com',
+  checkLine: 'Si muestra otra cosa, cierra esta página. Manatee Wallet nunca te pedirá tus palabras.',
+  fileTitle: 'Abriste una copia descargada',
+  fileLine: 'Úsala solo si la descargaste de recovery.manateewallet.com. Manatee Wallet nunca te pedirá tus palabras.',
+  haveCard: 'Ingresar código de recuperación',
+  keepTitle: 'Tus palabras se quedan aquí',
+  keepLine: 'No se guardan ni se envían a ningún lado.',
+  downloadTitle: 'Descarga esta página',
+  downloadLine: 'Aunque este sitio desaparezca algún día, con este archivo podrás recuperar tus activos.',
+
+  // The words.
+  wordsTitle: 'Recupera tu billetera',
+  wordsLead: 'Ingresa las 24 palabras de tu código de recuperación.',
+  network: 'Red',
+  mainnet: 'Mainnet',
+  word: (n: number) => `Palabra ${n}`,
+  unknownWords: (positions: readonly number[]) =>
+    positions.length === 1
+      ? `La palabra ${positions[0]} no está en la lista de palabras. Revisa la ortografía.`
+      : `Las palabras ${listEs(positions.map(String))} no están en la lista de palabras. Revisa la ortografía.`,
+  wordsCount: 'Ingresa las 24 palabras.',
+  wordsChecksum: 'Estas palabras no forman un código de recuperación. Revisa la ortografía y el orden.',
+  rpcServer: 'Servidor RPC',
+  rpcUrl: 'URL de RPC',
+  networkFile: ['Para otra red, ', 'carga un archivo de red', '.'],
+  networkFileLoaded: 'Usando el archivo de red.',
+  badRpcUrl: 'Usa una dirección https:// o http://localhost.',
+  badFile: 'Este no es un archivo de red.',
+  rpcOtherNetwork: 'Este servidor RPC es de otra red.',
+  notAvailable: 'Todavía no está disponible en esta red.',
+  looking: 'Buscando tu billetera',
+  addressTitle: 'Dirección de la billetera',
+  addressLead: 'No se pudo encontrar tu billetera automáticamente. Ingresa la dirección de tu billetera.',
+  walletAddress: 'Dirección de la billetera',
+  badWalletAddress: 'Ingresa una dirección de billetera que empiece con C.',
+  noAccount: 'No hay ninguna billetera en esta dirección.',
+  revoked: 'Este código de recuperación ya no funciona para esta billetera.',
+  unsupported: 'Esta billetera necesita una versión más reciente de la herramienta de recuperación.',
+
+  // The wallet.
+  leave: 'Salir',
+  balance: 'Saldo',
+  copyAddress: 'Copiar dirección',
+  copied: 'Copiado',
+  moveAssets: 'Mover activos',
+  addPasskey: 'Agregar una llave de acceso',
+  otherAssets: 'Otros activos',
+  more: (n: number) => `${n} más`,
+  showLess: 'Mostrar menos',
+  unknownCode: 'Esta billetera ejecuta código que esta herramienta no reconoce.',
+  updateRelay: 'Actualizar la cuenta intermediaria',
+  updateRelayAdd: 'Hasta entonces, la nueva llave de acceso no puede pagar comisiones.',
+  updateRelayRemove: 'Hasta entonces, una llave de acceso que quitaste todavía puede usar la cuenta intermediaria.',
+  update: 'Actualizar',
+  /** Everything in the Relay account in one line (`250.00 USDC`, …): up to three named; past three, the first two and how many more. */
+  inRelay: (items: readonly string[]) =>
+    `La cuenta intermediaria tiene ${listEs(items.length <= 3 ? items : [...items.slice(0, 2), `${items.length - 2} más`])}`,
+  moveIntoWallet: 'Mover a la billetera',
+  passkeysAndSettings: 'Llaves de acceso y configuración',
+
+  // Settings.
+  wallet: 'Billetera',
+  settings: 'Configuración',
+  passkeys: 'Llaves de acceso',
+  remove: 'Quitar',
+  standard: 'Estándar',
+  postQuantum: 'Poscuántica',
+  relayAccount: 'Cuenta intermediaria',
+  general: 'General',
+  relayLead: 'Paga las comisiones de la billetera.',
+  feeBalance: 'Saldo para comisiones',
+  inIt: 'Otros activos',
+  address: 'Dirección',
+  relayUnreachable: 'Este código de recuperación no puede usar la cuenta intermediaria.',
+  save: 'Guardar',
+  removeTitle: (name: string) => `¿Quitar ${name}?`,
+  removeLead: 'Deja de funcionar para esta billetera de inmediato.',
+  keepIt: 'Conservarla',
+  step: (n: number) => `Paso ${n} de 2`,
+  addTitle: 'Muestra esto a tu nuevo dispositivo',
+  addLead: 'En el nuevo dispositivo, elige “Agregar este dispositivo a una billetera” y escanea o pega este código.',
+  copyPairing: 'Copiar código de vinculación',
+  qrLabel: 'Código QR',
+  next: 'Siguiente',
+  requestTitle: 'Pega la solicitud del nuevo dispositivo',
+  requestWarn: 'Si alguien te envió esta solicitud, no la agregues: le permitiría abrir tu billetera.',
+  request: 'Solicitud',
+  checkRequest: 'Verificar solicitud',
+  noSite: 'Esta red no tiene un sitio de billetera configurado.',
+  badRequest: 'Esta solicitud no es válida.',
+  noMlDsa: 'Esta red no admite este tipo de llave de acceso.',
+  usedPairing: 'Este código de vinculación ya se usó o venció. Empieza de nuevo.',
+  updateLead: 'Solo tus llaves de acceso actuales y tu código de recuperación podrán usar la cuenta intermediaria.',
+  review: 'Revisar',
+
+  // Moving assets.
+  to: 'Para',
+  toPlaceholder: 'Dirección que empieza con G, M, C o W',
+  asset: 'Activo',
+  otherToken: 'Otro token',
+  cannotReceive: (code: string) => `Esta cuenta no puede recibir ${code}.`,
+  tokenContract: 'Contrato del token',
+  notToken: 'Este no es un contrato de token.',
+  unverified: 'Sin verificar',
+  amount: 'Monto',
+  max: 'Máx.',
+  available: 'Disponible',
+  continue: 'Continuar',
+  badDestination: 'Ingresa una dirección G, M, C o W.',
+  toSelf: 'Esta es la misma billetera.',
+  badAmount: 'Ingresa un monto.',
+  tooMuch: 'Supera el saldo.',
+  newAccountMinimum: 'Una cuenta nueva necesita al menos 1 XLM.',
+  contractWarning: 'Asegúrate de que este contrato pueda manejar este token; si no, podría perderse.',
+  contractMissing: 'No hay ningún contrato en esta dirección. Todo lo que envíes allí se perderá.',
+
+  // Confirming.
+  youAreMoving: 'Vas a mover',
+  youAreRemoving: 'Vas a quitar',
+  youAreAdding: 'Vas a agregar',
+  youAreUpdating: 'Vas a actualizar',
+  from: 'De',
+  intoWallet: 'De la cuenta intermediaria a la billetera',
+  feeFrom: 'Comisión a cargo de',
+  networkFee: 'Comisión de red',
+  about: (amount: string) => `aprox. ${amount} XLM`,
+  aboutEach: (amount: string) => `aprox. ${amount} XLM por transacción`,
+  confirm: 'Confirmar',
+  cancel: 'Cancelar',
+  back: 'Atrás',
+
+  // Paying the fees.
+  topUpTitle: 'Recarga la cuenta intermediaria',
+  topUpLead: 'Paga las comisiones. Envía XLM a esta dirección.',
+  waitingXlm: 'Esperando XLM',
+  sendAbout: 'Envía unos',
+  sendAboutAmount: '2 XLM',
+
+  // Running.
+  working: 'Procesando',
+  steps: {
+    move: (amount: string, code: string) => `Mover ${amount} ${code}`,
+    into: (amount: string, code: string) => `Mover ${amount} ${code} a la billetera`,
+    remove: (name: string) => `Quitar ${name}`,
+    add: (name: string) => `Agregar ${name}`,
+    relay: 'Actualizar la cuenta intermediaria',
+  },
+  done: 'Listo',
+  transaction: (hash: string) => `Transacción ${hash}`,
+  explorer: 'StellarExpert',
+  toWallet: 'Volver a la billetera',
+  failedTitle: 'No se completó',
+  noAnswerTitle: 'Aún sin respuesta',
+  retry: 'Reintentar',
+  unreachable: 'No se pudo conectar con la red.',
+  expired: 'Tardó demasiado. Vuelve a intentarlo.',
+  noAnswer: 'Todavía podría completarse. Reintentar no lo enviará dos veces.',
+  nothingToMove: 'Después de la comisión no queda nada para mover.',
+  untrustedRpc: 'Este servidor RPC pidió firmar otra cosa. No se firmó nada. Usa otro servidor RPC.',
+  oldRpc: 'Este servidor RPC es demasiado antiguo. Usa otro servidor RPC.',
+  codeArchived: 'El código que comparten todas las billeteras está archivado en la red. Vuelve a intentarlo más tarde.',
+  feeHighTitle: 'Comisión más alta',
+  feeHighLead: (amount: string) => `Esto cuesta ${amount} XLM en comisiones, más de lo habitual.`,
+  payFee: (amount: string) => `Pagar ${amount} XLM`,
+
+  // Leaving.
+  clearedTitle: 'Borrado',
+  clearedLead: 'Las palabras ya no están en esta página. Ciérrala o empieza de nuevo.',
+  startAgain: 'Empezar de nuevo',
+};
+
 /**
  * Every language, in the order the language list shows them. Another
  * language is one more table of the same shape and one more entry here.
  */
-export const TEXT = { en, zh } satisfies Record<string, Text>;
+export const TEXT = { en, zh, es } satisfies Record<string, Text>;
 export type Lang = keyof typeof TEXT;
 export const LANGS = Object.keys(TEXT) as Lang[];
 

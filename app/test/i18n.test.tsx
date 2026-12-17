@@ -26,7 +26,16 @@ afterEach(() => {
 
 describe('message catalogues', () => {
   it('have the same keys and the same parameters', () => {
-    expect(shape(zh)).toEqual(shape(en));
+    expect(Object.keys(LOCALES)).toEqual(['en', 'zh', 'es']);
+    for (const [id, messages] of Object.entries(LOCALES)) expect(shape(messages), id).toEqual(shape(en));
+  });
+
+  it('put an unlimited allowance’s asset code where each language does', () => {
+    expect(Object.fromEntries(Object.entries(LOCALES).map(([id, m]) => [id, m.connect.unlimited('USDC')]))).toEqual({
+      en: 'Unlimited USDC',
+      zh: '不限额 USDC',
+      es: 'USDC ilimitado',
+    });
   });
 
   it('use the agreed Chinese terms and never 助记词', () => {

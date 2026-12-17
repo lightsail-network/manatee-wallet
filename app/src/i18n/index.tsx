@@ -1,13 +1,14 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { en } from './en';
 import { zh } from './zh';
+import { es } from './es';
 import { formatXlm, type FormatOptions, type Stroops } from '../lib/amount';
 
 /** The shape every translation must have. */
 export type Messages = typeof en;
 
 /** Translations the app ships. The language sheet lists them in this order. */
-export const LOCALES = { en, zh } satisfies Record<string, Messages>;
+export const LOCALES = { en, zh, es } satisfies Record<string, Messages>;
 export type Locale = keyof typeof LOCALES;
 
 const STORAGE_KEY = 'manatee.locale';
