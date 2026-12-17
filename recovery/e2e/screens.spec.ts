@@ -1,8 +1,9 @@
 /**
  * Every screen of the tool, reached the way a person reaches it, at phone
  * (390 × 844) and desktop (1280 × 800) width, written to
- * dist/screenshots (or MANATEE_SHOTS) as <screen>-<width>.png. Wallets are
- * created on the local network just before.
+ * dist/screenshots (or MANATEE_SHOTS) as <screen>-<width>.png, in English
+ * or (MANATEE_LANG=zh) Chinese. Wallets are created on the local network
+ * just before.
  */
 import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -11,7 +12,7 @@ import { feeAccountStatus, findWalletByRecoveryCode, paymentOp, prepareAddPasske
 import { decodeContractAddress, deriveFeeKeyPair, generateRecoveryCode, secureRandomBytes } from '@manatee/core';
 import { SoftAuthenticator } from '@manatee/core/testing';
 import { Keypair } from '@stellar/stellar-sdk/base';
-import { PAGE, XLM, addRequest, cfg, confirm, createAccount, createWallet, enterWords, issueAsset, mint, mintTestAsset, network, newExchange, pairingCode, relayTakesTestAsset, testAsset } from './kit.ts';
+import { PAGE, XLM, addRequest, cfg, confirm, createAccount, createWallet, enterWords, issueAsset, mint, mintTestAsset, network, newExchange, pairingCode, relayTakesTestAsset, t, testAsset } from './kit.ts';
 
 const OUT = process.env['MANATEE_SHOTS'] ?? join(import.meta.dirname, '../dist/screenshots');
 mkdirSync(OUT, { recursive: true });
@@ -44,29 +45,33 @@ test('the intro, served and from a file', async ({ page }) => {
   await page.goto('https://recovery.manateewallet.com/');
   await expect(page.getByText('recovery.manateewallet.com', { exact: true })).toBeVisible();
   await shot(page, 'intro');
+  await page.getByRole('button', { name: t.languageName }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await shot(page, 'intro-languages');
+  await page.keyboard.press('Escape');
   await page.goto(PAGE);
-  await expect(page.getByText('You opened a downloaded copy')).toBeVisible();
+  await expect(page.getByText(t.fileTitle)).toBeVisible();
   await shot(page, 'intro-file');
 });
 
 test('the words', async ({ page }) => {
   const words = generateRecoveryCode();
   await page.goto(PAGE);
-  await page.getByRole('button', { name: 'I have my recovery card' }).click();
+  await page.getByRole('button', { name: t.haveCard }).click();
   await shot(page, 'words');
-  await page.getByRole('button', { name: /^RPC server/ }).click();
+  await page.getByRole('button', { name: new RegExp(`^${t.rpcServer}`) }).click();
   await shot(page, 'words-rpc');
-  await page.getByRole('button', { name: /^RPC server/ }).click();
-  await page.getByRole('radio', { name: 'Testnet' }).click();
+  await page.getByRole('button', { name: new RegExp(`^${t.rpcServer}`) }).click();
+  await page.getByRole('radio', { name: t.testnet }).click();
   await shot(page, 'words-testnet');
-  await page.getByRole('radio', { name: 'Mainnet' }).click();
-  await page.getByRole('textbox', { name: 'Word 1', exact: true }).fill(words);
+  await page.getByRole('radio', { name: t.mainnet }).click();
+  await page.getByRole('textbox', { name: t.word(1), exact: true }).fill(words);
   await shot(page, 'words-filled');
-  const seventh = page.getByRole('textbox', { name: 'Word 7', exact: true });
+  const seventh = page.getByRole('textbox', { name: t.word(7), exact: true });
   await seventh.fill('bacom');
   await seventh.blur();
-  await expect(page.getByText('Word 7 is not in the word list.')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Continue' })).toBeDisabled();
+  await expect(page.getByText(t.unknownWords([7]))).toBeVisible();
+  await expect(page.getByRole('button', { name: t.continue })).toBeDisabled();
   await shot(page, 'words-bad');
 });
 
@@ -74,10 +79,10 @@ test('looking, and a code not in the index', async ({ page }) => {
   let release = () => {};
   await holdRpc(page, 'simulateTransaction', new Promise<void>((r) => (release = r)));
   await enterWords(page, generateRecoveryCode());
-  await expect(page.getByText('Looking for your wallet')).toBeVisible();
+  await expect(page.getByText(t.looking)).toBeVisible();
   await shot(page, 'looking');
   release();
-  await expect(page.getByRole('heading', { name: 'Wallet address' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: t.addressTitle })).toBeVisible();
   await shot(page, 'not-in-index');
 });
 
@@ -87,99 +92,103 @@ test('the wallet, settings, passkeys and moving assets', async ({ page }) => {
   const w = await createWallet(ex, 1284n * XLM);
   await mintTestAsset(w.account, 250n * XLM);
   await enterWords(page, w.words);
-  await expect(page.getByRole('button', { name: 'Move assets' })).toBeVisible();
+  await expect(page.getByRole('button', { name: t.moveAssets })).toBeVisible();
   await shot(page, 'wallet');
 
-  await page.getByRole('link', { name: 'Passkeys and settings' }).click();
+  await page.getByRole('link', { name: t.passkeysAndSettings }).click();
   await shot(page, 'settings');
-  await page.getByRole('link', { name: 'Relay account' }).click();
+  await page.getByRole('button', { name: t.language }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await shot(page, 'settings-languages');
+  await page.keyboard.press('Escape');
+  await page.getByRole('link', { name: t.relayAccount }).click();
   await shot(page, 'relay');
-  await page.getByRole('link', { name: 'Settings' }).click();
-  await page.getByRole('link', { name: 'RPC server' }).click();
+  await page.getByRole('link', { name: t.settings }).click();
+  await page.getByRole('link', { name: t.rpcServer }).click();
   await shot(page, 'rpc');
-  await page.getByRole('link', { name: 'Settings' }).click();
-  await page.getByRole('button', { name: 'Remove' }).first().click();
+  await page.getByRole('link', { name: t.settings }).click();
+  await page.getByRole('button', { name: t.remove }).first().click();
   await shot(page, 'remove');
-  await page.getByRole('button', { name: 'Remove' }).click();
+  await page.getByRole('button', { name: t.remove }).click();
   await shot(page, 'confirm-remove');
-  await page.getByRole('link', { name: 'Cancel' }).click();
+  await page.getByRole('link', { name: t.cancel }).click();
 
   // Adding a passkey: the pairing code, then a request made on the wallet's site (here: localhost).
-  await page.getByRole('button', { name: 'Add a passkey' }).click();
+  await page.getByRole('button', { name: t.addPasskey }).click();
   await shot(page, 'add');
   const pairingText = await pairingCode(page);
-  await page.getByRole('button', { name: 'Next' }).click();
+  await page.getByRole('button', { name: t.next }).click();
   await shot(page, 'add-request');
-  await page.getByLabel('Request').fill(addRequest(w.account, pairingText).request);
-  await page.getByRole('button', { name: 'Check request' }).click();
+  await page.getByLabel(t.request).fill(addRequest(w.account, pairingText).request);
+  await page.getByRole('button', { name: t.checkRequest }).click();
   await shot(page, 'confirm-add');
-  await page.getByRole('link', { name: 'Cancel' }).click();
+  await page.getByRole('link', { name: t.cancel }).click();
 
   // Moving: XLM, the listed asset, one an account cannot receive, another token.
-  await page.getByRole('button', { name: 'Move assets' }).click();
+  await page.getByRole('button', { name: t.moveAssets }).click();
   const to = Keypair.random().publicKey();
   await createAccount(ex, to, 2n * XLM);
-  await page.getByLabel('To', { exact: true }).fill(to);
-  await page.getByLabel('Amount').fill('200');
+  await page.getByLabel(t.to, { exact: true }).fill(to);
+  await page.getByLabel(t.amount).fill('200');
   await shot(page, 'move');
   await page.getByRole('radio', { name: testAsset.code }).click();
-  await page.getByRole('button', { name: 'Max' }).click();
-  await expect(page.getByText(`This account cannot receive ${testAsset.code}.`)).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Review' })).toBeDisabled();
+  await page.getByRole('button', { name: t.max }).click();
+  await expect(page.getByText(t.cannotReceive(testAsset.code))).toBeVisible();
+  await expect(page.getByRole('button', { name: t.review })).toBeDisabled();
   await shot(page, 'move-blocked');
-  await page.getByLabel('To', { exact: true }).fill(w.plan.feeAccount);
-  await expect(page.getByText(`This account cannot receive ${testAsset.code}.`)).toBeVisible();
-  await page.getByLabel('To', { exact: true }).fill(testAsset.issuer);
-  await expect(page.getByText(`This account cannot receive ${testAsset.code}.`)).toBeHidden();
+  await page.getByLabel(t.to, { exact: true }).fill(w.plan.feeAccount);
+  await expect(page.getByText(t.cannotReceive(testAsset.code))).toBeVisible();
+  await page.getByLabel(t.to, { exact: true }).fill(testAsset.issuer);
+  await expect(page.getByText(t.cannotReceive(testAsset.code))).toBeHidden();
   await shot(page, 'move-asset');
-  await page.getByRole('radio', { name: 'Other token' }).click();
+  await page.getByRole('radio', { name: t.otherToken }).click();
   await shot(page, 'move-other');
-  await page.getByLabel('Token contract').fill(w.account);
-  await page.getByRole('button', { name: 'Continue' }).click();
-  await expect(page.getByText('This is not a token contract.')).toBeVisible();
+  await page.getByLabel(t.tokenContract).fill(w.account);
+  await page.getByRole('button', { name: t.continue }).click();
+  await expect(page.getByText(t.notToken)).toBeVisible();
   await shot(page, 'move-other-bad');
-  await page.getByLabel('Token contract').fill(testAsset.contract);
-  await page.getByRole('button', { name: 'Continue' }).click();
-  await expect(page.getByText('Unverified')).toBeVisible();
-  await page.getByLabel('Amount').fill('5');
+  await page.getByLabel(t.tokenContract).fill(testAsset.contract);
+  await page.getByRole('button', { name: t.continue }).click();
+  await expect(page.getByText(t.unverified)).toBeVisible();
+  await page.getByLabel(t.amount).fill('5');
   await shot(page, 'move-other-read');
-  await page.getByRole('button', { name: 'Review' }).click();
-  await expect(page.getByRole('heading', { name: 'You are moving' })).toBeVisible();
+  await page.getByRole('button', { name: t.review }).click();
+  await expect(page.getByRole('heading', { name: t.youAreMoving })).toBeVisible();
   await shot(page, 'confirm-other');
-  await page.getByRole('link', { name: 'Back' }).click();
+  await page.getByRole('link', { name: t.back }).click();
   await page.getByRole('radio', { name: 'XLM' }).click();
-  await page.getByLabel('To', { exact: true }).fill(to);
-  await page.getByLabel('Amount').fill('200');
-  await page.getByRole('button', { name: 'Review' }).click();
-  await expect(page.getByRole('heading', { name: 'You are moving' })).toBeVisible();
+  await page.getByLabel(t.to, { exact: true }).fill(to);
+  await page.getByLabel(t.amount).fill('200');
+  await page.getByRole('button', { name: t.review }).click();
+  await expect(page.getByRole('heading', { name: t.youAreMoving })).toBeVisible();
   await shot(page, 'confirm');
 
   // Working (held at the network), then done.
   let release = () => {};
   await holdRpc(page, 'sendTransaction', new Promise<void>((r) => (release = r)));
-  await page.getByRole('button', { name: 'Confirm' }).click();
-  await expect(page.getByRole('heading', { name: 'Working' })).toBeVisible();
+  await page.getByRole('button', { name: t.confirm }).click();
+  await expect(page.getByRole('heading', { name: t.working })).toBeVisible();
   await shot(page, 'working');
   release();
-  await expect(page.getByRole('heading', { name: 'Done' })).toBeVisible({ timeout: 120_000 });
+  await expect(page.getByRole('heading', { name: t.done })).toBeVisible({ timeout: 120_000 });
   await shot(page, 'done');
   await page.unrouteAll({ behavior: 'wait' });
 
   // Failed: the network cannot be reached while the transaction is built.
-  await page.getByRole('button', { name: 'Back to the wallet' }).click();
-  await page.getByRole('button', { name: 'Move assets' }).click();
-  await page.getByLabel('To', { exact: true }).fill(to);
-  await page.getByLabel('Amount').fill('1');
-  await page.getByRole('button', { name: 'Review' }).click();
-  await expect(page.getByRole('heading', { name: 'You are moving' })).toBeVisible();
+  await page.getByRole('button', { name: t.toWallet }).click();
+  await page.getByRole('button', { name: t.moveAssets }).click();
+  await page.getByLabel(t.to, { exact: true }).fill(to);
+  await page.getByLabel(t.amount).fill('1');
+  await page.getByRole('button', { name: t.review }).click();
+  await expect(page.getByRole('heading', { name: t.youAreMoving })).toBeVisible();
   await page.route(network.rpcUrl, (route) => route.abort());
-  await page.getByRole('button', { name: 'Confirm' }).click();
-  await expect(page.getByRole('heading', { name: 'It did not go through' })).toBeVisible();
+  await page.getByRole('button', { name: t.confirm }).click();
+  await expect(page.getByRole('heading', { name: t.failedTitle })).toBeVisible();
   await shot(page, 'failed');
   await page.unrouteAll({ behavior: 'wait' });
-  await page.getByRole('button', { name: 'Back' }).click();
-  await page.getByRole('link', { name: 'Cancel' }).click();
-  await page.getByRole('button', { name: 'Leave' }).click();
+  await page.getByRole('button', { name: t.back }).click();
+  await page.getByRole('link', { name: t.cancel }).click();
+  await page.getByRole('button', { name: t.leave }).click();
   await shot(page, 'cleared');
 });
 
@@ -191,15 +200,15 @@ test('the Relay account: what is in it, an update it needs, and fees it cannot p
   await relayTakesTestAsset(w);
   await mintTestAsset(w.plan.feeAccount, 250n * XLM);
   await enterWords(page, w.words);
-  await expect(page.getByText(`250.00 ${testAsset.code} is in the Relay account`)).toBeVisible();
+  await expect(page.getByText(t.inRelay([`250.00 ${testAsset.code}`]))).toBeVisible();
   await shot(page, 'wallet-relay-assets');
-  await page.getByRole('link', { name: 'Passkeys and settings' }).click();
-  await page.getByRole('link', { name: 'Relay account' }).click();
+  await page.getByRole('link', { name: t.passkeysAndSettings }).click();
+  await page.getByRole('link', { name: t.relayAccount }).click();
   await shot(page, 'relay-assets');
-  await page.getByRole('button', { name: 'Move into the wallet' }).click();
+  await page.getByRole('button', { name: t.moveIntoWallet }).click();
   await shot(page, 'confirm-into');
-  await page.getByRole('link', { name: 'Cancel' }).click();
-  await page.getByRole('button', { name: 'Leave' }).click();
+  await page.getByRole('link', { name: t.cancel }).click();
+  await page.getByRole('button', { name: t.leave }).click();
 
   // A passkey added without its fee key on the Relay account; then the Relay account spends what it can.
   const found = await findWalletByRecoveryCode(cfg, w.words);
@@ -212,20 +221,20 @@ test('the Relay account: what is in it, an update it needs, and fees it cannot p
   if (relay.state !== 'live') throw new Error('no Relay account');
   await confirm(await prepareClassic(cfg, { feePayer: w.feePayer, operations: [paymentOp(ex.keypair.publicKey(), relay.value.spendable - 100_000n)], label: 'spend' }), w.feePayer);
 
-  await page.getByRole('button', { name: 'Start again' }).click();
+  await page.getByRole('button', { name: t.startAgain }).click();
   await enterWords(page, w.words, { goto: false });
-  await expect(page.getByText('Update the Relay account')).toBeVisible();
+  await expect(page.getByText(t.updateRelay)).toBeVisible();
   await shot(page, 'wallet-relay');
-  await page.getByRole('link', { name: 'Passkeys and settings' }).click();
-  await page.getByRole('link', { name: 'Relay account' }).click();
+  await page.getByRole('link', { name: t.passkeysAndSettings }).click();
+  await page.getByRole('link', { name: t.relayAccount }).click();
   await shot(page, 'relay-needs');
-  await page.getByRole('button', { name: 'Update' }).click();
+  await page.getByRole('button', { name: t.update }).click();
   await shot(page, 'relay-update');
-  await page.getByRole('button', { name: 'Review' }).click();
-  await expect(page.getByRole('heading', { name: 'You are updating' })).toBeVisible();
+  await page.getByRole('button', { name: t.review }).click();
+  await expect(page.getByRole('heading', { name: t.youAreUpdating })).toBeVisible();
   await shot(page, 'confirm-update');
-  await page.getByRole('button', { name: 'Confirm' }).click();
-  await expect(page.getByRole('heading', { name: 'Top up the Relay account' })).toBeVisible();
+  await page.getByRole('button', { name: t.confirm }).click();
+  await expect(page.getByRole('heading', { name: t.topUpTitle })).toBeVisible();
   await shot(page, 'fees');
 });
 
@@ -245,9 +254,9 @@ test('several things in the Relay account: one notice, one confirmation', async 
   };
   await topUpTo(3n * XLM);
   await enterWords(page, w.words);
-  await expect(page.getByText('250.00 TEST and 3.00 XLM are in the Relay account')).toBeVisible();
+  await expect(page.getByText(t.inRelay(['250.00 TEST', '3.00 XLM']))).toBeVisible();
   await shot(page, 'wallet-relay-two');
-  await page.getByRole('button', { name: 'Leave' }).click();
+  await page.getByRole('button', { name: t.leave }).click();
 
   // Two more listed assets (with the coins of AQUA and EURC), in the Relay account too.
   const aqua = await issueAsset('AQUA', 'AQUA.png');
@@ -257,16 +266,16 @@ test('several things in the Relay account: one notice, one confirmation', async 
     await mint(asset, w.plan.feeAccount, amount * XLM);
   }
   await topUpTo(3n * XLM);
-  await page.getByRole('button', { name: 'Start again' }).click();
+  await page.getByRole('button', { name: t.startAgain }).click();
   await enterWords(page, w.words, { goto: false, assets: [aqua, eurc] });
-  await expect(page.getByText('250.00 TEST, 18.00 AQUA and 2 more are in the Relay account')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Move into the wallet' })).toHaveCount(1);
+  await expect(page.getByText(t.inRelay(['250.00 TEST', '18.00 AQUA', '40.00 EURC', '3.00 XLM']))).toBeVisible();
+  await expect(page.getByRole('button', { name: t.moveIntoWallet })).toHaveCount(1);
   await shot(page, 'wallet-relay-many');
-  await page.getByRole('link', { name: 'Passkeys and settings' }).click();
-  await page.getByRole('link', { name: 'Relay account' }).click();
+  await page.getByRole('link', { name: t.passkeysAndSettings }).click();
+  await page.getByRole('link', { name: t.relayAccount }).click();
   await expect(page.locator('.in-relay .asset-name b')).toHaveText(['TEST', 'AQUA', 'EURC', 'XLM']);
   await shot(page, 'relay-many');
-  await page.getByRole('button', { name: 'Move into the wallet' }).click();
-  await expect(page.locator('.kv')).toContainText('about 0.01 XLM each');
+  await page.getByRole('button', { name: t.moveIntoWallet }).click();
+  await expect(page.locator('.kv')).toContainText(t.aboutEach('0.01'));
   await shot(page, 'confirm-into-many');
 });

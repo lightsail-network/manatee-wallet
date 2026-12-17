@@ -48,6 +48,10 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import type { Page } from '@playwright/test';
+import { TEXT } from '../src/text.ts';
+
+/** The page's language in these tests: `MANATEE_LANG=zh` opens it in a Chinese browser (playwright.config.ts). */
+export const t = TEXT[process.env['MANATEE_LANG'] === 'zh' ? 'zh' : 'en'];
 
 export const XLM = 10_000_000n;
 /** `MANATEE_NETWORK_FILE` selects another network file (the archive network's, for example). */
@@ -193,24 +197,24 @@ export const PAGE = pathToFileURL(join(import.meta.dirname, '../dist/manatee-rec
 /** From the intro to the wallet: this network's file loaded, the words typed into the first box. */
 export async function enterWords(page: Page, words: string, options: { readonly goto?: boolean; readonly assets?: readonly IssuedAsset[] } = {}): Promise<void> {
   if (options.goto !== false) await page.goto(PAGE);
-  await page.getByRole('button', { name: 'I have my recovery card' }).click();
+  await page.getByRole('button', { name: t.haveCard }).click();
   await loadNetworkFile(page, options.assets);
-  await page.getByRole('textbox', { name: 'Word 1', exact: true }).fill(words);
-  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('textbox', { name: t.word(1), exact: true }).fill(words);
+  await page.getByRole('button', { name: t.continue }).click();
 }
 
 /** Opens the RPC row on the words page and loads this network's file. */
 export async function loadNetworkFile(page: Page, assets: readonly IssuedAsset[] = []): Promise<void> {
-  const row = page.getByRole('button', { name: /^RPC server/ });
+  const row = page.getByRole('button', { name: new RegExp(`^${t.rpcServer}`) });
   if ((await row.getAttribute('aria-expanded')) !== 'true') await row.click();
   await page.locator('#network-file').setInputFiles(networkFileFor(mkdtempSync(join(tmpdir(), 'recovery-')), assets));
-  await page.getByText('Using the network file.').waitFor();
+  await page.getByText(t.networkFileLoaded).waitFor();
 }
 
 /** The pairing code on the first page of Add a passkey (the text the QR code and the copy button carry). */
 export async function pairingCode(page: Page): Promise<string> {
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
-  await page.getByRole('button', { name: 'Copy pairing code' }).click();
+  await page.getByRole('button', { name: t.copyPairing }).click();
   return page.evaluate(() => navigator.clipboard.readText());
 }
 
