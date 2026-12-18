@@ -1,13 +1,20 @@
 // One wallet window, for one request. It is opened first (synchronously, in the
 // click), then waits for the window's `ready`, sends the request, and settles on
 // the window's `response`, on its closing, on a timeout or on an abort.
+//
+// For submitOperations the wallet hands over what identifies each envelope
+// (`signed`: its hashes, its ledgers and the account's authorization, never
+// the envelope itself) and sends it only once the site has kept that (`ack`).
+// From the first `ack` on, the request may have been sent: a window that goes
+// away, or an abort, then settles with HANDED_OVER instead of an error, since
+// the status tells.
 
 import { errors } from './errors.js';
 import {
+  type AckMessage,
   CLOSED_GRACE_MS,
   CLOSED_POLL_MS,
   CONNECT_PATH,
-  isBase64,
   isHash,
   isRecord,
   type Method,
@@ -25,21 +32,27 @@ import {
 } from './protocol.js';
 import type { WalletError } from './types.js';
 
-/**
- * What a request comes back with, before the method checks its shape. An
- * error may come with a result: a transaction sent that did not succeed.
- */
-export type Outcome = { result: unknown; error?: undefined } | { error: WalletError; result?: unknown };
+/** What a request comes back with, before the method checks its shape. */
+export type Outcome = { result: unknown; error?: undefined } | { error: WalletError; result?: undefined };
+
+/** The result of a submitOperations request that was acknowledged and then left without an answer. */
+export const HANDED_OVER: unique symbol = Symbol('handed over');
+
+/** For a submitOperations request: keeps what the wallet hands over before sending each envelope. */
+export interface Handover {
+  /** True once what the wallet handed over is kept; false when it cannot be read or kept, and then no `ack` is sent. */
+  keep(data: Record<string, unknown>): boolean;
+}
 
 interface Pending {
   id: string;
   method: Method;
   params: Record<string, unknown>;
-  /** The address the request was made for, if known: the signer of a transaction handed over early. */
-  address: string | undefined;
   sent: boolean;
-  /** The signed transaction the wallet handed over before sending it (`submit: true`): the latest one. */
-  signed: { signedTxXdr: string; txHash: string } | null;
+  /** Only for submitOperations. */
+  handover: Handover | undefined;
+  /** An `ack` was sent: the wallet may have sent the transaction. */
+  acked: boolean;
   resolve: (outcome: Outcome) => void;
   signal: AbortSignal | undefined;
   onAbort: (() => void) | undefined;
@@ -116,7 +129,7 @@ export class Session {
   }
 
   /** Sends one request through this window and waits for its outcome. */
-  ask(method: Method, params: Record<string, unknown>, address: string | undefined, signal: AbortSignal | undefined): Promise<Outcome> {
+  ask(method: Method, params: Record<string, unknown>, signal: AbortSignal | undefined, handover?: Handover): Promise<Outcome> {
     this.used = true;
     if (this.done) return Promise.resolve({ error: this.failure ?? errors.popupClosed() });
     return new Promise<Outcome>((resolve) => {
@@ -124,9 +137,9 @@ export class Session {
         id: randomId(16),
         method,
         params,
-        address,
         sent: false,
-        signed: null,
+        handover,
+        acked: false,
         resolve,
         signal,
         onAbort: undefined,
@@ -214,17 +227,28 @@ export class Session {
         return;
       }
       case 'event': {
-        if (!p?.sent || message.id !== p.id || message.event !== 'signed' || !isRecord(message.data)) return;
-        const { signedTxXdr, txHash } = message.data;
-        if (isBase64(signedTxXdr) && isHash(txHash)) p.signed = { signedTxXdr, txHash };
+        // Only a submitOperations request has a hand-over: no envelope, what
+        // identifies it. Kept first, then acknowledged: the wallet sends only
+        // what the site can look up.
+        if (!p?.sent || !p.handover || message.id !== p.id || message.event !== 'signed' || !isRecord(message.data)) return;
+        const { txHash } = message.data;
+        if (!isHash(txHash) || !p.handover.keep(message.data)) return;
+        p.acked = true;
+        const ack: AckMessage = { protocol: PROTOCOL, type: 'ack', id: p.id, txHash };
+        this.post(ack);
         return;
       }
       case 'response': {
         if (!p?.sent || message.id !== p.id) return;
+        if (p.acked && !this.readable(message)) {
+          // Maybe sent: an answer that cannot be read does not undo that.
+          this.settle({ result: HANDED_OVER }, false);
+          return;
+        }
         if ('error' in message && message.error !== undefined) {
           const error = walletError(message.error);
           if (!error) this.settle({ error: errors.violation('The wallet sent an error the SDK cannot read.') }, false);
-          else this.settle('result' in message ? { error, result: message.result } : { error }, false);
+          else this.settle({ error }, false);
         } else if ('result' in message) {
           this.settle({ result: message.result }, false);
         } else {
@@ -244,6 +268,12 @@ export class Session {
     }
   }
 
+  /** Whether a response carries an error or a result the protocol allows. */
+  private readable(message: Record<string, unknown>): boolean {
+    if ('error' in message && message.error !== undefined) return walletError(message.error) !== null;
+    return 'result' in message;
+  }
+
   private checkClosed(): void {
     if (this.done || !this.popup || !this.popup.closed || this.graceTimer !== undefined) return;
     clearInterval(this.pollTimer);
@@ -259,26 +289,21 @@ export class Session {
       // Closed before the wallet page ever answered: most often this page's
       // Cross-Origin-Opener-Policy cut the window off.
       this.fail(errors.noAnswer(), false);
-    } else if (p?.signed) {
-      // Handed over, and maybe sent: the outcome is not known.
-      this.settle({ error: errors.outcomeUnknown(), result: this.signedEarly(p) }, false);
+    } else if (p?.acked) {
+      // Acknowledged, and maybe sent: the status tells.
+      this.settle({ result: HANDED_OVER }, false);
     } else {
       this.fail(errors.popupClosed(), false);
     }
   }
 
-  private signedEarly(p: Pending): Record<string, unknown> {
-    const { signedTxXdr, txHash } = p.signed!;
-    return { signedTxXdr, txHash, status: 'unknown', ...(p.address !== undefined ? { signerAddress: p.address } : {}) };
-  }
-
   private abort(): void {
     if (this.done) return;
     const p = this.pending;
-    if (p?.signed) {
-      // Already handed over, and maybe being sent: it cannot be called back.
-      // The window stays open so the wallet can finish sending it.
-      this.settle({ error: errors.outcomeUnknown(), result: this.signedEarly(p) }, false);
+    if (p?.acked) {
+      // Acknowledged, and maybe being sent: it cannot be called back. The
+      // window stays open so the wallet can finish sending it.
+      this.settle({ result: HANDED_OVER }, false);
       return;
     }
     if (p?.sent) this.post({ protocol: PROTOCOL, type: 'cancel', id: p.id });

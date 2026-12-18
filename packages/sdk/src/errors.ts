@@ -18,10 +18,13 @@ export const errors = {
       'The wallet window did not answer. If this page sends Cross-Origin-Opener-Policy: same-origin, use same-origin-allow-popups.',
     ),
   noWindow: () => sdkError(-1, 'wallet-unreachable', 'There is no browser window to open the wallet from.'),
-  outcomeUnknown: () =>
-    sdkError(-1, 'outcome-unknown', 'The wallet signed the transaction and may have sent it; its outcome is not known. Look it up by its hash before doing it again.'),
   violation: (what: string) => sdkError(-1, 'wallet-violation', what),
   invalidXdr: (what: string) => sdkError(-3, 'invalid-xdr', what),
   invalidOption: (what: string) => sdkError(-3, undefined, what),
   unsupportedMethod: (what: string) => sdkError(-5, 'unsupported-method', what),
+  duplicateRequestId: () => sdkError(-3, 'duplicate-request-id', 'This requestId was already used on this site.'),
+  unknownRequestId: () => sdkError(-6, 'unknown-request-id', 'This requestId is not known on this site.'),
+  rpcUnavailable: (why: string) => sdkError(-2, 'rpc-unavailable', why),
+  statusUnknown: () =>
+    sdkError(-6, 'outcome-unknown', 'The RPC can no longer tell whether the operations took effect: it no longer keeps the ledgers that would show it.'),
 };

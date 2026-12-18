@@ -4,7 +4,7 @@ Connect a website to [Manatee Wallet](https://manateewallet.com), a Stellar wall
 
 The SDK has the [SEP-43](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0043.md) methods. Each request opens the wallet in its own window; the person confirms there with their passkey, and your page gets the answer.
 
-It has no dependencies, makes no network requests, and keeps one thing on your site: the connected address.
+It has no dependencies. Its only network requests are `getOperationsStatus` asking the network's RPC about a `submitOperations` request (`getTransaction`, `getLedgerEntries`, `getTransactions`). It keeps two things on your site: the connected address, and for each `submitOperations` request what tells its outcome: the hashes of its transaction, the ledgers it can be in, and the account's authorization. Never the signed transaction.
 
 Try every call against the testnet wallet at [manateewallet.com/developers](https://manateewallet.com/developers).
 
@@ -21,42 +21,42 @@ import { ManateeWallet } from "@lightsail-network/manatee-wallet-sdk";
 const wallet = new ManateeWallet({ network: "testnet" });
 
 // In a click handler.
-const { address, sourceAccount, error } = await wallet.getAddress();
+const { address, error } = await wallet.getAddress();
 ```
 
-You get two addresses:
-
-- `address` (`C...`) is the person's account. Use it in contract calls and for balances.
-- `sourceAccount` (`G...`) pays the fees. Use it as the source of the transactions you ask the wallet to sign, and for nothing else: don't show it, and don't send assets to it.
+`address` (`C...`) is the person's account. Use it in contract calls and for balances.
 
 The answer is remembered on your site, so later calls return at once without a window, until `wallet.disconnect()`. Connecting gives your site nothing but the address: every request after it is shown to the person and confirmed on its own.
 
 ## Ask for a contract call
 
-Put one contract call in a transaction whose source is `sourceAccount`, and hand it to `signTransaction`:
+`submitOperations`, `getOperationsStatus` and the error codes `-5` and `-6` come from the [SEP-43 pull request](https://github.com/stellar/stellar-protocol/pull/2081) that adds them.
+
+Give the wallet one contract call, as an operation. The wallet builds the transaction around it, pays the fee, signs and sends it, and answers with a `requestId` as soon as the network has taken it:
 
 ```js
-import { Account, Contract, Networks, TransactionBuilder } from "@stellar/stellar-sdk";
+import { Contract } from "@stellar/stellar-sdk";
 
-const call = new Contract(contractId).call("transfer", ...args);
+const operation = new Contract(contractId).call("transfer", ...args);
 
-// The sequence number and the fee are placeholders: Manatee sets both.
-const tx = new TransactionBuilder(new Account(sourceAccount, "0"), {
-  fee: "0",
-  networkPassphrase: Networks.TESTNET,
-}).addOperation(call).setTimeout(300).build();
-
-const { signedTxXdr, error } = await wallet.signTransaction(tx.toXDR(), { address });
+const { requestId, error } = await wallet.submitOperations([operation.toXDR("base64")], { address });
 ```
 
-Manatee keeps your call exactly as it is and fills in the rest itself: the sequence number, the fee, the resources and its own signature. So you don't need to load the account or simulate first. (A fully prepared transaction works too, and is what other wallets need.)
+Then ask for the outcome, as often as you like. No window opens:
 
-What comes back is ready to send, and it is not the transaction you built:
+```js
+const { status, txHash, error } = await wallet.getOperationsStatus(requestId);
+```
 
-- Take the hash and the sequence number from `signedTxXdr`. Don't change it, and don't simulate it again.
-- Send it right away. If the network answers `txBadSeq`, nothing happened: ask again.
+- `pending`: it may still take effect. Ask again later. After a failure on the ledger this lasts until the account's authorization expires, a few minutes.
+- `success`: it took effect. `txHash` is the transaction, when it can be found; it may be missing.
+- `failed`: it did not take effect and never will, so it is safe to try again. With `txHash` when the wallet's transaction failed on the ledger.
 
-Or let the wallet send it, with `{ address, submit: true }`. It answers once the transaction is on the ledger: no `error` means it succeeded, and `txHash` is the transaction. An `error` that comes with `status: "unknown"` means it may still have taken effect: look `txHash` up before doing anything again.
+You can pass your own `requestId` (`{ address, requestId: orderId }`); one still remembered on your site is refused with `reason: "duplicate-request-id"`, so a retry after a lost answer cannot send it twice. `-6` means the SDK cannot answer for that `requestId`: it doesn't know it (`reason: "unknown-request-id"`), or its outcome can no longer be learnt (`reason: "outcome-unknown"`). Neither is `failed`.
+
+`getOperationsStatus` asks the network's RPC from your page: `https://rpc.lightsail.network` for Mainnet, `https://soroban-testnet.stellar.org` for Testnet, or `rpcUrl` if you pass one to `new ManateeWallet`. If your page has a Content-Security-Policy, allow that address in `connect-src`.
+
+`signTransaction` answers `-5`: as SEP-43 says, a contract account cannot sign a transaction. Use `submitOperations`, or `signAuthEntry` below when you send the transaction yourself.
 
 ## Ask for approval only
 
@@ -90,8 +90,8 @@ If you have to wait for something first, open the window at once with `prepare()
 ```js
 button.addEventListener("click", async () => {
   const pending = wallet.prepare();
-  const xdr = await buildTransaction();
-  const result = await pending.signTransaction(xdr, { address });
+  const operation = await buildOperation();
+  const result = await pending.submitOperations([operation], { address });
 });
 ```
 
@@ -102,7 +102,7 @@ A request that does not start from a click (the second step of a flow, say) may 
 Methods never throw. Check `error`:
 
 ```js
-const { error } = await wallet.signTransaction(xdr, { address });
+const { error } = await wallet.submitOperations([operation], { address });
 
 if (error) {
   if (error.code === -4) return; // the person said no
@@ -118,8 +118,9 @@ if (error) {
 | `-3` | The request can't be accepted | Fix the request |
 | `-4` | The person said no | Stop |
 | `-5` | This wallet doesn't do that | Take another path |
+| `-6` | The wallet can't answer for this `requestId` | Don't take it as failed |
 
-`code` says what kind of problem it was and `reason` says which one, in a fixed word a program can check. `message` is for people and may be translated, so don't branch on it. `-5` is not in SEP-43 yet: we are proposing it. `reason` is Manatee's own addition. Other wallets won't send either.
+`code` says what kind of problem it was and `reason` says which one, in a fixed word a program can check. `message` is for people and may be translated, so don't branch on it. `-5` and `-6` come from the SEP-43 pull request. `reason` is Manatee's own addition: other wallets won't send it.
 
 The reasons most sites handle:
 
@@ -129,7 +130,7 @@ The reasons most sites handle:
 | `popup-blocked` | Show a button; ask again from its click |
 | `simulation-failed` | The call would fail; `ext` says why |
 | `address-mismatch` | The wallet on this device is another account: connect again |
-| `outcome-unknown` | With `submit: true`: look `txHash` up before doing it again |
+| `unknown-request-id`, `outcome-unknown` | From `getOperationsStatus` (`-6`): the SDK cannot tell how it went. Don't take it as failed |
 
 ## What it does not do
 

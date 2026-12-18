@@ -5,15 +5,30 @@ import { vi } from 'vitest';
 
 export const TESTNET_ORIGIN = 'https://testnet.manateewallet.com';
 export const ADDRESS = 'CDFZI6TKYHY5DE3IXLO4XSRWYZZ6PBBWSK3BSARYBGQHCOFGUIRHWMTX';
+/** A G address an older wallet sent beside the account, as sourceAccount: now dropped. */
 export const SOURCE = 'GBKB2O2CLAQCTY5LMIOQIPQSUMKBQQJCF3NNFR62V2IOHH6P6LCGUPFB';
 export const OTHER = 'GDDJHRNZHK7JI7V6REX7CSULL6JSLKALOGVF4DZPMI7XYHJ3P76HKLWR';
 export const XDR = 'AAAAAgAAAABUHTtCWCAp47tiHQQ+EqMUGEEi7aYvdA==';
 export const HASH = 'ab'.repeat(32);
+/** The account's authorization as the wallet hands it over for submitOperations: a contract account's nonce 7001, valid through ledger 1060. */
+export const AUTHORIZATION = {
+  nonceKey: 'AAAABgAAAAEBAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4fIAAAABUAAAAAAAAbWQAAAAA=',
+  expirationLedger: 1060,
+  conclusiveUntilLedger: 1719,
+};
 
 export class FakeStorage {
   readonly items = new Map<string, string>();
   readonly touched = new Set<string>();
   throwing = false;
+  /** Only writes fail, as when storage is full. */
+  full = false;
+  get length(): number {
+    return this.items.size;
+  }
+  key(index: number): string | null {
+    return [...this.items.keys()][index] ?? null;
+  }
   getItem(key: string): string | null {
     this.touched.add(key);
     if (this.throwing) throw new Error('storage refused');
@@ -22,6 +37,7 @@ export class FakeStorage {
   setItem(key: string, value: string): void {
     this.touched.add(key);
     if (this.throwing) throw new Error('storage refused');
+    if (this.full) throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
     this.items.set(key, String(value));
   }
   removeItem(key: string): void {
@@ -78,6 +94,17 @@ export class FakePopup {
     this.say({ protocol: 'stellar-wallet-popup', type: 'event', id, event: 'signed', data });
   }
 
+  /** The acknowledgements the SDK sent to this window (submitOperations). */
+  get acks(): Array<Record<string, unknown>> {
+    return this.sent.filter((s) => s.message.type === 'ack').map((s) => s.message);
+  }
+
+  /** What the wallet hands over before sending an envelope of a submitOperations request: no envelope, its hashes, ledgers and authorization. */
+  handOver(data: { txHash?: string; hashes?: unknown; firstLedger?: unknown; maxLedger?: unknown; authorization?: unknown } & Record<string, unknown> = {}, id = this.requests[0]?.id): void {
+    const txHash = data.txHash ?? HASH;
+    this.signed({ txHash, hashes: [txHash], firstLedger: 1000, maxLedger: 1060, authorization: AUTHORIZATION, ...data }, id);
+  }
+
   closing(): void {
     this.say({ protocol: 'stellar-wallet-popup', type: 'closing' });
   }
@@ -91,7 +118,13 @@ export class FakePopup {
 type Listener = (event: { data: unknown; origin: string; source: unknown }) => void;
 
 export class FakeWindow {
-  readonly localStorage = new FakeStorage();
+  readonly store = new FakeStorage();
+  /** A page without localStorage at all: reading it throws, as with storage turned off. */
+  noStorage = false;
+  get localStorage(): FakeStorage {
+    if (this.noStorage) throw new DOMException('Access is denied for this document.', 'SecurityError');
+    return this.store;
+  }
   readonly popups: FakePopup[] = [];
   readonly listeners = new Set<Listener>();
   /** What the next window.open does. */

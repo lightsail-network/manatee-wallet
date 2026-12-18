@@ -9,18 +9,24 @@ export interface ManateeWalletOptions {
    * Nothing else is accepted. Leave it out to use the real wallet.
    */
   walletUrl?: string;
+  /**
+   * The RPC `getOperationsStatus` asks (`getTransaction`, `getLedgerEntries`,
+   * `getTransactions`): an `https:` URL, or `http://localhost`
+   * or `http://127.0.0.1` on any port. Left out, the one the wallet itself
+   * uses for the network; with `walletUrl`, it has to be given.
+   */
+  rpcUrl?: string;
 }
 
 /**
- * Every stable `reason` the wallet or this SDK can give. `reason` is a proposed
- * addition to SEP-43: an untranslated word a program can branch on.
+ * Every stable `reason` the wallet or this SDK can give. `reason` is Manatee's
+ * own addition to SEP-43's error: an untranslated word a program can branch on.
  */
 export type ErrorReason =
   | 'user-rejected'
   | 'popup-closed'
   | 'unsupported-method'
   | 'unsupported-option'
-  | 'unsupported-source'
   | 'network-mismatch'
   | 'address-mismatch'
   | 'invalid-xdr'
@@ -34,8 +40,6 @@ export type ErrorReason =
   | 'busy'
   | 'rpc-unavailable'
   | 'submission-failed'
-  | 'transaction-failed'
-  | 'transaction-expired'
   | 'outcome-unknown'
   | 'account-not-ready'
   | 'insufficient-fee-balance'
@@ -43,11 +47,14 @@ export type ErrorReason =
   | 'wallet-unreachable'
   | 'timeout'
   | 'aborted'
-  | 'wallet-violation';
+  | 'wallet-violation'
+  | 'duplicate-request-id'
+  | 'unknown-request-id'
+  | 'site-unreachable';
 
-/** SEP-43's error, with the proposed `reason`. Named so it does not hide the global `Error`. */
+/** SEP-43's error, with Manatee's own `reason`. Named so it does not hide the global `Error`. */
 export interface WalletError {
-  /** -1 wallet or window, -2 network, -3 invalid request, -4 the person said no, -5 not supported (proposed). */
+  /** -1 wallet or window, -2 network, -3 invalid request, -4 the person said no, -5 not supported, -6 the wallet cannot answer for this requestId (-5 and -6 from the SEP-43 pull request). */
   code: number;
   /** For people; may be translated. Do not branch on it. */
   message: string;
@@ -75,47 +82,51 @@ export interface SignOptions extends CallOptions {
   address?: string;
 }
 
+/** SEP-43's options for `signTransaction`, which Manatee does not offer (`-5`). */
 export interface SignTransactionOptions extends SignOptions {
-  /** The wallet sends the transaction itself, and answers with its outcome on the ledger. */
   submit?: boolean;
-  /** Not supported by Manatee: the wallet only uses its own RPC. */
   submitUrl?: string;
+}
+
+export interface SubmitOperationsOptions extends SignOptions {
+  /** Base64 XDR of a `Memo`. */
+  memo?: string;
+  /** Base64 XDR of a `Preconditions`. The wallet may narrow them, never widen them. */
+  preconditions?: string;
+  /** Your own id for this request, 1 to 128 characters; one is made when left out. One still remembered on this site is refused. */
+  requestId?: string;
+}
+
+export interface SubmitOperationsResult {
+  /** Ask `getOperationsStatus` with it for the outcome. */
+  requestId: string;
+}
+
+export interface OperationsStatus {
+  /**
+   * - `pending`: the operations may still take effect. After a failure on
+   *   the ledger this can last a few minutes, until the account's
+   *   authorization has expired.
+   * - `success`: they took effect.
+   * - `failed`: they did not take effect and never will, so it is safe to
+   *   try again. With `txHash` when a transaction of the wallet's failed on
+   *   the ledger.
+   */
+  status: 'pending' | 'success' | 'failed';
+  /** Only with a final status. With `success`, the transaction that applied them, when it can be found. */
+  txHash?: string;
 }
 
 export interface GetAddressResult {
   /** The account the person acts as: a contract (C...) address for a Manatee wallet. */
   address: string;
-  /** A G address that pays the fee and signs the envelope for `address`. Not a payment address. */
-  sourceAccount?: string;
 }
 
+/** SEP-43's result for `signTransaction`. Manatee never gives one: it answers `-5`. */
 export interface SignTransactionResult {
   signedTxXdr: string;
-  /** Always `address`, never `sourceAccount`. */
   signerAddress: string;
-  /** With `submit: true`. */
-  txHash?: string;
-  /** With `submit: true`: an answer without `error` means the transaction succeeded on the ledger. */
-  status?: 'success';
 }
-
-/**
- * With `submit: true`, what comes with the error when the transaction was sent
- * but did not succeed:
- * - `failed` (reason `transaction-failed`): it is on the ledger and failed. The
- *   fee was spent; nothing else took effect.
- * - `unknown` (reason `outcome-unknown`): no final answer. It may have taken
- *   effect, or still may: look the hash up before doing it again.
- */
-export interface SentTransaction {
-  signedTxXdr: string;
-  txHash: string;
-  status: 'failed' | 'unknown';
-  signerAddress?: string;
-}
-
-/** What `signTransaction` resolves to. No `error` means success; with `submit: true`, success on the ledger. */
-export type SignTransactionAnswer = Answer<SignTransactionResult> | (SentTransaction & { error: WalletError });
 
 export interface SignAuthEntryResult {
   /**
@@ -140,11 +151,20 @@ export interface GetNetworkResult {
 /** The SEP-43 methods. */
 export interface Sep43Methods {
   getAddress(opts?: CallOptions): Promise<Answer<GetAddressResult>>;
-  signTransaction(xdr: string, opts?: SignTransactionOptions): Promise<SignTransactionAnswer>;
+  /** Not offered for a contract account: Manatee always answers `-5` (`unsupported-method`), without a window. */
+  signTransaction(xdr: string, opts?: SignTransactionOptions): Promise<Answer<SignTransactionResult>>;
   /** `authEntry`: the base64 XDR of the entry's HashIdPreimage (Soroban authorization), as in SEP-43. */
   signAuthEntry(authEntry: string, opts?: SignOptions): Promise<Answer<SignAuthEntryResult>>;
   signMessage(message: string, opts?: SignOptions): Promise<Answer<SignMessageResult>>;
   getNetwork(): Promise<Answer<GetNetworkResult>>;
+  /**
+   * From the SEP-43 pull request. `operations`: base64 XDR of each
+   * `Operation`. The wallet builds the transaction, signs it and sends it, and
+   * answers with a `requestId` as soon as the network has taken it.
+   */
+  submitOperations(operations: string[], opts?: SubmitOperationsOptions): Promise<Answer<SubmitOperationsResult>>;
+  /** From the SEP-43 pull request. The outcome of a submitOperations `requestId`. Never opens a window. */
+  getOperationsStatus(requestId: string, opts?: CallOptions): Promise<Answer<OperationsStatus>>;
 }
 
 /**

@@ -2,9 +2,10 @@
 
 Every method, option, outcome and reason of [`@lightsail-network/manatee-wallet-sdk`](../README.md). Start with the README; come here for the details.
 
+`submitOperations`, `getOperationsStatus` and the error codes `-5` and `-6` come from the [SEP-43 pull request](https://github.com/stellar/stellar-protocol/pull/2081) that adds them; the rest is SEP-43 as it is.
+
 - [The SDK itself](#the-sdk-itself)
 - [Methods](#methods)
-- [What a wallet may change in a transaction](#what-a-wallet-may-change-in-a-transaction)
 - [Errors](#errors), with every `reason`
 - [Cross-Origin-Opener-Policy](#cross-origin-opener-policy)
 - [The popup protocol](protocol.md), for writing another client or another wallet
@@ -12,8 +13,8 @@ Every method, option, outcome and reason of [`@lightsail-network/manatee-wallet-
 ## The SDK itself
 
 - No runtime dependencies. It does not parse XDR.
-- It makes no network requests.
-- It keeps one thing: the connected address, in your site's `localStorage` under the key `manatee-wallet-sdk`.
+- Its only network requests: `getOperationsStatus` asks the RPC about a `submitOperations` request, with `getTransaction`, `getLedgerEntries` and `getTransactions` (see [`rpcUrl`](#new-manateewallet-network-)). Nothing else is sent anywhere but to the wallet window.
+- It keeps two things in your site's `localStorage`: the connected address, under the key `manatee-wallet-sdk`; and each `submitOperations` request under a key of its own, `manatee-wallet-sdk-operations:<wallet origin>:<requestId>`: the hashes its transaction may have, the ledgers it can be in, the account's authorization (the key of its nonce entry, its expiration ledger, and the ledger until which an absent nonce entry proves it unused), then its final status once learnt. Never the signed transaction. Past 50 requests per wallet, those with a final status go, oldest first; one without a final status is kept for the count, since SEP-43 asks to keep a `requestId` as long as the operations can still take effect. None older than 7 days; `disconnect()` doesn't remove them. If `localStorage` cannot store one (it is full), the SDK does not acknowledge the hand-over and the wallet sends nothing. A page without `localStorage` at all keeps them in memory for its life.
 - The wallet's address is fixed in the code: `https://app.manateewallet.com` for Mainnet, `https://testnet.manateewallet.com` for Testnet.
 - Every method resolves to its result or to `{ error }`. None of them throws.
 
@@ -29,125 +30,21 @@ For working on the wallet itself, `walletUrl` points the SDK at a wallet running
 new ManateeWallet({ network: "testnet", walletUrl: "http://localhost:5173" });
 ```
 
+`rpcUrl` is the RPC `getOperationsStatus` asks. Left out, it is the one the wallet itself uses: `https://rpc.lightsail.network` for Mainnet, `https://soroban-testnet.stellar.org` for Testnet. It must be an `https:` URL, or `http://localhost` or `http://127.0.0.1` on any port; anything else throws. With `walletUrl` there is no default: pass the RPC that wallet uses, or `getOperationsStatus` answers `-3`.
+
 ### `getAddress(opts?)`
 
 ```ts
-getAddress(opts?: { signal?: AbortSignal }): Promise<{ address: string; sourceAccount?: string } | { error }>
+getAddress(opts?: { signal?: AbortSignal }): Promise<{ address: string } | { error }>
 ```
 
-- `address`: the account the person acts as. For a Manatee wallet it is a contract address (`C...`). Use it in contract calls, for balances, and as `opts.address`.
-- `sourceAccount`: a `G...` account that pays the fee and signs the envelope for `address`. Use it as the source of transactions you hand to `signTransaction`. It is not a payment address: don't show it, and don't send assets to it.
+`address` is the account the person acts as. For a Manatee wallet it is a contract address (`C...`). Use it in contract calls, for balances, and as `opts.address`.
 
 The first call opens the wallet, where the person agrees to share the address. The answer is remembered on your site; later calls return it at once without a window, until `disconnect()`. Connecting gives your site nothing else: every request after it is shown and confirmed on its own. `getAddress` is not proof that the person holds the account; for that, use SEP-45 through `signAuthEntry`.
 
 ### `signTransaction(xdr, opts?)`
 
-```ts
-signTransaction(xdr: string, opts?: {
-  networkPassphrase?: string; // must be this wallet's network; filled in when left out
-  address?: string;           // filled in with the connected address when left out
-  submit?: boolean;           // the wallet sends it (default false)
-  submitUrl?: string;         // not supported: -5
-  signal?: AbortSignal;
-}): Promise<{
-  signedTxXdr: string;
-  signerAddress: string;  // always address, never sourceAccount
-  // With submit: true
-  txHash?: string;
-  status?: "success";
-} | { error }>
-```
-
-Hand over one contract call in a transaction whose source is `sourceAccount`. A fully prepared transaction (sequence number read, simulated, assembled) always works. With Manatee you can skip the preparation:
-
-```js
-import { Account, Contract, Networks, TransactionBuilder } from "@stellar/stellar-sdk";
-
-const call = new Contract(contractId).call("transfer", ...args);
-
-// The sequence number and the fee are placeholders: Manatee sets both.
-const tx = new TransactionBuilder(new Account(sourceAccount, "0"), {
-  fee: "0",
-  networkPassphrase: Networks.TESTNET,
-}).addOperation(call).setTimeout(300).build();
-
-const result = await wallet.signTransaction(tx.toXDR(), {
-  address,
-  networkPassphrase: Networks.TESTNET,
-  submit: false,
-});
-```
-
-With Manatee you don't need to load the account or simulate first: it sets everything except the call itself (see [What a wallet may change](#what-a-wallet-may-change-in-a-transaction)). Simulate before the click only if you want to catch errors early; Manatee does not use your simulation. Code meant for any wallet should still hand over a fully prepared transaction; Manatee accepts that too.
-
-With `submit: false` (the default) you get back a transaction that is ready to send. **Send it right away.** Its sequence number belongs to an account the wallet also uses; if that number is used elsewhere first, the network rejects the transaction with `txBadSeq`, nothing has happened, and you can ask again.
-
-With `submit: true` the wallet sends it and waits for the outcome on the ledger, up to 60 seconds after the network accepts it. **No `error` means it succeeded.**
-
-| Outcome | Answer | What it means |
-|---|---|---|
-| Succeeded | No `error`. `status: "success"`, `txHash`, `signedTxXdr` | The call took effect. Look `txHash` up for what it returned |
-| Failed on the ledger | `-2`, `reason: "transaction-failed"`, result codes and diagnostics in `ext`. Also `status: "failed"`, `txHash`, `signedTxXdr` | The fee was spent; nothing else took effect. Find out why before trying again |
-| Refused when sent | `-2`, `reason: "submission-failed"`, the result code in `ext` | Nothing happened; you can retry |
-| Expired before it landed | `-2`, `reason: "transaction-expired"` | Nothing happened; you can retry |
-| No final answer | `reason: "outcome-unknown"`. Also `status: "unknown"`, `txHash`, `signedTxXdr` | It may have taken effect, or still may. Look the hash up before doing it again |
-
-`outcome-unknown` has code `-2` when the wallet got no final answer within 60 seconds, and `-1` when the window closed or crashed while it waited: before sending, the wallet hands the signed transaction and its hash to your page, so you get them either way. Look the hash up until you find it or the transaction's time range has passed. You can also send the same transaction again: same hash, it can take effect once at most.
-
-```js
-import { Networks } from "@stellar/stellar-sdk";
-
-const { error, status, txHash } = await wallet.signTransaction(tx.toXDR(), {
-  address,
-  networkPassphrase: Networks.TESTNET,
-  submit: true,
-});
-
-if (!error) {
-  // On the ledger, succeeded: txHash is the transaction.
-} else if (status === "unknown") {
-  // Look txHash up before doing anything again.
-}
-```
-
-If you need the hash the moment the network accepts the transaction, use `submit: false` and send it yourself.
-
-What Manatee accepts:
-
-- A plain transaction envelope (not a fee bump) with no signatures.
-- Source equal to `sourceAccount`.
-- Exactly one `InvokeHostFunction` operation that calls a contract, with no source of its own. Contract creation and upload are refused.
-- Preconditions: a time range and a ledger range only.
-- No memo and no muxed source. That is the network's rule for any transaction that calls a contract, not Manatee's.
-- A transaction whose source is another account answers `-5`, `reason: "unsupported-source"`: use `signAuthEntry` instead.
-
-### What a wallet may change in a transaction
-
-When a contract-account wallet signs a transaction whose source is its `sourceAccount`, the protocol fixes what it must keep and what it may change. What Manatee does is in the last column.
-
-| Field | Any wallet | Manatee |
-|---|---|---|
-| The call: contract, function, arguments | Must not change it | Keeps it byte for byte |
-| Number and type of operations | Must not change them | Keeps them |
-| Source | Must not change it | Keeps it |
-| Sequence number | May set it | Sets it: reads its account's current number |
-| Fee | May set it | Sets it from its own simulation, up to its limit (1 XLM) |
-| Footprint, resources, resource fee (`sorobanData`) | May set them; a contract account has to, after signing | Sets them from its own simulation with the signature in place |
-| Authorization entries for `address` | May fill in or replace them | Records them again and signs them (its own nonce; valid for 60 ledgers) |
-| Authorization entries for other addresses | | Refused: `-3`, `reason: "foreign-authorization"`; use `signAuthEntry` |
-| Time range | May only tighten it | Moves `maxTime` no later, or adds one |
-| Ledger range | May only tighten it | Adds a `maxLedger` no later than its authorization expires |
-| Envelope signature | Adds its own | Adds its own |
-
-Whatever the wallet, treat the returned `signedTxXdr` as the truth. After a successful `signTransaction`:
-
-- The call is byte for byte the one you handed over; the source is `sourceAccount`; there is one operation.
-- `maxTime` is no later than yours.
-- With Manatee: it has just simulated the transaction with its signatures in place, and the resources and fee come from that simulation.
-- It is fully signed. Send it as it is: don't change it, and don't simulate it again.
-- Take the hash, time range and sequence number from `signedTxXdr`, not from what you built.
-
-Because Manatee sets the sequence number, fee and resources, you can build the transaction in the click without any network request: source `sourceAccount`, sequence `"0"`, fee `"0"`, one contract call, a time range. That is Manatee's behaviour, not something the protocol promises; for other wallets, prepare the transaction as usual.
+Not offered: it always answers `-5`, `reason: "unsupported-method"`, without a window. As SEP-43 says, a contract account cannot sign a transaction. Use [`submitOperations`](#submitoperationsoperations-opts) to have the wallet send your call, or [`signAuthEntry`](#signauthentryauthentry-opts) when you send the transaction yourself.
 
 ### `signAuthEntry(authEntry, opts?)`
 
@@ -199,6 +96,88 @@ Then, in this order:
 
 SEP-45 web authentication works the same way: hand the preimage of the user's entry to `signAuthEntry`.
 
+### `submitOperations(operations, opts?)`
+
+```ts
+submitOperations(operations: string[], opts?: {
+  networkPassphrase?: string;
+  address?: string;
+  memo?: string;          // base64 XDR of a Memo
+  preconditions?: string; // base64 XDR of a Preconditions
+  requestId?: string;     // your own id for this request, 1 to 128 characters
+  signal?: AbortSignal;
+}): Promise<{ requestId: string } | { error }>
+```
+
+Hand over the operations alone, each the base64 XDR of an `Operation`, with no transaction around them. The wallet builds the transaction, signs it and sends it. It answers with `requestId` as soon as the network has taken the transaction; it does not wait for a ledger. Ask [`getOperationsStatus`](#getoperationsstatusrequestid-opts) for the outcome.
+
+```js
+import { Contract, Networks } from "@stellar/stellar-sdk";
+
+const operation = new Contract(contractId).call("transfer", ...args);
+
+const { requestId, error } = await wallet.submitOperations([operation.toXDR("base64")], {
+  address,
+  networkPassphrase: Networks.TESTNET,
+});
+```
+
+- `requestId`: give your own to be safe against a lost answer (a reload while the person confirms): one still remembered on your site answers `-3`, `reason: "duplicate-request-id"`, without a window, so the same request cannot be sent twice. Left out, the SDK makes a random one. A request that ended with an error does not use up its `requestId`.
+- Before each envelope goes out, the wallet hands your page what identifies it (its hashes, the ledgers it can be in, the account's authorization; never the signed transaction), and sends it only once the SDK has stored that. So once the wallet may have sent it, a window that closes or reloads, or an abort, still answers `{ requestId }`: ask the status.
+- An error means nothing was applied and nothing will be.
+
+What Manatee accepts:
+
+- Exactly one operation: an `InvokeHostFunction` that calls a contract, with no source of its own. More than one operation, or another kind, answers `-5`, `reason: "unsupported-option"`.
+- No memo, or `MEMO_NONE`. That is the network's rule for any transaction that calls a contract.
+- Preconditions: a time range and a ledger range only. The wallet may narrow them, never widen them.
+- Authorization entries may be left out: the wallet records and signs the ones for `address` itself. An entry already signed by any address answers `-5`, `reason: "unsupported-option"`; an entry with source-account credentials, `-3`, `reason: "invalid-transaction"`.
+
+The wallet's own account pays the fee. Manatee sets the sequence number, the fee (from its own simulation, up to 1 XLM) and the resources, and signs the authorization entries for `address` with its own nonce, valid for 60 ledgers at most and never past your ledger range. So you don't need to load an account or simulate first.
+
+The person sees the call and the fee in the window. If the wallet cannot reach your page before sending (no acknowledgement within 15 seconds, or your page could not store the hand-over) it sends nothing and answers `-1`, `reason: "site-unreachable"`.
+
+### `getOperationsStatus(requestId, opts?)`
+
+```ts
+getOperationsStatus(requestId: string, opts?: { signal?: AbortSignal }): Promise<{
+  status: "pending" | "success" | "failed";
+  txHash?: string; // only with a final status
+} | { error }>
+```
+
+Answered by the SDK, never with a window, from what it stored for `requestId` and the RPC, at most 15 seconds a request.
+
+| Answer | What it means |
+|---|---|
+| `status: "pending"` | The operations may still take effect. Ask again later |
+| `status: "success"`, `txHash` | They took effect; `txHash` is the transaction that applied them |
+| `status: "success"`, no `txHash` | They took effect; the transaction could not be found |
+| `status: "failed"`, `txHash` | The wallet's transaction failed on the ledger, and the operations can no longer take effect. The fee was spent; nothing else took effect |
+| `status: "failed"`, no `txHash` | It never got to the ledger and no longer can |
+| `-6`, `reason: "unknown-request-id"` | The SDK has no record of this `requestId` on this site (another browser, site data cleared, older than 7 days). It is not `failed`: don't try again on that alone |
+| `-6`, `reason: "outcome-unknown"` | The RPC can no longer tell. It is not `failed` |
+| `-2`, `reason: "rpc-unavailable"` | The RPC could not be reached, or sent an answer the SDK cannot read. Ask again later |
+
+`failed` is given only when the operations cannot take effect any more, so it is safe to try again.
+
+The account's authorization of the call is signed over the call, a nonce and an expiration ledger, not over the transaction. A transaction that fails on the ledger does not use it up, so anyone who has it can still use it, in a transaction of their own, until it expires. So the operations can take effect in two ways, and the SDK looks at both:
+
+| | Success | Possible | Ruled out | Lost |
+|---|---|---|---|---|
+| The wallet's transactions (`getTransaction`) | One succeeded | One can still get onto the ledger | None did or can; one may have failed on the ledger | The RPC no longer keeps the ledgers they could be in |
+| The authorization (`getLedgerEntries`) | Its nonce entry is on the ledger: it was used | Not used, and it can still be | Not used, expired, and asked while the ledger would still show a use | Asked too late to tell |
+
+Any success is `success`; otherwise any possible is `pending` (after a failure on the ledger, until the authorization expires, a few minutes); otherwise any lost is `outcome-unknown`; otherwise `failed`, with `txHash` when the wallet's transaction failed on the ledger. "Too late" is about an hour on Testnet and a day on Mainnet after the transaction could first be sent.
+
+When the authorization was used, `txHash` is the transaction of that entry's ledger that succeeded and carries the authorization (`getTransactions`); when it cannot be found, there is no `txHash`.
+
+A call that needs nothing from the account (only the fee) has no authorization: its status comes from the wallet's transactions alone.
+
+A final status is kept on your site and answered from there, without a request.
+
+If your page sends a Content-Security-Policy, allow the RPC in `connect-src`, for example `connect-src https://soroban-testnet.stellar.org`.
+
 ### `getNetwork()`
 
 Answered by the SDK, without a window: `{ network: "TESTNET", networkPassphrase: "Test SDF Network ; September 2015" }`, or `"PUBLIC"` and the public passphrase for Mainnet. A request whose `networkPassphrase` is another network's answers `-3`, `reason: "network-mismatch"`, also without a window.
@@ -209,9 +188,9 @@ A contract account has no message signature yet. It always answers `-5`, `reason
 
 ### `prepare()`
 
-Opens the wallet window now and returns an object with the same methods plus `close()`. Its first request goes through that window; later ones open a new window. It counts as the one request in flight until it is used or closed. The wallet closes a window that gets no request within 60 seconds.
+Opens the wallet window now and returns an object with the same methods plus `close()`. `getOperationsStatus` on it leaves the window alone, like `getNetwork`. Its first request goes through that window; later ones open a new window. It counts as the one request in flight until it is used or closed. The wallet closes a window that gets no request within 60 seconds.
 
-A first request the SDK turns down itself, before sending anything (a network mismatch, XDR that is not base64, an option of the wrong type, a signal already aborted, or `signMessage`), also uses up the window: the SDK closes it and the wallet is free for the next request.
+A first request the SDK turns down itself, before sending anything (a network mismatch, XDR that is not base64, an option of the wrong type, a `submitOperations` `requestId` already used, a signal already aborted, `signTransaction` or `signMessage`), also uses up the window: the SDK closes it and the wallet is free for the next request.
 
 On phones the window is a new tab and your page waits in the background. Prefer building the request before the click to doing network work after `prepare()`.
 
@@ -221,7 +200,7 @@ Forgets the connected address on your site. The wallet keeps no list of connecte
 
 ### `signal`
 
-Every method takes an `AbortSignal`. Aborting sends `cancel` to the wallet, closes the window and answers `-1`, `reason: "aborted"`. A signal that is already aborted answers at once, without a window; on a window opened by `prepare()`, it closes that window. Once the wallet has handed over a signed transaction it can no longer be called back: you get `-1`, `reason: "outcome-unknown"` with the transaction and its hash, and the window stays open to finish sending it.
+Every method takes an `AbortSignal`. Aborting sends `cancel` to the wallet, closes the window and answers `-1`, `reason: "aborted"`. A signal that is already aborted answers at once, without a window; on a window opened by `prepare()`, it closes that window. Once the wallet may have sent a `submitOperations` request it can no longer be called back: you get `{ requestId }`, the window stays open to finish sending it, and `getOperationsStatus` tells. On `getOperationsStatus`, aborting stops the request to the RPC and answers `-1`, `reason: "aborted"`.
 
 ### One request at a time
 
@@ -241,7 +220,7 @@ interface WalletError {
 ```
 
 ```js
-const { error } = await wallet.signTransaction(xdr, opts);
+const { error } = await wallet.submitOperations(operations, opts);
 
 if (error) {
   // The person said no.
@@ -260,21 +239,21 @@ if (error) {
 | `-2` | The network | Try again later |
 | `-3` | The request can't be accepted | Fix the request |
 | `-4` | The person said no | Stop; don't retry on your own |
-| `-5` | This wallet doesn't do that **(proposed)** | Take another path |
+| `-5` | This wallet doesn't do that | Take another path |
+| `-6` | The wallet can't answer for this `requestId` | Don't take it as failed |
 
-**`-5` is a proposed addition to SEP-43, and `reason` is Manatee's own: neither is in SEP-43.** Other wallets won't send them. SEP-43's `message` and `ext` are written for people and may be translated, so don't branch on them; branch on `code` and `reason`.
+`-5` and `-6` come from the SEP-43 pull request. `reason` is Manatee's own addition: other wallets won't send it. SEP-43's `message` and `ext` are written for people and may be translated, so don't branch on them; branch on `code` and `reason`.
 
 | `reason` | code | When | What to do |
 |---|---|---|---|
 | `user-rejected` | -4 | The person declined | Stop, don't report an error |
 | `popup-closed` | -4 | The person closed the window | Stop |
-| `unsupported-method` | -5 | The method isn't available, e.g. `signMessage` | Take another path |
-| `unsupported-option` | -5 | An option isn't available, e.g. `submitUrl` | Leave the option out |
-| `unsupported-source` | -5 | The transaction's source isn't `sourceAccount` | Use `sourceAccount`, or `signAuthEntry` |
+| `unsupported-method` | -5 | The method isn't available: `signTransaction`, `signMessage` | Take another path |
+| `unsupported-option` | -5 | What you ask isn't available, e.g. more than one operation | Leave it out |
 | `network-mismatch` | -3 | The request is for another network | Switch networks |
 | `address-mismatch` | -3 | The wallet on this device holds another account | Connect again (the SDK forgets the address) |
 | `invalid-xdr` | -3 | The XDR can't be read, or isn't the kind asked for (a whole entry instead of a preimage) | Fix the request |
-| `invalid-transaction` | -3 | The transaction isn't one the wallet accepts (see above) | Fix the request |
+| `invalid-transaction` | -3 | The operations aren't ones the wallet accepts (see `submitOperations`) | Fix the request |
 | `foreign-authorization` | -3 | The call needs another address's authorization, or source-account authorization | Use `signAuthEntry` for multi-party transactions |
 | `forbidden-invocation` | -3 | The call reaches the wallet's own account or the contracts it depends on | Only the wallet can do that |
 | `expiry-too-long` | -3 | The expiration is past the wallet's limit (Manatee: 720 ledgers) | Shorten it |
@@ -282,23 +261,22 @@ if (error) {
 | `fee-limit` | -3 | The fee is over the wallet's limit | Tell the person |
 | `simulation-failed` | -3 | The call would fail; `ext` has the details | Treat it as a contract error |
 | `busy` | -3 | Another request is still open | Wait for it |
-| `rpc-unavailable` | -2 | The wallet can't reach the network | Try again later |
-| `submission-failed` | -2 | `submit: true`: the network turned the transaction down; `ext` has the result code | Nothing happened; you can retry |
-| `transaction-failed` | -2 | `submit: true`: the transaction is on the ledger and failed; `ext` has the result codes and diagnostics | The fee was spent, nothing else took effect. Don't send it again as it is |
-| `transaction-expired` | -2 | `submit: true`: the transaction's time range passed before it landed | Nothing happened; you can retry |
-| `outcome-unknown` | -2, -1 | `submit: true`: no final answer within 60 seconds (-2), or the window went away while it waited (-1). Comes with `txHash` and `signedTxXdr` | Look the hash up before doing it again |
+| `duplicate-request-id` | -3 | `submitOperations`: the `requestId` was already used on this site | Ask its status instead |
+| `unknown-request-id` | -6 | `getOperationsStatus`: no record of the `requestId` on this site | Don't take it as failed |
+| `rpc-unavailable` | -2 | The wallet can't reach the network, or `getOperationsStatus` can't reach the RPC | Try again later |
+| `submission-failed` | -2 | `submitOperations`: the network turned the transaction down; `ext` has the result code | Nothing happened; you can retry |
+| `outcome-unknown` | -6 | `getOperationsStatus`: the RPC can no longer tell | Don't take it as failed |
 | `account-not-ready` | -1 | The wallet isn't set up or activated yet | Send the person to the wallet |
 | `insufficient-fee-balance` | -1 | The account that pays has too little XLM | Send the person to the wallet |
 | `popup-blocked` | -1 | The browser blocked the window | Show a button; ask again from its click |
 | `wallet-unreachable` | -1 | The window never answered | Check your COOP header and the connection |
+| `site-unreachable` | -1 | `submitOperations`: the wallet could not hand the transaction over to your page before sending it, so it sent nothing | You can ask again |
 | `timeout` | -1 | The request sat in the window unanswered | You can ask again |
 | `aborted` | -1 | Your page cancelled it | Nothing |
 | `wallet-violation` | -1 | The wallet's answer broke the protocol | Report it to us |
 
-The SDK gives `busy`, `aborted`, `popup-blocked`, `popup-closed`, `wallet-unreachable`, `network-mismatch`, `invalid-xdr`, `wallet-violation`, `unsupported-method` (for `signMessage`) and `outcome-unknown` with `-1` itself; the rest come from the wallet. A newer wallet may send a `reason` not listed here; fall back on `code`.
-
-With `submit: true`, `transaction-failed` and `outcome-unknown` come with the transaction: `error` and `txHash`, `signedTxXdr`, `status` in the same answer.
+The SDK gives `busy`, `aborted`, `popup-blocked`, `popup-closed`, `wallet-unreachable`, `network-mismatch`, `invalid-xdr`, `wallet-violation`, `unsupported-method` (for `signTransaction` and `signMessage`), `duplicate-request-id`, and everything `getOperationsStatus` answers itself; the rest come from the wallet. A newer wallet may send a `reason` not listed here; fall back on `code`.
 
 ## Cross-Origin-Opener-Policy
 
-If your page sends `Cross-Origin-Opener-Policy: same-origin`, the browser cuts the wallet window off from your page and no answer can come back; you get `reason: "wallet-unreachable"`. Use `same-origin-allow-popups`, or no COOP header. Your Content-Security-Policy needs nothing extra.
+If your page sends `Cross-Origin-Opener-Policy: same-origin`, the browser cuts the wallet window off from your page and no answer can come back; you get `reason: "wallet-unreachable"`. Use `same-origin-allow-popups`, or no COOP header. Your Content-Security-Policy needs nothing extra for the wallet window; for `getOperationsStatus` it must allow the RPC in `connect-src`.
