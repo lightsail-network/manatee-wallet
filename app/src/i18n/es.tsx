@@ -18,6 +18,7 @@ export const es: Messages = {
   common: {
     aboutSwitch: 'Sobre esta pregunta',
     brand: 'Manatee Wallet',
+    termsOfUse: 'Términos de uso',
     back: 'Atrás',
     home: 'Inicio',
     settings: 'Configuración',

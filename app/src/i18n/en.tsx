@@ -18,6 +18,8 @@ export const en = {
   common: {
     aboutSwitch: 'About this question',
     brand: 'Manatee Wallet',
+    /** The link to the Terms of Use on manateewallet.com, which are in English only. */
+    termsOfUse: 'Terms of Use',
     back: 'Back',
     home: 'Home',
     settings: 'Settings',

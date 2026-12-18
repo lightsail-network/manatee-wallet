@@ -19,6 +19,7 @@ export const ptBR: Messages = {
   common: {
     aboutSwitch: 'Sobre esta opção',
     brand: 'Manatee Wallet',
+    termsOfUse: 'Termos de uso',
     back: 'Voltar',
     home: 'Início',
     settings: 'Configurações',

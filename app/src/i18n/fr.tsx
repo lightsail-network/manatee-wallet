@@ -20,6 +20,7 @@ export const fr: Messages = {
   common: {
     aboutSwitch: 'À propos de cette option',
     brand: 'Manatee Wallet',
+    termsOfUse: 'Conditions d’utilisation',
     back: 'Retour',
     home: 'Accueil',
     settings: 'Paramètres',

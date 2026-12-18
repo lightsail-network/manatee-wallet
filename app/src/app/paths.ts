@@ -49,6 +49,9 @@ export function creationPath(stage: CreationStage): string {
 /** The recovery tool, on its own site. */
 export const RECOVERY_TOOL_URL = 'https://recovery.manateewallet.com';
 
+/** The Terms of Use, on the website, the same for every network. */
+export const TERMS_URL = 'https://manateewallet.com/terms';
+
 /** StellarExpert's name for a network; a local network has no explorer. */
 const EXPLORER: Record<NetworkId, string | null> = { mainnet: 'public', testnet: 'testnet', local: null };
 export const explorerContract = (network: NetworkId, address: string): string | null =>

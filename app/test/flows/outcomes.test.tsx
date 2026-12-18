@@ -142,12 +142,16 @@ describe('settings', () => {
     expect(screen.getByText('RPC server')).toBeTruthy();
   });
 
-  it('shows the build under About', async () => {
+  it('shows the build and the Terms of Use under About', async () => {
     renderApp('/settings', SIGNED_IN);
     await heading('Settings');
     await click('About');
     const about = within(await screen.findByRole('dialog', { name: 'About' }));
     expect(about.getByText('Build').nextElementSibling?.textContent).toBe('Local');
+    const terms = about.getByRole('link', { name: 'Terms of Use' });
+    expect(terms.getAttribute('href')).toBe('https://manateewallet.com/terms');
+    expect(terms.getAttribute('target')).toBe('_blank');
+    expect(terms.getAttribute('rel')).toBe('noopener noreferrer');
     await click('OK');
     expect(screen.queryByRole('dialog')).toBeNull();
   });

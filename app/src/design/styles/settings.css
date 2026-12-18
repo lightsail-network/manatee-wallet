@@ -145,6 +145,8 @@
 :where(.ui-settings) .sheet .field > label { color: var(--ink); }
 :where(.ui-settings) .sheet .input { background: var(--foam); box-shadow: inset 0 0 0 1.5px rgba(15,76,92,.25); }
 :where(.ui-settings) .sheet .link { color: var(--ink); }
+:where(.ui-settings) .sheet a.more { color: var(--ink); }
+:where(.ui-settings) .sheet a.more .out { width: 14px; height: 14px; }
 
 @media (max-width: 370px) {
   :where(.ui-settings) .bed { padding-left: 18px; padding-right: 18px; }

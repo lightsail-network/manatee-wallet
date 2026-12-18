@@ -16,6 +16,7 @@ export const zhHant: Messages = {
   common: {
     aboutSwitch: '關於這個選項',
     brand: 'Manatee Wallet',
+    termsOfUse: '使用條款',
     back: '返回',
     home: '首頁',
     settings: '設定',
