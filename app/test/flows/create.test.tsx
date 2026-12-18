@@ -5,7 +5,7 @@ import { xlm } from '../../src/lib/amount';
 import { MAINNET } from '../../src/config/networks';
 import { FIRST_RECOVERY_CODE, NEW_RECOVERY_CODE } from '../../src/wallet/mock/fixtures';
 import { MockWalletService, type MockSetup } from '../../src/wallet/mock/MockWalletService';
-import { click, heading, history, renderApp, tapPasskey, type } from '../renderApp';
+import { agreeToTerms, click, heading, history, renderApp, tapPasskey, type } from '../renderApp';
 
 /** A network without the ML-DSA passkey verifier and key registry. */
 const NO_ML_DSA = { ...MAINNET, contracts: { ...MAINNET.contracts, mlDsaPasskeyVerifier: null, keyRegistry: null } };
@@ -49,6 +49,7 @@ describe('creating a wallet', () => {
     await click('Create a wallet', 'link');
 
     await heading('Create your passkey');
+    agreeToTerms();
     await click('Create passkey');
     await tapPasskey();
     await heading('Confirm once more');
@@ -117,6 +118,7 @@ describe('creating a wallet', () => {
   it('lets the hardened P-256 first passkey turn its protection off', async () => {
     renderApp('/create', { flags: { mlDsaRefused: true } });
     await heading('Create your passkey');
+    agreeToTerms();
     await click('Create passkey');
     await tapPasskey();
     await heading('Confirm once more');
@@ -141,6 +143,7 @@ describe('creating a wallet', () => {
   it('goes straight on with a P-256 passkey when the password manager picks P-256 from the list', async () => {
     const { service } = renderApp('/create', { flags: { mlDsaRefused: true } });
     await heading('Create your passkey');
+    agreeToTerms();
     await click('Create passkey');
     await tapPasskey();
     await heading('Confirm once more');
@@ -154,6 +157,7 @@ describe('creating a wallet', () => {
   it('offers P-256 when the password manager fails on the list, and makes one on that tap', async () => {
     const { service } = renderApp('/create', { flags: { createPasskeyCancelledOnce: true } });
     await heading('Create your passkey');
+    agreeToTerms();
     await click('Create passkey');
     await tapPasskey();
     expect(await screen.findByText('No post-quantum passkey was created.')).toBeTruthy();
@@ -173,6 +177,7 @@ describe('creating a wallet', () => {
   it('tries ML-DSA-87 again after a cancelled attempt', async () => {
     const { service } = renderApp('/create', { flags: { createPasskeyCancelledOnce: true } });
     await heading('Create your passkey');
+    agreeToTerms();
     await click('Create passkey');
     await tapPasskey();
     await screen.findByText('No post-quantum passkey was created.');
@@ -187,6 +192,7 @@ describe('creating a wallet', () => {
   it('asks for a P-256 passkey on a network without ML-DSA passkeys', async () => {
     const { service } = withoutMlDsa('/create');
     await heading('Create your passkey');
+    agreeToTerms();
     await click('Create passkey');
     await tapPasskey();
     await heading('Confirm once more');
@@ -245,6 +251,7 @@ describe('creating a wallet', () => {
 
     renderApp('/create', { flags: { prfAfterCreate: false } });
     await heading('Create your passkey');
+    agreeToTerms();
     await click('Create passkey');
     await tapPasskey();
     await heading('Confirm once more');
@@ -264,9 +271,48 @@ describe('creating a wallet', () => {
     expect(screen.queryByText(/browser/i)).toBeNull();
   });
 
+  it('asks for the Terms of Use before the first passkey, and keeps no answer', async () => {
+    const { service, unmount } = renderApp('/create');
+    await heading('Create your passkey');
+    const box = screen.getByRole('checkbox', { name: 'I agree to the Terms of Use' }) as HTMLInputElement;
+    const button = screen.getByRole('button', { name: 'Create passkey' }) as HTMLButtonElement;
+    expect(box.checked).toBe(false);
+    expect(button.disabled).toBe(true);
+    fireEvent.click(button);
+    expect(service.creationRequests).toEqual([]);
+    // The whole sentence is the box's label; its link opens the terms in a new tab.
+    const link = screen.getByRole('link', { name: 'Terms of Use' });
+    expect(link.getAttribute('href')).toBe('https://manateewallet.com/terms');
+    expect(link.getAttribute('target')).toBe('_blank');
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(link.closest('label')).toBe(box.closest('label'));
+    fireEvent.click(box);
+    expect(button.disabled).toBe(false);
+    fireEvent.click(box);
+    expect(button.disabled).toBe(true);
+    fireEvent.click(box);
+    unmount();
+    // Opened again: unticked.
+    renderApp('/create');
+    await heading('Create your passkey');
+    expect((screen.getByRole('checkbox', { name: 'I agree to the Terms of Use' }) as HTMLInputElement).checked).toBe(false);
+    expect((screen.getByRole('button', { name: 'Create passkey' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('asks no second time once a passkey was tried: not after ML-DSA made nothing', async () => {
+    renderApp('/create', { flags: { createPasskeyCancelledOnce: true } });
+    await heading('Create your passkey');
+    agreeToTerms();
+    await click('Create passkey');
+    await tapPasskey();
+    await screen.findByRole('button', { name: 'Use a standard passkey instead' });
+    expect(screen.queryByRole('checkbox')).toBeNull();
+  });
+
   it('shows the cancelled state when the passkey is not created', async () => {
     withoutMlDsa('/create', { flags: { createPasskeyCancelledOnce: true } });
     await heading('Create your passkey');
+    agreeToTerms();
     await click('Create passkey');
     await tapPasskey();
     await heading('The passkey was not created');

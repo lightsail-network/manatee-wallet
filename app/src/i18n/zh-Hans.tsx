@@ -96,6 +96,7 @@ export const zhHans: Messages = {
     title: '创建通行密钥',
     lead: '通行密钥用来打开钱包、确认每笔转账。',
     button: '创建通行密钥',
+    agree: (terms: ReactNode) => <>我同意{terms}</>,
     confirmAgain: '请再确认一次',
     failedTitle: '通行密钥没有创建',
     failedLead: '没有保存任何内容。',

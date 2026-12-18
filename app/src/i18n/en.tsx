@@ -100,6 +100,8 @@ export const en = {
     title: 'Create your passkey',
     lead: 'Your passkey opens the wallet and approves every payment.',
     button: 'Create passkey',
+    /** Before the button: ticked to agree; `terms` is the link, labelled common.termsOfUse. */
+    agree: (terms: ReactNode) => <>I agree to the {terms}</>,
     confirmAgain: 'Confirm once more',
     failedTitle: 'The passkey was not created',
     failedLead: 'Nothing was saved.',

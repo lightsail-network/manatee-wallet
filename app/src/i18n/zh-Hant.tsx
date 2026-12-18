@@ -96,6 +96,7 @@ export const zhHant: Messages = {
     title: '建立通行密鑰',
     lead: '通行密鑰用來開啟錢包、確認每筆轉帳。',
     button: '建立通行密鑰',
+    agree: (terms: ReactNode) => <>我同意{terms}</>,
     confirmAgain: '請再確認一次',
     failedTitle: '通行密鑰未建立',
     failedLead: '沒有儲存任何內容。',

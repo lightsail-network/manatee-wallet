@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router';
 import { BackLink, Brand, NetworkProblem, PasskeyPanel, Screen, Sea, Shore, Title, Trail } from '../../design/components';
 import { useMessages } from '../../i18n';
 import { useWalletService, useWalletState } from '../../wallet/context';
-import { PATHS } from '../../app/paths';
+import { PATHS, TERMS_URL } from '../../app/paths';
 import { usePage } from '../../app/usePage';
 import { useOnce } from '../../app/useOnce';
 import { useDevState } from '../../app/devState';
@@ -32,6 +32,8 @@ export function CreatePasskey() {
   // ML-DSA-87 made nothing usable here: from now on P-256 unless "Try again".
   const [fellBack, setFellBack] = useState(dev === 'ml-dsa-failed');
   const cancelledHere = useRef(false);
+  // The Terms of Use, agreed to before the first passkey: kept by nothing, so unticked each time the screen opens.
+  const [agreed, setAgreed] = useState(false);
   /** The type of the passkey being made or checked. */
   const making = useRef<NewPasskeyType>(first);
   usePage(phase === 'check' || phase === 'offline' ? m.create.confirmAgain : phase === 'failed' ? m.create.failedTitle : m.create.title, phase);
@@ -93,8 +95,23 @@ export function CreatePasskey() {
           <section>
             <Title>{m.create.title}</Title>
             <p className="lead">{m.create.lead}</p>
+            <label className="agree">
+              <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
+              <span className="box" aria-hidden="true">
+                <svg viewBox="0 0 14 14">
+                  <path d="M3 7.4 6 10.2 11 4.2" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </span>
+              <span>
+                {m.create.agree(
+                  <a href={TERMS_URL} target="_blank" rel="noopener noreferrer">
+                    {m.common.termsOfUse}
+                  </a>,
+                )}
+              </span>
+            </label>
             <div className="stack">
-              <button className="btn" type="button" onClick={() => void create()}>
+              <button className="btn" type="button" disabled={!agreed} onClick={() => void create()}>
                 {m.create.button}
               </button>
             </div>

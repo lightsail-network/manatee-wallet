@@ -9,7 +9,7 @@ import { MockWalletService, type MockSetup } from '../../src/wallet/mock/MockWal
 
 import { MockScanner } from '../../src/device/MockScanner';
 import { networkConfig } from '../../src/config/networks';
-import { click, heading, renderApp, tapPasskey } from '../renderApp';
+import { agreeToTerms, click, heading, renderApp, tapPasskey } from '../renderApp';
 
 /** The creation screen with this timing; records when the passkey was made and when its confirmation was asked for. */
 function createWith(timing: Timing, path = '/create', setup: MockSetup = {}) {
@@ -43,6 +43,7 @@ function watch(service: MockWalletService) {
 
 async function createPasskey(): Promise<void> {
   await heading('Create your passkey');
+  agreeToTerms();
   await click('Create passkey');
   await tapPasskey();
 }

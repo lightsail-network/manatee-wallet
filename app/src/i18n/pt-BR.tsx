@@ -99,6 +99,7 @@ export const ptBR: Messages = {
     title: 'Crie sua chave de acesso',
     lead: 'Sua chave de acesso abre a carteira e confirma cada pagamento.',
     button: 'Criar chave de acesso',
+    agree: (terms: ReactNode) => <>Aceito os {terms}</>,
     confirmAgain: 'Confirme mais uma vez',
     failedTitle: 'A chave de acesso não foi criada',
     failedLead: 'Nada foi salvo.',

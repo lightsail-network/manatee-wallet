@@ -30,6 +30,17 @@
 :where(.ui-onboarding) .welcome .recovery-line a { color: var(--ink); font-weight: 700; text-decoration: underline; text-underline-offset: 4px; }
 :where(.ui-onboarding) .welcome .recovery-line .out { width: 12px; height: 12px; margin-left: 4px; vertical-align: 0; }
 
+/* ---------- Create your passkey ---------- */
+
+/* Agreeing to the Terms of Use: the box and its words as one tappable label, the box as the contacts import draws one. On the water, ink where the bed has sun. */
+:where(.ui-onboarding) .agree { position: relative; display: flex; align-items: center; gap: 12px; margin-top: 22px; font-size: 17px; cursor: pointer; }
+:where(.ui-onboarding) .agree input { position: absolute; width: 26px; height: 26px; margin: 0; opacity: 0; cursor: pointer; }
+:where(.ui-onboarding) .agree .box { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 9px; background: var(--foam); box-shadow: inset 0 0 0 1.5px rgba(15,76,92,.35); color: transparent; }
+:where(.ui-onboarding) .agree .box svg { width: 14px; height: 14px; }
+:where(.ui-onboarding) .agree input:checked + .box { background: var(--ink); box-shadow: none; color: var(--foam); }
+:where(.ui-onboarding) .agree input:focus-visible + .box { outline: 3px solid var(--sun); outline-offset: 3px; }
+:where(.ui-onboarding) .agree a { font-weight: 700; text-decoration: underline; text-underline-offset: 4px; }
+
 /* ---------- Two confirmations, in order ---------- */
 
 :where(.ui-onboarding) .pair { list-style: none; padding: 0; margin-top: 26px; display: grid; gap: 0; counter-reset: pair; }
@@ -132,6 +143,7 @@
 /* ---------- Desktop, from 900 px (frame and bands: manatee.css) ---------- */
 
 @media (min-width: 900px) {
+  :where(.ui-onboarding) .agree { font-size: 18px; }
   /* Welcome: words and actions on the left, a large manatee on the right */
   :where(.ui-onboarding) .welcome .sea { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto auto auto 1fr; column-gap: 72px; padding-top: 64px; }
   :where(.ui-onboarding) .welcome .sea > * { grid-column: 1; }

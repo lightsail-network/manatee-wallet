@@ -105,6 +105,7 @@ test('create, activate, send, reload and sign in again', async ({ page }) => {
   await page.goto('/welcome');
   await page.getByRole('link', { name: 'Create a wallet' }).click();
   await heading(page, 'Create your passkey').waitFor();
+  await page.getByRole('checkbox', { name: 'I agree to the Terms of Use' }).check();
 
   // From the first tap to "Your wallet is ready".
   const started = Date.now();

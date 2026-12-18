@@ -64,6 +64,7 @@ test('a site has the wallet send its operation from its popup', async ({ page })
 
   // A wallet, made in the window the site opened.
   await popup.getByRole('link', { name: 'Create a wallet' }).click();
+  await popup.getByRole('checkbox', { name: 'I agree to the Terms of Use' }).check();
   await popup.getByRole('button', { name: 'Create passkey' }).click();
   const tapButton = popup.getByRole('button', { name: /Tap to continue/ });
   await Promise.race([tapButton.waitFor(), heading(popup, 'Save your recovery code').waitFor()]);

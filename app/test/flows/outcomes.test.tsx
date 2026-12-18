@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { screen, within } from '@testing-library/react';
 import { SAMPLE_ACCOUNT } from '../../src/wallet/mock/fixtures';
 import { xlm as xlmOf } from '../../src/lib/amount';
-import { click, heading, renderApp, tapPasskey, type } from '../renderApp';
+import { agreeToTerms, click, heading, renderApp, tapPasskey, type } from '../renderApp';
 
 const SIGNED_IN = { signedIn: true } as const;
 const PROBLEM = 'Could not reach the network.';
@@ -59,6 +59,7 @@ describe('outcomes without a passkey prompt to blame', () => {
   it('never says the passkey was not created when only its check lost the network', async () => {
     renderApp('/create', { flags: { actionNetworkOnce: true } });
     await heading('Create your passkey');
+    agreeToTerms();
     await click('Create passkey');
     await tapPasskey();
     await heading('Confirm once more');

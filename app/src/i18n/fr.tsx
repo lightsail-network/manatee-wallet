@@ -100,6 +100,7 @@ export const fr: Messages = {
     title: 'Créez votre clé d’accès',
     lead: 'Votre clé d’accès ouvre le portefeuille et confirme chaque paiement.',
     button: 'Créer la clé d’accès',
+    agree: (terms: ReactNode) => <>J’accepte les {terms}</>,
     confirmAgain: 'Confirmez encore une fois',
     failedTitle: 'La clé d’accès n’a pas été créée',
     failedLead: 'Rien n’a été enregistré.',

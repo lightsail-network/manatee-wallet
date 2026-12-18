@@ -98,6 +98,7 @@ export const es: Messages = {
     title: 'Crea tu llave de acceso',
     lead: 'Tu llave de acceso abre la billetera y confirma cada pago.',
     button: 'Crear llave de acceso',
+    agree: (terms: ReactNode) => <>Acepto los {terms}</>,
     confirmAgain: 'Confirma una vez más',
     failedTitle: 'No se creó la llave de acceso',
     failedLead: 'No se guardó nada.',

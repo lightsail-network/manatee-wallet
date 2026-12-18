@@ -54,6 +54,12 @@ export async function tapPasskey(): Promise<void> {
 
 export const heading = (name: string | RegExp) => screen.findByRole('heading', { name }, { timeout: 3000 });
 
+/** Ticks the Terms of Use box on Create your passkey, which the button waits for. */
+export function agreeToTerms(): void {
+  const box = screen.getByRole('checkbox', { name: 'I agree to the Terms of Use' });
+  if (!(box as HTMLInputElement).checked) fireEvent.click(box);
+}
+
 /** Clicks a control once it is ready: a confirm button waits (aria-disabled) until its passkey action is prepared. */
 export async function click(name: string | RegExp, role: 'button' | 'link' = 'button'): Promise<void> {
   const target = await waitFor(() => {
