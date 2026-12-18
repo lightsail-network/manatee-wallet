@@ -157,9 +157,17 @@ export async function checkRecord(cfg: ChainConfig, record: TxRecord): Promise<O
   return { status: 'expired', hash: record.hash };
 }
 
-/** The account authorisations a record's envelope carries (address credentials): whose, which nonce, until when. */
-function recordAuthorizations(record: TxRecord): { readonly account: string; readonly nonce: bigint; readonly expirationLedger: number }[] {
-  const out: { account: string; nonce: bigint; expirationLedger: number }[] = [];
+/** An account authorisation a record's envelope carries (address credentials): whose, which nonce, until when. */
+export interface RecordAuthorization {
+  readonly account: string;
+  readonly nonce: bigint;
+  /** It can be used in ledger L only while L <= expirationLedger. */
+  readonly expirationLedger: number;
+}
+
+/** The account authorisations a record's envelope carries, in order. */
+export function recordAuthorizations(record: TxRecord): RecordAuthorization[] {
+  const out: RecordAuthorization[] = [];
   for (const op of record.operations) {
     const o = xdr.Operation.fromXDR(op, 'base64').toXdrObject() as unknown as { body: { type: number; invokeHostFunctionOp?: { auth: unknown[] } } };
     for (const a of o.body.invokeHostFunctionOp?.auth ?? []) {
@@ -269,7 +277,8 @@ export async function submitRecord(
         await sleep(poll);
         continue;
       }
-      // PENDING or DUPLICATE: wait for it; send it again now and then, in case it left the queue.
+      // PENDING or DUPLICATE (or a status this code does not know, which is no refusal): wait for it;
+      // send it again now and then, in case it left the queue.
       for (let i = 0; i < RESEND_EVERY && Date.now() < deadline; i++) {
         await sleep(poll);
         const s = await checkRecord(cfg, current);
@@ -299,9 +308,10 @@ export type SendOutcome =
  * sequence number (`txBadSeq`) or a fee too low (`txInsufficientFee`) is
  * rebuilt and sent again, `onRecord` being called with each new record
  * before it is sent, but only while no earlier envelope of the record can
- * have been taken: after a send without a clear answer, any refusal ends it
- * as `no-answer`. A rebuild keeps the operations, so a signed authorisation
- * inside them still takes effect once at most.
+ * have been taken: after a send without a clear answer (no answer, or a
+ * status this code does not know), any refusal ends it as `no-answer`. A
+ * rebuild keeps the operations, so a signed authorisation inside them still
+ * takes effect once at most.
  */
 export async function sendRecord(
   cfg: ChainConfig,
@@ -326,6 +336,12 @@ export async function sendRecord(
     }
     if (sent.status === 'PENDING' || sent.status === 'DUPLICATE') return { status: 'accepted', record: current };
     if (sent.status === 'TRY_AGAIN_LATER') {
+      await sleep(poll);
+      continue;
+    }
+    // A status this code does not know is not a refusal: the network may have taken it, as after no answer.
+    if (sent.status !== 'ERROR') {
+      unclear = `sendTransaction answered ${JSON.stringify(String(sent.status)).slice(0, 40)}`;
       await sleep(poll);
       continue;
     }

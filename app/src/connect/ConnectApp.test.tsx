@@ -3,12 +3,12 @@
 
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { scvAddress, scvBytes, scvMap, scvString, scvSymbol, scvU32, scvVec, scvVoid } from '@manatee/core';
+import { type AuthEntry, ascii, base64Encode, encodeXdr, scAddressFromStrKey, scvAddress, scvBytes, scvMap, scvString, scvSymbol, scvU32, scvVec, scvVoid, writeAuthEntry, writeScAddress } from '@manatee/core';
 import { I18nProvider } from '../i18n';
 import { type CallView, describeCall } from './describe';
 import { NetworkUnavailable } from '../wallet/errors';
 import { ConnectApp, type ConnectDev } from './ConnectApp';
-import { MOCK_FEE_ACCOUNT, MOCK_OTHER_FEE_ACCOUNT, MOCK_OTHER_WALLET, MOCK_WALLET, MockConnectService, type MockConnectSetup } from './mock/MockConnectService';
+import { MOCK_OTHER_WALLET, MOCK_WALLET, MockConnectService, type MockConnectSetup } from './mock/MockConnectService';
 import { CONNECT_STATES } from './mock/scenarios';
 import type { Request } from './protocol';
 import type { Transport, TransportHandlers } from './transport';
@@ -31,8 +31,14 @@ class FakeSite implements Transport {
     this.answered = true;
     this.heard.push(a);
   }
-  signed(data: unknown) {
+  /** What the site hears of a hand-over. */
+  hear(data: unknown) {
     if (!this.answered) this.heard.push({ signed: data });
+  }
+  /** Acknowledged at once. */
+  handOver(data: unknown): Promise<void> {
+    this.hear(data);
+    return Promise.resolve();
   }
   close() {
     this.closed = true;
@@ -47,12 +53,27 @@ const review = (): Review => {
   if (!r) throw new Error('no call fixture');
   return r;
 };
-const signTx = (submit = false, over: Partial<{ networkPassphrase: string | null; address: string | null }> = {}): Request => ({
+/** A call of deposit(MOCK_WALLET) on MOCK_OTHER_WALLET, as buildSiteOperation gives it (its SDK does not build in this environment). */
+const OPERATION = 'AAAAAAAAABgAAAAAAAAAATw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8AAAAB2RlcG9zaXQAAAAAAQAAABIAAAABKioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKioAAAAA';
+const operations = (n = 1) => Array.from({ length: n }, () => OPERATION);
+/** deposit() on MOCK_OTHER_WALLET carrying `entry`, written here (the SDK's writer does not run in this environment). */
+const withEntry = (credentials: AuthEntry['credentials']) =>
+  base64Encode(
+    encodeXdr((w) => {
+      w.u32(0).u32(24).u32(0); // no source; INVOKE_HOST_FUNCTION; HOST_FUNCTION_TYPE_INVOKE_CONTRACT
+      writeScAddress(w, scAddressFromStrKey(MOCK_OTHER_WALLET));
+      w.var(ascii('deposit'), 32).u32(0).u32(1);
+      writeAuthEntry(w, { credentials, rootInvocation: { function: { type: 'contractFn', contract: scAddressFromStrKey(MOCK_OTHER_WALLET), functionName: 'deposit', args: [] }, subInvocations: [] } });
+    }),
+  );
+const address = { address: scAddressFromStrKey(MOCK_WALLET), nonce: 1n, signatureExpirationLedger: 1060 };
+const submitOps = (ops: unknown = operations(), over: Record<string, unknown> = {}): Request => ({
   id: 'r1',
-  method: 'signTransaction',
-  xdr: 'AAAA',
-  opts: { networkPassphrase: null, address: MOCK_WALLET, submit, ...over },
+  method: 'submitOperations',
+  operations: ops,
+  opts: { networkPassphrase: null, address: MOCK_WALLET, requestId: 'site-1', memo: undefined, preconditions: undefined, ...over },
 });
+
 
 function open(setup: MockConnectSetup = {}, dev?: ConnectDev, opener = true) {
   const service = new MockConnectService(PASSPHRASE, { speed: 0, ...setup });
@@ -85,7 +106,7 @@ describe('the authorisation page', () => {
     vi.useRealTimers();
   });
 
-  it('connects the wallet used last without a passkey, with its fee account as sourceAccount', async () => {
+  it('connects the wallet used last without a passkey, answering its address alone', async () => {
     vi.useFakeTimers();
     const { site } = open();
     site.ask({ id: 'r1', method: 'getAddress' });
@@ -98,7 +119,7 @@ describe('the authorisation page', () => {
     expect(site.heard).toEqual([]);
     await armed();
     fireEvent.click(connect);
-    expect(site.heard).toEqual([{ result: { address: MOCK_WALLET, sourceAccount: MOCK_FEE_ACCOUNT } }]);
+    expect(site.heard).toEqual([{ result: { address: MOCK_WALLET } }]);
     await settle(2000);
     expect(site.closed).toBe(true);
     vi.useRealTimers();
@@ -120,7 +141,7 @@ describe('the authorisation page', () => {
     expect(screen.getByRole('heading', { name: 'Connect your wallet?' })).toBeTruthy();
     await armed();
     fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
-    expect(site.heard).toEqual([{ result: { address: MOCK_OTHER_WALLET, sourceAccount: MOCK_OTHER_FEE_ACCOUNT } }]);
+    expect(site.heard).toEqual([{ result: { address: MOCK_OTHER_WALLET } }]);
     vi.useRealTimers();
   });
 
@@ -134,7 +155,7 @@ describe('the authorisation page', () => {
     await settle(800);
     await armed();
     fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
-    expect(site.heard).toEqual([{ result: { address: MOCK_WALLET, sourceAccount: MOCK_FEE_ACCOUNT } }]);
+    expect(site.heard).toEqual([{ result: { address: MOCK_WALLET } }]);
     vi.useRealTimers();
   });
 
@@ -173,7 +194,7 @@ describe('the authorisation page', () => {
       MOCK_WALLET,
     );
     const { site } = open({ review: { ...review(), call } });
-    site.ask(signTx());
+    site.ask(submitOps());
     await settle(100);
     const card = document.querySelector('.callcard') as HTMLElement;
     const labels = [...card.querySelectorAll('.ty')].map((l) => l.textContent);
@@ -190,7 +211,7 @@ describe('the authorisation page', () => {
   it('answers a rejection with -4 and closes', async () => {
     vi.useFakeTimers();
     const { site } = open({ review: review() });
-    site.ask(signTx());
+    site.ask(submitOps());
     await settle(100);
     fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
     expect(site.heard).toEqual([{ error: expect.objectContaining({ code: -4, reason: 'user-rejected' }) }]);
@@ -198,10 +219,10 @@ describe('the authorisation page', () => {
     vi.useRealTimers();
   });
 
-  it('signs and hands the transaction back after the passkey', async () => {
+  it('sends after the passkey: the site hears where to find it, then its requestId, and the page goes back', async () => {
     vi.useFakeTimers();
     const { site, service } = open({ review: review() });
-    site.ask(signTx());
+    site.ask(submitOps());
     await settle(100);
     expect(screen.getByRole('heading', { name: 'Contract call' })).toBeTruthy();
     expect(screen.getByText('deposit_for_burn')).toBeTruthy();
@@ -210,32 +231,8 @@ describe('the authorisation page', () => {
     expect(screen.getByText('Confirm with your passkey')).toBeTruthy();
     act(() => service.passkeyPrompt.activate());
     await settle(100);
-    expect(site.heard).toEqual([{ result: { signedTxXdr: 'AAAA', signerAddress: MOCK_WALLET } }]);
+    expect(site.heard).toEqual([{ signed: expect.objectContaining({ txHash: expect.stringMatching(/^[0-9a-f]{64}$/) }) }, { result: { requestId: 'site-1' } }]);
     expect(screen.getByRole('heading', { name: 'Confirmed' })).toBeTruthy();
-    vi.useRealTimers();
-  });
-
-  /** A transaction the wallet sends, confirmed with the passkey. */
-  async function sendIt(setup: MockConnectSetup = {}) {
-    const opened = open({ review: { ...review(), submit: true }, ...setup });
-    opened.site.ask(signTx(true));
-    await settle(100);
-    await armed();
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm with passkey' }));
-    act(() => opened.service.passkeyPrompt.activate());
-    await settle(100);
-    return opened;
-  }
-  const HASH = expect.stringMatching(/^[0-9a-f]{64}$/);
-
-  it('sends when asked: the signed envelope first, then, once on the ledger, the success with its hash; closes by itself', async () => {
-    vi.useFakeTimers();
-    const { site } = await sendIt();
-    expect(site.heard).toHaveLength(2);
-    expect(site.heard[0]).toMatchObject({ signed: { signedTxXdr: 'AAAA', txHash: HASH } });
-    const txHash = (site.heard[0] as { signed: { txHash: string } }).signed.txHash;
-    expect(site.heard[1]).toEqual({ result: { signedTxXdr: 'AAAA', signerAddress: MOCK_WALLET, txHash, status: 'success' } });
-    expect(screen.getByRole('heading', { name: 'Done' })).toBeTruthy();
     expect(screen.getByText('Going back to site.example')).toBeTruthy();
     expect(site.closed).toBe(false);
     await settle(1_500);
@@ -243,108 +240,10 @@ describe('the authorisation page', () => {
     vi.useRealTimers();
   });
 
-  it('answers only when the outcome is known: nothing but the signed envelope while it is sent', async () => {
-    vi.useFakeTimers();
-    const { site } = await sendIt({ send: 'hold' });
-    expect(screen.getByRole('heading', { name: 'Sending' })).toBeTruthy();
-    expect(site.heard).toEqual([{ signed: { signedTxXdr: 'AAAA', txHash: HASH } }]);
-    expect(site.answered).toBe(false);
-    await settle(5 * 60_000);
-    expect(site.answered).toBe(false);
-    expect(site.closed).toBe(false);
-    vi.useRealTimers();
-  });
-
-  it('tells a transaction that failed on the ledger: -2 transaction-failed with its hash; stays open until closed', async () => {
-    vi.useFakeTimers();
-    const { site } = await sendIt({ send: 'failed' });
-    const txHash = (site.heard[0] as { signed: { txHash: string } }).signed.txHash;
-    expect(site.heard[1]).toEqual({
-      error: expect.objectContaining({ code: -2, reason: 'transaction-failed', ext: ['txFailed', 'invokeHostFunctionTrapped'] }),
-      result: { signedTxXdr: 'AAAA', signerAddress: MOCK_WALLET, txHash, status: 'failed' },
-    });
-    expect(screen.getByRole('heading', { name: 'Failed' })).toBeTruthy();
-    expect(screen.getByText('It reached the network and failed. The fee was spent; nothing else happened.')).toBeTruthy();
-    expect(screen.getByText('invokeHostFunctionTrapped')).toBeTruthy();
-    await settle(5000);
-    expect(site.closed).toBe(false);
-    fireEvent.click(screen.getByRole('button', { name: 'Back to site.example' }));
-    expect(site.closed).toBe(true);
-    expect(site.heard).toHaveLength(2);
-    vi.useRealTimers();
-  });
-
-  it('tells a refused send with -2 submission-failed and its result code, and stays open', async () => {
-    vi.useFakeTimers();
-    const { site } = await sendIt({ send: 'refused' });
-    expect(site.heard.at(-1)).toEqual({ error: expect.objectContaining({ code: -2, reason: 'submission-failed', ext: ['txBadSeq'] }) });
-    expect(screen.getByRole('heading', { name: 'Not sent' })).toBeTruthy();
-    expect(screen.getByText('The network turned it down. Nothing left your wallet.')).toBeTruthy();
-    await settle(5000);
-    expect(site.closed).toBe(false);
-    expect(screen.getByRole('button', { name: 'Back to site.example' })).toBeTruthy();
-    vi.useRealTimers();
-  });
-
-  it('tells a transaction that expired before it landed with -2 transaction-expired, and stays open', async () => {
-    vi.useFakeTimers();
-    const { site } = await sendIt({ send: 'expired' });
-    expect(site.heard.at(-1)).toEqual({ error: expect.objectContaining({ code: -2, reason: 'transaction-expired' }) });
-    expect(screen.getByRole('heading', { name: 'Not sent' })).toBeTruthy();
-    expect(screen.getByText('It expired before it went through. Nothing left your wallet.')).toBeTruthy();
-    await settle(5000);
-    expect(site.closed).toBe(false);
-    vi.useRealTimers();
-  });
-
-  it('without a final answer: -2 outcome-unknown with the transaction and its hash; stays open', async () => {
-    vi.useFakeTimers();
-    const { site } = await sendIt({ send: 'unknown' });
-    const txHash = (site.heard[0] as { signed: { txHash: string } }).signed.txHash;
-    expect(site.heard[1]).toEqual({
-      error: expect.objectContaining({ code: -2, reason: 'outcome-unknown' }),
-      result: { signedTxXdr: 'AAAA', signerAddress: MOCK_WALLET, txHash, status: 'unknown' },
-    });
-    expect(screen.getByRole('heading', { name: 'Not confirmed yet' })).toBeTruthy();
-    await settle(5000);
-    expect(site.closed).toBe(false);
-    fireEvent.click(screen.getByRole('button', { name: 'Back to site.example' }));
-    expect(site.closed).toBe(true);
-    vi.useRealTimers();
-  });
-
-  it('when sending breaks: outcome-unknown with the envelope handed over last', async () => {
-    vi.useFakeTimers();
-    const service = new MockConnectService(PASSPHRASE, { speed: 0, review: { ...review(), submit: true } });
-    service.send = (signed) => {
-      signed({ signedTxXdr: 'AAAA', txHash: 'aa'.repeat(32) });
-      signed({ signedTxXdr: 'BBBB', txHash: 'bb'.repeat(32) });
-      return Promise.reject(new Error('a bug'));
-    };
-    const site = new FakeSite();
-    render(
-      <I18nProvider locale="en">
-        <ConnectApp service={service} transport={site} networkName="Testnet" />
-      </I18nProvider>,
-    );
-    site.ask(signTx(true));
-    await settle(100);
-    await armed();
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm with passkey' }));
-    act(() => service.passkeyPrompt.activate());
-    await settle(100);
-    expect(site.heard.at(-1)).toEqual({
-      error: expect.objectContaining({ code: -2, reason: 'outcome-unknown' }),
-      result: { signedTxXdr: 'BBBB', signerAddress: MOCK_WALLET, txHash: 'bb'.repeat(32), status: 'unknown' },
-    });
-    expect(screen.getByRole('heading', { name: 'Not confirmed yet' })).toBeTruthy();
-    vi.useRealTimers();
-  });
-
   it('stays on the call when the passkey is not given, offering another passkey', async () => {
     vi.useFakeTimers();
     const { site } = open({ review: review(), approve: 'cancelled' });
-    site.ask(signTx());
+    site.ask(submitOps());
     await settle(100);
     await armed();
     fireEvent.click(screen.getByRole('button', { name: 'Confirm with passkey' }));
@@ -367,7 +266,7 @@ describe('the authorisation page', () => {
   it('refuses another network before anything else', async () => {
     vi.useFakeTimers();
     const { site } = open({ review: review() });
-    site.ask(signTx(false, { networkPassphrase: 'Public Global Stellar Network ; September 2015' }));
+    site.ask(submitOps(operations(), { networkPassphrase: 'Public Global Stellar Network ; September 2015' }));
     await settle();
     expect(site.heard).toEqual([{ error: expect.objectContaining({ code: -3, reason: 'network-mismatch' }) }]);
     expect(screen.getByText('The site asked for Mainnet. This is your Testnet wallet.')).toBeTruthy();
@@ -377,7 +276,7 @@ describe('the authorisation page', () => {
   it('holds the answer for a different wallet until the person closes, or picks another passkey', async () => {
     vi.useFakeTimers();
     const first = open({ lastWallet: MOCK_OTHER_WALLET, review: review() });
-    first.site.ask(signTx());
+    first.site.ask(submitOps());
     await settle();
     expect(screen.getByRole('heading', { name: 'A different wallet' })).toBeTruthy();
     expect(first.site.heard).toEqual([]);
@@ -389,7 +288,7 @@ describe('the authorisation page', () => {
   it('goes on to the call when another passkey is this wallet’s', async () => {
     vi.useFakeTimers();
     const { site, service } = open({ lastWallet: MOCK_OTHER_WALLET, review: review() });
-    site.ask(signTx());
+    site.ask(submitOps());
     await settle();
     await armed();
     fireEvent.click(screen.getByRole('button', { name: 'Use another passkey' }));
@@ -403,7 +302,7 @@ describe('the authorisation page', () => {
   it('stops with -1 timeout when left too long, and signs nothing', async () => {
     vi.useFakeTimers();
     const { site } = open({ review: review() }, { decisionMs: 5 * 60_000 });
-    site.ask(signTx());
+    site.ask(submitOps());
     await settle(100);
     await settle(5 * 60_000);
     expect(site.heard).toEqual([{ error: expect.objectContaining({ code: -1, reason: 'timeout' }) }]);
@@ -420,7 +319,7 @@ describe('the authorisation page', () => {
     ] as const) {
       const { site, service } = open({ prepare: stop });
       const wait = vi.spyOn(service.passkeyPrompt, 'wait');
-      site.ask(signTx());
+      site.ask(submitOps());
       await settle(100);
       expect(screen.getByRole('heading', { name: heading })).toBeTruthy();
       expect(site.heard).toEqual([{ error: expect.objectContaining({ reason }) }]);
@@ -433,7 +332,7 @@ describe('the authorisation page', () => {
   it('closes at the site’s cancel', async () => {
     vi.useFakeTimers();
     const { site } = open({ review: review() });
-    site.ask(signTx());
+    site.ask(submitOps());
     await settle(100);
     act(() => site.handlers?.cancel());
     expect(site.closed).toBe(true);
@@ -460,7 +359,7 @@ describe('the authorisation page when things go wrong', () => {
   it('times out when it comes back to the call after the deadline passed during the passkey', async () => {
     vi.useFakeTimers();
     const { site, service } = open({ review: review() }, { decisionMs: 60_000 });
-    site.ask(signTx());
+    site.ask(submitOps());
     await settle(100);
     await armed();
     fireEvent.click(screen.getByRole('button', { name: 'Confirm with passkey' }));
@@ -484,7 +383,7 @@ describe('the authorisation page when things go wrong', () => {
     ] as const) {
       const { site, service } = open({ review: review() });
       vi.spyOn(service, 'approve').mockImplementation(() => Promise.reject(error));
-      site.ask(signTx());
+      site.ask(submitOps());
       await settle(100);
       await armed();
       fireEvent.click(screen.getByRole('button', { name: 'Confirm with passkey' }));
@@ -500,7 +399,7 @@ describe('the authorisation page when things go wrong', () => {
     vi.useFakeTimers();
     const network = open({ lastWallet: MOCK_OTHER_WALLET, review: review() });
     vi.spyOn(network.service, 'choosePasskey').mockImplementation(() => Promise.reject(new NetworkUnavailable()));
-    network.site.ask(signTx());
+    network.site.ask(submitOps());
     await settle();
     await armed();
     fireEvent.click(screen.getByRole('button', { name: 'Use another passkey' }));
@@ -513,7 +412,7 @@ describe('the authorisation page when things go wrong', () => {
 
     const other = open({ lastWallet: MOCK_OTHER_WALLET, review: review() });
     vi.spyOn(other.service, 'choosePasskey').mockImplementation(() => Promise.reject(new Error('boom')));
-    other.site.ask(signTx());
+    other.site.ask(submitOps());
     await settle();
     await armed();
     fireEvent.click(screen.getByRole('button', { name: 'Use another passkey' }));
@@ -525,7 +424,7 @@ describe('the authorisation page when things go wrong', () => {
   it('stops when the other passkey cannot pay: its fee key does not sign for the fee account', async () => {
     vi.useFakeTimers();
     const { site, service } = open({ lastWallet: MOCK_OTHER_WALLET, review: review(), choose: 'not-ready' });
-    site.ask(signTx());
+    site.ask(submitOps());
     await settle();
     await armed();
     fireEvent.click(screen.getByRole('button', { name: 'Use another passkey' }));
@@ -548,7 +447,7 @@ describe('the authorisation page when things go wrong', () => {
     await settle(61_000);
     expect(site.heard).toEqual([{ error: expect.objectContaining({ reason: 'timeout' }) }]);
     expect(cancel).toHaveBeenCalled();
-    finish({ ok: true, address: MOCK_OTHER_WALLET, feeAccount: MOCK_OTHER_FEE_ACCOUNT });
+    finish({ ok: true, address: MOCK_OTHER_WALLET });
     await settle(10);
     expect(screen.getByRole('heading', { name: 'Not confirmed in time' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Connect' })).toBeNull();
@@ -566,11 +465,11 @@ describe('the authorisation page when things go wrong', () => {
     act(() => service.passkeyPrompt.activate());
     await settle(800);
     // The first wallet's read ends late.
-    finishRead({ ok: true, address: MOCK_WALLET, feeAccount: MOCK_FEE_ACCOUNT });
+    finishRead({ ok: true, address: MOCK_WALLET });
     await settle(10);
     await armed();
     fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
-    expect(site.heard).toEqual([{ result: { address: MOCK_OTHER_WALLET, sourceAccount: MOCK_OTHER_FEE_ACCOUNT } }]);
+    expect(site.heard).toEqual([{ result: { address: MOCK_OTHER_WALLET } }]);
     vi.useRealTimers();
   });
 
@@ -586,7 +485,7 @@ describe('the authorisation page when things go wrong', () => {
     await settle(800);
     await armed();
     fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
-    expect(site.heard).toEqual([{ result: { address: MOCK_WALLET, sourceAccount: MOCK_FEE_ACCOUNT } }]);
+    expect(site.heard).toEqual([{ result: { address: MOCK_WALLET } }]);
     vi.useRealTimers();
   });
 });
@@ -601,7 +500,7 @@ describe('a token call', () => {
   it('shows what it does: the asset, the amount, where it goes; the call as it is behind a link, with the argument names', async () => {
     vi.useFakeTimers();
     const { site } = open({ review: state('token') });
-    site.ask(signTx());
+    site.ask(submitOps());
     await settle(100);
     expect(screen.getByRole('heading', { name: 'Send' })).toBeTruthy();
     expect(document.title).toBe('Send – Manatee Wallet');
@@ -631,7 +530,7 @@ describe('a token call', () => {
   it('shows an allowance: up to, the spender, when it ends; and in one line while the passkey is asked', async () => {
     vi.useFakeTimers();
     const { site, service } = open({ review: state('token-approve') });
-    site.ask(signTx());
+    site.ask(submitOps());
     await settle(100);
     expect(screen.getByRole('heading', { name: 'Allow spending' })).toBeTruthy();
     const card = document.querySelector('.callcard.token');
@@ -647,7 +546,7 @@ describe('a token call', () => {
 
   it('says an asset it does not list is unverified in the one line too, after the decision', async () => {
     vi.useFakeTimers();
-    open({ review: state('token-passkey-unlisted') }).site.ask(signTx());
+    open({ review: state('token-passkey-unlisted') }).site.ask(submitOps());
     await settle(100);
     await armed();
     fireEvent.click(screen.getByRole('button', { name: 'Confirm with passkey' }));
@@ -657,13 +556,13 @@ describe('a token call', () => {
 
   it('shows a muxed address with its account and memo ID, and an unlisted asset with its issuer', async () => {
     vi.useFakeTimers();
-    open({ review: state('token-muxed') }).site.ask(signTx());
+    open({ review: state('token-muxed') }).site.ask(submitOps());
     await settle(100);
     const made = document.querySelector('.callcard.token .made');
     expect([...(made?.querySelectorAll('.ty') ?? [])].map((t) => t.textContent)).toEqual(['Account', 'Muxed ID']);
     expect(made?.querySelector('.num')?.textContent).toBe('20481337');
     cleanup();
-    open({ review: state('token-unlisted') }).site.ask(signTx());
+    open({ review: state('token-unlisted') }).site.ask(submitOps());
     await settle(100);
     const card = document.querySelector('.callcard.token');
     expect(card?.querySelector('.asset-name')?.textContent).toBe('UnverifiedCORAL');
@@ -675,7 +574,7 @@ describe('a token call', () => {
 
   it('shows a call on a contract the wallet cannot verify as it is', async () => {
     vi.useFakeTimers();
-    open({ review: state('token-unverified') }).site.ask(signTx());
+    open({ review: state('token-unverified') }).site.ask(submitOps());
     await settle(100);
     expect(screen.getByRole('heading', { name: 'Contract call' })).toBeTruthy();
     expect(document.querySelector('.callcard.token')).toBeNull();
@@ -705,7 +604,7 @@ describe('the arguments’ names', () => {
         <ConnectApp service={service} transport={site} networkName="Testnet" {...(dev ? { dev } : {})} />
       </I18nProvider>,
     );
-    site.ask(signTx());
+    site.ask(submitOps());
     return site;
   }
   /** Each call card's argument labels, the call first, then the calls it makes. */
@@ -763,7 +662,7 @@ describe('the arguments’ names', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Confirm with passkey' }));
     act(() => waiting.passkeyPrompt.activate());
     await settle(100);
-    expect(other.heard).toEqual([{ result: { signedTxXdr: 'AAAA', signerAddress: MOCK_WALLET } }]);
+    expect(other.heard).toEqual([{ signed: expect.anything() }, { result: { requestId: 'site-1' } }]);
     cleanup();
     const rejected = openWith(new NamesLater(PASSPHRASE, { speed: 0, review: INNER() }));
     await settle(50);
@@ -829,7 +728,7 @@ describe('the authorisation page, what a call does to the wallet’s tokens', ()
     const state = CONNECT_STATES.find((s) => s.id === id);
     if (!state) throw new Error(`no state ${id}`);
     const opened = open({ ...state.setup, speed: 1, ...over });
-    opened.site.ask(signTx());
+    opened.site.ask(submitOps());
     await settle(2000);
     // What the page asks for once the call is on screen.
     await settle(2000);
@@ -892,6 +791,184 @@ describe('the authorisation page, what a call does to the wallet’s tokens', ()
     expect(screen.getByText('500.00')).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Spender' })).toBeTruthy();
     expect(screen.getByText('in about 30 days')).toBeTruthy();
+    vi.useRealTimers();
+  });
+});
+
+describe('the authorisation page for submitOperations', () => {
+  /** A site that acknowledges each hand-over only when the test says so. */
+  class AckingSite extends FakeSite {
+    readonly waiting: { acknowledge: () => void; fail: () => void }[] = [];
+    override handOver(data: unknown) {
+      this.hear(data);
+      return new Promise<void>((acknowledge, reject) => this.waiting.push({ acknowledge, fail: () => reject(new Error('no acknowledgement')) }));
+    }
+  }
+
+  function openOps(setup: MockConnectSetup = {}, service = new MockConnectService(PASSPHRASE, { speed: 0, ...setup })) {
+    const site = new AckingSite();
+    render(
+      <I18nProvider locale="en">
+        <ConnectApp service={service} transport={site} networkName="Testnet" />
+      </I18nProvider>,
+    );
+    return { service, site };
+  }
+
+  /** Asked, reviewed, confirmed with the passkey. */
+  async function confirmed(setup: MockConnectSetup = {}) {
+    const opened = openOps(setup);
+    opened.site.ask(submitOps());
+    await settle(100);
+    await armed();
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm with passkey' }));
+    act(() => opened.service.passkeyPrompt.activate());
+    await settle(100);
+    return opened;
+  }
+  const HEX = /^[0-9a-f]{64}$/;
+  const HANDED = {
+    signed: {
+      txHash: expect.stringMatching(HEX),
+      hashes: [expect.stringMatching(HEX)],
+      firstLedger: 1000,
+      maxLedger: 1060,
+      authorization: { nonceKey: expect.any(String), expirationLedger: 1060, conclusiveUntilLedger: 1719 },
+    },
+  };
+
+  it('reads the operation and shows the call as a transaction the wallet sends', async () => {
+    vi.useFakeTimers();
+    const { site } = openOps();
+    site.ask(submitOps());
+    await settle(100);
+    expect(screen.getByRole('heading', { name: 'Contract call' })).toBeTruthy();
+    expect(screen.getByText('deposit')).toBeTruthy();
+    expect(site.heard).toEqual([]);
+    vi.useRealTimers();
+  });
+
+  it('refuses what it does not take before anything is shown, saying why', async () => {
+    vi.useFakeTimers();
+    for (const [ops, code, reason] of [
+      [operations(2), -5, 'unsupported-option'],
+      [operations(101), -5, 'unsupported-option'],
+      [[], -3, 'invalid-xdr'],
+      [[withEntry({ type: 'sourceAccount' })], -3, 'invalid-transaction'],
+      [[withEntry({ type: 'address', ...address, signature: scvVec([]) })], -5, 'unsupported-option'],
+    ] as const) {
+      const { site } = openOps();
+      site.ask(submitOps(ops));
+      await settle(100);
+      expect(site.heard).toEqual([{ error: expect.objectContaining({ code, reason }) }]);
+      expect(screen.getByText(reason)).toBeTruthy();
+      cleanup();
+    }
+    vi.useRealTimers();
+  });
+
+  it('hands over where to find the outcome, never the envelope, and sends nothing before the site acknowledges', async () => {
+    vi.useFakeTimers();
+    const { site } = await confirmed({ send: 'hold' });
+    expect(screen.getByRole('heading', { name: 'Sending' })).toBeTruthy();
+    expect(site.heard).toEqual([HANDED]);
+    expect(JSON.stringify(site.heard)).not.toContain('signedTxXdr');
+    expect(JSON.stringify(site.heard)).not.toContain(OPERATION);
+    expect(site.answered).toBe(false);
+    act(() => site.waiting[0]?.acknowledge());
+    await settle(100);
+    // Held by the network's answer, which has not come: no deadline ends it.
+    expect(site.answered).toBe(false);
+    expect(screen.getByRole('heading', { name: 'Sending' })).toBeTruthy();
+    await settle(5 * 60_000);
+    expect(site.answered).toBe(false);
+    expect(site.closed).toBe(false);
+    vi.useRealTimers();
+  });
+
+  it('once the network takes it: answers the site’s requestId, goes back and closes, without waiting for the ledger', async () => {
+    vi.useFakeTimers();
+    const { site } = await confirmed();
+    act(() => site.waiting[0]?.acknowledge());
+    await settle(100);
+    expect(site.heard).toEqual([HANDED, { result: { requestId: 'site-1' } }]);
+    expect(screen.getByRole('heading', { name: 'Confirmed' })).toBeTruthy();
+    await settle(2000);
+    expect(site.closed).toBe(true);
+    vi.useRealTimers();
+  });
+
+  it('without a clear answer from the network: answers the site’s requestId, and stays', async () => {
+    vi.useFakeTimers();
+    const { site } = await confirmed({ send: 'unknown' });
+    act(() => site.waiting[0]?.acknowledge());
+    await settle(100);
+    expect(site.heard).toEqual([HANDED, { result: { requestId: 'site-1' } }]);
+    expect(screen.getByRole('heading', { name: 'Not confirmed yet' })).toBeTruthy();
+    await settle(5000);
+    expect(site.closed).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Back to site.example' }));
+    expect(site.closed).toBe(true);
+    vi.useRealTimers();
+  });
+
+  it('tells a refused send with -2 submission-failed, without the requestId', async () => {
+    vi.useFakeTimers();
+    const { site } = await confirmed({ send: 'refused' });
+    act(() => site.waiting[0]?.acknowledge());
+    await settle(100);
+    expect(site.heard).toEqual([HANDED, { error: expect.objectContaining({ code: -2, reason: 'submission-failed', ext: ['txBadSeq'] }) }]);
+    expect(screen.getByRole('heading', { name: 'Not sent' })).toBeTruthy();
+    expect(screen.getByText('The network turned it down. Nothing left your wallet.')).toBeTruthy();
+    expect(screen.getByText('txBadSeq')).toBeTruthy();
+    await settle(5000);
+    expect(site.closed).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Back to site.example' }));
+    expect(site.closed).toBe(true);
+    vi.useRealTimers();
+  });
+
+  it('without the site’s acknowledgement: nothing sent, -1 site-unreachable, and the window stays', async () => {
+    vi.useFakeTimers();
+    const { site } = await confirmed();
+    act(() => site.waiting[0]?.fail());
+    await settle(100);
+    expect(site.heard).toEqual([HANDED, { error: { code: -1, reason: 'site-unreachable', message: 'The site did not answer, so nothing was sent.' } }]);
+    expect(screen.getByRole('heading', { name: 'Not sent' })).toBeTruthy();
+    expect(screen.getByText('Nothing was sent.')).toBeTruthy();
+    expect(screen.getByText('site-unreachable')).toBeTruthy();
+    await settle(5000);
+    expect(site.closed).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Back to site.example' }));
+    expect(site.closed).toBe(true);
+    vi.useRealTimers();
+  });
+
+  it('when sending breaks: the requestId once the site holds a hand-over, the wallet’s own error before', async () => {
+    vi.useFakeTimers();
+    for (const acknowledged of [true, false]) {
+      const service = new MockConnectService(PASSPHRASE, { speed: 0 });
+      service.sendOperations = async (handOver) => {
+        if (acknowledged) await handOver({ txHash: 'aa'.repeat(32), hashes: ['aa'.repeat(32)], firstLedger: 1, maxLedger: 2 });
+        throw new Error('a bug');
+      };
+      const { site } = openOps({}, service);
+      site.ask(submitOps());
+      await settle(100);
+      await armed();
+      fireEvent.click(screen.getByRole('button', { name: 'Confirm with passkey' }));
+      act(() => service.passkeyPrompt.activate());
+      await settle(100);
+      act(() => site.waiting[0]?.acknowledge());
+      await settle(10);
+      if (acknowledged) {
+        expect(site.heard.at(-1)).toEqual({ result: { requestId: 'site-1' } });
+        expect(screen.getByRole('heading', { name: 'Not confirmed yet' })).toBeTruthy();
+      } else {
+        expect(site.heard).toEqual([{ error: expect.objectContaining({ code: -1, reason: 'internal-error' }) }]);
+      }
+      cleanup();
+    }
     vi.useRealTimers();
   });
 });

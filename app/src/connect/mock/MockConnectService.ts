@@ -1,26 +1,30 @@
 // The authorisation page's mock wallet: development builds and tests only.
 // Requests from a real site are read (the call shown as it is) but nothing
-// is simulated or signed: a transaction comes back as it was sent, an
-// authorisation with an empty signature. The panel's tap stands in for the
-// passkey. Development states use fixed calls instead (see scenarios.ts).
+// is simulated or signed: an authorisation comes back with an empty
+// signature, operations are handed over as made-up but well-formed hashes,
+// ledgers and authorisation. The panel's tap stands in for the passkey.
+// Development states use fixed calls instead (see scenarios.ts).
 
-import { type ContractFunctions, innerInvocations, readSitePreimage, readSiteTransaction } from '@manatee/chain';
-import { authPayload, base64Decode, base64Encode, bytesToHex, encodeAccountAddress, encodeContractAddress, encodeScVal, secureRandomBytes } from '@manatee/core';
+import { type ContractFunctions, innerInvocations, nonceLedgerKey, readSiteOperations, readSitePreimage } from '@manatee/chain';
+import { authPayload, base64Decode, base64Encode, bytesToHex, encodeContractAddress, encodeScVal, secureRandomBytes } from '@manatee/core';
 import { TapPrompt } from '../../wallet/mock/TapPrompt';
 import { sleep, DELAY } from '../../wallet/mock/delay';
 import { NetworkUnavailable } from '../../wallet/errors';
 import { type CallView, describeCall, describeInvocation } from '../describe';
 import { argumentNamesOf } from '../names';
-import type { Approval, Chosen, ConnectService, Prepared, Review, Sending, SignInResult, SigningRequest, Stop, WalletAddress } from '../service';
+import type { HandOver } from '../protocol';
+import type { Approval, Chosen, ConnectService, OperationsSending, Prepared, Review, SignInResult, SigningRequest, Stop, WalletAddress } from '../service';
 import { stopOf } from '../stops';
 
-/** The mock's wallet and fee account. */
+/** The mock's wallet. */
 export const MOCK_WALLET = encodeContractAddress(new Uint8Array(32).fill(0x2a));
-export const MOCK_FEE_ACCOUNT = encodeAccountAddress(new Uint8Array(32).fill(0x2b));
-/** Another wallet, for "a different wallet" and "use another wallet", and its fee account. */
+/** Another wallet, for "a different wallet" and "use another wallet". */
 export const MOCK_OTHER_WALLET = encodeContractAddress(new Uint8Array(32).fill(0x3c));
-export const MOCK_OTHER_FEE_ACCOUNT = encodeAccountAddress(new Uint8Array(32).fill(0x3d));
-/** What a call the mock sends returns, and the ledger it lands in. */
+/**
+ * The ledgers an envelope the mock hands over for submitOperations can be in, the authorisation's last one, and
+ * until when an absent nonce entry is conclusive (signed at 1000, with testnet's 720 ledgers for a temporary entry).
+ */
+const MOCK_LEDGERS = { firstLedger: 1000, maxLedger: 1060, expirationLedger: 1060, conclusiveUntilLedger: 1719 } as const;
 
 export interface MockConnectSetup {
   /** The wallet this device used last; default MOCK_WALLET. */
@@ -33,8 +37,8 @@ export interface MockConnectSetup {
   decimals?: ReadonlyMap<string, number>;
   prepare?: 'ok' | 'hold' | 'unavailable' | Stop;
   approve?: 'ok' | 'network' | 'cancelled' | Stop;
-  /** How a transaction the wallet sends ends; default success. */
-  send?: 'success' | 'failed' | 'refused' | 'expired' | 'unknown' | 'hold';
+  /** How sending ends: the network takes it (default), refuses it, gives no clear answer, or never answers. */
+  send?: 'accepted' | 'refused' | 'unknown' | 'hold';
   /** What signing in gives: this wallet (default), another one, or a stop. */
   signIn?: 'ok' | 'other' | 'not-ready' | 'unsupported';
   choose?: 'ok' | 'other-wallet' | 'not-ready';
@@ -63,7 +67,7 @@ export class MockConnectService implements ConnectService {
 
   async walletAddress(address: string): Promise<WalletAddress> {
     await this.wait(DELAY.quick);
-    return this.setup.notReady ? { ok: false, reason: 'not-ready' } : { ok: true, address, feeAccount: MOCK_FEE_ACCOUNT };
+    return this.setup.notReady ? { ok: false, reason: 'not-ready' } : { ok: true, address };
   }
 
   signIn(): Promise<SignInResult> {
@@ -74,8 +78,8 @@ export class MockConnectService implements ConnectService {
       const how = this.setup.signIn ?? 'ok';
       if (how === 'unsupported') return { ok: false, reason: 'unsupported' };
       if (how === 'not-ready' || this.setup.notReady) return { ok: false, reason: 'not-ready' };
-      if (how === 'other') return { ok: true, address: MOCK_OTHER_WALLET, feeAccount: MOCK_OTHER_FEE_ACCOUNT };
-      return { ok: true, address: MOCK_WALLET, feeAccount: MOCK_FEE_ACCOUNT };
+      if (how === 'other') return { ok: true, address: MOCK_OTHER_WALLET };
+      return { ok: true, address: MOCK_WALLET };
     })();
   }
 
@@ -141,31 +145,28 @@ export class MockConnectService implements ConnectService {
         const signature = authPayload([0], []);
         return { ok: true, signed: { kind: 'entry', signedAuthEntry: base64Encode(encodeScVal(signature)), signerAddress: p.request.account } };
       }
-      const xdr = typeof p.request.xdr === 'string' ? p.request.xdr : '';
-      return { ok: true, signed: { kind: 'transaction', signedTxXdr: xdr, txHash: bytesToHex(secureRandomBytes(32)), signerAddress: p.request.account } };
+      return { ok: true, signed: { kind: 'transaction' } };
     })();
   }
 
-  async send(signed: (data: { signedTxXdr: string; txHash: string }) => void): Promise<Sending> {
-    const p = this.pending;
-    const xdr = p?.request.kind === 'transaction' && typeof p.request.xdr === 'string' ? p.request.xdr : '';
+  async sendOperations(handOver: (data: HandOver) => Promise<void>): Promise<OperationsSending> {
+    const account = this.pending?.request.account ?? MOCK_WALLET;
     const hash = bytesToHex(secureRandomBytes(32));
-    signed({ signedTxXdr: xdr, txHash: hash });
-    const how = this.setup.send ?? 'success';
-    if (how === 'hold') return new Promise<Sending>(() => undefined);
-    await this.wait(DELAY.transaction);
-    switch (how) {
-      case 'refused':
-        return { status: 'refused', codes: ['txBadSeq'] };
-      case 'expired':
-        return { status: 'expired' };
-      case 'unknown':
-        return { status: 'unknown', signedTxXdr: xdr, txHash: hash };
-      case 'failed':
-        return { status: 'failed', signedTxXdr: xdr, txHash: hash, codes: ['txFailed', 'invokeHostFunctionTrapped'], events: [] };
-      case 'success':
-        return { status: 'success', signedTxXdr: xdr, txHash: hash };
+    const nonce = new DataView(secureRandomBytes(8).buffer).getBigUint64(0) & 0x7fffffffffffffffn;
+    const { firstLedger, maxLedger, expirationLedger, conclusiveUntilLedger } = MOCK_LEDGERS;
+    // The shape a real one has, so that a real SDK acknowledges it; the values stand for nothing.
+    const authorization = { nonceKey: nonceLedgerKey(account, nonce), expirationLedger, conclusiveUntilLedger };
+    try {
+      await handOver({ txHash: hash, hashes: [hash], firstLedger, maxLedger, authorization });
+    } catch {
+      return { status: 'unreachable' };
     }
+    const how = this.setup.send ?? 'success';
+    if (how === 'hold') return new Promise<OperationsSending>(() => undefined);
+    await this.wait(DELAY.network);
+    if (how === 'refused') return { status: 'refused', codes: ['txBadSeq'] };
+    if (how === 'unknown') return { status: 'unknown' };
+    return { status: 'accepted' };
   }
 
   release(): void {
@@ -175,9 +176,9 @@ export class MockConnectService implements ConnectService {
 
 /** A real request read without a network: the call as it is, nothing tried. */
 function readReview(request: SigningRequest, networkPassphrase: string): Review {
-  if (request.kind === 'transaction') {
-    const sent = readSiteTransaction(request.xdr, MOCK_FEE_ACCOUNT);
-    return { kind: 'transaction', call: describeCall(sent.call, request.account), token: null, inner: [], changes: [], allowances: [], inside: [], fee: 100_000n, minutes: null, submit: request.submit };
+  if (request.kind === 'operations') {
+    const sent = readSiteOperations(request);
+    return { kind: 'transaction', call: describeCall(sent.call, request.account), token: null, inner: [], changes: [], allowances: [], inside: [], fee: 100_000n, minutes: null };
   }
   // No ledger here: the preimage's own expiry, less about ten minutes, stands for now.
   const bytes = typeof request.preimage === 'string' ? safeDecode(request.preimage) : null;
@@ -193,7 +194,6 @@ function readReview(request: SigningRequest, networkPassphrase: string): Review 
     inside: [],
     fee: null,
     minutes: 10,
-    submit: false,
   };
 }
 

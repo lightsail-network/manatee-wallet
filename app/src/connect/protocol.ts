@@ -3,15 +3,21 @@
 //
 //   popup → site   ready     { versions, wallet }                     to "*"
 //   site → popup   request   { v, id, method, params, sdk }
-//   popup → site   event     { id, event: "signed", data }            to the site's origin
-//   popup → site   response  { id, result } or { id, error }, or both  to the site's origin
+//   popup → site   event     { id, event: "signed", data }            to the site's origin (submitOperations)
+//   site → popup   ack       { id, txHash }                           (submitOperations)
+//   popup → site   response  { id, result } or { id, error }          to the site's origin
 //   site → popup   cancel    { id }
 //   popup → site   closing   {}                                       to the site's origin
 //
 // This module only reads and writes messages; it holds no state. Errors use
 // SEP-43's codes (-1 to -4) plus -5 (not supported), and a stable `reason`.
-// A transaction the wallet sent that did not succeed answers with both: the
-// error, and what is known of the transaction (its hash, its status).
+// The page takes getAddress (answered with the wallet's address alone),
+// signAuthEntry and submitOperations; any other method is refused at once (-5).
+// submitOperations is answered with the request's requestId (`opts.requestId`)
+// as soon as the network takes the transaction. The site never gets the
+// envelope: before each one goes out it is told where to find the outcome
+// (the hashes, the ledgers, the account's authorisation), and acknowledges
+// that, so it can always look the outcome up.
 
 import type { NetworkId } from '../config/networks';
 
@@ -30,7 +36,6 @@ export type Reason =
   | 'user-rejected'
   | 'unsupported-method'
   | 'unsupported-option'
-  | 'unsupported-source'
   | 'network-mismatch'
   | 'address-mismatch'
   | 'invalid-xdr'
@@ -43,12 +48,10 @@ export type Reason =
   | 'simulation-failed'
   | 'rpc-unavailable'
   | 'submission-failed'
-  | 'transaction-failed'
-  | 'transaction-expired'
-  | 'outcome-unknown'
   | 'account-not-ready'
   | 'insufficient-fee-balance'
   | 'timeout'
+  | 'site-unreachable'
   | 'internal-error';
 
 export interface ProtocolError {
@@ -63,7 +66,6 @@ const CODES: Record<Reason, ErrorCode> = {
   'user-rejected': -4,
   'unsupported-method': -5,
   'unsupported-option': -5,
-  'unsupported-source': -5,
   'network-mismatch': -3,
   'address-mismatch': -3,
   'invalid-xdr': -3,
@@ -76,12 +78,10 @@ const CODES: Record<Reason, ErrorCode> = {
   'simulation-failed': -3,
   'rpc-unavailable': -2,
   'submission-failed': -2,
-  'transaction-failed': -2,
-  'transaction-expired': -2,
-  'outcome-unknown': -2,
   'account-not-ready': -1,
   'insufficient-fee-balance': -1,
   timeout: -1,
+  'site-unreachable': -1,
   'internal-error': -1,
 };
 
@@ -89,7 +89,6 @@ const MESSAGES: Record<Reason, string> = {
   'user-rejected': 'The request was rejected.',
   'unsupported-method': 'Manatee Wallet does not support this method.',
   'unsupported-option': 'Manatee Wallet does not support this option.',
-  'unsupported-source': 'Manatee Wallet signs transactions whose source is its Relay account (sourceAccount from getAddress). Use signAuthEntry to pay yourself.',
   'network-mismatch': 'The request is for another network.',
   'address-mismatch': 'The request is for another wallet than the one on this device.',
   'invalid-xdr': 'The XDR could not be read.',
@@ -102,12 +101,10 @@ const MESSAGES: Record<Reason, string> = {
   'simulation-failed': 'The call would fail.',
   'rpc-unavailable': 'The network could not be reached.',
   'submission-failed': 'The network refused the transaction. Nothing happened.',
-  'transaction-failed': 'The transaction failed on the ledger. Its fee was spent; nothing else took effect.',
-  'transaction-expired': 'The transaction expired before it reached the ledger. Nothing happened.',
-  'outcome-unknown': 'The outcome of the transaction is not known yet. Look it up by its hash before doing it again.',
   'account-not-ready': 'The wallet is not set up yet.',
   'insufficient-fee-balance': 'The wallet’s fee balance is too low.',
   timeout: 'The request was not confirmed in time.',
+  'site-unreachable': 'The site did not answer, so nothing was sent.',
   'internal-error': 'Something went wrong in the wallet.',
 };
 
@@ -122,17 +119,30 @@ export interface SigningOptions {
   readonly address: string | null;
 }
 
+/** submitOperations' options beside the signing ones: the site's `requestId` for the request, and the transaction's memo and preconditions (base64 XDR, read later). */
+export interface OperationsOptions {
+  readonly requestId: string;
+  readonly memo: unknown;
+  readonly preconditions: unknown;
+}
+
 export type Request =
   | { readonly id: string; readonly method: 'getAddress' }
-  | { readonly id: string; readonly method: 'signTransaction'; readonly xdr: unknown; readonly opts: SigningOptions & { readonly submit: boolean } }
+  /** The operations (base64 XDR, read later); the wallet builds, signs and sends the transaction, and answers `opts.requestId` once the network takes it. */
+  | { readonly id: string; readonly method: 'submitOperations'; readonly operations: unknown; readonly opts: SigningOptions & OperationsOptions }
   | { readonly id: string; readonly method: 'signAuthEntry'; readonly authEntry: unknown; readonly opts: SigningOptions }
   /** A request answered at once, before anything is shown. */
   | { readonly id: string; readonly method: 'refused'; readonly error: ProtocolError };
 
-export type Incoming = { readonly type: 'request'; readonly request: Request } | { readonly type: 'cancel'; readonly id: string };
+export type Incoming =
+  | { readonly type: 'request'; readonly request: Request }
+  | { readonly type: 'cancel'; readonly id: string }
+  /** The site holds the envelope with this hash: it may go out. */
+  | { readonly type: 'ack'; readonly id: string; readonly txHash: string };
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isId = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= MAX_ID;
+const HASH = /^[0-9a-f]{64}$/;
 
 /**
  * A message from the site, or null for anything that is not one of ours
@@ -142,6 +152,7 @@ const isId = (v: unknown): v is string => typeof v === 'string' && v.length > 0 
 export function readIncoming(data: unknown): Incoming | null {
   if (!isObject(data) || data['protocol'] !== PROTOCOL) return null;
   if (data['type'] === 'cancel') return isId(data['id']) ? { type: 'cancel', id: data['id'] } : null;
+  if (data['type'] === 'ack') return isId(data['id']) && typeof data['txHash'] === 'string' && HASH.test(data['txHash']) ? { type: 'ack', id: data['id'], txHash: data['txHash'] } : null;
   if (data['type'] !== 'request' || !isId(data['id'])) return null;
   const id = data['id'];
   const refused = (error: ProtocolError): Incoming => ({ type: 'request', request: { id, method: 'refused', error } });
@@ -152,18 +163,18 @@ export function readIncoming(data: unknown): Incoming | null {
   switch (method) {
     case 'getAddress':
       return { type: 'request', request: { id, method } };
-    case 'signTransaction': {
-      const opts = readOptions(params['opts']);
-      if ('error' in opts) return refused(opts.error);
-      const o = isObject(params['opts']) ? params['opts'] : {};
-      if (o['submitUrl'] !== undefined) return refused(protocolError('unsupported-option', undefined, 'submitUrl is not supported: Manatee Wallet submits through its own RPC.'));
-      if (o['submit'] !== undefined && typeof o['submit'] !== 'boolean') return refused(protocolError('invalid-transaction', undefined, 'opts.submit must be a boolean.'));
-      return { type: 'request', request: { id, method, xdr: params['xdr'], opts: { ...opts, submit: o['submit'] === true } } };
-    }
     case 'signAuthEntry': {
       const opts = readOptions(params['opts']);
       if ('error' in opts) return refused(opts.error);
       return { type: 'request', request: { id, method, authEntry: params['authEntry'], opts } };
+    }
+    case 'submitOperations': {
+      const opts = readOptions(params['opts']);
+      if ('error' in opts) return refused(opts.error);
+      const o = isObject(params['opts']) ? params['opts'] : {};
+      // The site looks the outcome up by its requestId: the SDK always sends one (the site's, or its own), it must keep it first.
+      if (!isId(o['requestId'])) return refused(protocolError('invalid-transaction', undefined, `opts.requestId must be a string of 1 to ${MAX_ID} characters.`));
+      return { type: 'request', request: { id, method, operations: params['operations'], opts: { ...opts, requestId: o['requestId'], memo: o['memo'], preconditions: o['preconditions'] } } };
     }
     default:
       return refused(protocolError('unsupported-method', undefined, typeof method === 'string' && method.length <= 64 ? `Manatee Wallet does not support ${method}.` : undefined));
@@ -182,15 +193,34 @@ function readOptions(value: unknown): SigningOptions | { error: ProtocolError } 
 
 // ---------- Messages to the site ----------
 
+/**
+ * The `signed` event's data (submitOperations), never with the envelope:
+ * where the outcome is to be found, which the site keeps before it
+ * acknowledges. Every hash that may be the one applied (the envelope's own
+ * first, then those it replaced); the ledgers it can be in
+ * (`firstLedger <= L < maxLedger`); and the account's signed authorisation in
+ * it, absent when the call needs only the fee: its nonce entry's `LedgerKey`
+ * (base64), its last ledger (`L <= expirationLedger`), and the last ledger at
+ * which an absent nonce entry proves it was never used
+ * (`conclusiveUntilLedger`).
+ */
+export interface HandOver {
+  readonly txHash: string;
+  readonly hashes: readonly string[];
+  readonly firstLedger: number;
+  readonly maxLedger: number;
+  readonly authorization?: { readonly nonceKey: string; readonly expirationLedger: number; readonly conclusiveUntilLedger: number };
+}
+
 export type Outgoing =
   | { protocol: typeof PROTOCOL; type: 'ready'; versions: number[]; wallet: { name: string; rdns: string; version: string } }
-  | { protocol: typeof PROTOCOL; type: 'event'; id: string; event: 'signed'; data: { signedTxXdr: string; txHash: string } }
-  | { protocol: typeof PROTOCOL; type: 'response'; id: string; result: Record<string, unknown>; error?: ProtocolError }
+  | { protocol: typeof PROTOCOL; type: 'event'; id: string; event: 'signed'; data: HandOver }
+  | { protocol: typeof PROTOCOL; type: 'response'; id: string; result: Record<string, unknown> }
   | { protocol: typeof PROTOCOL; type: 'response'; id: string; error: ProtocolError }
   | { protocol: typeof PROTOCOL; type: 'closing' };
 
-/** The answer to the request: a result, an error, or an error with what is known (a transaction sent that did not succeed). */
-export type Answer = { readonly result: Record<string, unknown>; readonly error?: ProtocolError } | { readonly error: ProtocolError };
+/** The answer to the request: a result or an error. */
+export type Answer = { readonly result: Record<string, unknown> } | { readonly error: ProtocolError };
 
 export const readyMessage = (): Outgoing => ({ protocol: PROTOCOL, type: 'ready', versions: [...VERSIONS], wallet: { ...WALLET } });
 

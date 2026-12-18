@@ -1,7 +1,7 @@
 // The authorisation page's wallet on a real network. It reads, it signs what
-// the site asked for, and it sends only that: never another transaction of
-// the fee account (no moving the excess, no finishing a setup), so the
-// sequence number it hands back stays good until the site sends it.
+// the site asked for, and it sends only the transaction it built around the
+// site's operation: never another transaction of the fee account (no moving
+// the excess, no finishing a setup).
 //
 // Which passkey signs: the digest depends on the passkey's rule, so it is
 // chosen before the passkey is asked. The one this device used last, when it
@@ -29,12 +29,14 @@ import {
   innerInvocations,
   mlDsaSignature,
   openCallToSign,
+  operationsHandOver,
   passkeyKeyOf,
   passkeySignature,
   readClassicAccount,
   readContractFunctions,
+  readMinTemporaryTtl,
+  readSiteOperations,
   readSitePreimage,
-  readSiteTransaction,
   readStellarAsset,
   readTokenDecimals,
   readTrace,
@@ -42,7 +44,7 @@ import {
   recordOpenCall,
   sendRecord,
   signsAlone,
-  submitRecord,
+  siteAuthorizationExpiry,
 } from '@manatee/chain';
 import {
   type AccountView,
@@ -81,7 +83,8 @@ import { type Effects, type EffectsInput, MAX_LOOKUPS, effectsOf, touchedTokens 
 import { type CallView, describeCall, describeInvocation } from '../describe';
 import { argumentNamesOf, orNull } from '../names';
 import { stopOf } from '../stops';
-import type { Approval, Chosen, ConnectService, Prepared, Review, Sending, SignInResult, SigningRequest, WalletAddress } from '../service';
+import type { HandOver } from '../protocol';
+import type { Approval, Chosen, ConnectService, OperationsSending, Prepared, Review, SignInResult, SigningRequest, WalletAddress } from '../service';
 import { type KnownAssets, type TokenAsset, type TokenView, LEDGER_SECONDS, readTokenCall, tokenAssetOf, tokenView } from '../token';
 
 /** How long the wallet's authorisation in a site's transaction lasts: about five minutes. */
@@ -110,10 +113,12 @@ type Pending =
       readonly wallet: Wallet;
       readonly sent: SiteTransaction;
       readonly open: OpenCall;
-      readonly submit: boolean;
+      /** With the account's authorisation: the network's minimum lifetime of a temporary entry, for the hand-over's `conclusiveUntilLedger`. */
+      readonly nonceLedgers: number | null;
       latest: number;
       signing: Signing | null;
-      done: { record: TxRecord; feeKey: FeeKey } | null;
+      /** Signed, to send: with `signedAt`, the latest ledger known when the account's signature was made (its expiration is counted from it). */
+      done: { record: TxRecord; feeKey: FeeKey; signedAt: number } | null;
     }
   | {
       readonly kind: 'entry';
@@ -165,8 +170,9 @@ export class RealConnectService implements ConnectService {
   async walletAddress(address: string): Promise<WalletAddress> {
     const cfg = this.cfg;
     if (!cfg) return { ok: false, reason: 'not-ready' };
+    // Set up means a fee account that is there: without one the wallet can send nothing for a site.
     const wallet = await reading(() => this.readWallet(cfg, address));
-    return wallet ? { ok: true, address: wallet.account, feeAccount: wallet.feeAccount } : { ok: false, reason: 'not-ready' };
+    return wallet ? { ok: true, address: wallet.account } : { ok: false, reason: 'not-ready' };
   }
 
   signIn(): Promise<SignInResult> {
@@ -190,7 +196,7 @@ export class RealConnectService implements ConnectService {
       if (!wallet || rulesForCredential(wallet.view, a.credentialId).length === 0) return { ok: false, reason: 'not-ready' };
       this.chosen.set(account, a.credentialId);
       this.remember(account, a.credentialId);
-      return { ok: true, address: account, feeAccount: wallet.feeAccount };
+      return { ok: true, address: account };
     })();
   }
 
@@ -254,13 +260,13 @@ export class RealConnectService implements ConnectService {
         ...(await this.effects(cfg, { signed: callsOf(preimage.invocation), trace: { calls: null, tokenEvents: [] }, wallet: wallet.account, latestLedger: latest }, token)),
         fee: null,
         minutes: Math.max(1, Math.round(((preimage.signatureExpirationLedger - latest) * LEDGER_SECONDS) / 60)),
-        submit: false,
       };
       this.pending = { kind: 'entry', wallet, preimage, latest, signing, done: null };
       return { ok: true, review };
     }
 
-    const sent = readSiteTransaction(request.xdr, wallet.feeAccount);
+    // The site's operation: the wallet builds the transaction around it, its fee account the source.
+    const sent = readSiteOperations(request);
     checkSiteBounds(sent, { seconds: BigInt(Math.floor(Date.now() / 1000)), ledger: latest });
     // Nothing on the wallet itself is even tried.
     checkInvocations(sent.call, [], forbidden);
@@ -268,6 +274,9 @@ export class RealConnectService implements ConnectService {
     const token = this.token(cfg, sent.call, wallet.account, latest);
     const open = await recordOpenCall(cfg, { source: wallet.feeAccount, call: sent.call, account: wallet.account });
     checkInvocations(null, open.entry ? [open.entry.rootInvocation] : [], forbidden);
+    // How long a used nonce stays readable, for the site to tell the outcome by; read before any passkey.
+    const nonceLedgers = open.entry !== null ? readMinTemporaryTtl(cfg) : Promise.resolve(null);
+    nonceLedgers.catch(() => undefined);
     // Before any passkey: can the fee account pay? The final simulation also runs the verifiers.
     const inclusion = inclusionFee(cfg, { soroban: true, operations: 1 });
     const effects = token.then((t) => this.effects(cfg, { signed: open.entry ? callsOf(open.entry.rootInvocation) : [], trace: readTrace(open.events), wallet: wallet.account, latestLedger: latest }, t));
@@ -284,9 +293,8 @@ export class RealConnectService implements ConnectService {
       ...(await effects),
       fee,
       minutes: null,
-      submit: request.kind === 'transaction' && request.submit,
     };
-    this.pending = { kind: 'transaction', wallet, sent, open, submit: request.submit, latest, signing, done: null };
+    this.pending = { kind: 'transaction', wallet, sent, open, nonceLedgers: await nonceLedgers, latest, signing, done: null };
     this.keepLedgerFresh(cfg);
     return { ok: true, review };
   }
@@ -407,11 +415,12 @@ export class RealConnectService implements ConnectService {
       // The account's digest over the payload the preimage gives (spec/formats.md section 10).
       const contextRuleIds = sameRuleForEveryInvocation(p.preimage.invocation, ruleId);
       const digest = authDigest({ account: p.wallet.account, contextRuleIds, signaturePayload: p.preimage.signaturePayload });
-      return { challenge: digest, digest, contextRuleIds, unsigned: null };
+      return { challenge: digest, digest, contextRuleIds, unsigned: null, signedAt: p.latest };
     }
-    if (p.open.entry === null) return { challenge: secureRandomBytes(32), digest: null, contextRuleIds: null, unsigned: null };
-    const unsigned = openCallToSign(cfg, p.open, ruleId, p.latest + AUTH_LEDGERS);
-    return { challenge: unsigned.digest, digest: unsigned.digest, contextRuleIds: null, unsigned };
+    if (p.open.entry === null) return { challenge: secureRandomBytes(32), digest: null, contextRuleIds: null, unsigned: null, signedAt: p.latest };
+    // Never usable past the site's last ledger, when it gives one.
+    const unsigned = openCallToSign(cfg, p.open, ruleId, siteAuthorizationExpiry(p.sent, p.latest + AUTH_LEDGERS));
+    return { challenge: unsigned.digest, digest: unsigned.digest, contextRuleIds: null, unsigned, signedAt: p.latest };
   }
 
   private async finish(cfg: ChainConfig, p: Pending, s: Signing, target: ReturnType<RealConnectService['target']>, a: PasskeyAssertion | null): Promise<Approval> {
@@ -472,9 +481,9 @@ export class RealConnectService implements ConnectService {
     }
     this.stopRefresh();
     this.remember(p.wallet.account, s.credentialId);
-    if (p.submit) p.done = { record, feeKey };
-    else feeKey.forget();
-    return { ok: true, signed: { kind: 'transaction', signedTxXdr: record.envelope, txHash: record.hash, signerAddress: p.wallet.account } };
+    // Held until sendOperations() sends it: it forgets the fee key.
+    p.done = { record, feeKey, signedAt: target.signedAt };
+    return { ok: true, signed: { kind: 'transaction' } };
   }
 
   private async keyOf(cfg: ChainConfig, s: Signing): Promise<PasskeyPublicKey | null> {
@@ -482,46 +491,38 @@ export class RealConnectService implements ConnectService {
     return key.state === 'ok' ? key.publicKey : null;
   }
 
-  async send(signed: (data: { signedTxXdr: string; txHash: string }) => void): Promise<Sending> {
+  async sendOperations(handOver: (data: HandOver) => Promise<void>): Promise<OperationsSending> {
     const cfg = this.cfg;
     const p = this.pending;
     if (!cfg || !p || p.kind !== 'transaction' || !p.done) throw new Error('nothing signed to send');
     const { feeKey } = p.done;
-    let latest = p.done.record;
-    // Every envelope handed over, by hash: the outcome may be an earlier one's.
-    const envelopes = new Map<string, string>();
-    const handOver = (r: TxRecord) => {
-      latest = r;
-      envelopes.set(r.hash, r.envelope);
-      signed({ signedTxXdr: r.envelope, txHash: r.hash });
-    };
-    const unknown = (): Sending => ({ status: 'unknown', signedTxXdr: latest.envelope, txHash: latest.hash });
-    handOver(latest);
-    const feePayer = feeKey.payer(p.wallet.feeAccount);
-    try {
-      const out = await sendRecord(cfg, latest, { feePayer, onRecord: handOver });
-      if (out.status === 'refused') return { status: 'refused', codes: out.codes };
-      if (out.status === 'no-answer') return unknown();
-      // Accepted: the outcome, from the wallet's own submit-and-track (up to 60 s from here). It
-      // looks the envelope up first, and only rebuilds one whose authorisation cannot apply twice.
-      const { outcome, record } = await submitRecord(cfg, out.record, { feePayer, onRecord: handOver });
-      latest = record;
-      switch (outcome.status) {
-        case 'confirmed':
-          return { status: 'success', signedTxXdr: envelopes.get(outcome.hash) ?? record.envelope, txHash: outcome.hash };
-        case 'failed':
-          // Refused on a later send, after the network had taken an envelope: that one may still land.
-          if (outcome.ledger === null) return unknown();
-          return { status: 'failed', signedTxXdr: envelopes.get(outcome.hash) ?? record.envelope, txHash: outcome.hash, codes: outcome.codes, events: outcome.events };
-        case 'expired':
-          return { status: 'expired' };
-        case 'no-answer':
-          return unknown();
+    const account = p.wallet.account;
+    // The same for every envelope of this request: when the signature was made, not when an envelope was built.
+    const nonce = p.nonceLedgers === null ? null : { signedAt: p.done.signedAt, nonceLedgers: p.nonceLedgers };
+    // The site holds where to find every envelope before it goes out, or it could not look the outcome up.
+    const told = async (r: TxRecord): Promise<void> => {
+      const data = operationsHandOver(r, account, nonce);
+      try {
+        await handOver(data);
+      } catch {
+        throw new NotAcknowledged();
       }
+    };
+    try {
+      await told(p.done.record);
+      // Nobody else ever held an envelope (the site gets none), so a refused one may be rebuilt as sendRecord
+      // does; once the network has one, nothing more is sent: the site looks the outcome up itself.
+      const out = await sendRecord(cfg, p.done.record, { feePayer: feeKey.payer(p.wallet.feeAccount), onRecord: told });
+      if (out.status === 'refused') return { status: 'refused', codes: out.codes };
+      return out.status === 'accepted' ? { status: 'accepted' } : { status: 'unknown' };
     } catch (error) {
+      // An envelope the site did not acknowledge did not go out, and every one before it was refused.
+      if (error instanceof NotAcknowledged) return { status: 'unreachable' };
+      // A network failure comes only from sending, after the site acknowledged: one may have been taken.
       if (!isNetworkFailure(error)) throw error;
-      return unknown();
+      return { status: 'unknown' };
     } finally {
+      // Nothing more will be signed.
       feeKey.forget();
       p.done = null;
     }
@@ -597,6 +598,9 @@ export class RealConnectService implements ConnectService {
     this.refresh = null;
   }
 }
+
+/** The site did not acknowledge an envelope: it was not sent. */
+class NotAcknowledged extends Error {}
 
 /** The calls an authorisation covers, the root first (contract functions only: anything else is refused before). */
 function callsOf(root: AuthorizedInvocation): ContractCall[] {

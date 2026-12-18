@@ -19,7 +19,7 @@ import type { Stop } from './service';
 export function stopOf(error: unknown): Stop | null {
   if (error instanceof SiteRequestError) {
     if (error.reason === 'forbidden-invocation') return { kind: 'refused' };
-    return { kind: 'invalid', code: error.reason === 'unsupported-source' || error.reason === 'unsupported-option' ? -5 : -3, reason: error.reason, detail: error.message };
+    return { kind: 'invalid', code: error.reason === 'unsupported-option' ? -5 : -3, reason: error.reason, detail: error.message };
   }
   if (error instanceof TooLargeToShow) return { kind: 'invalid', code: -5, reason: 'unsupported-option', detail: error.message };
   if (error instanceof ContractCallError) return { kind: 'would-fail', detail: failureOf(error) };

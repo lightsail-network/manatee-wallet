@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Request } from './protocol';
 import { PROTOCOL, protocolError } from './protocol';
-import { PopupTransport, type PopupWindow } from './transport';
+import { ACK_MS, PopupTransport, type PopupWindow } from './transport';
 
 /** A window and its opener, with what each received. */
 function fakeWindow(withOpener = true) {
@@ -59,22 +59,26 @@ describe('PopupTransport', () => {
     const s = started();
     s.deliver(request(), 'https://site.example');
     expect(s.got).toEqual([{ request: { id: 'r1', method: 'getAddress' }, origin: 'https://site.example' }]);
-    s.t.signed({ signedTxXdr: 'AAAA', txHash: 'ab' });
     s.t.respond({ result: { address: 'C' } });
     s.t.respond({ result: { address: 'other' } });
-    expect(s.sent.slice(1)).toEqual([
-      { message: { protocol: PROTOCOL, type: 'event', id: 'r1', event: 'signed', data: { signedTxXdr: 'AAAA', txHash: 'ab' } }, target: 'https://site.example' },
-      { message: { protocol: PROTOCOL, type: 'response', id: 'r1', result: { address: 'C' } }, target: 'https://site.example' },
-    ]);
+    expect(s.sent.slice(1)).toEqual([{ message: { protocol: PROTOCOL, type: 'response', id: 'r1', result: { address: 'C' } }, target: 'https://site.example' }]);
     expect(s.t.answered).toBe(true);
   });
 
-  it('sends an error and a result together, for a transaction sent that did not succeed', () => {
+  it('answers an error alone', () => {
     const s = started();
     s.deliver(request(), 'https://site.example');
-    const error = protocolError('outcome-unknown');
-    s.t.respond({ error, result: { txHash: 'ab', status: 'unknown' } });
-    expect(s.sent.at(-1)).toEqual({ message: { protocol: PROTOCOL, type: 'response', id: 'r1', result: { txHash: 'ab', status: 'unknown' }, error }, target: 'https://site.example' });
+    const error = protocolError('user-rejected');
+    s.t.respond({ error });
+    expect(s.sent.at(-1)).toEqual({ message: { protocol: PROTOCOL, type: 'response', id: 'r1', error }, target: 'https://site.example' });
+  });
+
+  it('passes a method it does not have on refused, as the protocol reads it', () => {
+    for (const method of ['signTransaction', 'sendEverything']) {
+      const s = started();
+      s.deliver(request({ method, params: { xdr: 'A' } }), 'https://site.example');
+      expect(s.got[0]?.request).toMatchObject({ method: 'refused', error: { code: -5, reason: 'unsupported-method', message: `Manatee Wallet does not support ${method}.` } });
+    }
   });
 
   it('ignores messages from anyone but the opener', () => {
@@ -98,7 +102,7 @@ describe('PopupTransport', () => {
   it('takes one request per window: a second is ignored, from any origin', () => {
     const s = started();
     s.deliver(request(), 'https://site.example');
-    s.deliver(request({ id: 'r2', method: 'signTransaction', params: { xdr: 'A' } }), 'https://site.example');
+    s.deliver(request({ id: 'r2', method: 'signAuthEntry', params: { authEntry: 'A' } }), 'https://site.example');
     s.deliver(request({ id: 'r3' }), 'https://other.example');
     expect(s.got).toHaveLength(1);
   });
@@ -153,6 +157,96 @@ describe('PopupTransport', () => {
     t.deliver(request(), 'https://site.example');
     vi.advanceTimersByTime(120_000);
     expect(t.closed()).toBe(false);
+  });
+
+  describe('for submitOperations', () => {
+    const HASH = 'ab'.repeat(32);
+    const DATA = {
+      txHash: HASH,
+      hashes: [HASH, 'cd'.repeat(32)],
+      firstLedger: 1000,
+      maxLedger: 1060,
+      authorization: { nonceKey: 'AAAABg==', expirationLedger: 1060, conclusiveUntilLedger: 1719 },
+    };
+    const ack = (over: Record<string, unknown> = {}) => ({ protocol: PROTOCOL, type: 'ack', id: 'r1', txHash: HASH, ...over });
+    function asked() {
+      const s = started();
+      s.deliver(request({ method: 'submitOperations', params: { operations: ['OP'], opts: { requestId: 'site-1' } } }), 'https://site.example');
+      const settled: string[] = [];
+      const handOver = () => s.t.handOver(DATA).then(() => void settled.push('acknowledged'), () => void settled.push('not acknowledged'));
+      return { ...s, settled, handOver };
+    }
+
+    it('hands over where to find the outcome, and settles at the site’s acknowledgement of that hash', async () => {
+      const s = asked();
+      const done = s.handOver();
+      expect(s.sent.at(-1)).toEqual({ message: { protocol: PROTOCOL, type: 'event', id: 'r1', event: 'signed', data: DATA }, target: 'https://site.example' });
+      s.deliver(ack({ txHash: 'cd'.repeat(32) }), 'https://site.example');
+      s.deliver(ack({ id: 'r2' }), 'https://site.example');
+      s.deliver(ack(), 'https://other.example');
+      s.deliver(ack(), 'https://site.example', {});
+      await vi.advanceTimersByTimeAsync(ACK_MS - 1);
+      expect(s.settled).toEqual([]);
+      s.deliver(ack(), 'https://site.example');
+      await done;
+      expect(s.settled).toEqual(['acknowledged']);
+      // A second acknowledgement of the same hash changes nothing.
+      s.deliver(ack(), 'https://site.example');
+      await vi.advanceTimersByTimeAsync(ACK_MS);
+      expect(s.settled).toEqual(['acknowledged']);
+    });
+
+    it('fails without an acknowledgement in fifteen seconds', async () => {
+      expect(ACK_MS).toBe(15_000);
+      const s = asked();
+      const done = s.handOver();
+      await vi.advanceTimersByTimeAsync(ACK_MS);
+      await done;
+      expect(s.settled).toEqual(['not acknowledged']);
+      // Too late: it changes nothing.
+      s.deliver(ack(), 'https://site.example');
+      await Promise.resolve();
+      expect(s.settled).toEqual(['not acknowledged']);
+    });
+
+    it('never hands anything over once the request is answered', async () => {
+      const s = asked();
+      s.t.respond({ result: { requestId: 'site-1' } });
+      const count = s.sent.length;
+      await s.handOver();
+      expect(s.settled).toEqual(['not acknowledged']);
+      expect(s.sent).toHaveLength(count);
+    });
+
+    it('when the window closes: a hand-over still waiting is not acknowledged, its timer gone, and nothing more is handed over', async () => {
+      const s = asked();
+      const done = s.handOver();
+      s.t.close();
+      await done;
+      expect(s.settled).toEqual(['not acknowledged']);
+      expect(vi.getTimerCount()).toBe(0);
+      const count = s.sent.length;
+      await s.handOver();
+      expect(s.settled).toEqual(['not acknowledged', 'not acknowledged']);
+      expect(s.sent).toHaveLength(count);
+    });
+
+    it('ignores a cancel once the request is answered', () => {
+      const s = asked();
+      s.t.respond({ result: { requestId: 'site-1' } });
+      s.deliver({ protocol: PROTOCOL, type: 'cancel', id: 'r1' }, 'https://site.example');
+      expect(s.cancel).not.toHaveBeenCalled();
+    });
+
+    it('hands nothing over for any other request, and ignores acknowledgements there', async () => {
+      const s = started();
+      s.deliver(request({ method: 'signAuthEntry', params: { authEntry: 'A' } }), 'https://site.example');
+      const count = s.sent.length;
+      s.deliver(ack(), 'https://site.example');
+      expect(s.cancel).not.toHaveBeenCalled();
+      await expect(s.t.handOver(DATA)).rejects.toThrow();
+      expect(s.sent).toHaveLength(count);
+    });
   });
 
   it('answers the origin that asked even if the opener moved on', () => {

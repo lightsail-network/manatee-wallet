@@ -6,7 +6,7 @@ A passkey-only smart-account wallet for the Stellar network.
 - Post-quantum by default: native ML-DSA passkeys where the password manager supports them (1Password today), otherwise P-256 passkeys with ML-DSA-87 post-quantum protection added. The recovery code is ML-DSA-87.
 - No second wallet to connect. The built-in Relay account pays network fees. On Send, choose **To an exchange, or with a memo** to send XLM or a listed asset to a G or M address as a classic payment.
 - A 24-word recovery code that works without the website, through an open-source recovery tool.
-- Sites ask it for an address or a signature through a small SDK with the SEP-43 methods. Each request opens the wallet's own window, where it is shown and confirmed with a passkey.
+- Sites ask it for an address, to send a contract call, or for a signature, through a small SDK with the SEP-43 methods. Each request opens the wallet's own window, where it is shown and confirmed with a passkey.
 - Static front end, no backend.
 
 ## Receiving through the Relay account
@@ -33,7 +33,7 @@ The wallet saves the signed payment before submitting it. If the network does no
 
 Beta. The contracts are on mainnet and testnet ([mainnet](contracts/deployments/mainnet.json), [testnet](contracts/deployments/testnet.json)). They have not been audited by an outside firm yet: keep amounts small.
 
-Everything below runs today on a local network and on testnet: creating a wallet, paying, adding and removing passkeys, adding a passkey from another device, native ML-DSA passkeys, post-quantum protection, replacing the recovery code, recovering from the 24 words alone, and signing a site's contract call through the SDK.
+Everything below runs today on a local network and on testnet: creating a wallet, paying, adding and removing passkeys, adding a passkey from another device, native ML-DSA passkeys, post-quantum protection, replacing the recovery code, recovering from the 24 words alone, and sending a site's contract call through the SDK.
 
 | Directory | What is there |
 |---|---|
@@ -41,7 +41,7 @@ Everything below runs today on a local network and on testnet: creating a wallet
 | [contracts](contracts) | The smart account and the five small contracts around it, with scripts to deploy them, keep them alive and run a local network |
 | [packages/core](packages/core) | What the wallet and the recovery tool share and that needs no network: derivation, encodings, signing |
 | [packages/chain](packages/chain) | What they share that talks to the network: RPC, transactions, the Relay account |
-| [packages/sdk](packages/sdk) | What a site uses to ask the wallet for an address or a signature: the SEP-43 methods over a popup window, published as `@lightsail-network/manatee-wallet-sdk` |
+| [packages/sdk](packages/sdk) | What a site uses to ask the wallet for an address, to send a contract call, or for a signature: the SEP-43 methods over a popup window, published as `@lightsail-network/manatee-wallet-sdk` |
 | [app](app) | The wallet's web app, in English and Chinese, and the page a site's request opens (`/connect`) |
 | [recovery](recovery) | The recovery tool: one HTML file that works from disk |
 | [site](site) | The landing page, and the developers page where each SDK call can be tried |

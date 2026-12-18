@@ -31,6 +31,7 @@ import {
   FeeTooHighError,
   ForeignAuthorizationError,
   SITE_ENTRY_MAX_LEDGERS,
+  SITE_OPERATIONS_LIMIT,
   SITE_XDR_LIMIT,
   SiteRequestError,
   type ContractCall,
@@ -41,18 +42,22 @@ import {
   completeFeeOnlyCall,
   forbiddenContracts,
   innerInvocations,
+  nonceLedgerKey,
   openCallToSign,
+  operationsHandOver,
+  recordAuthorizations,
+  siteAuthorizationExpiry,
   readSitePreimage,
-  buildSiteTransaction,
+  buildSiteOperation,
   sitePreimageOf,
-  readSiteTransaction,
+  readSiteOperations,
   recordOpenCall,
   sendRecord,
   softwareFeePayer,
   toSdkScVal,
 } from '../../src/index.ts';
 import { createHash } from 'node:crypto';
-import { PASSPHRASE, fakeChain, randomContract, refusal, simResult, sorobanData } from './fake-chain.ts';
+import { PASSPHRASE, fakeChain, randomContract, refusal, simResult } from './fake-chain.ts';
 
 const fee = Keypair.random();
 const FEE = fee.publicKey();
@@ -66,7 +71,7 @@ function op(call: ContractCall = CALL, auth: xdr.SorobanAuthorizationEntry[] = [
   return Operation.invokeContractFunction({ contract: call.contract, function: call.fn, args: call.args.map(toSdkScVal), auth });
 }
 
-/** A bare envelope as a site would build it: the fee account as source, sequence 0, nothing simulated. */
+/** A bare envelope, for the preconditions it carries (`condOf`). */
 function bare(params: { source?: string; ops?: xdr.Operation[]; memo?: Memo; timeout?: number; ledgerBounds?: [number, number]; minSeq?: boolean } = {}) {
   const b = new TransactionBuilder(new Account(params.source ?? FEE, '-1'), { fee: '100', networkPassphrase: PASSPHRASE });
   for (const o of params.ops ?? [op()]) b.addOperation(o);
@@ -114,118 +119,114 @@ const sha256Bytes = (data: string | Uint8Array): Uint8Array => new Uint8Array(cr
 
 const sdkEntry = (e: AuthEntry) => xdr.SorobanAuthorizationEntry.fromXDR(encodeAuthEntry(e));
 
-describe('readSiteTransaction', () => {
-  it('keeps the call of a bare envelope and nothing the site filled in', () => {
-    const read = readSiteTransaction(bare().toXDR(), FEE);
-    expect(read.call.contract).toBe(VAULT);
-    expect(read.call.fn).toBe('deposit');
-    expect(read.call.args).toEqual(CALL.args);
-    expect(read.timeBounds).toEqual({ minTime: 0n, maxTime: 0n });
-    expect(read.ledgerBounds).toBeNull();
-    // The host function bytes, exactly as sent.
+/** The preconditions of a bare envelope built with these bounds, base64, as a site hands them over. */
+const condOfEnvelope = (text: string) => {
+  const wire = xdr.TransactionEnvelope.fromXDR(text, 'base64').toXdrObject() as unknown as { v1: { tx: { cond: unknown } } };
+  return xdr.Preconditions.fromXdrObject(wire.v1.tx.cond as never).toXDR('base64');
+};
+const condOf = (params: Parameters<typeof bare>[0]) => condOfEnvelope(bare(params).toXDR());
+
+describe('readSiteOperations', () => {
+  const opText = (o: xdr.Operation = op()) => o.toXDR('base64');
+  const read = (operations: unknown, more: { memo?: unknown; preconditions?: unknown } = {}) => readSiteOperations({ operations, ...more });
+
+  it('keeps the call, and the host function bytes exactly as sent', () => {
+    const fromOps = read([opText()]);
+    expect(fromOps.call).toEqual(CALL);
     const sent = bare().operations[0] as unknown as { func: xdr.HostFunction };
-    expect(base64Encode(read.hostFunction)).toBe(sent.func.toXDR('base64'));
+    expect(base64Encode(fromOps.hostFunction)).toBe(sent.func.toXDR('base64'));
+    expect(fromOps.timeBounds).toBeNull();
+    expect(fromOps.ledgerBounds).toBeNull();
   });
 
-  it('reads back what buildSiteTransaction builds', () => {
-    const text = buildSiteTransaction(PASSPHRASE, { source: FEE, call: CALL, timeoutSeconds: 300 });
-    expect(readSiteTransaction(text, FEE).call).toEqual(CALL);
+  it('reads back what buildSiteOperation builds', () => {
+    expect(read([buildSiteOperation({ call: CALL })]).call).toEqual(CALL);
   });
 
-  it('keeps time and ledger bounds', () => {
-    const read = readSiteTransaction(bare({ timeout: 300, ledgerBounds: [10, 2000] }).toXDR(), FEE);
-    expect(read.timeBounds?.maxTime).toBeGreaterThan(0n);
-    expect(read.ledgerBounds).toEqual({ minLedger: 10, maxLedger: 2000 });
+  it('keeps time and ledger bounds, and takes no memo given as none', () => {
+    const both = read([opText()], { preconditions: condOf({ timeout: 300, ledgerBounds: [10, 2000] }), memo: Memo.none().toXDRObject().toXDR('base64') });
+    expect(both.timeBounds?.maxTime).toBeGreaterThan(0n);
+    expect(both.ledgerBounds).toEqual({ minLedger: 10, maxLedger: 2000 });
+    const time = read([opText()], { preconditions: condOf({ timeout: 300 }) });
+    expect(time.timeBounds?.maxTime).toBeGreaterThan(0n);
+    expect(time.ledgerBounds).toBeNull();
+    expect(read([opText()], { preconditions: xdr.Preconditions.precondNone().toXDR('base64') }).timeBounds).toBeNull();
   });
 
-  it('ignores unsigned entries the site recorded', () => {
-    const entry = sdkEntry(entryFor(ACCOUNT, callRoot(CALL)));
-    expect(reason(() => readSiteTransaction(bare({ ops: [op(CALL, [entry])] }).toXDR(), FEE))).toBe('accepted');
+  it('ignores unsigned entries the site recorded; refuses, as SEP-43 says, one already signed as unsupported-option', () => {
+    expect(reason(() => read([opText(op(CALL, [sdkEntry(entryFor(ACCOUNT, callRoot(CALL)))]))]))).toBe('accepted');
+    const signed = sdkEntry(entryFor(randomContract(), callRoot(CALL), { signature: scvVec([scvBytes(new Uint8Array(64))]) }));
+    expect(reason(() => read([opText(op(CALL, [signed]))]))).toBe('unsupported-option');
+    const own = sdkEntry(entryFor(ACCOUNT, callRoot(CALL), { signature: scvVec([]) }));
+    expect(reason(() => read([opText(op(CALL, [sdkEntry(entryFor(ACCOUNT, callRoot(CALL))), own]))]))).toBe('unsupported-option');
   });
 
-  it('takes a fully prepared transaction as well: sequence number, fee, resources and unsigned entries are only ignored', () => {
-    const entry = sdkEntry(entryFor(ACCOUNT, callRoot(CALL), { nonce: 99n, expiry: 1050 }));
-    const full = new TransactionBuilder(new Account(FEE, '41'), { fee: '123456', networkPassphrase: PASSPHRASE })
-      .addOperation(op(CALL, [entry]))
-      .setSorobanData(sorobanData(80_000n))
-      .setTimeout(300)
-      .build();
-    const read = readSiteTransaction(full.toXDR(), FEE);
-    expect(read.call.args).toEqual(CALL.args);
-    expect(read.timeBounds?.maxTime).toBeGreaterThan(0n);
-    expect(read.hostFunction).toEqual(readSiteTransaction(bare().toXDR(), FEE).hostFunction);
+  it('refuses an entry with source-account credentials as invalid-transaction: it would act as the account that pays', () => {
+    const source = sdkEntry({ credentials: { type: 'sourceAccount' }, rootInvocation: callRoot(CALL) });
+    expect(reason(() => read([opText(op(CALL, [source]))]))).toBe('invalid-transaction');
+    expect(reason(() => read([opText(op(CALL, [sdkEntry(entryFor(ACCOUNT, callRoot(CALL))), source]))]))).toBe('invalid-transaction');
+    expect(() => read([opText(op(CALL, [source]))])).toThrow(/source-account/);
   });
 
-  it('answers another source with unsupported-source', () => {
-    expect(reason(() => readSiteTransaction(bare({ source: Keypair.random().publicKey() }).toXDR(), FEE))).toBe('unsupported-source');
-  });
-
-  it('refuses a muxed source, even of the fee account', () => {
-    const muxed = new TransactionBuilder(new Account(FEE, '-1'), { fee: '100', networkPassphrase: PASSPHRASE }).addOperation(op()).setTimeout(0).build();
-    const env = xdr.TransactionEnvelope.fromXDR(muxed.toXDR(), 'base64');
-    const wire = env.toXdrObject() as unknown as { v1: { tx: { sourceAccount: unknown } } };
-    wire.v1.tx.sourceAccount = { type: 256, med25519: { id: 7n, ed25519: fee.rawPublicKey() } };
-    const text = xdr.TransactionEnvelope.fromXdrObject(wire as never).toXDR('base64');
-    expect(reason(() => readSiteTransaction(text, FEE))).toBe('invalid-transaction');
-  });
-
-  it('refuses a fee bump, a signed envelope, a memo, two operations, a payment, an operation source', () => {
-    const inner = bare();
-    inner.sign(fee);
-    expect(reason(() => readSiteTransaction(inner.toXDR(), FEE))).toBe('invalid-transaction');
-    const bump = TransactionBuilder.buildFeeBumpTransaction(fee, '200', inner, PASSPHRASE);
-    expect(reason(() => readSiteTransaction(bump.toXDR(), FEE))).toBe('invalid-transaction');
-    // The SDK will not build a contract call with a memo; a site could still send one.
-    const wire = xdr.TransactionEnvelope.fromXDR(bare().toXDR(), 'base64').toXdrObject() as unknown as { v1: { tx: { memo: unknown } } };
-    wire.v1.tx.memo = xdr.Memo.fromXDR(Memo.text('hi').toXDRObject().toXDR()).toXdrObject();
-    expect(reason(() => readSiteTransaction(xdr.TransactionEnvelope.fromXdrObject(wire as never).toXDR('base64'), FEE))).toBe('invalid-transaction');
-    expect(reason(() => readSiteTransaction(bare({ ops: [op(), op()] }).toXDR(), FEE))).toBe('invalid-transaction');
+  it('says it takes one contract call: more operations, other operations and other host functions are unsupported-option', () => {
+    expect(reason(() => read([opText(), opText()]))).toBe('unsupported-option');
     const pay = Operation.payment({ destination: Keypair.random().publicKey(), asset: Asset.native(), amount: '1' });
-    expect(reason(() => readSiteTransaction(bare({ ops: [pay] }).toXDR(), FEE))).toBe('invalid-transaction');
-    expect(reason(() => readSiteTransaction(bare({ ops: [op(), pay] }).toXDR(), FEE))).toBe('invalid-transaction');
-    const withSource = Operation.invokeContractFunction({ contract: VAULT, function: 'deposit', args: [], source: FEE });
-    expect(reason(() => readSiteTransaction(bare({ ops: [withSource] }).toXDR(), FEE))).toBe('invalid-transaction');
-  });
-
-  it('refuses creating a contract and uploading code', () => {
-    const upload = Operation.uploadContractWasm({ wasm: new Uint8Array([0, 97, 115, 109]) as never });
-    expect(reason(() => readSiteTransaction(bare({ ops: [upload] }).toXDR(), FEE))).toBe('invalid-transaction');
+    expect(reason(() => read([opText(pay)]))).toBe('unsupported-option');
+    expect(reason(() => read([opText(), opText(pay)]))).toBe('unsupported-option');
+    expect(reason(() => read([opText(Operation.extendFootprintTtl({ extendTo: 1000 }))]))).toBe('unsupported-option');
+    expect(reason(() => read([opText(Operation.restoreFootprint({}))]))).toBe('unsupported-option');
+    expect(reason(() => read([opText(Operation.uploadContractWasm({ wasm: new Uint8Array([0, 97, 115, 109]) as never }))]))).toBe('unsupported-option');
     const create = Operation.createCustomContract({ address: { toScAddress: () => xdr.ScAddress.fromXDR(new Uint8Array([0, 0, 0, 0, 0, 0, 0, 0, ...fee.rawPublicKey()])) } as never, wasmHash: new Uint8Array(32) as never, salt: new Uint8Array(32) as never });
-    expect(reason(() => readSiteTransaction(bare({ ops: [create] }).toXDR(), FEE))).toBe('invalid-transaction');
+    expect(reason(() => read([opText(create)]))).toBe('unsupported-option');
+    expect(() => read([opText(pay)])).toThrow(/contract call/);
   });
 
-  it('refuses preconditions beyond time and ledger bounds', () => {
-    expect(reason(() => readSiteTransaction(bare({ minSeq: true }).toXDR(), FEE))).toBe('invalid-transaction');
+  it('refuses an operation with a source of its own, and a memo', () => {
+    const withSource = Operation.invokeContractFunction({ contract: VAULT, function: 'deposit', args: [], source: FEE });
+    expect(reason(() => read([opText(withSource)]))).toBe('invalid-transaction');
+    for (const memo of [Memo.text('hi'), Memo.id('7'), Memo.hash('00'.repeat(32))]) {
+      expect(reason(() => read([opText()], { memo: memo.toXDRObject().toXDR('base64') }))).toBe('invalid-transaction');
+    }
+  });
+
+  it('refuses preconditions beyond time and ledger bounds as unsupported-option', () => {
+    expect(reason(() => read([opText()], { preconditions: condOf({ minSeq: true }) }))).toBe('unsupported-option');
     const b = new TransactionBuilder(new Account(FEE, '-1'), { fee: '100', networkPassphrase: PASSPHRASE }).addOperation(op()).setTimeout(0);
     b.setExtraSigners([Keypair.random().publicKey()]);
-    expect(reason(() => readSiteTransaction(b.build().toXDR(), FEE))).toBe('invalid-transaction');
+    const extra = condOfEnvelope(b.build().toXDR());
+    expect(reason(() => read([opText()], { preconditions: extra }))).toBe('unsupported-option');
   });
 
-  it('refuses an entry already signed by anyone, and credentials with delegates', () => {
-    const signed = sdkEntry(entryFor(randomContract(), callRoot(CALL), { signature: scvVec([scvBytes(new Uint8Array(64))]) }));
-    expect(reason(() => readSiteTransaction(bare({ ops: [op(CALL, [signed])] }).toXDR(), FEE))).toBe('foreign-authorization');
-    const own = sdkEntry(entryFor(ACCOUNT, callRoot(CALL), { signature: scvVec([]) }));
-    expect(reason(() => readSiteTransaction(bare({ ops: [op(CALL, [own])] }).toXDR(), FEE))).toBe('foreign-authorization');
+  it('refuses what is not a list of operations, memo or preconditions as invalid-xdr', () => {
+    for (const operations of [undefined, null, [], 'AAAA', opText(), {}, [42], [''], ['not base64!'], ['A'.repeat(SITE_XDR_LIMIT + 4)], [bare().toXDR()]]) {
+      expect(reason(() => read(operations)), JSON.stringify(operations)?.slice(0, 40)).toBe('invalid-xdr');
+    }
+    const bytes = base64Decode(opText());
+    expect(reason(() => read([base64Encode(new Uint8Array([...bytes, 0, 0, 0, 0]))]))).toBe('invalid-xdr');
+    expect(reason(() => read([opText(), 'AAAA']))).toBe('invalid-xdr');
+    // A transaction, or an entry, given where an operation is expected.
+    expect(reason(() => read([bare().toXDR()]))).toBe('invalid-xdr');
+    expect(reason(() => read([base64Encode(encodeAuthEntry(entryFor(ACCOUNT, callRoot(CALL))))]))).toBe('invalid-xdr');
+    for (const bad of [null, 5, '', '%%%', 'AAAAAAAAAAAA', opText()]) {
+      expect(reason(() => read([opText()], { memo: bad })), `memo ${String(bad)}`).toBe('invalid-xdr');
+      expect(reason(() => read([opText()], { preconditions: bad })), `preconditions ${String(bad)}`).toBe('invalid-xdr');
+    }
   });
 
-  it('refuses what is not XDR, too large, or has bytes after the envelope', () => {
-    expect(reason(() => readSiteTransaction('', FEE))).toBe('invalid-xdr');
-    expect(reason(() => readSiteTransaction(42, FEE))).toBe('invalid-xdr');
-    expect(reason(() => readSiteTransaction(null, FEE))).toBe('invalid-xdr');
-    expect(reason(() => readSiteTransaction('not base64 at all!', FEE))).toBe('invalid-xdr');
-    expect(reason(() => readSiteTransaction('AAAA', FEE))).toBe('invalid-xdr');
-    expect(reason(() => readSiteTransaction('A'.repeat(SITE_XDR_LIMIT + 4), FEE))).toBe('invalid-xdr');
-    const bytes = base64Decode(bare().toXDR());
-    expect(reason(() => readSiteTransaction(base64Encode(new Uint8Array([...bytes, 0, 0, 0, 0])), FEE))).toBe('invalid-xdr');
-    // An entry (not a transaction) given where a transaction is expected.
-    expect(reason(() => readSiteTransaction(base64Encode(encodeAuthEntry(entryFor(ACCOUNT, callRoot(CALL)))), FEE))).toBe('invalid-xdr');
+  it('refuses more than 100 items as unsupported-option before reading any', () => {
+    expect(SITE_OPERATIONS_LIMIT).toBe(100);
+    expect(reason(() => read(Array.from({ length: 101 }, () => 'not base64!')))).toBe('unsupported-option');
+    expect(reason(() => read(Array.from({ length: 101 }, () => 42)))).toBe('unsupported-option');
+    // Up to the limit, each is read: a bad one is still invalid-xdr.
+    expect(reason(() => read(Array.from({ length: 100 }, () => 'not base64!')))).toBe('invalid-xdr');
+    expect(reason(() => read(Array.from({ length: 100 }, () => opText())))).toBe('unsupported-option');
   });
 
   it('survives random bytes', () => {
     for (let i = 0; i < 300; i++) {
       const bytes = crypto.getRandomValues(new Uint8Array(1 + (i % 120)));
-      const r = reason(() => readSiteTransaction(base64Encode(bytes), FEE));
-      expect(['invalid-xdr', 'invalid-transaction', 'unsupported-source']).toContain(r);
+      expect(['invalid-xdr', 'invalid-transaction', 'unsupported-option']).toContain(reason(() => read([base64Encode(bytes)])));
+      expect(['invalid-xdr', 'invalid-transaction', 'unsupported-option']).toContain(reason(() => read([opText()], { preconditions: base64Encode(bytes) })));
     }
   });
 });
@@ -245,6 +246,20 @@ describe('checkSiteBounds', () => {
   });
 });
 
+describe('siteAuthorizationExpiry', () => {
+  it('keeps the expiry wanted without an upper ledger bound', () => {
+    expect(siteAuthorizationExpiry({ ledgerBounds: null }, 1060)).toBe(1060);
+    expect(siteAuthorizationExpiry({ ledgerBounds: { minLedger: 900, maxLedger: 0 } }, 1060)).toBe(1060);
+    expect(siteAuthorizationExpiry({ ledgerBounds: { minLedger: 0, maxLedger: 2000 } }, 1060)).toBe(1060);
+  });
+
+  it('ends at the last ledger the site’s bound allows: the one before it (the bound is exclusive, the expiry inclusive)', () => {
+    expect(siteAuthorizationExpiry({ ledgerBounds: { minLedger: 0, maxLedger: 1030 } }, 1060)).toBe(1029);
+    expect(siteAuthorizationExpiry({ ledgerBounds: { minLedger: 0, maxLedger: 1061 } }, 1060)).toBe(1060);
+    expect(siteAuthorizationExpiry({ ledgerBounds: { minLedger: 0, maxLedger: 1060 } }, 1060)).toBe(1059);
+  });
+});
+
 describe('time bounds the transaction cannot carry', () => {
   const now = { seconds: 1_000_000n, ledger: 500 };
   it('are refused before anything is shown, not after the passkey', () => {
@@ -261,10 +276,10 @@ describe('time bounds the transaction cannot carry', () => {
     expect(reason(() => checkSiteBounds({ timeBounds: { minTime: 1_000_050n, maxTime: 1_000_040n }, ledgerBounds: null }, now))).toBe('invalid-transaction');
   });
 
-  it('reads a huge maxTime from a real envelope and refuses it', () => {
-    const wire = xdr.TransactionEnvelope.fromXDR(bare({ timeout: 300 }).toXDR(), 'base64').toXdrObject() as unknown as { v1: { tx: { cond: { type: number; timeBounds: { minTime: bigint; maxTime: bigint } } } } };
-    wire.v1.tx.cond = { type: 1, timeBounds: { minTime: 0n, maxTime: 2n ** 63n } };
-    const read = readSiteTransaction(xdr.TransactionEnvelope.fromXdrObject(wire as never).toXDR('base64'), FEE);
+  it('reads a huge maxTime from real preconditions and refuses it', () => {
+    const preconditions = (xdr.Preconditions as unknown as { fromXdrObject(o: unknown): { toXDR(f: 'base64'): string } }).fromXdrObject({ type: 1, timeBounds: { minTime: 0n, maxTime: 2n ** 63n } }).toXDR('base64');
+    const read = readSiteOperations({ operations: [op().toXDR('base64')], preconditions });
+    expect(read.timeBounds?.maxTime).toBe(2n ** 63n);
     expect(reason(() => checkSiteBounds(read, now))).toBe('invalid-transaction');
   });
 });
@@ -463,18 +478,21 @@ describe('recordOpenCall', () => {
   });
 });
 
-describe('a site’s call, signed and checked before it goes back', () => {
+describe('a site’s call, signed and checked before it goes out', () => {
   const subs = [contractFn(TOKEN, 'transfer')];
+  /** The site's operation, with preconditions as a bare envelope with these bounds has them. */
+  const asked = (bounds: Parameters<typeof bare>[0] = {}, call: ContractCall = CALL) => readSiteOperations({ operations: [op(call).toXDR('base64')], preconditions: condOf(bounds) });
 
   async function signed(timeout = 300, ledgerBounds?: [number, number]) {
     const s = chainSetup();
     s.chain.simulate = (req) => (req.auth.length === 0 ? simResult({ auth: [entryFor(ACCOUNT, callRoot(CALL, subs))] }) : simResult({}));
-    const sent = readSiteTransaction(bare({ timeout, ...(ledgerBounds ? { ledgerBounds } : {}) }).toXDR(), FEE);
+    const sent = asked({ timeout, ...(ledgerBounds ? { ledgerBounds } : {}) });
     const open = await recordOpenCall(s.chain.cfg, { source: FEE, call: sent.call, account: ACCOUNT });
-    const unsigned = openCallToSign(s.chain.cfg, open, 3, 1060);
+    // As the authorisation page signs: never past the site's last ledger.
+    const unsigned = openCallToSign(s.chain.cfg, open, 3, siteAuthorizationExpiry(sent, 1060));
     expect(unsigned.digest).toHaveLength(32);
     // Another rule, another digest; the same nonce.
-    expect(openCallToSign(s.chain.cfg, open, 4, 1060).digest).not.toEqual(unsigned.digest);
+    expect(openCallToSign(s.chain.cfg, open, 4, unsigned.expiresAt).digest).not.toEqual(unsigned.digest);
     const prepared = await completeContractCall(s.chain.cfg, unsigned, SIGNATURES, {
       feePayer: s.feePayer,
       label: 'site',
@@ -496,16 +514,30 @@ describe('a site’s call, signed and checked before it goes back', () => {
     expect(entry.rootInvocation.subInvocations).toEqual(subs);
   });
 
-  it('ends no later than the site’s last ledger', async () => {
+  it('ends no later than the site’s last ledger, and so does the authorisation', async () => {
     const { sent, prepared } = await signed(0, [900, 1030]);
-    expect(prepared.record.maxLedger).toBe(1030);
+    // The site's bound is exclusive: the transaction may be in 1029 at the latest, the authorisation used in 1029 at the latest.
+    expect(recordAuthorizations(prepared.record).map((a) => a.expirationLedger)).toEqual([1029]);
+    expect(prepared.record.authExpirationLedger).toBe(1029);
+    expect(prepared.record.maxLedger).toBe(1029);
     expect(prepared.record.minLedger).toBe(900);
     expect(() => checkSignedSiteTransaction(prepared.record, sent, FEE, ACCOUNT)).not.toThrow();
   });
 
+  it('notices an authorisation that outlives the site’s last ledger', async () => {
+    const s = chainSetup();
+    s.chain.simulate = (req) => (req.auth.length === 0 ? simResult({ auth: [entryFor(ACCOUNT, callRoot(CALL, subs))] }) : simResult({}));
+    const sent = asked({ ledgerBounds: [900, 1030] });
+    const open = await recordOpenCall(s.chain.cfg, { source: FEE, call: sent.call, account: ACCOUNT });
+    for (const expiry of [1030, 1060]) {
+      const prepared = await completeContractCall(s.chain.cfg, openCallToSign(s.chain.cfg, open, 3, expiry), SIGNATURES, { feePayer: s.feePayer, label: 'site', ...(sent.ledgerBounds ? { ledgerBounds: sent.ledgerBounds } : {}) });
+      expect(() => checkSignedSiteTransaction(prepared.record, sent, FEE, ACCOUNT), String(expiry)).toThrow(/outlives/);
+    }
+  });
+
   it('notices a changed call, source or bounds', async () => {
     const { sent, prepared } = await signed();
-    const other = readSiteTransaction(bare({ ops: [op({ ...CALL, args: [scvAddress(ACCOUNT), scvI128(2n), scvI128(1n)] })] }).toXDR(), FEE);
+    const other = asked({ timeout: 300 }, { ...CALL, args: [scvAddress(ACCOUNT), scvI128(2n), scvI128(1n)] });
     expect(() => checkSignedSiteTransaction(prepared.record, other, FEE, ACCOUNT)).toThrow(/differs/);
     expect(() => checkSignedSiteTransaction(prepared.record, sent, Keypair.random().publicKey(), ACCOUNT)).toThrow(/source/);
     expect(() => checkSignedSiteTransaction(prepared.record, sent, FEE, randomContract())).toThrow(/another address/);
@@ -513,9 +545,19 @@ describe('a site’s call, signed and checked before it goes back', () => {
     expect(() => checkSignedSiteTransaction(prepared.record, { ...sent, ledgerBounds: { minLedger: 0, maxLedger: 1010 } }, FEE, ACCOUNT)).toThrow(/ledger bounds/);
   });
 
+  it('checks a call handed over without preconditions', async () => {
+    const s = chainSetup();
+    const sent = readSiteOperations({ operations: [buildSiteOperation({ call: CALL })] });
+    const open = await recordOpenCall(s.chain.cfg, { source: FEE, call: sent.call, account: ACCOUNT });
+    const prepared = await completeFeeOnlyCall(s.chain.cfg, open, { feePayer: s.feePayer, label: 'site' });
+    expect(() => checkSignedSiteTransaction(prepared.record, sent, FEE, ACCOUNT)).not.toThrow();
+    const other = readSiteOperations({ operations: [buildSiteOperation({ call: { ...CALL, fn: 'withdraw' } })] });
+    expect(() => checkSignedSiteTransaction(prepared.record, other, FEE, ACCOUNT)).toThrow(/differs/);
+  });
+
   it('assembles a call that only needs the fee', async () => {
     const s = chainSetup();
-    const sent = readSiteTransaction(bare({ timeout: 300 }).toXDR(), FEE);
+    const sent = asked({ timeout: 300 });
     const open = await recordOpenCall(s.chain.cfg, { source: FEE, call: sent.call, account: ACCOUNT });
     expect(() => openCallToSign(s.chain.cfg, open, 0, 1060)).toThrow();
     const prepared = await completeFeeOnlyCall(s.chain.cfg, open, { feePayer: s.feePayer, label: 'site', ...(sent.timeBounds ? { timeBounds: sent.timeBounds } : {}) });
@@ -525,6 +567,109 @@ describe('a site’s call, signed and checked before it goes back', () => {
     // Enforced: a call that needs the account by now fails, nothing is signed.
     s.chain.simulate = (req) => (req.authMode === 'enforce' ? { latestLedger: 1000, error: 'HostError: Error(Auth, InvalidAction)', events: [] } : simResult({}));
     await expect(completeFeeOnlyCall(s.chain.cfg, open, { feePayer: s.feePayer, label: 'site' })).rejects.toBeInstanceOf(ContractCallError);
+  });
+});
+
+describe('what a site is handed for submitOperations', () => {
+  const subs = [contractFn(TOKEN, 'transfer')];
+  const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+
+  async function signedCall(ledgerBounds?: [number, number]) {
+    const s = chainSetup();
+    s.chain.simulate = (req) => (req.auth.length === 0 ? simResult({ auth: [entryFor(ACCOUNT, callRoot(CALL, subs))] }) : simResult({}));
+    const sent = readSiteOperations({ operations: [buildSiteOperation({ call: CALL })], ...(ledgerBounds ? { preconditions: preconditionsOf(ledgerBounds) } : {}) });
+    const open = await recordOpenCall(s.chain.cfg, { source: FEE, call: sent.call, account: ACCOUNT });
+    const unsigned = openCallToSign(s.chain.cfg, open, 3, siteAuthorizationExpiry(sent, 1060));
+    const prepared = await completeContractCall(s.chain.cfg, unsigned, SIGNATURES, { feePayer: s.feePayer, label: 'site', ...(sent.ledgerBounds ? { ledgerBounds: sent.ledgerBounds } : {}) });
+    checkSignedSiteTransaction(prepared.record, sent, FEE, ACCOUNT);
+    return { s, open, prepared };
+  }
+  const preconditionsOf = (ledgerBounds: [number, number]) => condOf({ ledgerBounds });
+
+  /** As the authorisation page signs it: the latest ledger known (the fake chain's 1000), and testnet's least lifetime of a temporary entry. */
+  const NONCE = { signedAt: 1000, nonceLedgers: 720 };
+
+  /**
+   * The bytes a site looks for in an envelope, made from the hand-over alone as the SDK makes them: the
+   * nonce key's `ScAddress` (bytes 4 to 40) and nonce (bytes 44 to 52), then the expiration ledger.
+   */
+  const patternOf = (a: { nonceKey: string; expirationLedger: number }) => {
+    const key = base64Decode(a.nonceKey);
+    const expiry = new Uint8Array(4);
+    new DataView(expiry.buffer).setUint32(0, a.expirationLedger);
+    return hex(key.slice(4, 40)) + hex(key.slice(44, 52)) + hex(expiry);
+  };
+
+  it('tells where to find the outcome, never the envelope', async () => {
+    const { prepared } = await signedCall();
+    const r = prepared.record;
+    const handed = operationsHandOver(r, ACCOUNT, NONCE);
+    expect(Object.keys(handed).sort()).toEqual(['authorization', 'firstLedger', 'hashes', 'maxLedger', 'txHash']);
+    expect(handed).toMatchObject({ txHash: r.hash, hashes: [r.hash], firstLedger: 1000, maxLedger: 1060 });
+    expect(JSON.stringify(handed)).not.toContain(r.envelope);
+    expect(JSON.stringify(handed)).not.toContain(prepared.signedEntries[0]);
+    // A rebuilt envelope's: its own hash first, then the ones it replaced.
+    expect(operationsHandOver({ ...r, hash: 'cd'.repeat(32), supersedes: ['ab'.repeat(32), r.hash] }, ACCOUNT, NONCE).hashes).toEqual(['cd'.repeat(32), 'ab'.repeat(32), r.hash]);
+  });
+
+  it('hands over the account’s authorisation: its nonce entry, its expiry, and until when an absent entry is conclusive; nothing else', async () => {
+    const { open, prepared } = await signedCall();
+    const c = open.entry?.credentials;
+    if (c === undefined || c.type === 'sourceAccount') throw new Error('no entry');
+    const a = operationsHandOver(prepared.record, ACCOUNT, { signedAt: 990, nonceLedgers: 17_280 }).authorization;
+    expect(a).toEqual({ nonceKey: nonceLedgerKey(ACCOUNT, c.nonce), expirationLedger: 1060, conclusiveUntilLedger: 990 + 17_280 - 1 });
+    // The nonce entry's key: ContractData of the account, LedgerKeyNonce(nonce), temporary.
+    const key = xdr.LedgerKey.fromXDR(a?.nonceKey as string, 'base64').toXdrObject() as unknown as { type: number; contractData: { contract: { type: number; contractId: Uint8Array }; key: { type: number; nonceKey: { nonce: bigint } }; durability: number } };
+    expect(key.type).toBe(6);
+    expect(scAddressFromStrKey(ACCOUNT)).toEqual({ type: 'contract', contractId: new Uint8Array(key.contractData.contract.contractId) });
+    expect(key.contractData.key.type).toBe(21);
+    expect(BigInt(key.contractData.key.nonceKey.nonce)).toBe(c.nonce);
+    expect(key.contractData.durability).toBe(0);
+    // What a site makes of it is in the signed envelope, byte for byte, once.
+    const envelope = hex(base64Decode(prepared.record.envelope));
+    const pattern = patternOf(a as { nonceKey: string; expirationLedger: number });
+    expect(pattern).toHaveLength(96);
+    expect(envelope.indexOf(pattern) % 2).toBe(0);
+    expect(envelope.split(pattern)).toHaveLength(2);
+  });
+
+  it('hands over the same authorisation for a rebuilt envelope', async () => {
+    const { s, prepared } = await signedCall();
+    let n = 0;
+    s.chain.send = () => (n++ === 0 ? { status: 'ERROR', hash: '00', latestLedger: 1000, errorResultXdr: refusal('txInsufficientFee') } : { status: 'PENDING', hash: '00', latestLedger: 1000 });
+    s.chain.feeStats = () => ({ sorobanInclusionFee: { p50: '500', p70: '500', p90: '500' }, inclusionFee: { p50: '500', p70: '500', p90: '500' }, latestLedger: 1000 });
+    const handed = [operationsHandOver(prepared.record, ACCOUNT, NONCE)];
+    const out = await sendRecord(s.chain.cfg, prepared.record, { feePayer: s.feePayer, pollIntervalMs: 1, onRecord: (r) => void handed.push(operationsHandOver(r, ACCOUNT, NONCE)) });
+    expect(out.status).toBe('accepted');
+    expect(handed).toHaveLength(2);
+    expect(handed[1]?.txHash).not.toBe(handed[0]?.txHash);
+    expect(handed[1]?.authorization).toEqual(handed[0]?.authorization);
+    expect(handed[1]?.authorization?.conclusiveUntilLedger).toBe(1000 + 720 - 1);
+    expect(hex(base64Decode(out.record.envelope))).toContain(patternOf(handed[1]?.authorization as { nonceKey: string; expirationLedger: number }));
+  });
+
+  it('gives the expiry the site’s ledger bound allows', async () => {
+    const { prepared } = await signedCall([0, 1030]);
+    const handed = operationsHandOver(prepared.record, ACCOUNT, NONCE);
+    expect(handed.maxLedger).toBe(1029);
+    expect(handed.authorization?.expirationLedger).toBe(1029);
+    expect(hex(base64Decode(prepared.record.envelope))).toContain(patternOf(handed.authorization as { nonceKey: string; expirationLedger: number }));
+  });
+
+  it('hands no authorisation over for a call that needs only the fee', async () => {
+    const s = chainSetup();
+    const sent = readSiteOperations({ operations: [buildSiteOperation({ call: CALL })] });
+    const open = await recordOpenCall(s.chain.cfg, { source: FEE, call: sent.call, account: ACCOUNT });
+    const prepared = await completeFeeOnlyCall(s.chain.cfg, open, { feePayer: s.feePayer, label: 'site' });
+    const handed = operationsHandOver(prepared.record, ACCOUNT, null);
+    expect(handed).toEqual({ txHash: prepared.record.hash, hashes: [prepared.record.hash], firstLedger: 1000, maxLedger: 1060 });
+    expect('authorization' in handed).toBe(false);
+  });
+
+  it('refuses to hand over without when it was signed and how long a nonce entry stays, or for another address', async () => {
+    const { prepared } = await signedCall();
+    expect(() => operationsHandOver(prepared.record, ACCOUNT, null)).toThrow();
+    expect(() => operationsHandOver(prepared.record, randomContract(), NONCE)).toThrow();
   });
 });
 
@@ -591,6 +736,24 @@ describe('sendRecord', () => {
     s.chain.send = () => ({ status: 'ERROR', hash: '00', latestLedger: 1000, errorResultXdr: base64Encode(tooLate) });
     const out = await sendRecord(s.chain.cfg, record, { feePayer: s.feePayer, pollIntervalMs: 1 });
     expect(out.status).toBe('no-answer');
+  });
+
+  it('takes a status it does not know for no clear answer, never for a refusal', async () => {
+    const { s, record } = await sentRecord();
+    let n = 0;
+    s.chain.send = () => (n++ === 0 ? { status: 'QUEUED', hash: '00', latestLedger: 1000 } : { status: 'ERROR', hash: '00', latestLedger: 1000, errorResultXdr: refusal('txBadSeq') });
+    const out = await sendRecord(s.chain.cfg, record, { feePayer: s.feePayer, pollIntervalMs: 1 });
+    expect(out.status).toBe('no-answer');
+    expect(out.record).toBe(record);
+    // Then taken: taken.
+    const again = await sentRecord();
+    let m = 0;
+    again.s.chain.send = () => (m++ === 0 ? { status: 'QUEUED', hash: '00', latestLedger: 1000 } : { status: 'DUPLICATE', hash: '00', latestLedger: 1000 });
+    expect((await sendRecord(again.s.chain.cfg, again.record, { feePayer: again.s.feePayer, pollIntervalMs: 1 })).status).toBe('accepted');
+    // Only that, until the deadline: no clear answer.
+    const only = await sentRecord();
+    only.s.chain.send = () => ({ status: 'QUEUED', hash: '00', latestLedger: 1000 });
+    expect((await sendRecord(only.s.chain.cfg, only.record, { feePayer: only.s.feePayer, pollIntervalMs: 1, maxWaitMs: 30 })).status).toBe('no-answer');
   });
 
   it('gives any other refusal when every send had a clear answer', async () => {

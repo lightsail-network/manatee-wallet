@@ -4,11 +4,8 @@ import { PROTOCOL, originAllowed, originParts, protocolError, readIncoming, read
 const request = (over: Record<string, unknown> = {}) => ({ protocol: PROTOCOL, type: 'request', v: 1, id: 'abc', method: 'getAddress', params: {}, sdk: { name: 'x', version: '1' }, ...over });
 
 describe('protocolError', () => {
-  it('gives the outcomes of a transaction the wallet sent -2, as SEP-43 gives the network', () => {
-    for (const reason of ['submission-failed', 'transaction-failed', 'transaction-expired', 'outcome-unknown'] as const) {
-      expect(protocolError(reason)).toMatchObject({ code: -2, reason });
-    }
-    expect(protocolError('transaction-failed', ['txFailed'])).toMatchObject({ ext: ['txFailed'] });
+  it('gives a send the network refused -2, as SEP-43 gives the network', () => {
+    expect(protocolError('submission-failed', ['txBadSeq'])).toMatchObject({ code: -2, reason: 'submission-failed', ext: ['txBadSeq'] });
   });
 });
 
@@ -27,13 +24,9 @@ describe('readIncoming', () => {
     expect(readIncoming({ protocol: PROTOCOL, type: 'cancel', id: 'abc' })).toEqual({ type: 'cancel', id: 'abc' });
   });
 
-  it('reads the three methods, with their options', () => {
+  it('reads getAddress and signAuthEntry, with its options', () => {
     expect(readIncoming(request())).toEqual({ type: 'request', request: { id: 'abc', method: 'getAddress' } });
-    expect(readIncoming(request({ method: 'signTransaction', params: { xdr: 'AAAA', opts: { networkPassphrase: 'N', address: 'C', submit: true } } }))).toEqual({
-      type: 'request',
-      request: { id: 'abc', method: 'signTransaction', xdr: 'AAAA', opts: { networkPassphrase: 'N', address: 'C', submit: true } },
-    });
-    expect(readIncoming(request({ method: 'signTransaction', params: { xdr: 'AAAA' } }))).toMatchObject({ request: { opts: { networkPassphrase: null, address: null, submit: false } } });
+    expect(readIncoming(request({ method: 'signAuthEntry', params: { authEntry: 'BBBB' } }))).toMatchObject({ request: { opts: { networkPassphrase: null, address: null } } });
     expect(readIncoming(request({ method: 'signAuthEntry', params: { authEntry: 'BBBB', opts: { address: 'C' } } }))).toEqual({
       type: 'request',
       request: { id: 'abc', method: 'signAuthEntry', authEntry: 'BBBB', opts: { networkPassphrase: null, address: 'C' } },
@@ -53,12 +46,50 @@ describe('readIncoming', () => {
     expect(refused(request({ method: '__proto__' }))).toEqual({ code: -5, reason: 'unsupported-method' });
     expect(refused(request({ v: 2 }))).toEqual({ code: -5, reason: 'unsupported-option' });
     expect(refused(request({ v: '1' }))).toEqual({ code: -5, reason: 'unsupported-option' });
-    expect(refused(request({ method: 'signTransaction', params: { xdr: 'A', opts: { submitUrl: 'https://x' } } }))).toEqual({ code: -5, reason: 'unsupported-option' });
-    expect(refused(request({ method: 'signTransaction', params: { xdr: 'A', opts: { submit: 'yes' } } }))).toEqual({ code: -3, reason: 'invalid-transaction' });
-    expect(refused(request({ method: 'signTransaction', params: { xdr: 'A', opts: { networkPassphrase: 5 } } }))).toEqual({ code: -3, reason: 'network-mismatch' });
+    expect(refused(request({ method: 'submitOperations', params: { operations: ['A'], opts: { requestId: 'r', networkPassphrase: 5 } } }))).toEqual({ code: -3, reason: 'network-mismatch' });
     expect(refused(request({ method: 'signAuthEntry', params: { authEntry: 'A', opts: { address: ['C'] } } }))).toEqual({ code: -3, reason: 'address-mismatch' });
     expect(refused(request({ method: 'signAuthEntry', params: { authEntry: 'A', opts: 'x' } }))).toEqual({ code: -3, reason: 'invalid-xdr' });
     expect(refused(request({ params: [] }))).toEqual({ code: -3, reason: 'invalid-xdr' });
+  });
+
+  it('reads submitOperations with the site’s requestId, memo and preconditions as given', () => {
+    const opts = { networkPassphrase: 'N', address: 'C', memo: 'AAAAAA==', preconditions: 'AAAAAA==', requestId: 'site-7' };
+    expect(readIncoming(request({ method: 'submitOperations', params: { operations: ['OP'], opts } }))).toEqual({
+      type: 'request',
+      request: { id: 'abc', method: 'submitOperations', operations: ['OP'], opts },
+    });
+    expect(readIncoming(request({ method: 'submitOperations', params: { operations: 'not a list', opts: { requestId: 'x'.repeat(128) } } }))).toMatchObject({
+      request: { method: 'submitOperations', operations: 'not a list', opts: { networkPassphrase: null, address: null, requestId: 'x'.repeat(128) } },
+    });
+  });
+
+  it('refuses submitOperations without a requestId of 1 to 128 characters as -3 invalid-transaction', () => {
+    // The old name is not read as the new one.
+    for (const opts of [undefined, {}, { requestId: '' }, { requestId: 7 }, { requestId: null }, { requestId: 'x'.repeat(129) }, { id: 'site-7' }]) {
+      const r = readIncoming(request({ method: 'submitOperations', params: { operations: ['OP'], ...(opts ? { opts } : {}) } }));
+      expect(r?.type === 'request' && r.request.method === 'refused' && { code: r.request.error.code, reason: r.request.error.reason }, JSON.stringify(opts)).toEqual({ code: -3, reason: 'invalid-transaction' });
+    }
+  });
+
+  it('reads an acknowledgement with its hash, and nothing else as one', () => {
+    const hash = 'ab'.repeat(32);
+    expect(readIncoming({ protocol: PROTOCOL, type: 'ack', id: 'abc', txHash: hash })).toEqual({ type: 'ack', id: 'abc', txHash: hash });
+    for (const bad of [{ id: 'abc' }, { id: 'abc', txHash: 'AB'.repeat(32) }, { id: 'abc', txHash: 'ab' }, { id: '', txHash: hash }, { txHash: hash }]) {
+      expect(readIncoming({ protocol: PROTOCOL, type: 'ack', ...bad })).toBeNull();
+    }
+  });
+
+  it('refuses a method it does not have at once, whatever it carries, naming the method', () => {
+    for (const [method, params] of [
+      ['signTransaction', { xdr: 'AAAA', opts: { submit: true, address: 'C' } }],
+      ['signTransaction', {}],
+      ['sendEverything', { what: 'all' }],
+    ] as const) {
+      expect(readIncoming(request({ method, params })), method).toEqual({
+        type: 'request',
+        request: { id: 'abc', method: 'refused', error: { code: -5, reason: 'unsupported-method', message: `Manatee Wallet does not support ${method}.` } },
+      });
+    }
   });
 
   it('does not echo a long or strange method name back', () => {
@@ -74,10 +105,11 @@ describe('messages to the site', () => {
 
   it('gives every error a code, a message and its reason', () => {
     expect(protocolError('user-rejected')).toMatchObject({ code: -4, reason: 'user-rejected' });
-    expect(protocolError('unsupported-source')).toMatchObject({ code: -5 });
+    expect(protocolError('unsupported-option')).toMatchObject({ code: -5 });
     expect(protocolError('rpc-unavailable')).toMatchObject({ code: -2 });
     expect(protocolError('submission-failed', ['txBadSeq'])).toMatchObject({ code: -2, ext: ['txBadSeq'] });
     expect(protocolError('timeout')).toMatchObject({ code: -1 });
+    expect(protocolError('site-unreachable')).toEqual({ code: -1, reason: 'site-unreachable', message: 'The site did not answer, so nothing was sent.' });
     expect(protocolError('expired').ext).toBeUndefined();
   });
 });

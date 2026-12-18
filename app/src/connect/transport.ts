@@ -1,10 +1,12 @@
 // The popup side of the transport: says ready to the window that opened it,
 // takes the first request from that window (from an origin that may ask),
 // and answers only that origin. One request per window: anything after it is
-// ignored, except a cancel of that request from the same window and origin.
+// ignored, except a cancel of that request until it is answered, and for
+// submitOperations the acknowledgement of a hand-over, from the same window
+// and origin.
 
 import type { NetworkId } from '../config/networks';
-import { type Answer, type Outgoing, type Request, PROTOCOL, originAllowed, protocolError, readIncoming, readyMessage } from './protocol';
+import { type Answer, type HandOver, type Outgoing, type Request, PROTOCOL, originAllowed, protocolError, readIncoming, readyMessage } from './protocol';
 
 /** The window this page runs in, as far as the transport uses it. */
 export interface PopupWindow {
@@ -32,8 +34,13 @@ export interface Transport {
   start(handlers: TransportHandlers): 'waiting' | 'no-opener';
   /** The answer; only the first counts. */
   respond(answer: Answer): void;
-  /** A signed transaction, before it is sent: the site keeps it in case this window goes. */
-  signed(data: { signedTxXdr: string; txHash: string }): void;
+  /**
+   * submitOperations: where to find the outcome of an envelope about to go
+   * out (never the envelope). Settles once the site acknowledged it; rejects
+   * without an acknowledgement in ACK_MS, or when the window goes: then it
+   * must not go out.
+   */
+  handOver(data: HandOver): Promise<void>;
   /** Whether the answer went out. */
   readonly answered: boolean;
   close(): void;
@@ -47,6 +54,16 @@ const ORIGIN_RULE = (network: NetworkId): string =>
 
 /** How long a window opened without a request waits for one. */
 export const REQUEST_WAIT_MS = 60_000;
+/** How long the site has to acknowledge a hand-over of a submitOperations request. */
+export const ACK_MS = 15_000;
+
+/** The site did not acknowledge an envelope in time. */
+export class NotAcknowledged extends Error {
+  constructor() {
+    super('the site did not acknowledge the transaction');
+    this.name = 'NotAcknowledged';
+  }
+}
 
 export class PopupTransport implements Transport {
   private origin: string | null = null;
@@ -54,6 +71,12 @@ export class PopupTransport implements Transport {
   private done = false;
   private handlers: TransportHandlers | null = null;
   private waitTimer: ReturnType<typeof setTimeout> | null = null;
+  /** close() was called: nothing more is handed over. */
+  private closed = false;
+  /** A submitOperations request: the only one with hand-overs, each waiting for the site's acknowledgement. */
+  private acks = false;
+  /** The hand-over waiting for the site's acknowledgement. */
+  private awaiting: { readonly txHash: string; readonly acknowledged: () => void; readonly unacknowledged: () => void } | null = null;
 
   constructor(
     private readonly win: PopupWindow,
@@ -88,15 +111,26 @@ export class PopupTransport implements Transport {
     if (this.done || this.id === null) return;
     this.done = true;
     this.post(
-      'result' in answer
-        ? { protocol: PROTOCOL, type: 'response', id: this.id, result: answer.result, ...(answer.error ? { error: answer.error } : {}) }
-        : { protocol: PROTOCOL, type: 'response', id: this.id, error: answer.error },
+      'result' in answer ? { protocol: PROTOCOL, type: 'response', id: this.id, result: answer.result } : { protocol: PROTOCOL, type: 'response', id: this.id, error: answer.error },
     );
   }
 
-  signed(data: { signedTxXdr: string; txHash: string }): void {
-    if (this.done || this.id === null) return;
-    this.post({ protocol: PROTOCOL, type: 'event', id: this.id, event: 'signed', data });
+  handOver(data: HandOver): Promise<void> {
+    if (!this.acks || this.done || this.id === null || this.closed) return Promise.reject(new NotAcknowledged());
+    const id = this.id;
+    // One at a time: an earlier one still waiting is not acknowledged now.
+    this.awaiting?.unacknowledged();
+    return new Promise<void>((resolve, reject) => {
+      const settle = (then: () => void) => () => {
+        clearTimeout(timer);
+        if (this.awaiting === waiting) this.awaiting = null;
+        then();
+      };
+      const timer = setTimeout(() => waiting.unacknowledged(), ACK_MS);
+      const waiting = { txHash: data.txHash, acknowledged: settle(resolve), unacknowledged: settle(() => reject(new NotAcknowledged())) };
+      this.awaiting = waiting;
+      this.post({ protocol: PROTOCOL, type: 'event', id, event: 'signed', data });
+    });
   }
 
   close(): void {
@@ -105,8 +139,11 @@ export class PopupTransport implements Transport {
   }
 
   private stop(): void {
+    this.closed = true;
     if (this.waitTimer !== null) clearTimeout(this.waitTimer);
     this.waitTimer = null;
+    // A hand-over still waiting will not be acknowledged now: its timer goes, and nothing is sent.
+    this.awaiting?.unacknowledged();
     this.win.removeEventListener('message', this.onMessage);
   }
 
@@ -127,7 +164,13 @@ export class PopupTransport implements Transport {
     const incoming = readIncoming(event.data);
     if (incoming === null) return;
     if (this.id !== null) {
-      if (incoming.type === 'cancel' && incoming.id === this.id && event.origin === this.origin) this.handlers?.cancel();
+      if (incoming.type === 'request' || incoming.id !== this.id || event.origin !== this.origin) return;
+      // Once answered, the request is the site's no more to cancel: the page stays for the person.
+      if (incoming.type === 'cancel') {
+        if (!this.done) this.handlers?.cancel();
+      } else if (this.awaiting !== null && incoming.txHash === this.awaiting.txHash) {
+        this.awaiting.acknowledged();
+      }
       return;
     }
     if (incoming.type !== 'request') return;
@@ -140,6 +183,7 @@ export class PopupTransport implements Transport {
     const request: Request = originAllowed(event.origin, this.network)
       ? incoming.request
       : { id: incoming.request.id, method: 'refused', error: protocolError('unsupported-option', undefined, ORIGIN_RULE(this.network)) };
+    this.acks = request.method === 'submitOperations';
     this.handlers?.request(request, event.origin);
   };
 

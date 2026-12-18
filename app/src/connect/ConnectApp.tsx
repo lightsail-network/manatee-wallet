@@ -1,14 +1,16 @@
 // The authorisation page: one request from the site that opened this window,
 // shown, decided, answered. Its screens follow the request:
 //
-//   waiting → checking → confirm → passkey → returning (closes)
-//                                          → sending → done (closes)
-//                                                    / failed, not sent, no answer (stay)
+//   waiting → checking → confirm → passkey → returning (signAuthEntry, closes)
+//                                          → sending → returning (closes)
+//                                                    / not sent, no answer (stay)
 //   getAddress: connect, or sign in then connect
 //   stops: the reason, and Close; the site hears at once
 //
-// A transaction the wallet sends is answered once its outcome on the ledger
-// is known, the moment it is known; only a success closes by itself.
+// submitOperations is answered with the site's requestId as soon as the
+// network takes the transaction, and the page closes: the site looks the
+// outcome up. Without a clear answer from the network the site gets its
+// requestId too, and the page stays.
 //
 // Leaving for the wallet is always a full page load ("Open my wallet"): this
 // page never shows the wallet's own screens.
@@ -22,8 +24,8 @@ import { useFormatXlm, useMessages, type Messages } from '../i18n';
 import { shortAddress } from '../lib/address';
 import { isNetworkUnavailable } from '../wallet/errors';
 import type { CallView } from './describe';
-import { type Answer, type ProtocolError, type Request, protocolError, siteName } from './protocol';
-import type { ConnectService, Review, Signed, Stop } from './service';
+import { type Answer, type HandOver, type ProtocolError, type Request, protocolError, siteName } from './protocol';
+import type { ConnectService, OperationsSending, Review, Signed, SigningRequest, Stop } from './service';
 import { stopError } from './stops';
 import type { Transport } from './transport';
 import { Asker, Brief, CallCard, CallToggle, ChangesCard, GoingBack, InsideCard, KeyIcon, Popup, Result, TokenCard, tokenTitle, useArmed } from './ui';
@@ -39,17 +41,15 @@ type Screen =
   | { name: 'waiting' }
   | { name: 'direct' }
   | { name: 'checking' }
-  | { name: 'connect'; address: string; feeAccount: string | null }
+  /** `checked`: the wallet was read and is set up; Connect waits for it. */
+  | { name: 'connect'; address: string; checked: boolean }
   | { name: 'signin' }
   | { name: 'confirm'; review: Review; failed: boolean }
   | { name: 'passkey'; review: Review }
   | { name: 'returning' }
   | { name: 'sending'; review: Review }
-  | { name: 'done'; review: Review }
-  /** On the ledger, failed: the fee was spent. */
-  | { name: 'failed'; review: Review; code: string | null }
-  /** Refused when sent, or expired before it landed: nothing happened. */
-  | { name: 'not-sent'; review: Review; code: string | null; expired: boolean }
+  /** Refused when sent, or not acknowledged by the site: nothing happened. */
+  | { name: 'not-sent'; review: Review; code: string | null; why: 'refused' | 'unreachable' }
   | { name: 'no-answer'; review: Review }
   /** The network could not be reached: `retry` while nothing was signed. */
   | { name: 'unavailable'; retry: (() => void) | null }
@@ -145,10 +145,13 @@ export function ConnectApp({
   }, [answer, service, transport]);
 
   const prepare = useCallback(
-    (r: Extract<Request, { method: 'signTransaction' | 'signAuthEntry' }>, account: string) => {
+    (r: Extract<Request, { method: 'signAuthEntry' | 'submitOperations' }>, account: string) => {
       setScreen({ name: 'checking' });
       const mine = ++epoch.current;
-      const signing = r.method === 'signTransaction' ? ({ kind: 'transaction', xdr: r.xdr, submit: r.opts.submit, account } as const) : ({ kind: 'entry', preimage: r.authEntry, account } as const);
+      const signing: SigningRequest =
+        r.method === 'submitOperations'
+          ? { kind: 'operations', operations: r.operations, memo: r.opts.memo, preconditions: r.opts.preconditions, account }
+          : { kind: 'entry', preimage: r.authEntry, account };
       service.prepare(signing).then(
         (prepared) => {
           if (stale(mine)) return;
@@ -165,12 +168,12 @@ export function ConnectApp({
 
   const readAddress = useCallback(
     (address: string) => {
-      setScreen({ name: 'connect', address, feeAccount: null });
+      setScreen({ name: 'connect', address, checked: false });
       const mine = ++epoch.current;
       service.walletAddress(address).then(
         (w) => {
           if (stale(mine)) return;
-          if (w.ok) setScreen({ name: 'connect', address: w.address, feeAccount: w.feeAccount });
+          if (w.ok) setScreen({ name: 'connect', address: w.address, checked: true });
           else stop({ kind: 'not-ready' });
         },
         (error: unknown) => {
@@ -232,6 +235,52 @@ export function ConnectApp({
     return () => clearTimeout(timer);
   }, [origin, screen, service, stop, transport]);
 
+  /**
+   * submitOperations, signed: each envelope goes out only once the site holds
+   * where to find its outcome; the site hears its requestId as soon as the network
+   * takes one (or may have), and the page goes back to it.
+   */
+  const sendOperations = useCallback(
+    (review: Review, requestId: string) => {
+      let acknowledged = false;
+      const handOver = (data: HandOver) =>
+        transport.handOver(data).then(() => {
+          acknowledged = true;
+        });
+      const sent = () => answer({ result: { requestId } });
+      void service.sendOperations(handOver).then(
+        (out: OperationsSending) => {
+          switch (out.status) {
+            case 'accepted':
+              sent();
+              setScreen({ name: 'returning' });
+              closeSoon();
+              return;
+            case 'unknown':
+              sent();
+              setScreen({ name: 'no-answer', review });
+              return;
+            case 'refused':
+              answer({ error: protocolError('submission-failed', out.codes) });
+              setScreen({ name: 'not-sent', review, code: out.codes[0] ?? null, why: 'refused' });
+              return;
+            case 'unreachable':
+              answer({ error: protocolError('site-unreachable') });
+              setScreen({ name: 'not-sent', review, code: 'site-unreachable', why: 'unreachable' });
+              return;
+          }
+        },
+        (error: unknown) => {
+          // Acknowledged, so maybe sent: the site looks it up by its requestId. Before that nothing went out.
+          if (!acknowledged) return failed(error, null);
+          sent();
+          setScreen({ name: 'no-answer', review });
+        },
+      );
+    },
+    [answer, closeSoon, failed, service, transport],
+  );
+
   const done = useCallback(
     (review: Review, signed: Signed) => {
       if (signed.kind === 'entry') {
@@ -240,55 +289,13 @@ export function ConnectApp({
         closeSoon();
         return;
       }
-      if (!review.submit) {
-        answer({ result: { signedTxXdr: signed.signedTxXdr, signerAddress: signed.signerAddress } });
-        setScreen({ name: 'returning' });
-        closeSoon();
-        return;
-      }
+      // A transaction is signed only for submitOperations: it goes out once the site holds where to find it.
+      const r = request.current;
+      if (r?.method !== 'submitOperations') return failed(new Error('a transaction signed for another request'), null);
       setScreen({ name: 'sending', review });
-      // The envelope handed over last: what the site holds if this ends without an answer.
-      let last: { signedTxXdr: string; txHash: string } = { signedTxXdr: signed.signedTxXdr, txHash: signed.txHash };
-      const handOver = (data: { signedTxXdr: string; txHash: string }) => {
-        last = data;
-        transport.signed(data);
-      };
-      const unknown = (sent: { signedTxXdr: string; txHash: string }) => {
-        answer({ error: protocolError('outcome-unknown'), result: { signedTxXdr: sent.signedTxXdr, signerAddress: signed.signerAddress, txHash: sent.txHash, status: 'unknown' } });
-        setScreen({ name: 'no-answer', review });
-      };
-      void service.send(handOver).then(
-        (sent) => {
-          switch (sent.status) {
-            case 'success':
-              answer({ result: { signedTxXdr: sent.signedTxXdr, signerAddress: signed.signerAddress, txHash: sent.txHash, status: 'success' } });
-              setScreen({ name: 'done', review });
-              closeSoon();
-              return;
-            case 'failed':
-              answer({
-                error: protocolError('transaction-failed', [...sent.codes, ...sent.events]),
-                result: { signedTxXdr: sent.signedTxXdr, signerAddress: signed.signerAddress, txHash: sent.txHash, status: 'failed' },
-              });
-              setScreen({ name: 'failed', review, code: sent.codes.at(-1) ?? null });
-              return;
-            case 'refused':
-              answer({ error: protocolError('submission-failed', sent.codes) });
-              setScreen({ name: 'not-sent', review, code: sent.codes[0] ?? null, expired: false });
-              return;
-            case 'expired':
-              answer({ error: protocolError('transaction-expired') });
-              setScreen({ name: 'not-sent', review, code: null, expired: true });
-              return;
-            case 'unknown':
-              return unknown(sent);
-          }
-        },
-        // Handed over already, and maybe sent: the site holds the transaction and can look it up.
-        () => unknown(last),
-      );
+      sendOperations(review, r.opts.requestId);
     },
-    [answer, closeSoon, service, transport],
+    [answer, closeSoon, failed, sendOperations],
   );
 
   // The tap: the passkey prompt starts before anything else.
@@ -353,7 +360,7 @@ export function ConnectApp({
   /** A screen again; a Connect screen still without its fee account reads it again. */
   const back = useCallback(
     (from: Screen) => {
-      if (from.name === 'connect' && from.feeAccount === null) readAddress(from.address);
+      if (from.name === 'connect' && !from.checked) readAddress(from.address);
       else setScreen(from);
     },
     [readAddress],
@@ -372,7 +379,7 @@ export function ConnectApp({
         .then(
           (s) => {
             if (stale(mine)) return;
-            if (s.ok) setScreen({ name: 'connect', address: s.address, feeAccount: s.feeAccount });
+            if (s.ok) setScreen({ name: 'connect', address: s.address, checked: true });
             // Not set up, a passkey whose rule is gone, a browser without PRF: the wallet says more.
             else if (s.reason !== 'cancelled') stop({ kind: 'not-ready' });
             // Cancelled: back as it was, its read (passed over by this sign-in) done again if it had not finished.
@@ -420,7 +427,7 @@ export function ConnectApp({
   const armedForDev = useArmed(ARM_MS);
   const devStarted = useRef(false);
   useEffect(() => {
-    if (dev?.autoAnotherWallet && screen.name === 'connect' && screen.feeAccount !== null && !devStarted.current) {
+    if (dev?.autoAnotherWallet && screen.name === 'connect' && screen.checked && !devStarted.current) {
       devStarted.current = true;
       signIn(screen);
     }
@@ -461,9 +468,9 @@ export function ConnectApp({
           decide={
             <Decide
               primary={m.connect.connect}
-              ready={screen.feeAccount !== null}
+              ready={screen.checked}
               onPrimary={() => {
-                answer({ result: { address: screen.address, sourceAccount: screen.feeAccount } });
+                answer({ result: { address: screen.address } });
                 setScreen({ name: 'returning' });
                 closeSoon();
               }}
@@ -543,24 +550,13 @@ export function ConnectApp({
           </Result>
         </Popup>
       );
-    case 'done':
-      return (
-        <Popup>
-          {asker}
-          <Result mark="done" title={m.connect.done}>
-            <Brief call={screen.review.call} token={screen.review.token} />
-            <GoingBack site={site} />
-          </Result>
-        </Popup>
-      );
-    case 'failed':
     case 'not-sent':
       return (
         <Popup decide={<BackButton site={site} onClose={close} />}>
           {asker}
-          <Result mark="bad" title={screen.name === 'failed' ? m.connect.failed : m.connect.notSent}>
+          <Result mark="bad" title={m.connect.notSent}>
             <Brief call={screen.review.call} token={screen.review.token} />
-            <p className="lead">{screen.name === 'failed' ? m.connect.failedLead : screen.expired ? m.connect.expiredLead : m.connect.turnedDown}</p>
+            <p className="lead">{screen.why === 'unreachable' ? m.connect.nothingSent : m.connect.turnedDown}</p>
             {screen.code && (
               <p className="reason">
                 <code>{screen.code}</code>
@@ -608,7 +604,7 @@ export function ConnectApp({
           onAnotherPasskey={() => {
             const s = screen.stop;
             const r = request.current;
-            if (s.kind !== 'other-wallet' || !r || (r.method !== 'signTransaction' && r.method !== 'signAuthEntry')) return;
+            if (s.kind !== 'other-wallet' || !r || (r.method !== 'signAuthEntry' && r.method !== 'submitOperations')) return;
             anotherPasskey(s.asked, () => {
               held.current = null;
               prepare(r, s.asked);
@@ -646,10 +642,6 @@ function titleOf(m: Messages, s: Screen): string {
       return m.connect.confirmed;
     case 'sending':
       return m.connect.sending;
-    case 'done':
-      return m.connect.done;
-    case 'failed':
-      return m.connect.failed;
     case 'not-sent':
       return m.connect.notSent;
     case 'no-answer':

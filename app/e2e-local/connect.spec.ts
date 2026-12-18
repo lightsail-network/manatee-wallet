@@ -1,11 +1,11 @@
 // The authorisation page with the real wallet in Chrome on the local
 // network: a site opens a window, the wallet is created in it (passkeys come
 // from Chrome's virtual authenticator, which belongs to that window), then
-// the site sends the same window to /connect with a bare transaction to sign
-// and send. The passkey confirms in the popup, with nobody signed in there;
-// the transaction lands.
+// the site sends the same window to /connect with an operation for the
+// wallet to send (submitOperations). The passkey confirms in the popup, with
+// nobody signed in there; the transaction lands where the site was told.
 
-import { buildSiteTransaction, configFromNetworkFile, transferCall, type NetworkFile } from '@manatee/chain';
+import { buildSiteOperation, configFromNetworkFile, transferCall, type NetworkFile } from '@manatee/chain';
 import { ed25519KeyPairFromSeed, encodeAccountAddress } from '@manatee/core';
 import { expect, test, type Page } from '@playwright/test';
 
@@ -34,7 +34,7 @@ async function virtualAuthenticator(page: Page): Promise<void> {
 
 const heading = (page: Page, name: string | RegExp) => page.getByRole('heading', { level: 1, name });
 
-/** A site: opens the wallet's window by name, sends `request` whenever the wallet says ready, keeps what it hears. */
+/** A site: opens the wallet's window by name, sends `request` whenever the wallet says ready, acknowledges every hand-over, keeps what it hears. */
 function sitePage(walletOrigin: string): string {
   return `<!doctype html><meta charset="utf-8"><title>Site</title><button id="open">Open</button><button id="ask">Ask</button><script>
 window.heard = [];
@@ -43,13 +43,14 @@ window.addEventListener('message', (event) => {
   if (event.source !== popup || event.origin !== '${walletOrigin}') return;
   window.heard.push(event.data);
   if (event.data.type === 'ready' && window.request) popup.postMessage(window.request, '${walletOrigin}');
+  if (event.data.type === 'event' && event.data.event === 'signed') popup.postMessage({ protocol: 'stellar-wallet-popup', type: 'ack', id: event.data.id, txHash: event.data.data.txHash }, '${walletOrigin}');
 });
 document.getElementById('open').addEventListener('click', () => { popup = window.open('${walletOrigin}/welcome', 'manatee', 'popup,width=420,height=720'); });
 document.getElementById('ask').addEventListener('click', () => { popup = window.open('${walletOrigin}/connect', 'manatee', 'popup,width=420,height=720'); });
 </script>`;
 }
 
-test('a site has the wallet sign and send a bare transaction in its popup', async ({ page }) => {
+test('a site has the wallet send its operation from its popup', async ({ page }) => {
   const origin = new URL(test.info().project.use.baseURL ?? 'http://localhost:5175').origin;
   const errors: string[] = [];
   await page.route(`${SITE}/`, (route) => route.fulfill({ contentType: 'text/html', body: sitePage(origin) }));
@@ -94,13 +95,13 @@ test('a site has the wallet sign and send a bare transaction in its popup', asyn
   wallet = ((await popup.locator('.wallet-card .addr-text').textContent()) ?? '').replace(/\s+/g, '');
   expect(wallet).toMatch(/^C[A-Z2-7]{55}$/);
 
-  // The site sends the same window to /connect with its request: a bare transaction, sent by the wallet.
+  // The site sends the same window to /connect with its request: an operation, sent by the wallet.
   const to = encodeAccountAddress(ed25519KeyPairFromSeed(crypto.getRandomValues(new Uint8Array(32))).publicKey);
   await friendbot(to);
-  const xdr = buildSiteTransaction(local.networkPassphrase, { source: feeAccount, call: transferCall(local.nativeToken, wallet, to, 10_000_000n), timeoutSeconds: 600 });
+  const operation = buildSiteOperation({ call: transferCall(local.nativeToken, wallet, to, 10_000_000n) });
   await page.evaluate(
     (request) => ((window as unknown as { request: unknown }).request = request),
-    { protocol: 'stellar-wallet-popup', type: 'request', v: 1, id: 'req-1', method: 'signTransaction', params: { xdr, opts: { networkPassphrase: local.networkPassphrase, address: wallet, submit: true } }, sdk: { name: 'test', version: '0' } },
+    { protocol: 'stellar-wallet-popup', type: 'request', v: 1, id: 'req-1', method: 'submitOperations', params: { operations: [operation], opts: { networkPassphrase: local.networkPassphrase, address: wallet, requestId: 'pay-1' } }, sdk: { name: 'test', version: '0' } },
   );
   await page.click('#ask');
   // The wallet recognizes the native transfer. The underlying call is expandable.
@@ -114,13 +115,14 @@ test('a site has the wallet sign and send a bare transaction in its popup', asyn
   await closed;
 
   const heard = (await page.evaluate(() => (window as unknown as { heard: { type: string; [k: string]: unknown }[] }).heard)).filter((m) => m.type !== 'ready' && m.type !== 'closing');
-  expect(heard[0]).toMatchObject({ type: 'event', id: 'req-1', event: 'signed' });
-  const response = heard.at(-1) as { type: string; result?: { txHash: string; status: string; signerAddress: string } };
-  // Answered once it was on the ledger: a success, with its hash.
-  expect(response).toMatchObject({ type: 'response', id: 'req-1', result: { signerAddress: wallet, status: 'success' } });
-  expect(response).not.toHaveProperty('error');
+  const handed = heard.filter((m) => m.type === 'event') as unknown as { id: string; event: string; data: { txHash: string } }[];
+  expect(handed[0]).toMatchObject({ id: 'req-1', event: 'signed' });
+  expect(handed[0]?.data).not.toHaveProperty('signedTxXdr');
+  // Answered once the network took it, with the site's requestId.
+  expect(heard.at(-1)).toEqual({ protocol: 'stellar-wallet-popup', type: 'response', id: 'req-1', result: { requestId: 'pay-1' } });
+  // It lands, under the hash handed over last.
   const cfg = configFromNetworkFile(local);
-  const landed = await cfg.rpc.getTransaction(response.result?.txHash ?? '');
-  expect(landed.status).toBe('SUCCESS');
+  const hash = handed.at(-1)?.data.txHash ?? '';
+  await expect.poll(async () => (await cfg.rpc.getTransaction(hash)).status, { timeout: 60_000 }).toBe('SUCCESS');
   expect(errors).toEqual([]);
 });

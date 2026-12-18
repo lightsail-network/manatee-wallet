@@ -1,14 +1,14 @@
 // The authorisation page in a real browser, opened by a site as a popup and
 // spoken to only by postMessage, as the popup protocol says: ready, the
-// request, the answer to the site's origin alone, the signed transaction
-// handed over before it is sent, closing. The mock wallet stands behind it
+// request, the answer to the site's origin alone, where to find the outcome
+// handed over (and acknowledged) before anything is sent, closing. The mock wallet stands behind it
 // (a development build served by `vite preview`, see playwright.config.ts);
 // the site is a page of its own origin, served by the test.
 
-import { buildSiteTransaction, transferCall } from '@manatee/chain';
+import { buildSiteOperation, transferCall } from '@manatee/chain';
 import { encodeContractAddress } from '@manatee/core';
 import { expect, test, type Page } from '@playwright/test';
-import { MOCK_FEE_ACCOUNT, MOCK_WALLET } from '../src/connect/mock/MockConnectService';
+import { MOCK_WALLET } from '../src/connect/mock/MockConnectService';
 
 const WALLET = 'http://localhost:5174';
 const SITE = 'https://site.test';
@@ -16,7 +16,7 @@ const TESTNET = 'Test SDF Network ; September 2015';
 const TOKEN = encodeContractAddress(new Uint8Array(32).fill(7));
 const SOMEONE = encodeContractAddress(new Uint8Array(32).fill(8));
 
-/** A site that opens the wallet on a click, sends `request` when the wallet is ready, and keeps everything it hears. */
+/** A site that opens the wallet on a click, sends `request` when the wallet is ready, acknowledges every hand-over, and keeps everything it hears. */
 const SITE_PAGE = `<!doctype html><meta charset="utf-8"><title>Site</title><button id="go">Go</button><script>
 window.heard = [];
 document.getElementById('go').addEventListener('click', () => {
@@ -25,6 +25,7 @@ document.getElementById('go').addEventListener('click', () => {
     if (event.source !== popup || event.origin !== '${WALLET}') return;
     window.heard.push(event.data);
     if (event.data.type === 'ready') popup.postMessage(window.request, '${WALLET}');
+    if (event.data.type === 'event' && event.data.event === 'signed') popup.postMessage({ protocol: 'stellar-wallet-popup', type: 'ack', id: event.data.id, txHash: event.data.data.txHash }, '${WALLET}');
   });
 });
 </script>`;
@@ -57,13 +58,13 @@ test.describe('the authorisation page, opened by a site', () => {
     const messages = await heard(page);
     expect(messages.filter((m) => m.type === 'ready')).toHaveLength(1);
     expect(messages[0]).toEqual({ protocol: 'stellar-wallet-popup', type: 'ready', versions: [1], wallet: { name: 'Manatee Wallet', rdns: 'com.manateewallet', version: '1' } });
-    expect(messages).toContainEqual({ protocol: 'stellar-wallet-popup', type: 'response', id: 'req-1', result: { address: MOCK_WALLET, sourceAccount: MOCK_FEE_ACCOUNT } });
+    expect(messages).toContainEqual({ protocol: 'stellar-wallet-popup', type: 'response', id: 'req-1', result: { address: MOCK_WALLET } });
   });
 
-  test('shows a call, signs on the passkey, hands the transaction over before it is sent, answers with the outcome, closes', async ({ page }) => {
+  test('shows a call, signs on the passkey, hands over where to find it before it is sent, answers the requestId once taken, closes', async ({ page }) => {
     await site(page);
-    const xdr = buildSiteTransaction(TESTNET, { source: MOCK_FEE_ACCOUNT, call: transferCall(TOKEN, MOCK_WALLET, SOMEONE, 5n) });
-    const popup = await ask(page, 'signTransaction', { xdr, opts: { networkPassphrase: TESTNET, address: MOCK_WALLET, submit: true } });
+    const operation = buildSiteOperation({ call: transferCall(TOKEN, MOCK_WALLET, SOMEONE, 5n) });
+    const popup = await ask(page, 'submitOperations', { operations: [operation], opts: { networkPassphrase: TESTNET, address: MOCK_WALLET, requestId: 'order-7' } });
     await expect(popup.getByRole('heading', { name: 'Contract call' })).toBeVisible();
     await expect(popup.getByText('transfer', { exact: true })).toBeVisible();
     await popup.waitForTimeout(700);
@@ -74,15 +75,16 @@ test.describe('the authorisation page, opened by a site', () => {
     await closed;
     const messages = (await heard(page)).filter((m) => m.type !== 'ready' && m.type !== 'closing');
     expect(messages.map((m) => m.type)).toEqual(['event', 'response']);
-    expect(messages[0]).toMatchObject({ id: 'req-1', event: 'signed', data: { signedTxXdr: xdr, txHash: expect.stringMatching(/^[0-9a-f]{64}$/) } });
-    expect(messages[1]).toMatchObject({ id: 'req-1', result: { signedTxXdr: xdr, signerAddress: MOCK_WALLET, txHash: (messages[0]?.data as { txHash: string }).txHash, status: 'success' } });
-    expect(messages[1]).not.toHaveProperty('error');
+    const hash = expect.stringMatching(/^[0-9a-f]{64}$/);
+    expect(messages[0]).toMatchObject({ id: 'req-1', event: 'signed', data: { txHash: hash, hashes: [hash], firstLedger: expect.any(Number), maxLedger: expect.any(Number) } });
+    expect(messages[0]?.data).not.toHaveProperty('signedTxXdr');
+    expect(messages[1]).toEqual({ protocol: 'stellar-wallet-popup', type: 'response', id: 'req-1', result: { requestId: 'order-7' } });
   });
 
   test('answers a rejection with -4 and closes', async ({ page }) => {
     await site(page);
-    const xdr = buildSiteTransaction(TESTNET, { source: MOCK_FEE_ACCOUNT, call: transferCall(TOKEN, MOCK_WALLET, SOMEONE, 5n) });
-    const popup = await ask(page, 'signTransaction', { xdr, opts: { address: MOCK_WALLET } });
+    const operation = buildSiteOperation({ call: transferCall(TOKEN, MOCK_WALLET, SOMEONE, 5n) });
+    const popup = await ask(page, 'submitOperations', { operations: [operation], opts: { address: MOCK_WALLET, requestId: 'order-8' } });
     const closed = popup.waitForEvent('close', { timeout: 5000 });
     await popup.getByRole('button', { name: 'Reject' }).click();
     await closed;
@@ -99,6 +101,22 @@ test.describe('the authorisation page, opened by a site', () => {
     await popup.getByRole('button', { name: 'Close' }).click();
     await closed;
   });
+
+  for (const method of ['signTransaction', 'sendEverything']) {
+    test(`refuses a method it does not have (${method}) at once with -5, and hands nothing over`, async ({ page }) => {
+      await site(page);
+      const popup = await ask(page, method, { xdr: 'AAAA', opts: { address: MOCK_WALLET, submit: true } });
+      await expect(popup.getByRole('heading', { name: 'Can’t do this request' })).toBeVisible();
+      // As every request refused before anything is shown: the reason's own message, what was refused in `ext`.
+      await expect.poll(() => heard(page)).toContainEqual({
+        protocol: 'stellar-wallet-popup',
+        type: 'response',
+        id: 'req-1',
+        error: { code: -5, reason: 'unsupported-method', message: 'Manatee Wallet does not support this method.', ext: [`Manatee Wallet does not support ${method}.`] },
+      });
+      expect((await heard(page)).filter((m) => m.type === 'event')).toEqual([]);
+    });
+  }
 
   test('says closing when the person closes the window', async ({ page }) => {
     await site(page);

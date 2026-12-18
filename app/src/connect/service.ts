@@ -4,12 +4,12 @@
 // Methods marked "Tap" start a passkey ceremony before their first await, so
 // a tap's user activation reaches it. A read may reject with
 // NetworkUnavailable. Nothing here ever sends a transaction of the fee
-// account other than the one the site asked for.
+// account other than the one built around the site's operation.
 
 import type { PasskeyPromptControl } from '../wallet/types';
 import type { InsideCall, TokenChange } from './changes';
 import type { CallView } from './describe';
-import type { ErrorCode, Reason } from './protocol';
+import type { ErrorCode, HandOver, Reason } from './protocol';
 import type { TokenView } from './token';
 
 export interface Review {
@@ -30,8 +30,6 @@ export interface Review {
   readonly fee: bigint | null;
   /** For an authorisation (signAuthEntry): about how long it lasts, in minutes. */
   readonly minutes: number | null;
-  /** The wallet sends the transaction itself. */
-  readonly submit: boolean;
 }
 
 /**
@@ -48,10 +46,8 @@ export type Stop =
   | { readonly kind: 'not-ready' }
   | { readonly kind: 'invalid'; readonly code: ErrorCode; readonly reason: Reason; readonly detail?: string };
 
-/** What signing gave: ready to hand back. */
-export type Signed =
-  | { readonly kind: 'transaction'; readonly signedTxXdr: string; readonly txHash: string; readonly signerAddress: string }
-  | { readonly kind: 'entry'; readonly signedAuthEntry: string; readonly signerAddress: string };
+/** What signing gave: a transaction to send (sendOperations), or an entry's signature to hand back. */
+export type Signed = { readonly kind: 'transaction' } | { readonly kind: 'entry'; readonly signedAuthEntry: string; readonly signerAddress: string };
 
 export type Approval =
   | { readonly ok: true; readonly signed: Signed }
@@ -61,27 +57,26 @@ export type Approval =
   /** Signed, then the network could not be reached: nothing went out. */
   | { readonly ok: false; readonly reason: 'network' };
 
-/** How a transaction the wallet sent ended. */
-export type Sending =
-  /** On the ledger, succeeded. */
-  | { readonly status: 'success'; readonly signedTxXdr: string; readonly txHash: string }
-  /** On the ledger, failed: the fee was spent, nothing else took effect. Result codes outermost first; base64 diagnostic events. */
-  | { readonly status: 'failed'; readonly signedTxXdr: string; readonly txHash: string; readonly codes: readonly string[]; readonly events: readonly string[] }
+/** How sending for submitOperations ended: it waits for no ledger. */
+export type OperationsSending =
+  /** The network took it. */
+  | { readonly status: 'accepted' }
   /** Refused when sent: nothing happened. */
   | { readonly status: 'refused'; readonly codes: readonly string[] }
-  /** Its bounds passed and it is not on the ledger: nothing happened. */
-  | { readonly status: 'expired' }
-  /** No final answer in time: it may have taken effect, or still may. */
-  | { readonly status: 'unknown'; readonly signedTxXdr: string; readonly txHash: string };
+  /** No clear answer: the network may have taken it. */
+  | { readonly status: 'unknown' }
+  /** The site did not acknowledge a hand-over: that envelope did not go out, and none before it was taken. */
+  | { readonly status: 'unreachable' };
 
 export type SigningRequest =
-  | { readonly kind: 'transaction'; readonly xdr: unknown; readonly submit: boolean; readonly account: string }
+  /** submitOperations: the operations, memo and preconditions as the site sent them; the wallet builds the transaction and sends it. */
+  | { readonly kind: 'operations'; readonly operations: unknown; readonly memo: unknown; readonly preconditions: unknown; readonly account: string }
   /** signAuthEntry: the authorisation preimage, as SEP-43 sends it. */
   | { readonly kind: 'entry'; readonly preimage: unknown; readonly account: string };
 
 export type Prepared = { readonly ok: true; readonly review: Review } | { readonly ok: false; readonly stop: Stop };
 
-export type WalletAddress = { readonly ok: true; readonly address: string; readonly feeAccount: string } | { readonly ok: false; readonly reason: 'not-ready' };
+export type WalletAddress = { readonly ok: true; readonly address: string } | { readonly ok: false; readonly reason: 'not-ready' };
 
 /**
  * Signing in with any passkey of this site: its wallet; `not-ready` also for a passkey with no rule
@@ -99,7 +94,7 @@ export interface ConnectService {
   /** The wallet used last on this device, or null. */
   lastWallet(): string | null;
 
-  /** getAddress for the wallet used last here: its fee account, from the network. */
+  /** getAddress for the wallet used last here: whether it is set up, from the network. */
   walletAddress(address: string): Promise<WalletAddress>;
   /** Tap. getAddress without a wallet here, or another one: any passkey of this site says which wallet; it is remembered as the one used last. */
   signIn(): Promise<SignInResult>;
@@ -119,8 +114,14 @@ export interface ConnectService {
   tokenDecimals(contract: string): Promise<number | null>;
   /** Tap. The passkey signs what prepare() prepared. */
   approve(): Promise<Approval>;
-  /** After approve(), for a transaction the wallet sends: `signed` hears of every envelope before it goes out. Waits for the outcome on the ledger. */
-  send(signed: (data: { signedTxXdr: string; txHash: string }) => void): Promise<Sending>;
+  /**
+   * After approve(), for a transaction: `handOver` hears where to find
+   * each envelope's outcome, and the envelope goes out only once what it
+   * returned has resolved (rejected: nothing more goes out, `unreachable`).
+   * Ends as soon as the network took one, refused it, or gave no clear
+   * answer; waits for no ledger. The fee key is forgotten when it ends.
+   */
+  sendOperations(handOver: (data: HandOver) => Promise<void>): Promise<OperationsSending>;
   /** The page is done with the request: keys and timers go. */
   release(): void;
 }

@@ -75,6 +75,7 @@ export interface SimulateResult {
 }
 
 export interface SendResult {
+  /** Only checked to be a string: an RPC may answer one not listed here, which is no refusal. */
   readonly status: 'PENDING' | 'DUPLICATE' | 'TRY_AGAIN_LATER' | 'ERROR';
   readonly hash: string;
   readonly latestLedger: number;

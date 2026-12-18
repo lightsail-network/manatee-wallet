@@ -1,19 +1,18 @@
 /**
  * Requests from a site, through the wallet's authorisation page: the
- * transaction a site asks the wallet to sign and pay for, the authorisation
- * preimage it asks the account to sign, and the checks both pass before
+ * operation a site asks the wallet to build a transaction around, pay for
+ * and send (`submitOperations`), the authorisation preimage it asks the
+ * account to sign (`signAuthEntry`), and the checks they pass before
  * anything is shown to the person.
  *
- * A transaction a site asks for must have the wallet's fee account as its
- * source; it may be bare or fully prepared. The call, the operation count,
- * the source and the memo are never changed. This wallet keeps of it only
- * the contract call, the time bounds and the ledger bounds (which it may
- * only narrow): it records the authorisation again and sets the sequence
- * number, the fee and the resources itself, whatever the site filled in.
- * Nothing the fee account signs may authorise anything: no source-account
- * credentials, no operation but the one contract call. No call in what the
- * wallet authorises may touch the account itself, the contracts its rules
- * rely on, or the wallet's own public contracts.
+ * Of an operation the wallet keeps only the contract call, the time bounds
+ * and the ledger bounds (which it may only narrow): the source is its fee
+ * account, and it records the authorisation and sets the sequence number,
+ * the fee and the resources itself. Nothing the fee account signs may
+ * authorise anything: no source-account credentials, no operation but the
+ * one contract call. No call in what the wallet authorises may touch the
+ * account itself, the contracts its rules rely on, or the wallet's own
+ * public contracts.
  */
 import {
   type AccountView,
@@ -41,18 +40,18 @@ import {
   base64Encode,
   encodeAuthEntry,
 } from '@manatee/core';
-import { Account, Address, Operation, TransactionBuilder, xdr } from '@stellar/stellar-sdk/base';
+import { Address, Operation, xdr } from '@stellar/stellar-sdk/base';
 import { toSdkScVal } from './sdk.ts';
 import type { ChainConfig } from './config.ts';
 import type { ContractCall } from './invoke.ts';
+import { nonceLedgerKey } from './read.ts';
+import { recordAuthorizations } from './submit.ts';
 import type { TxRecord } from './tx.ts';
 
 /** Why a site's request is refused: stable tokens, as the popup protocol's `reason`. */
 export type SiteRefusal =
   | 'invalid-xdr'
   | 'invalid-transaction'
-  | 'unsupported-source'
-  | 'foreign-authorization'
   | 'forbidden-invocation'
   | 'network-mismatch'
   | 'address-mismatch'
@@ -77,7 +76,10 @@ const refuse = (reason: SiteRefusal, message: string): never => {
 /** The most base64 characters of XDR read from a site: well above the network's largest transaction. */
 export const SITE_XDR_LIMIT = 200_000;
 
-/** What this wallet keeps of a site's transaction. */
+/** The most operations read from a site's list: past this, it is refused before any is decoded. */
+export const SITE_OPERATIONS_LIMIT = 100;
+
+/** What this wallet keeps of a site's operation: the transaction it builds around it carries this call and stays within these bounds. */
 export interface SiteTransaction {
   readonly call: ContractCall;
   /** The host function as the site sent it, XDR: the transaction the wallet signs carries exactly these bytes. */
@@ -102,7 +104,11 @@ interface WireTx {
   sourceAccount: { type: number; ed25519?: Uint8Array };
   memo: { type: number };
   cond: WireCond;
-  operations: { sourceAccount: unknown; body: { type: number; invokeHostFunctionOp?: { hostFunction: WireHostFunction; auth: unknown[] } } }[];
+  operations: WireOperation[];
+}
+interface WireOperation {
+  sourceAccount: unknown;
+  body: { type: number; invokeHostFunctionOp?: { hostFunction: WireHostFunction; auth: unknown[] } };
 }
 type WireCond =
   | { type: 0 }
@@ -130,50 +136,81 @@ const INVOKE_HOST_FUNCTION = 24;
 const HOST_FUNCTION_INVOKE_CONTRACT = 0;
 const SC_ADDRESS_CONTRACT = 1;
 
-function envelopeTx(env: xdr.TransactionEnvelope): { tx: WireTx; signatures: number } | null {
-  const wire = env.toXdrObject() as { type: number; v1?: { tx: unknown; signatures: unknown[] } };
+function envelopeTx(env: xdr.TransactionEnvelope): WireTx | null {
+  const wire = env.toXdrObject() as { type: number; v1?: { tx: unknown } };
   if (wire.type !== ENVELOPE_TYPE_TX || wire.v1 === undefined) return null;
-  return { tx: wire.v1.tx as WireTx, signatures: wire.v1.signatures.length };
+  return wire.v1.tx as WireTx;
 }
 
 /**
- * Reads a transaction a site asks the wallet to sign with its fee account as
- * the source. Refuses (`SiteRequestError`): XDR that does not parse
- * (`invalid-xdr`); a source other than `feeAccount` (`unsupported-source`);
- * anything but a plain unsigned envelope with exactly one operation, an
- * `InvokeHostFunction` calling a contract with no source of its own, no memo,
- * and no preconditions but time and ledger bounds (`invalid-transaction`); an
- * entry already signed by any address (`foreign-authorization`); credentials
- * with delegates (`unsupported-option`). The sequence number, fee,
- * resources and unsigned entries the site filled in are ignored.
+ * Reads what a site hands over with `submitOperations` (the operations, and
+ * the transaction's memo and preconditions, each base64 XDR) into a
+ * `SiteTransaction`: the wallet builds the transaction around it. Refuses
+ * (`SiteRequestError`): an empty list or anything that does not parse
+ * (`invalid-xdr`); more than `SITE_OPERATIONS_LIMIT` items, before any is
+ * read, more than one operation, or anything but an
+ * `InvokeHostFunction` calling a contract, or preconditions beyond time and
+ * ledger bounds (`unsupported-option`); an operation with a source of its own,
+ * or a memo other than none (`invalid-transaction`). Entries: one with
+ * source-account credentials is `invalid-transaction`, one already signed by
+ * any address `unsupported-option`; credentials with delegates
+ * `unsupported-option`; unsigned ones are ignored (the wallet records the
+ * authorisation itself).
  */
-export function readSiteTransaction(envelope: unknown, feeAccount: string): SiteTransaction {
-  const bytes = siteBytes(envelope);
-  let read: ReturnType<typeof envelopeTx>;
-  try {
-    read = envelopeTx(xdr.TransactionEnvelope.fromXDR(bytes));
-  } catch {
-    return refuse('invalid-xdr', 'not a TransactionEnvelope');
+export function readSiteOperations(params: { readonly operations: unknown; readonly memo?: unknown; readonly preconditions?: unknown }): SiteTransaction {
+  const list = params.operations;
+  if (!Array.isArray(list) || list.length === 0) return refuse('invalid-xdr', 'operations must be a non-empty array of base64 XDR Operations');
+  // Counted before any is decoded: a long list is not read at all.
+  if (list.length > SITE_OPERATIONS_LIMIT) return refuse('unsupported-option', 'Manatee Wallet takes exactly one operation: an InvokeHostFunction calling a contract');
+  const operations = list.map((text: unknown) => {
+    const bytes = siteBytes(text);
+    try {
+      return xdr.Operation.fromXDR(bytes).toXdrObject() as unknown as WireOperation;
+    } catch {
+      return refuse('invalid-xdr', 'not an Operation');
+    }
+  });
+
+  if (params.memo !== undefined) {
+    const bytes = siteBytes(params.memo);
+    let memo: { type: number };
+    try {
+      memo = xdr.Memo.fromXDR(bytes).toXdrObject() as unknown as { type: number };
+    } catch {
+      return refuse('invalid-xdr', 'not a Memo');
+    }
+    if (memo.type !== MEMO_NONE) return refuse('invalid-transaction', 'a memo is not taken with a contract call');
   }
-  if (read === null) return refuse('invalid-transaction', 'only a plain transaction envelope is taken (no fee bump, no v0)');
-  const { tx, signatures } = read;
 
-  if (tx.sourceAccount.type !== KEY_TYPE_ED25519 || tx.sourceAccount.ed25519 === undefined) return refuse('invalid-transaction', 'the source must not be a muxed account');
-  if (encodeAccountAddress(new Uint8Array(tx.sourceAccount.ed25519)) !== feeAccount) return refuse('unsupported-source', 'the source is not the wallet’s fee account');
+  let bounds: Pick<SiteTransaction, 'timeBounds' | 'ledgerBounds'> = { timeBounds: null, ledgerBounds: null };
+  if (params.preconditions !== undefined) {
+    const bytes = siteBytes(params.preconditions);
+    let cond: WireCond;
+    try {
+      cond = xdr.Preconditions.fromXDR(bytes).toXdrObject() as unknown as WireCond;
+    } catch {
+      return refuse('invalid-xdr', 'not Preconditions');
+    }
+    bounds = preconditions(cond, 'unsupported-option');
+  }
 
-  if (signatures !== 0) return refuse('invalid-transaction', 'the envelope is already signed');
-  if (tx.memo.type !== MEMO_NONE) return refuse('invalid-transaction', 'a memo is not taken');
+  if (operations.length !== 1) return refuse('unsupported-option', 'Manatee Wallet takes exactly one operation: an InvokeHostFunction calling a contract');
+  return { ...siteCall(operations[0] as WireOperation), ...bounds };
+}
 
-  const bounds = preconditions(tx.cond);
-
-  if (tx.operations.length !== 1) return refuse('invalid-transaction', 'exactly one operation is taken');
-  const op = tx.operations[0] as WireTx['operations'][number];
+/**
+ * The contract call of one operation a site sent: an `InvokeHostFunction`
+ * calling a contract, with no source of its own. Another kind of operation or
+ * host function is `unsupported-option`; a source, or a call that does not
+ * read as one, `invalid-transaction`. Entries: as `readSiteOperations` says.
+ */
+function siteCall(op: WireOperation): Pick<SiteTransaction, 'call' | 'hostFunction'> {
   if (op.sourceAccount !== null && op.sourceAccount !== undefined) return refuse('invalid-transaction', 'the operation must not have a source of its own');
   const invoke = op.body.invokeHostFunctionOp;
-  if (op.body.type !== INVOKE_HOST_FUNCTION || invoke === undefined) return refuse('invalid-transaction', 'only a contract call is taken');
+  if (op.body.type !== INVOKE_HOST_FUNCTION || invoke === undefined) return refuse('unsupported-option', 'only a contract call is taken');
   const fn = invoke.hostFunction;
   const args = fn.invokeContract;
-  if (fn.type !== HOST_FUNCTION_INVOKE_CONTRACT || args === undefined) return refuse('invalid-transaction', 'only a call to a contract is taken');
+  if (fn.type !== HOST_FUNCTION_INVOKE_CONTRACT || args === undefined) return refuse('unsupported-option', 'only a call to a contract is taken');
   const address = args.contractAddress;
   if (address.type !== SC_ADDRESS_CONTRACT || address.contractId === undefined) return refuse('invalid-transaction', 'the call is not on a contract');
   const contract = encodeContractAddress(new Uint8Array(address.contractId));
@@ -190,8 +227,11 @@ export function readSiteTransaction(envelope: unknown, feeAccount: string): Site
     } catch (e) {
       return refuse(e instanceof XdrError && /type 3/.test(e.message) ? 'unsupported-option' : 'invalid-xdr', 'an authorisation entry cannot be read');
     }
+    // As SEP-43's submitOperations says: an entry that would act as the account that pays breaks its rules (-3);
+    // one signed already is another path (-5).
     const c = decoded.credentials;
-    if (c.type !== 'sourceAccount' && c.signature.type !== 'void') return refuse('foreign-authorization', 'the transaction carries an authorisation already signed');
+    if (c.type === 'sourceAccount') return refuse('invalid-transaction', 'an authorisation entry with source-account credentials is not taken');
+    if (c.signature.type !== 'void') return refuse('unsupported-option', 'the operation carries an authorisation already signed');
   }
 
   let callArgs: ScVal[];
@@ -202,15 +242,11 @@ export function readSiteTransaction(envelope: unknown, feeAccount: string): Site
   } catch {
     return refuse('invalid-xdr', 'the call’s arguments cannot be read');
   }
-  return {
-    call: { contract, fn: fnName, args: callArgs },
-    hostFunction,
-    timeBounds: bounds.timeBounds,
-    ledgerBounds: bounds.ledgerBounds,
-  };
+  return { call: { contract, fn: fnName, args: callArgs }, hostFunction };
 }
 
-function preconditions(cond: WireCond): Pick<SiteTransaction, 'timeBounds' | 'ledgerBounds'> {
+/** Time and ledger bounds; any other precondition is refused with `notTaken`. */
+function preconditions(cond: WireCond, notTaken: SiteRefusal): Pick<SiteTransaction, 'timeBounds' | 'ledgerBounds'> {
   const time = (t: { minTime: bigint; maxTime: bigint }) => ({ minTime: BigInt(t.minTime), maxTime: BigInt(t.maxTime) });
   switch (cond.type) {
     case 0:
@@ -219,16 +255,16 @@ function preconditions(cond: WireCond): Pick<SiteTransaction, 'timeBounds' | 'le
       return { timeBounds: time(cond.timeBounds), ledgerBounds: null };
     case 2: {
       const v2 = cond.v2;
-      if (v2.minSeqNum !== null && v2.minSeqNum !== undefined) return refuse('invalid-transaction', 'minSeqNum is not taken');
-      if (BigInt(v2.minSeqAge) !== 0n || v2.minSeqLedgerGap !== 0) return refuse('invalid-transaction', 'minSeqAge and minSeqLedgerGap are not taken');
-      if (v2.extraSigners.length !== 0) return refuse('invalid-transaction', 'extra signers are not taken');
+      if (v2.minSeqNum !== null && v2.minSeqNum !== undefined) return refuse(notTaken, 'minSeqNum is not taken');
+      if (BigInt(v2.minSeqAge) !== 0n || v2.minSeqLedgerGap !== 0) return refuse(notTaken, 'minSeqAge and minSeqLedgerGap are not taken');
+      if (v2.extraSigners.length !== 0) return refuse(notTaken, 'extra signers are not taken');
       return {
         timeBounds: v2.timeBounds === null ? null : time(v2.timeBounds),
         ledgerBounds: v2.ledgerBounds === null ? null : { minLedger: v2.ledgerBounds.minLedger, maxLedger: v2.ledgerBounds.maxLedger },
       };
     }
     default:
-      return refuse('invalid-transaction', 'unknown preconditions');
+      return refuse(notTaken, 'unknown preconditions');
   }
 }
 
@@ -261,6 +297,20 @@ export function checkSiteBounds(
     if (l.maxLedger !== 0 && l.maxLedger <= now.ledger + margin.ledgers) refuse('expired', 'the transaction’s ledger bounds have passed or nearly');
     if (l.minLedger > now.ledger + 1) refuse('invalid-transaction', 'the transaction’s ledger bounds open in the future');
   }
+}
+
+/**
+ * The expiration ledger for the account's signature in a site's transaction:
+ * `wanted`, or earlier when the site's upper ledger bound ends before. The
+ * bound is exclusive (the transaction can be in ledger L only while
+ * L < maxLedger) and the expiration inclusive (the signature can be used
+ * while L <= expiration), so it is at most the ledger before the bound: the
+ * authorisation can be used in no ledger the site's transaction could not
+ * be in. Time bounds are left as they are.
+ */
+export function siteAuthorizationExpiry(tx: Pick<SiteTransaction, 'ledgerBounds'>, wanted: number): number {
+  const max = tx.ledgerBounds?.maxLedger ?? 0;
+  return max > 0 ? Math.min(wanted, max - 1) : wanted;
 }
 
 // ------------------------------------------------------------------ what may be called
@@ -374,26 +424,26 @@ export function readSitePreimage(
   return { nonce: read.nonce, signatureExpirationLedger: read.expiry, invocation: read.invocation, withAddress: read.address !== null, signaturePayload: payload };
 }
 
-// ------------------------------------------------------------------ before it goes back
+// ------------------------------------------------------------------ before it goes out
 
 /**
  * Checks a transaction the wallet signed for a site against what the site
- * sent, before it is handed back or submitted: the fee account as source,
+ * sent, before it is handed over or sent: the fee account as source,
  * one operation calling exactly the same host function, no memo, no entry
  * with source-account credentials, every entry for `account`, the time
- * bounds within the site's, the ledger bounds within the site's. Throws on
- * any difference (a wallet bug: nothing may go out).
+ * bounds within the site's, the ledger bounds within the site's and no
+ * authorisation usable past them (`siteAuthorizationExpiry`). Throws on any
+ * difference (a wallet bug: nothing may go out).
  */
 export function checkSignedSiteTransaction(record: TxRecord, sent: SiteTransaction, feeAccount: string, account: string): void {
-  const read = envelopeTx(xdr.TransactionEnvelope.fromXDR(record.envelope, 'base64'));
-  if (read === null) throw new Error('not a plain envelope');
-  const { tx } = read;
+  const tx = envelopeTx(xdr.TransactionEnvelope.fromXDR(record.envelope, 'base64'));
+  if (tx === null) throw new Error('not a plain envelope');
   if (tx.sourceAccount.type !== KEY_TYPE_ED25519 || tx.sourceAccount.ed25519 === undefined || encodeAccountAddress(new Uint8Array(tx.sourceAccount.ed25519)) !== feeAccount) {
     throw new Error('the source is not the fee account');
   }
   if (tx.memo.type !== MEMO_NONE) throw new Error('a memo appeared');
   if (tx.operations.length !== 1) throw new Error('not one operation');
-  const op = tx.operations[0] as WireTx['operations'][number];
+  const op = tx.operations[0] as WireOperation;
   if (op.sourceAccount !== null && op.sourceAccount !== undefined) throw new Error('the operation has a source');
   const invoke = op.body.invokeHostFunctionOp;
   if (op.body.type !== INVOKE_HOST_FUNCTION || invoke === undefined) throw new Error('not a contract call');
@@ -404,7 +454,7 @@ export function checkSignedSiteTransaction(record: TxRecord, sent: SiteTransacti
     if (c.type === 'sourceAccount') throw new Error('an entry with source-account credentials');
     if (scAddressToStrKey(c.address) !== account) throw new Error('an entry for another address');
   }
-  const bounds = preconditions(tx.cond);
+  const bounds = preconditions(tx.cond, 'invalid-transaction');
   const t = bounds.timeBounds ?? { minTime: 0n, maxTime: 0n };
   if (sent.timeBounds !== null) {
     if (t.minTime < sent.timeBounds.minTime) throw new Error('the time bounds open earlier');
@@ -416,30 +466,75 @@ export function checkSignedSiteTransaction(record: TxRecord, sent: SiteTransacti
     if (l.minLedger < sent.ledgerBounds.minLedger) throw new Error('the ledger bounds open earlier');
     if (sent.ledgerBounds.maxLedger !== 0 && l.maxLedger > sent.ledgerBounds.maxLedger) throw new Error('the ledger bounds close later');
   }
+  for (const a of recordAuthorizations(record)) {
+    if (a.expirationLedger !== siteAuthorizationExpiry(sent, a.expirationLedger)) throw new Error('the authorisation outlives the ledger bounds');
+  }
+}
+
+/**
+ * What a site is handed, for a `submitOperations` request, before each
+ * envelope goes out: where to find the outcome, never the envelope itself.
+ * `hashes`: every hash that may be the one applied, this envelope's first;
+ * the envelope can be in ledger L only while `firstLedger <= L < maxLedger`.
+ * `authorization`: the account's signed authorisation in it, absent for a
+ * call that needs only the fee.
+ */
+export interface OperationsHandOver {
+  readonly txHash: string;
+  readonly hashes: readonly string[];
+  readonly firstLedger: number;
+  readonly maxLedger: number;
+  readonly authorization?: {
+    /** Base64 `LedgerKey` of its nonce entry, written on the ledger when it is used. */
+    readonly nonceKey: string;
+    /** It can be used in ledger L only while L <= expirationLedger. */
+    readonly expirationLedger: number;
+    /** Read at a ledger no later than this, an absent nonce entry proves the authorisation was never used. */
+    readonly conclusiveUntilLedger: number;
+  };
+}
+
+/**
+ * The hand-over for a record the wallet signed for a site's
+ * `submitOperations`. When the record carries the account's authorisation,
+ * `nonce` is needed: `signedAt`, the latest ledger the wallet knew when it
+ * had the signature made (the ledger its expiration is counted from), and
+ * `nonceLedgers`, the network's minimum lifetime of a temporary entry
+ * (`readMinTemporaryTtl`). No use of the authorisation can be in a ledger
+ * before `signedAt`, and a used nonce entry stays at least `nonceLedgers`
+ * from the ledger it was written in; so read up to `signedAt +
+ * nonceLedgers - 1`, an absent entry means it was never used. Neither depends
+ * on the envelope: every rebuild of one request hands over the same
+ * authorisation. One for another address, or more than one, is a wallet bug
+ * (`checkSignedSiteTransaction` refuses them): it throws.
+ */
+export function operationsHandOver(record: TxRecord, account: string, nonce: { readonly signedAt: number; readonly nonceLedgers: number } | null): OperationsHandOver {
+  const all = recordAuthorizations(record);
+  if (all.some((a) => a.account !== account) || all.length > 1) throw new Error('not the account’s one authorisation');
+  const signed = all[0];
+  const base = { txHash: record.hash, hashes: [record.hash, ...(record.supersedes ?? [])], firstLedger: record.firstLedger ?? 1, maxLedger: record.maxLedger };
+  if (signed === undefined) return base;
+  if (nonce === null) throw new Error('when the authorisation was signed, or how long a nonce entry stays, is not known');
+  return {
+    ...base,
+    authorization: { nonceKey: nonceLedgerKey(signed.account, signed.nonce), expirationLedger: signed.expirationLedger, conclusiveUntilLedger: nonce.signedAt + nonce.nonceLedgers - 1 },
+  };
 }
 
 // ------------------------------------------------------------------ what a site sends, for tests and tools
 
-/**
- * A transaction as a site may send it to a wallet that lends its source: the
- * fee account as source, one contract call, sequence number 0 and nothing
- * simulated unless given. Unsigned, base64.
- */
-export function buildSiteTransaction(
-  networkPassphrase: string,
-  params: { readonly source: string; readonly call: ContractCall; readonly sequence?: bigint; readonly timeoutSeconds?: number; readonly auth?: readonly AuthEntry[] },
-): string {
-  const op = Operation.invokeHostFunction({
+/** The operation a site hands over with `submitOperations`: one contract call, no source of its own. Base64 `Operation`. */
+export function buildSiteOperation(params: { readonly call: ContractCall; readonly auth?: readonly AuthEntry[] }): string {
+  return siteOperation(params).toXDR('base64');
+}
+
+function siteOperation(params: { readonly call: ContractCall; readonly auth?: readonly AuthEntry[] }): xdr.Operation {
+  return Operation.invokeHostFunction({
     func: xdr.HostFunction.hostFunctionTypeInvokeContract(
       new xdr.InvokeContractArgs({ contractAddress: Address.fromString(params.call.contract).toScAddress(), functionName: params.call.fn, args: params.call.args.map(toSdkScVal) }),
     ),
     auth: (params.auth ?? []).map((a) => xdr.SorobanAuthorizationEntry.fromXDR(encodeAuthEntry(a))),
   });
-  return new TransactionBuilder(new Account(params.source, ((params.sequence ?? 1n) - 1n).toString()), { fee: '100', networkPassphrase })
-    .addOperation(op)
-    .setTimeout(params.timeoutSeconds ?? 0)
-    .build()
-    .toXDR();
 }
 
 /** The `HashIdPreimage` an entry with address credentials is signed over (SEP-43's `signAuthEntry` input), base64. */

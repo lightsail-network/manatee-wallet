@@ -2,11 +2,13 @@
  * The network's limits on one transaction, read from its configuration
  * entries, and whether a prepared transaction stays within them. A
  * transaction over a limit is refused before it runs; this tells it apart
- * before anything is submitted (simulation catches only some limits).
+ * before anything is submitted (simulation catches only some limits). Also
+ * how long the network keeps a temporary entry at least.
  */
 import { ManateeError } from '@manatee/core';
 import { TransactionBuilder, xdr } from '@stellar/stellar-sdk/base';
 import type { ChainConfig } from './config.ts';
+import { NetworkError } from './rpc.ts';
 import type { TxRecord } from './tx.ts';
 
 export interface TransactionLimits {
@@ -22,10 +24,11 @@ export interface TransactionLimits {
   readonly sizeBytes: number;
 }
 
-/** `ConfigSettingId`s: contract compute, ledger cost, bandwidth, ledger cost extension. */
+/** `ConfigSettingId`s: contract compute, ledger cost, bandwidth, state archival, ledger cost extension. */
 const COMPUTE = 1;
 const LEDGER_COST = 2;
 const BANDWIDTH = 5;
+const STATE_ARCHIVAL = 10;
 const LEDGER_COST_EXT = 15;
 
 const configKey = (id: number): string =>
@@ -62,6 +65,29 @@ export async function readTransactionLimits(cfg: ChainConfig): Promise<Transacti
     footprintEntries: ext === undefined ? Number.MAX_SAFE_INTEGER : num(ext, 'txMaxFootprintEntries'),
     sizeBytes: num(bandwidth, 'txMaxSizeBytes'),
   };
+}
+
+/**
+ * The network's minimum lifetime of a temporary entry, in ledgers
+ * (`minTemporaryTTL` of its state archival settings), in one
+ * `getLedgerEntries` request. A used authorisation's nonce entry is
+ * temporary: it stays readable at least this long after it was written. An
+ * answer without it is a `NetworkError`, like any answer that makes no sense.
+ */
+export async function readMinTemporaryTtl(cfg: ChainConfig): Promise<number> {
+  const r = await cfg.rpc.getLedgerEntries([configKey(STATE_ARCHIVAL)]);
+  for (const e of r.entries ?? []) {
+    let data: { type: number; configSetting?: { configSettingID?: unknown; stateArchivalSettings?: { minTemporaryTtl?: unknown } } };
+    try {
+      data = xdr.LedgerEntryData.fromXDR(e.xdr, 'base64').toXdrObject() as unknown as typeof data;
+    } catch {
+      continue;
+    }
+    if (data.type !== 8 || Number(data.configSetting?.configSettingID) !== STATE_ARCHIVAL) continue;
+    const ttl = Number(data.configSetting?.stateArchivalSettings?.minTemporaryTtl);
+    if (Number.isSafeInteger(ttl) && ttl > 0) return ttl;
+  }
+  throw new NetworkError('getLedgerEntries: the network’s minimum lifetime of a temporary entry cannot be read');
 }
 
 /** Whether a contract call's transaction stays within the limits. A classic transaction always does here. */
