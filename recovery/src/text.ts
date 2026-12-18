@@ -31,6 +31,8 @@ const en = {
   keepLine: 'Not saved, and not sent anywhere.',
   downloadTitle: 'Download this page',
   downloadLine: 'Even if this site is gone one day, this file still gets your assets back.',
+  /** The link to the Terms of Use on manateewallet.com, which are in English only. */
+  termsOfUse: 'Terms of Use',
 
   // The words.
   wordsTitle: 'Recover your wallet',
@@ -240,6 +242,7 @@ const zhHans: Text = {
   keepLine: '不会保存或发送你的恢复码。',
   downloadTitle: '下载这个页面',
   downloadLine: '即使网站停运，你仍可用此文件取回资产。',
+  termsOfUse: '用户协议',
 
   // The words.
   wordsTitle: '恢复钱包',
@@ -431,6 +434,7 @@ const es: Text = {
   keepLine: 'No se guardan ni se envían a ningún lado.',
   downloadTitle: 'Descarga esta página',
   downloadLine: 'Aunque este sitio desaparezca algún día, con este archivo podrás recuperar tus activos.',
+  termsOfUse: 'Términos de uso',
 
   // The words.
   wordsTitle: 'Recupera tu billetera',
@@ -626,6 +630,7 @@ const ptBR: Text = {
   keepLine: 'Não são salvas nem enviadas para lugar nenhum.',
   downloadTitle: 'Baixar esta página',
   downloadLine: 'Mesmo que este site saia do ar um dia, este arquivo ainda recupera seus ativos.',
+  termsOfUse: 'Termos de uso',
 
   // The words.
   wordsTitle: 'Recupere sua carteira',
@@ -820,6 +825,7 @@ const fr: Text = {
   keepLine: 'Ils ne sont ni enregistrés ni envoyés.',
   downloadTitle: 'Télécharger cette page',
   downloadLine: 'Même si ce site disparaît un jour, ce fichier vous permettra toujours de récupérer vos actifs.',
+  termsOfUse: 'Conditions d’utilisation',
 
   // The words.
   wordsTitle: 'Récupérer votre portefeuille',
@@ -1014,6 +1020,7 @@ const zhHant: Text = {
   keepLine: '不會儲存或傳送你的復原碼。',
   downloadTitle: '下載這個頁面',
   downloadLine: '即使網站停止運作，你仍可用這個檔案取回資產。',
+  termsOfUse: '使用條款',
 
   // The words.
   wordsTitle: '復原錢包',

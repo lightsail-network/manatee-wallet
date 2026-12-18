@@ -85,6 +85,7 @@ import {
   deviceMark,
   diveBack,
   downloadMark,
+  pageMark,
   errorLine,
   h,
   home,
@@ -189,6 +190,9 @@ function busy<R>(frame: (body: Child[]) => Screen, text: string, work: () => Pro
 
 // ------------------------------------------------------------------ 0. the intro
 
+/** The Terms of Use, on the wallet's website: only a link, the tool fetches nothing for it. */
+const TERMS_URL = 'https://manateewallet.com/terms';
+
 function screenIntro(options: { focus?: boolean } = {}): void {
   // Served from a site there is an address to check; opened from a file there is not.
   const served = location.protocol === 'https:' || location.protocol === 'http:';
@@ -209,7 +213,13 @@ function screenIntro(options: { focus?: boolean } = {}): void {
             ? h('div', { class: 'notice warn domain' }, h('b', {}, T.checkTitle), h('span', { class: 'host' }, T.host), T.checkLine)
             : h('div', { class: 'notice warn domain' }, h('b', {}, T.fileTitle), T.fileLine),
           stack(btn(T.haveCard, () => screenWords())),
-          h('div', { class: 'tool-foot' }, h('p', { class: 'keep' }, deviceMark(), h('span', {}, h('b', {}, T.keepTitle), T.keepLine)), served ? download : null),
+          h(
+            'div',
+            { class: 'tool-foot' },
+            h('p', { class: 'keep' }, deviceMark(), h('span', {}, h('b', {}, T.keepTitle), T.keepLine)),
+            served ? download : null,
+            h('a', { class: 'terms', href: TERMS_URL, target: '_blank', rel: 'noopener noreferrer' }, pageMark(), h('b', {}, T.termsOfUse)),
+          ),
         ),
       ],
       { wide: true },

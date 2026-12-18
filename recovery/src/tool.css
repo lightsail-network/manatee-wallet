@@ -28,6 +28,8 @@
 .tool-foot .keep b { display: block; font-size: 15px; color: var(--ink); }
 .tool-foot .download { display: flex; align-items: flex-start; gap: 12px; color: var(--ink-soft); text-decoration: none; }
 .tool-foot .download b { display: block; font-size: 15px; color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
+.tool-foot .terms { display: flex; align-items: flex-start; gap: 12px; justify-self: start; text-decoration: none; }
+.tool-foot .terms b { font-size: 15px; color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
 @media (min-width: 900px) {
   .intro .manatee { width: 100%; max-width: 420px; margin: 40px 0 0 auto; }
 }

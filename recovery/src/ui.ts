@@ -43,6 +43,7 @@ const LEFT = '<svg viewBox="0 0 9 16" aria-hidden="true"><path d="M7.5 1.5 1.5 8
 const TICK = '<svg viewBox="0 0 32 32"><path d="M7 16.5 13.5 23 25 9.5" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const DEVICE = '<svg viewBox="0 0 20 20" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2.5" width="10" height="15" rx="2.5"/><path d="M8.5 14.5h3"/></g></svg>';
 const DOWNLOAD = '<svg viewBox="0 0 20 20" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3v9.5M6 8.8l4 4 4-4M4 16.5h12"/></g></svg>';
+const PAGE = '<svg viewBox="0 0 20 20" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2.5h5.5L15 6v9.5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2z"/><path d="M7.5 9.5h4.5M7.5 13h4.5"/></g></svg>';
 const SURF = '<svg class="waterline" viewBox="0 0 430 24" preserveAspectRatio="none" aria-hidden="true"><path fill="#c9eee7" d="M0 24V12c36-10 72-10 108 0s72 10 108 0 72-10 108 0 72 10 106 0v12z"/><path fill="none" stroke="#fff" stroke-width="2.5" stroke-opacity=".75" vector-effect="non-scaling-stroke" d="M0 12c36-10 72-10 108 0s72 10 108 0 72-10 108 0 72 10 106 0"/></svg>';
 const GRASS = '<svg class="grass" viewBox="0 0 430 64" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><g fill="none" stroke="#4a9474" stroke-width="9" stroke-linecap="round"><path d="M20 70Q24 40 14 12"/><path d="M64 70Q60 44 70 20"/><path d="M110 70Q114 38 104 8"/><path d="M156 70Q152 46 162 24"/><path d="M202 70Q206 40 196 14"/><path d="M248 70Q244 44 254 18"/><path d="M294 70Q298 38 288 10"/><path d="M340 70Q336 46 346 22"/><path d="M386 70Q390 40 380 12"/><path d="M424 70Q420 46 428 26"/></g><g fill="none" stroke="#225e47" stroke-width="11" stroke-linecap="round"><path d="M6 70Q4 52 12 38"/><path d="M40 70Q44 48 36 28"/><path d="M86 70Q84 54 92 40"/><path d="M132 70Q136 50 128 32"/><path d="M178 70Q176 54 184 42"/><path d="M224 70Q228 48 220 30"/><path d="M270 70Q268 54 276 38"/><path d="M316 70Q320 50 312 34"/><path d="M362 70Q360 54 368 40"/><path d="M406 70Q410 50 402 30"/></g></svg>';
 const BODY = 'M36 82C34 60 52 51 78 38c32-16 98-20 136 6 16 10 26 20 36 24 8-16 46-20 50 8 4 28-32 36-48 16-12 8-26 16-44 20-38 14-96 14-128 2-22-4-42-12-44-32z';
@@ -52,6 +53,7 @@ export const right = () => drawing(RIGHT);
 export const tick = () => drawing(TICK);
 export const deviceMark = () => drawing(DEVICE);
 export const downloadMark = () => drawing(DOWNLOAD);
+export const pageMark = () => drawing(PAGE);
 const surf = () => drawing(SURF);
 const grass = () => drawing(GRASS);
 

@@ -44,6 +44,10 @@ test('the intro, served and from a file', async ({ page }) => {
   await page.route('https://recovery.manateewallet.com/**', (route) => route.fulfill({ body: html, contentType: 'text/html' }));
   await page.goto('https://recovery.manateewallet.com/');
   await expect(page.getByText('recovery.manateewallet.com', { exact: true })).toBeVisible();
+  const terms = page.getByRole('link', { name: t.termsOfUse });
+  await expect(terms).toHaveAttribute('href', 'https://manateewallet.com/terms');
+  await expect(terms).toHaveAttribute('target', '_blank');
+  await expect(terms).toHaveAttribute('rel', 'noopener noreferrer');
   await shot(page, 'intro');
   await page.getByRole('button', { name: t.languageName }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
@@ -51,6 +55,7 @@ test('the intro, served and from a file', async ({ page }) => {
   await page.keyboard.press('Escape');
   await page.goto(PAGE);
   await expect(page.getByText(t.fileTitle)).toBeVisible();
+  await expect(page.getByRole('link', { name: t.termsOfUse })).toBeVisible();
   await shot(page, 'intro-file');
 });
 
@@ -58,6 +63,7 @@ test('the words', async ({ page }) => {
   const words = generateRecoveryCode();
   await page.goto(PAGE);
   await page.getByRole('button', { name: t.haveCard }).click();
+  await expect(page.getByRole('link', { name: t.termsOfUse })).toHaveCount(0);
   await shot(page, 'words');
   await page.getByRole('button', { name: new RegExp(`^${t.rpcServer}`) }).click();
   await shot(page, 'words-rpc');
