@@ -175,6 +175,12 @@
 
 .top .brand { white-space: nowrap; }
 
+/* The footer's link to /terms: under the languages, and on a wide page beside them, at the right */
+@media (min-width: 880px) {
+  .foot .langs { grid-column: 1; }
+  .foot .terms { justify-self: end; margin-top: -16px; }
+}
+
 /* Chinese: no single character left alone on a line */
 :lang(zh) :is(h1, h2, h3, p, dt, figcaption) { text-wrap: pretty; }
 

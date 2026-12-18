@@ -1,7 +1,8 @@
 // Builds manateewallet.com into dist/: plain HTML and CSS, one landing page
 // per language in src/copy.mjs at its path (English at /), a 404 page, the developers page at /developers (see
 // developers.mjs: the only page with a bundled script), the page at
-// /post-quantum (see post-quantum.mjs), and the files Cloudflare reads. `npm ci`, then `node build.mjs`; run `node
+// /post-quantum (see post-quantum.mjs), the Terms of Use at /terms (see
+// terms.mjs: rendered from TERMS.md), and the files Cloudflare reads. `npm ci`, then `node build.mjs`; run `node
 // check-headers.mjs` after it (the "build" script does both).
 //
 // MANATEE_WALLET_URL=http://localhost:<port> builds the developers page
@@ -15,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { COPY, LINKS } from './src/copy.mjs';
 import { bundleDevelopers, developersPage, PATH as DEVELOPERS } from './developers.mjs';
 import { postQuantumPage, PATH as POST_QUANTUM } from './post-quantum.mjs';
+import { termsPage, PATH as TERMS } from './terms.mjs';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const SRC = join(ROOT, 'src');
@@ -25,7 +27,7 @@ const DIST = join(ROOT, 'dist');
  * src/_headers as a header, with frame-ancestors added there (a meta tag
  * cannot carry it); check-headers.mjs fails the build when the two disagree.
  * /developers has its own (DEVELOPERS_CSP in developers.mjs); /post-quantum
- * uses this one.
+ * and /terms use this one.
  */
 export const CSP = [
   "default-src 'self'",
@@ -290,6 +292,7 @@ export function page(t) {
     <p>${t.foot1(githubLink)}</p>
     <p>${esc(t.foot2)}</p>
     ${languageRow(t)}
+    <p class="terms"><a href="${TERMS}"${t.lang === 'en' ? '' : ' hreflang="en"'}>${esc(t.terms)}</a></p>
   </div>
 </footer>
 
@@ -404,6 +407,9 @@ ${links}
   <url>
     <loc>${LINKS.site}${POST_QUANTUM}</loc>
   </url>
+  <url>
+    <loc>${LINKS.site}${TERMS}</loc>
+  </url>
 </urlset>
 `;
 }
@@ -441,6 +447,7 @@ async function build() {
   writeFileSync(join(DIST, 'developers.html'), developersPage());
   await bundleDevelopers({ outfile: join(DIST, 'developers.js'), walletUrl });
   writeFileSync(join(DIST, 'post-quantum.html'), postQuantumPage());
+  writeFileSync(join(DIST, 'terms.html'), termsPage());
   for (const dir of ['css', 'fonts', 'icons', 'og']) cpSync(join(SRC, dir), join(DIST, dir), { recursive: true });
   cpSync(join(SRC, 'icons', 'favicon.ico'), join(DIST, 'favicon.ico'));
   for (const file of ['demo.js', 'post-quantum.js', 'robots.txt', '_headers']) cpSync(join(SRC, file), join(DIST, file));

@@ -1,0 +1,23 @@
+/* manateewallet.com/terms, on top of the landing page's styles. Only the
+   beach: the terms are read on sand, in one column under the title, then the
+   deep floor. */
+
+.terms .hero { padding-bottom: 28px; }
+.terms .hero-title { max-width: 18em; }
+
+.terms-text { padding-bottom: 72px; overflow-wrap: break-word; }
+.terms-text > * { max-width: 38em; }
+.terms-text > * + * { margin-top: 14px; }
+.terms-text h2 { margin-top: 40px; font-size: 22px; font-weight: 800; line-height: 1.25; scroll-margin-top: 24px; }
+.terms-text h2 + * { margin-top: 10px; }
+.terms-text ul { padding-left: 1.3em; }
+.terms-text li + li { margin-top: 8px; }
+.terms-text li::marker { color: var(--ink-soft); }
+.terms-text strong { font-weight: 700; }
+.terms-text a { font-weight: 500; }
+
+@media (min-width: 880px) {
+  .terms .hero { padding-top: 44px; padding-bottom: 36px; }
+  .terms .hero-title { font-size: 48px; }
+  .terms-text { padding-bottom: 104px; }
+}
