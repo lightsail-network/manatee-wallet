@@ -87,7 +87,14 @@ export function Activate() {
               <span>{m.activate.sendAtLeast}</span>
               <b>{m.common.amountXlm(fmt(status.minimum, { minDecimals: 0 }))}</b>
             </div>
-            {testnet ? <p className="notice warn under-min">{m.activate.testHint}</p> : <p className="hint under-min">{m.activate.exchangeHint}</p>}
+            {testnet ? (
+              <p className="notice warn under-min">{m.activate.testHint}</p>
+            ) : (
+              <>
+                <p className="hint under-min">{m.activate.exchangeHint}</p>
+                <p className="hint under-min">{m.activate.startSmall}</p>
+              </>
+            )}
             {service.canGetTestXlm && status.state === 'waiting' && (
               <div className="stack test-xlm">
                 <button className="btn ghost" type="button" aria-busy={asking === 'busy' || undefined} disabled={asking === 'busy'} onClick={() => void getTestXlm()}>

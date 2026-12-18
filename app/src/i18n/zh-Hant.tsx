@@ -149,6 +149,7 @@ export const zhHant: Messages = {
     feeAddressLabel: '中繼帳戶地址',
     sendAtLeast: '最少轉入',
     exchangeHint: '從交易所提領時，請選擇 Stellar 網路（XLM）。',
+    startSmall: '先少轉一點。設定完成前，只有這個瀏覽器裡的這個通行密鑰能動用這筆錢。',
     arrivedTitle: 'XLM 已入帳',
     arrivedLead: '設定約需一分鐘。',
     arrived: (amount: string) => `已入帳 ${amount} XLM`,

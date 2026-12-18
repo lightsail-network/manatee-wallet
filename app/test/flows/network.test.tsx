@@ -48,6 +48,7 @@ describe("the build's network", () => {
     expect(screen.getByText('Send testnet XLM to this address.')).toBeTruthy();
     expect(screen.getByText('Testnet only. Do not send real XLM here.')).toBeTruthy();
     expect(screen.queryByText(/exchange/)).toBeNull();
+    expect(screen.queryByText(/^Start small/)).toBeNull();
     expect(screen.getByText('Testnet').className).toBe('network-name');
     await click('Get test XLM');
     await heading('Your XLM has arrived');
@@ -61,10 +62,13 @@ describe("the build's network", () => {
     expect((await screen.findByRole('alert')).textContent).toBe('Could not get test XLM.');
   });
 
-  it('has no test XLM on mainnet, and names exchanges', async () => {
+  it('has no test XLM on mainnet, names exchanges, and says to start small', async () => {
     renderApp('/create/activate', { creation: { stage: 'activate' }, flags: { noDeposit: true } });
     await heading('Activate your wallet');
-    expect(screen.getByText('From an exchange, choose the Stellar network (XLM).')).toBeTruthy();
+    const exchange = screen.getByText('From an exchange, choose the Stellar network (XLM).');
+    const small = screen.getByText('Start small. Until setup is done, only this passkey in this browser can reach this XLM.');
+    expect(exchange.nextElementSibling).toBe(small);
+    expect(small.className).toBe('hint under-min');
     expect(screen.queryByRole('button', { name: 'Get test XLM' })).toBeNull();
   });
 

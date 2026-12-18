@@ -152,6 +152,7 @@ export const ptBR: Messages = {
     feeAddressLabel: 'Endereço da conta intermediária',
     sendAtLeast: 'Envie no mínimo',
     exchangeHint: 'Na corretora, escolha a rede Stellar (XLM).',
+    startSmall: 'Comece com pouco. Até a configuração terminar, só esta chave de acesso, neste navegador, pode acessar este XLM.',
     arrivedTitle: 'Seu XLM chegou',
     arrivedLead: 'A configuração leva cerca de um minuto.',
     arrived: (amount: string) => `Recebido: ${amount} XLM`,

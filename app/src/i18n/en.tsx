@@ -155,6 +155,8 @@ export const en = {
     feeAddressLabel: 'Relay account address',
     sendAtLeast: 'Send at least',
     exchangeHint: 'From an exchange, choose the Stellar network (XLM).',
+    /** Mainnet, while waiting, after exchangeHint: until setup adds the recovery code to the Relay account, only this passkey can get the XLM back. */
+    startSmall: 'Start small. Until setup is done, only this passkey in this browser can reach this XLM.',
     arrivedTitle: 'Your XLM has arrived',
     arrivedLead: 'Setting up takes about a minute.',
     arrived: (amount: string) => `${amount} XLM arrived`,

@@ -153,6 +153,7 @@ export const fr: Messages = {
     feeAddressLabel: 'Adresse du compte relais',
     sendAtLeast: 'Envoyez au moins',
     exchangeHint: 'Depuis une plateforme d’échange, choisissez le réseau Stellar (XLM).',
+    startSmall: 'Commencez petit. Tant que la configuration n’est pas terminée, seule cette clé d’accès, dans ce navigateur, peut accéder à ces XLM.',
     arrivedTitle: 'Vos XLM sont arrivés',
     arrivedLead: 'La configuration prend environ une minute.',
     arrived: (amount: string) => `Reçu : ${amount} XLM`,

@@ -149,6 +149,7 @@ export const zhHans: Messages = {
     feeAddressLabel: '中转账户地址',
     sendAtLeast: '最少转入',
     exchangeHint: '从交易所提币时，请选择 Stellar 网络（XLM）。',
+    startSmall: '先少转一点。设置完成前，只有这个浏览器里的这个通行密钥能动用这笔钱。',
     arrivedTitle: 'XLM 已到账',
     arrivedLead: '设置大约需要一分钟。',
     arrived: (amount: string) => `已到账 ${amount} XLM`,
