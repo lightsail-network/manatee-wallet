@@ -26,7 +26,7 @@ let simulation;
 let prepared;
 
 function recordAnswers(target) {
-  for (const name of ['getAddress', 'signTransaction', 'signAuthEntry', 'signMessage', 'getNetwork']) {
+  for (const name of ['getAddress', 'signAuthEntry', 'signMessage', 'getNetwork', 'submitOperations', 'getOperationsStatus']) {
     const method = target[name];
     target[name] = (...args) =>
       method.apply(target, args).then((result) => {
@@ -94,10 +94,10 @@ function run(out, cell) {
 
 // ---------- The state the cells share, like a notebook's ----------
 
-const connected = { address: undefined, sourceAccount: undefined };
+const connected = { address: undefined };
 
 function needConnected() {
-  if (!connected.address || !connected.sourceAccount) throw new Error('Run getAddress first.');
+  if (!connected.address) throw new Error('Run getAddress first.');
   return connected;
 }
 
@@ -105,8 +105,26 @@ function needConnected() {
 
 const TYPES = ['Address', 'i128', 'u128', 'i64', 'u64', 'i32', 'u32', 'bool', 'String', 'Symbol', 'Bytes'];
 
-function argRow(type, value, placeholder = '') {
-  const n = $('args').querySelectorAll('.argrow').length + 1;
+/** Where the classic payment of the errors cell would go, and the call's default recipient. */
+const RECIPIENT = 'GDDJHRNZHK7JI7V6REX7CSULL6JSLKALOGVF4DZPMI7XYHJ3P76HKLWR';
+
+/**
+ * The contract call form: Contract, Function and typed Arguments, by the ids
+ * of its fields. The submitOperations cell has it; signAuthEntry and the
+ * errors cell use its call too. The first Address argument takes the
+ * connected address.
+ */
+function callForm({ contract, fn, args, add }) {
+  const form = { contract: $(contract), fn: $(fn), args: $(args) };
+  $(add).addEventListener('click', () => argRow(form, 'Address', '').focus());
+  argRow(form, 'Address', '', 'address');
+  argRow(form, 'Address', RECIPIENT);
+  argRow(form, 'i128', '10000000');
+  return form;
+}
+
+function argRow(form, type, value, placeholder = '') {
+  const n = form.args.querySelectorAll('.argrow').length + 1;
   const row = document.createElement('div');
   row.className = 'argrow';
   const select = document.createElement('select');
@@ -120,7 +138,7 @@ function argRow(type, value, placeholder = '') {
   input.placeholder = placeholder;
   input.setAttribute('aria-label', `Argument ${n}`);
   row.append(select, input);
-  $('args').append(row);
+  form.args.append(row);
   return input;
 }
 
@@ -160,31 +178,32 @@ function scVal(type, text, n) {
   }
 }
 
-/** The contract call in the form. Rows left empty are skipped. */
-function readForm() {
-  const contract = $('f-contract').value.trim();
-  const fn = $('f-fn').value.trim();
-  const args = [...$('args').querySelectorAll('.argrow')]
+/** The contract call in a form. Rows left empty are skipped. */
+function readForm(form) {
+  const contract = form.contract.value.trim();
+  const fn = form.fn.value.trim();
+  const args = [...form.args.querySelectorAll('.argrow')]
     .map((row, i) => ({ type: row.querySelector('select').value, text: row.querySelector('input').value, n: i + 1 }))
     .filter((a) => a.text.trim() !== '')
     .map((a) => scVal(a.type, a.text, a.n));
   return { contract, fn, args };
 }
 
-let pasting = false;
-const walletSends = () => $('f-submit').getAttribute('aria-checked') === 'true';
+const callFields = callForm({ contract: 'send-contract', fn: 'send-fn', args: 'send-args', add: 'send-add-arg' });
+
+/** The form's first argument, where the connected address goes. */
+const firstArg = () => callFields.args.querySelector('.argrow input');
 
 // ---------- The cells ----------
 
 async function connectCell() {
   // #region connect
   // In a click handler.
-  const { address, sourceAccount, error } = await wallet.getAddress();
+  const { address, error } = await wallet.getAddress();
   // #endregion
   if (error) return;
   connected.address = address;
-  connected.sourceAccount = sourceAccount;
-  const first = $('args').querySelector('.argrow input');
+  const first = firstArg();
   if (first && first.value === '') first.value = address;
   $('disconnect').hidden = false;
 }
@@ -192,58 +211,51 @@ async function connectCell() {
 /** Forgets the address, here and in the SDK: the next getAddress opens the wallet again. */
 function disconnect() {
   wallet.disconnect();
-  const first = $('args').querySelector('.argrow input');
+  const first = firstArg();
   if (first && first.value === connected.address) first.value = '';
   connected.address = undefined;
-  connected.sourceAccount = undefined;
-  for (const id of ['connect-out', 'call-out', 'entry-out', 'errors-out']) $(id).hidden = true;
+  for (const id of ['connect-out', 'send-out', 'status-out', 'entry-out', 'errors-out']) $(id).hidden = true;
   for (const b of document.querySelectorAll('.tries button')) b.setAttribute('aria-pressed', 'false');
   $('disconnect').hidden = true;
   $('run-connect').focus();
 }
 
-async function callCell() {
-  const { address, sourceAccount } = needConnected();
-  const submit = walletSends();
-  if (pasting) {
-    const xdr = $('f-xdr').value.trim();
-    // #region call-paste
-    const result = await wallet.signTransaction(xdr, {
+async function sendCell() {
+  const { address } = needConnected();
+  const { contract, fn, args } = readForm(callFields);
+  const yourRequestId = $('send-request-id').value || undefined;
+  // #region send
+  const operation = new Contract(contract).call(fn, ...args);
+
+  const { requestId, error } = await wallet.submitOperations(
+    [operation.toXDR("base64")],
+    {
       address,
       networkPassphrase: Networks.TESTNET,
-      submit: submit,
-    });
-    // #endregion
-    return result;
-  }
-  const { contract, fn, args } = readForm();
-  // #region call
-  const call = new Contract(contract).call(fn, ...args);
+      requestId: yourRequestId,
+    },
+  );
+  // #endregion
+  // For the cell below: it asks the status.
+  if (!error) $('status-request-id').value = requestId;
+}
 
-  // The sequence number and the fee are placeholders:
-  // the wallet sets both.
-  const tx = new TransactionBuilder(new Account(sourceAccount, "0"), {
-    fee: "0",
-    networkPassphrase: Networks.TESTNET,
-  }).addOperation(call).setTimeout(300).build();
-
-  const result = await wallet.signTransaction(tx.toXDR(), {
-    address,
-    networkPassphrase: Networks.TESTNET,
-    submit: submit,
-  });
+async function statusCell() {
+  const requestId = $('status-request-id').value;
+  // #region status
+  const result = await wallet.getOperationsStatus(requestId);
   // #endregion
   return result;
 }
 
-/** One operation in a transaction, as a site would build it: placeholders for what the wallet sets. */
+/** One operation in a transaction, for a simulation: placeholders for the sequence number and the fee. */
 function bare(source, operation) {
   return new TransactionBuilder(new Account(source, '0'), { fee: '0', networkPassphrase: Networks.TESTNET }).addOperation(operation).setTimeout(300).build();
 }
 
 async function entryCell() {
   const { address } = needConnected();
-  const { contract, fn, args } = readForm();
+  const { contract, fn, args } = readForm(callFields);
   // This page has no account of its own: a new key stands in for it. The
   // simulation does not need the account to exist.
   const tx = bare(Keypair.random().publicKey(), new Contract(contract).call(fn, ...args));
@@ -273,30 +285,30 @@ async function entryCell() {
   return { entry, error };
 }
 
-/** What each "Make it fail" button asks for. */
+/** What each "Make it fail" button asks for: operations, each base64 XDR, and the options. */
 const TRIES = {
-  mainnet: ({ address, sourceAccount }) => {
-    const { contract, fn, args } = readForm();
-    return { xdr: bare(sourceAccount, new Contract(contract).call(fn, ...args)).toXDR(), opts: { address, networkPassphrase: Networks.PUBLIC } };
+  mainnet: ({ address }) => {
+    const { contract, fn, args } = readForm(callFields);
+    return { operations: [new Contract(contract).call(fn, ...args).toXDR('base64')], opts: { address, networkPassphrase: Networks.PUBLIC } };
   },
-  itself: ({ address, sourceAccount }) => ({
-    xdr: bare(sourceAccount, new Contract(address).call('version')).toXDR(),
+  itself: ({ address }) => ({
+    operations: [new Contract(address).call('version').toXDR('base64')],
     opts: { address, networkPassphrase: Networks.TESTNET },
   }),
-  reject: ({ address, sourceAccount }) => {
-    const { contract, fn, args } = readForm();
-    return { xdr: bare(sourceAccount, new Contract(contract).call(fn, ...args)).toXDR(), opts: { address, networkPassphrase: Networks.TESTNET } };
+  reject: ({ address }) => {
+    const { contract, fn, args } = readForm(callFields);
+    return { operations: [new Contract(contract).call(fn, ...args).toXDR('base64')], opts: { address, networkPassphrase: Networks.TESTNET } };
   },
-  payment: ({ address, sourceAccount }) => ({
-    xdr: bare(sourceAccount, Operation.payment({ destination: sourceAccount, asset: Asset.native(), amount: '1' })).toXDR(),
+  payment: ({ address }) => ({
+    operations: [Operation.payment({ destination: RECIPIENT, asset: Asset.native(), amount: '1' }).toXDR('base64')],
     opts: { address, networkPassphrase: Networks.TESTNET },
   }),
 };
 
 async function errorsCell(which) {
-  const { xdr, opts } = TRIES[which](needConnected());
+  const { operations, opts } = TRIES[which](needConnected());
   // #region errors
-  const { error } = await wallet.signTransaction(xdr, opts);
+  const { error } = await wallet.submitOperations(operations, opts);
 
   if (error) {
     // The person said no.
@@ -314,7 +326,8 @@ async function errorsCell(which) {
 
 $('run-connect').addEventListener('click', () => run($('connect-out'), connectCell));
 $('disconnect').addEventListener('click', disconnect);
-$('run-call').addEventListener('click', () => run($('call-out'), callCell));
+$('run-send').addEventListener('click', () => run($('send-out'), sendCell));
+$('run-status').addEventListener('click', () => run($('status-out'), statusCell));
 $('run-entry').addEventListener('click', () => run($('entry-out'), entryCell));
 for (const button of document.querySelectorAll('.tries button')) {
   button.addEventListener('click', () => {
@@ -322,24 +335,6 @@ for (const button of document.querySelectorAll('.tries button')) {
     run($('errors-out'), () => errorsCell(button.dataset.try));
   });
 }
-
-$('f-submit').addEventListener('click', (e) => {
-  const on = !walletSends();
-  e.currentTarget.setAttribute('aria-checked', String(on));
-  for (const v of document.querySelectorAll('[data-bind="submit"]')) v.textContent = String(on);
-});
-
-$('add-arg').addEventListener('click', () => argRow('Address', '').focus());
-
-$('paste').addEventListener('click', (e) => {
-  pasting = !pasting;
-  e.currentTarget.textContent = pasting ? 'Build a call instead' : 'Paste a transaction instead';
-  $('call-build').hidden = pasting;
-  $('add-arg').hidden = pasting;
-  $('call-pasted').hidden = !pasting;
-  $('code-call').hidden = pasting;
-  $('code-call-paste').hidden = !pasting;
-});
 
 $('copy').addEventListener('click', (e) => {
   const button = e.currentTarget;
@@ -351,7 +346,3 @@ $('copy').addEventListener('click', (e) => {
     () => {},
   );
 });
-
-argRow('Address', '', 'address');
-argRow('Address', 'GDDJHRNZHK7JI7V6REX7CSULL6JSLKALOGVF4DZPMI7XYHJ3P76HKLWR');
-argRow('i128', '10000000');

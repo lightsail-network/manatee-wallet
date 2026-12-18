@@ -19,7 +19,6 @@ export const PATH = '/developers';
 export const PACKAGE = '@lightsail-network/manatee-wallet-sdk';
 /** The RPC the testnet wallet uses (app/src/config/networks.ts): the page's only connection. */
 export const TESTNET_RPC = 'https://soroban-testnet.stellar.org';
-export const TESTNET_WALLET = 'https://testnet.manateewallet.com';
 
 export const DEVELOPERS_CSP = [
   "default-src 'self'",
@@ -36,6 +35,8 @@ export const DEVELOPERS_CSP = [
 const LINKS_HERE = {
   // The SDK's README, as npm shows it.
   docs: `https://www.npmjs.com/package/${PACKAGE}`,
+  // The SEP-43 pull request this page's wallet follows.
+  sep: 'https://github.com/stellar/stellar-protocol/pull/2081',
   protocol: `${LINKS.github}/blob/main/packages/sdk/docs/protocol.md`,
 };
 
@@ -100,15 +101,11 @@ export function highlight(code) {
   return out.join('\n').replace(/<\/span>\n(\s*)<span class="c">/g, '\n$1');
 }
 
-/**
- * A cell's code, ready for its <pre>. A value the page lets you switch is
- * shown as its current value: `submit: submit` reads `submit: false` until
- * "Wallet sends it" is switched on.
- */
+/** A cell's code, ready for its <pre>. */
 export function cellCode(source, name) {
   const code = regions(source).get(name);
   if (code === undefined) throw new Error(`no region ${name} in page.js`);
-  return highlight(code).replace(/submit: submit/g, 'submit: <span data-bind="submit">false</span>');
+  return highlight(code);
 }
 
 function head({ title, description }) {
@@ -146,14 +143,13 @@ function head({ title, description }) {
 </head>`;
 }
 
-/** The page. `walletOrigin` is the wallet it talks to: testnet, or one on this machine. */
-export function developersPage({ walletOrigin = TESTNET_WALLET } = {}) {
+/** The page. Which wallet it talks to is in its script (`bundleDevelopers`), not in the page. */
+export function developersPage() {
   const source = readFileSync(SCRIPT, 'utf8');
   const code = (name) => cellCode(source, name);
-  const walletHost = new URL(walletOrigin).host;
   return `${head({
     title: 'Manatee Wallet for developers',
-    description: 'Add Manatee Wallet to your site: one small library with the SEP-43 methods. Try each call against the testnet wallet.',
+    description: 'Add Manatee Wallet to your site: one small library that follows our proposal for SEP-43. Try each call against the testnet wallet.',
   })}
 <body class="site dev">
 
@@ -164,12 +160,13 @@ export function developersPage({ walletOrigin = TESTNET_WALLET } = {}) {
 
   <div class="wrap hero">
     <h1 class="hero-title">Add Manatee Wallet to your site</h1>
-    <p class="hero-lead">One small library with the SEP-43 methods. It opens the wallet in its own window, the person confirms there, and your page gets the answer.</p>
+    <p class="hero-lead">One small library with the methods of <a href="https://github.com/stellar/stellar-protocol/pull/2081">our proposal for SEP-43</a>. It opens the wallet in its own window, the person confirms there, and your page gets the answer.</p>
     <div class="install">
       <code id="install">npm install ${PACKAGE}</code>
       <button class="copy" type="button" id="copy">Copy</button>
     </div>
     <p class="hero-docs"><a href="${LINKS_HERE.docs}">Documentation</a></p>
+    <p class="hero-beta"><span class="tag strong">Draft</span> The proposal isn’t settled yet, so these methods may still change.</p>
     <p class="hero-beta"><span class="tag strong">Testnet</span> Everything you run on this page goes to the testnet wallet.</p>
   </div>
 </header>
@@ -188,42 +185,59 @@ export function developersPage({ walletOrigin = TESTNET_WALLET } = {}) {
       <div class="cell">
 <pre>${code('connect')}</pre>
         <div class="run">
-          <div class="go"><button class="btn" type="button" id="run-connect" data-run>Run</button><span class="aside">Opens ${esc(walletHost)}</span><button class="link" type="button" id="disconnect" hidden>Disconnect</button></div>
+          <div class="go"><button class="btn" type="button" id="run-connect" data-run>Run</button><button class="link" type="button" id="disconnect" hidden>Disconnect</button></div>
           <pre class="out" id="connect-out" aria-live="polite" hidden></pre>
         </div>
       </div>
     </section>
 
-    <section class="wrap band" aria-labelledby="call-title">
+    <section class="wrap band" aria-labelledby="send-title">
       <div class="say">
-        <h2 id="call-title">signTransaction</h2>
+        <h2 id="send-title">submitOperations</h2>
         <p class="plain">Ask for a contract call</p>
-        <p>Wrap one contract call in a transaction whose source is <code>sourceAccount</code>. The wallet pays the fee from that account.</p>
-        <p>Manatee keeps your call as it is and sets the sequence number, the fee and the resources itself, so with Manatee you don’t need to load the account or simulate first.</p>
-        <p class="soft">You get back a signed transaction to send right away. Or the wallet sends it and answers once it’s on the ledger, with its hash: no <code>error</code> means it succeeded.</p>
+        <p>Give the wallet one contract call, as an operation. The wallet builds the transaction around it, pays the fee, signs and sends it.</p>
+        <p class="soft">You get a <code>requestId</code> as soon as it’s on its way. Give your own <code>requestId</code> to find it again after a reload.</p>
       </div>
       <div class="cell">
-<pre id="code-call">${code('call')}</pre>
-<pre id="code-call-paste" hidden>${code('call-paste')}</pre>
+<pre>${code('send')}</pre>
         <div class="run">
           <div class="form">
-            <div id="call-build" class="part">
+            <div class="part">
               <div class="pair">
-                <div><label for="f-contract">Contract</label><input class="input" id="f-contract" value="CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC" spellcheck="false"></div>
-                <div><label for="f-fn">Function</label><input class="input" id="f-fn" value="transfer" spellcheck="false"></div>
+                <div><label for="send-contract">Contract</label><input class="input" id="send-contract" value="CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC" spellcheck="false"></div>
+                <div><label for="send-fn">Function</label><input class="input" id="send-fn" value="transfer" spellcheck="false"></div>
               </div>
-              <fieldset id="args">
+              <fieldset id="send-args">
                 <legend>Arguments, in order</legend>
               </fieldset>
             </div>
-            <div id="call-pasted" hidden><label for="f-xdr">Transaction</label><textarea class="input" id="f-xdr" spellcheck="false"></textarea></div>
-            <div class="links"><button class="link" type="button" id="add-arg">Add an argument</button><button class="link" type="button" id="paste">Paste a transaction instead</button></div>
+            <div class="links"><button class="link" type="button" id="send-add-arg">Add an argument</button></div>
+            <div><label for="send-request-id">Your requestId (optional)</label><input class="input" id="send-request-id" spellcheck="false"></div>
           </div>
-          <div class="go">
-            <button class="btn" type="button" id="run-call" data-run>Run</button>
-            <label class="opt">Wallet sends it <button class="switch" type="button" role="switch" aria-checked="false" aria-label="Wallet sends it" id="f-submit"></button></label>
+          <div class="go"><button class="btn" type="button" id="run-send" data-run>Run</button></div>
+          <pre class="out" id="send-out" aria-live="polite" hidden></pre>
+        </div>
+      </div>
+    </section>
+
+    <section class="wrap band" aria-labelledby="status-title">
+      <div class="say">
+        <h2 id="status-title">getOperationsStatus</h2>
+        <p class="plain">Ask how it went</p>
+        <p>Ask with the <code>requestId</code> you got from <code>submitOperations</code>. The answer is one of three:</p>
+        <p><code>pending</code>: not final yet. Ask again in a few seconds.</p>
+        <p><code>success</code>: it happened. <code>txHash</code> is the transaction.</p>
+        <p><code>failed</code>: it didn’t happen and never will, so it’s safe to try again.</p>
+        <p class="soft">If the transaction fails on the ledger, you’ll see <code>pending</code> for a few minutes before <code>failed</code>. Until the approval expires, it could still go through.</p>
+      </div>
+      <div class="cell">
+<pre>${code('status')}</pre>
+        <div class="run">
+          <div class="form">
+            <div><label for="status-request-id">requestId</label><input class="input" id="status-request-id" spellcheck="false"></div>
           </div>
-          <pre class="out" id="call-out" aria-live="polite" hidden></pre>
+          <div class="go"><button class="btn" type="button" id="run-status" data-run>Run</button></div>
+          <pre class="out" id="status-out" aria-live="polite" hidden></pre>
         </div>
       </div>
     </section>
@@ -238,7 +252,7 @@ export function developersPage({ walletOrigin = TESTNET_WALLET } = {}) {
       <div class="cell">
 <pre>${code('entry')}</pre>
         <div class="run">
-          <div class="go"><button class="btn" type="button" id="run-entry" data-run>Run</button><span class="aside">Uses the call above</span></div>
+          <div class="go"><button class="btn" type="button" id="run-entry" data-run>Run</button></div>
           <pre class="out" id="entry-out" aria-live="polite" hidden></pre>
         </div>
       </div>
@@ -259,10 +273,11 @@ export function developersPage({ walletOrigin = TESTNET_WALLET } = {}) {
             <tr><td>−2</td><td>The network</td><td>Try again later</td></tr>
             <tr><td>−3</td><td>The request can’t be accepted</td><td>Fix the request</td></tr>
             <tr><td>−4</td><td>The person said no</td><td>Stop</td></tr>
-            <tr class="new"><td>−5</td><td>This wallet doesn’t do that <span class="tag strong">Proposed</span></td><td>Take another path</td></tr>
+            <tr><td>−5</td><td>This wallet doesn’t do that</td><td>Take another path</td></tr>
+            <tr><td>−6</td><td>The wallet can’t answer for this <code>requestId</code></td><td>Don’t take it as failed</td></tr>
           </tbody>
         </table>
-        <p class="soft added"><code>−5</code> is not in SEP-43 yet: we are proposing it. <code>reason</code> is Manatee’s own addition. Other wallets won’t have either.</p>
+        <p class="soft added"><code>reason</code> is Manatee’s own addition. Other wallets won’t have it.</p>
       </div>
       <div class="cell">
 <pre>${code('errors')}</pre>
@@ -280,19 +295,21 @@ export function developersPage({ walletOrigin = TESTNET_WALLET } = {}) {
 
     <section class="wrap band" aria-labelledby="sep-title">
       <div class="say">
-        <h2 id="sep-title">Where it follows SEP-43, and where it can’t</h2>
-        <p>The method names, their arguments and what they return are SEP-43’s. A Manatee wallet is a contract account, so a few things differ. We are proposing them for the SEP.</p>
+        <h2 id="sep-title">Manatee and SEP-43</h2>
+        <p>SEP-43 was written for G accounts. A Manatee wallet is a contract account, so it follows <a href="${LINKS_HERE.sep}">the changes proposed for SEP-43</a>: you hand it operations, and it sends them itself.</p>
         <p class="soft"><a href="${LINKS_HERE.protocol}">Read the whole protocol</a></p>
       </div>
       <table class="codes sep">
-        <thead><tr><th>Method</th><th>SEP-43</th><th>Manatee</th></tr></thead>
+        <thead><tr><th>Method</th><th>SEP-43 today</th><th>Manatee</th></tr></thead>
         <tbody>
-          <tr><td>getAddress</td><td>A G address</td><td>A C address, and <code>sourceAccount</code>: a G address that pays</td></tr>
-          <tr><td>signTransaction</td><td>Signs the transaction as given</td><td>Keeps your contract call exactly as it is. Fills in the rest itself: sequence number, fee, resources, and the wallet’s signature. With <code>submit</code>, answers once it’s on the ledger, with its hash</td></tr>
+          <tr><td>getAddress</td><td>A G address</td><td>A C address</td></tr>
+          <tr><td>signTransaction</td><td>Signs the transaction as given</td><td>Not for a contract account: <code>−5</code></td></tr>
+          <tr><td>submit<wbr>Operations</td><td>Not there yet</td><td>Takes your contract call, builds the transaction around it and sends it. Answers with a <code>requestId</code> as soon as it’s on its way</td></tr>
+          <tr><td>getOperations<wbr>Status</td><td>Not there yet</td><td>Tells how a <code>requestId</code> went: <code>pending</code>, <code>success</code> or <code>failed</code></td></tr>
           <tr><td>signAuthEntry</td><td>Takes the entry’s preimage: the network, the nonce, the expiry and the whole call. Returns a 64-byte signature</td><td>The same input. Returns the signature value a contract account needs</td></tr>
           <tr><td>getNetwork</td><td colspan="2">The same</td></tr>
           <tr><td>signMessage</td><td>Signs a message</td><td>Not yet: <code>−5</code></td></tr>
-          <tr><td>error</td><td><code>−1</code> to <code>−4</code>, with a message</td><td>Adds <code>−5</code> for what a wallet doesn’t do (proposed), and its own <code>reason</code>, a fixed word a program can check</td></tr>
+          <tr><td>error</td><td><code>−1</code> to <code>−4</code>, with a message</td><td>Adds <code>−5</code> for what a wallet doesn’t do and <code>−6</code> for a <code>requestId</code> it can’t answer for, and its own <code>reason</code>, a fixed word a program can check</td></tr>
         </tbody>
       </table>
     </section>

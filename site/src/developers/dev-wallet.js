@@ -10,12 +10,14 @@ import { ManateeWallet as Wallet } from 'manatee-wallet-sdk-source';
 
 export * from 'manatee-wallet-sdk-source';
 
-/* global DEV_WALLET_URL */
+/* global DEV_WALLET_URL, TESTNET_RPC */
 const LOCAL = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(DEV_WALLET_URL);
 
 export class ManateeWallet extends Wallet {
   constructor(options) {
-    super(LOCAL ? { ...options, walletUrl: DEV_WALLET_URL } : options);
+    // A wallet on localhost has no RPC of its own in the SDK: this page is
+    // for testnet, and its policy allows the testnet RPC only.
+    super(LOCAL ? { rpcUrl: TESTNET_RPC, ...options, walletUrl: DEV_WALLET_URL } : options);
     if (!LOCAL) this.walletOrigin = DEV_WALLET_URL;
   }
 }

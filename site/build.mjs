@@ -438,7 +438,7 @@ async function build() {
   writeFileSync(join(DIST, 'lost.css'), lostStyles());
   writeFileSync(join(DIST, 'lang.js'), langScript());
   writeFileSync(join(DIST, 'sitemap.xml'), sitemap());
-  writeFileSync(join(DIST, 'developers.html'), developersPage(walletUrl ? { walletOrigin: walletUrl } : {}));
+  writeFileSync(join(DIST, 'developers.html'), developersPage());
   await bundleDevelopers({ outfile: join(DIST, 'developers.js'), walletUrl });
   writeFileSync(join(DIST, 'post-quantum.html'), postQuantumPage());
   for (const dir of ['css', 'fonts', 'icons', 'og']) cpSync(join(SRC, dir), join(DIST, dir), { recursive: true });
