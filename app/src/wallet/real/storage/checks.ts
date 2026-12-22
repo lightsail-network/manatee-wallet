@@ -11,7 +11,7 @@ import type {
   TxRecord,
   UnfinishedCreation,
 } from './records';
-import { arrayOf, base64, base64url, hex, literal, nullable, number, oneOf, shape, string, type Check } from './validate';
+import { arrayOf, base64, base64url, hex, literal, nullable, number, oneOf, optional, shape, string, type Check } from './validate';
 
 const setupStep = literal<SetupStep>('account', 'check', 'fee-account', 'move');
 const addStep = literal<AddStep>('fee-account', 'add');
@@ -34,6 +34,7 @@ const accountChange = literal<AccountChange>(
 const lastAccount = shape<LastAccount>({ walletAddress: string, credentialId: base64url, usedAt: number });
 
 const digits: Check<string> = (v): v is string => typeof v === 'string' && /^\d+$/.test(v);
+const integer: Check<number> = (v): v is number => Number.isInteger(v);
 const one = (v: unknown): v is 1 => v === 1;
 
 /** @manatee/chain's transaction record. */
@@ -43,7 +44,7 @@ const txRecordFields = {
   source: string,
   sequence: digits,
   inclusionFee: digits,
-  memo: (v: unknown): v is string | undefined => v === undefined || string(v),
+  memo: optional(string),
   operations: arrayOf(base64),
   sorobanData: nullable(base64),
   maxLedger: number,
@@ -53,15 +54,15 @@ const txRecordFields = {
   label: string,
 };
 /** Newer chain records count the archived entries they restore; older ones did not, and still read. */
-const restored = { restoredEntries: (v: unknown): v is number => v === undefined || (typeof v === 'number' && Number.isInteger(v)) };
+const restored = { restoredEntries: optional(integer) };
 /** Newer chain records bound the envelope's first ledger and fee, and name the envelopes they replaced; older ones did not. */
 const bounds = {
-  firstLedger: (v: unknown): v is number | undefined => v === undefined || (typeof v === 'number' && Number.isInteger(v)),
-  maxFee: (v: unknown): v is string | undefined => v === undefined || digits(v),
-  supersedes: (v: unknown): v is readonly string[] | undefined => v === undefined || arrayOf(hex(32))(v),
+  firstLedger: optional(integer),
+  maxFee: optional(digits),
+  supersedes: optional(arrayOf(hex(32))),
   // Kept from a transaction a site asked for; the wallet's own records have none.
-  timeBounds: (v: unknown): v is { minTime: string; maxTime: string } | undefined => v === undefined || shape<{ minTime: string; maxTime: string }>({ minTime: digits, maxTime: digits })(v),
-  minLedger: (v: unknown): v is number | undefined => v === undefined || (typeof v === 'number' && Number.isInteger(v)),
+  timeBounds: optional(shape<{ minTime: string; maxTime: string }>({ minTime: digits, maxTime: digits })),
+  minLedger: optional(integer),
 };
 const txRecord = shape<TxRecord>({ ...txRecordFields, ...restored, ...bounds } as { [K in keyof TxRecord]-?: Check<TxRecord[K]> });
 
@@ -79,13 +80,13 @@ const plan = shape<CreationPlan>({
   ops: base64,
   deployArgs: arrayOf(base64),
   // New plans hold no recovery check (its signature would carry the code's public key); older ones do.
-  checks: shape<CreationPlan['checks']>({ passkey: presigned, recovery: (v: unknown): v is CreationPlan['checks']['recovery'] => v === undefined || presigned(v) }),
+  checks: shape<CreationPlan['checks']>({ passkey: presigned, recovery: optional(presigned) }),
   checksExpireAt: number,
 });
 
 /** A stored passkey key: its algorithm (none: P-256, as before ML-DSA passkeys) and bytes of exactly that algorithm's length. */
 const KEY_BYTES: Record<PasskeyAlgorithm, number> = { 'P-256': 65, 'ML-DSA-44': 1312, 'ML-DSA-65': 1952, 'ML-DSA-87': 2592 };
-const keyAlgorithm = (v: unknown): v is PasskeyAlgorithm | undefined => v === undefined || (typeof v === 'string' && Object.hasOwn(KEY_BYTES, v));
+const keyAlgorithm = optional((v): v is PasskeyAlgorithm => typeof v === 'string' && Object.hasOwn(KEY_BYTES, v));
 function withKey<T extends { publicKey: string; algorithm?: PasskeyAlgorithm }>(check: Check<T>): Check<T> {
   return (v): v is T => check(v) && hex(KEY_BYTES[v.algorithm ?? 'P-256'])(v.publicKey);
 }
@@ -103,14 +104,14 @@ const creation = shape<UnfinishedCreation>({
 const ticket: Check<SubmissionTicket> = oneOf<SubmissionTicket>(
   shape<Extract<SubmissionTicket, { kind: 'send' }>>({
     kind: literal('send'),
-    addAsset: (v): v is boolean | undefined => v === undefined || typeof v === 'boolean',
-    relay: (v): v is { memo: string } | undefined => v === undefined || shape<{ memo: string }>({ memo: string })(v),
+    addAsset: optional((v): v is boolean => typeof v === 'boolean'),
+    relay: optional(shape<{ memo: string }>({ memo: string })),
     hash: hex(32),
     authExpiresAtLedger: number,
     to: string,
     amount: digits,
     // Tickets stored before other assets are XLM sends, without it.
-    asset: (v): v is { id: string; code: string } | undefined => v === undefined || shape<{ id: string; code: string }>({ id: string, code: string })(v),
+    asset: optional(shape<{ id: string; code: string }>({ id: string, code: string })),
   }),
   shape<Extract<SubmissionTicket, { kind: 'top-up' }>>({
     kind: literal('top-up'),
@@ -122,12 +123,12 @@ const ticket: Check<SubmissionTicket> = oneOf<SubmissionTicket>(
 );
 
 /** Newer records name their wallet; older ones did not, and still read. */
-const walletAddress = (v: unknown): v is string | undefined => v === undefined || string(v);
+const walletAddress = optional(string);
 
 const submission = shape<StoredSubmission>({
   walletAddress, ticket, record: txRecord, submittedAt: number,
-  addFee: (v): v is string | undefined => v === undefined || digits(v),
-  relayFee: (v): v is string | undefined => v === undefined || digits(v),
+  addFee: optional(digits),
+  relayFee: optional(digits),
 });
 
 function stepOf<S extends string>(step: Check<S>): Check<StoredStep<S>> {
@@ -143,8 +144,8 @@ const operation: Check<StoredOperation> = oneOf<StoredOperation>(
     walletAddress,
     name: string,
     passkey: newPasskey,
-    hardeningKeyHash: (v: unknown): v is string | undefined => v === undefined || hex(32)(v),
-    hardeningPublicKey: (v: unknown): v is string | undefined => v === undefined || hex(2592)(v),
+    hardeningKeyHash: optional(hex(32)),
+    hardeningPublicKey: optional(hex(2592)),
     doneSteps: arrayOf(addStep),
     pending: arrayOf(stepOf(addStep)),
     startedAt: number,
@@ -163,9 +164,8 @@ const operation: Check<StoredOperation> = oneOf<StoredOperation>(
     kind: literal('replace-recovery-code'),
     id: string,
     walletAddress,
-    oldBackupSigner: (v: unknown): v is string | undefined => v === undefined || hex(32)(v),
-    newRecovery: (v: unknown): v is { publicKey: string; backupFeeSignerPublicKey: string } | undefined =>
-      v === undefined || shape<{ publicKey: string; backupFeeSignerPublicKey: string }>({ publicKey: hex(2592), backupFeeSignerPublicKey: hex(32) })(v),
+    oldBackupSigner: optional(hex(32)),
+    newRecovery: optional(shape<{ publicKey: string; backupFeeSignerPublicKey: string }>({ publicKey: hex(2592), backupFeeSignerPublicKey: hex(32) })),
     doneSteps: arrayOf(replaceStep),
     pending: arrayOf(stepOf(replaceStep)),
     startedAt: number,

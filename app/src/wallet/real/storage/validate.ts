@@ -20,6 +20,11 @@ export function nullable<T>(check: Check<T>): Check<T | null> {
   return (v): v is T | null => v === null || check(v);
 }
 
+/** A field that may be missing: in records from before it was added, or where it does not apply. */
+export function optional<T>(check: Check<T>): Check<T | undefined> {
+  return (v): v is T | undefined => v === undefined || check(v);
+}
+
 export function arrayOf<T>(check: Check<T>): Check<T[]> {
   return (v): v is T[] => Array.isArray(v) && v.every(check);
 }
