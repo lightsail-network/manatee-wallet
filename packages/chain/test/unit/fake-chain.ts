@@ -40,7 +40,7 @@ export interface FakeChain {
   data: Map<string, string>;
   latest: number;
   oldest: number;
-  /** Answers simulateTransaction; default: no auth, resource fee 50 000 stroops. */
+  /** Answers simulateTransaction, at `latest` unless it says otherwise; default: no auth, resource fee 50 000 stroops. */
   simulate: (req: SimulateRequest) => unknown;
   send: (envelope: string) => unknown;
   getTransaction: (hash: string) => unknown;
@@ -98,11 +98,9 @@ export function sorobanData(resourceFee: bigint, archived: number[] = [], readWr
 export const simResult = (params: {
   auth?: readonly AuthEntry[];
   resourceFee?: bigint;
-  latestLedger?: number;
   readWrite?: string[];
   archived?: number[];
 }) => ({
-  latestLedger: params.latestLedger ?? 1000,
   minResourceFee: String(params.resourceFee ?? 50_000n),
   transactionData: sorobanData(params.resourceFee ?? 50_000n, params.archived ?? [], params.readWrite ?? []),
   results: [{ auth: (params.auth ?? []).map((e) => base64Encode(encodeAuthEntry(e))), xdr: 'AAAAAQ==' /* SCV_VOID */ }],
@@ -215,7 +213,8 @@ export function fakeChain(overrides: Partial<ChainConfig> = {}): FakeChain {
         const tx = TransactionBuilder.fromXDR(envelope, PASSPHRASE);
         const op = 'operations' in tx ? tx.operations[0] : undefined;
         const auth = op !== undefined && 'auth' in op && Array.isArray(op.auth) ? op.auth.map((a: xdr.SorobanAuthorizationEntry) => a.toXDR('base64')) : [];
-        return reply(chain.simulate({ envelope, auth, authMode: body.params?.['authMode'] as string | undefined }));
+        const answer = chain.simulate({ envelope, auth, authMode: body.params?.['authMode'] as string | undefined });
+        return reply({ latestLedger: chain.latest, ...(answer as object) });
       }
       case 'sendTransaction':
         chain.sent.push(body.params?.['transaction'] as string);

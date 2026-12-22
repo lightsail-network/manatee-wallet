@@ -489,6 +489,7 @@ describe('a site’s call, signed and checked before it goes out', () => {
     // As the authorisation page signs: never past the site's last ledger.
     const unsigned = openCallToSign(s.chain.cfg, open, 3, siteAuthorizationExpiry(sent, 1060));
     expect(unsigned.digest).toHaveLength(32);
+    expect(unsigned).toMatchObject({ recordedAt: 1000, nonce: open.entry?.credentials.type === 'address' && open.entry.credentials.nonce });
     // Another rule, another digest; the same nonce.
     expect(openCallToSign(s.chain.cfg, open, 4, unsigned.expiresAt).digest).not.toEqual(unsigned.digest);
     const prepared = await completeContractCall(s.chain.cfg, unsigned, SIGNATURES, {

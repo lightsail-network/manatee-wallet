@@ -17,12 +17,14 @@ import {
 import { Keypair } from '@stellar/stellar-sdk/base';
 import {
   AuthorizationExpiredError,
+  FeeAccountMissingError,
   type FetchLike,
   RpcClient,
   type ChainConfig,
   batchCall,
   prepareContractCall,
   prepareRemoveBackupSigner,
+  readClassicAccount,
   readRules,
   recordContractCall,
 } from '../../src/index.ts';
@@ -55,6 +57,19 @@ describe('the nonce the account signs is its own, never the RPC’s', () => {
     const unsigned = await recordContractCall(s.chain.cfg, { source: s.feePayer.address, call: s.call, account: s.account, ruleId: 0 });
     const prep = unsigned.entries.find((e): e is PreparedAuthEntry => 'digest' in e)!;
     expect(prep.entry.credentials.type !== 'sourceAccount' && prep.entry.credentials.nonce).not.toBe(7n);
+  });
+});
+
+describe('the fee account a call is recorded from', () => {
+  it('comes with the recorded call, as it was read once for the simulation', async () => {
+    const s = setup();
+    s.chain.simulate = () => simResult({ auth: [s.entry(7n)] });
+    const record = () => recordContractCall(s.chain.cfg, { source: s.fee, call: s.call, account: s.account, ruleId: 0 });
+    const { feeAccount } = await record();
+    expect(s.chain.calls.filter((method) => method === 'getLedgerEntries')).toHaveLength(1);
+    expect(await readClassicAccount(s.chain.cfg, s.fee)).toMatchObject({ state: 'live', value: feeAccount });
+    s.chain.accounts.delete(s.fee);
+    await expect(record()).rejects.toBeInstanceOf(FeeAccountMissingError);
   });
 });
 

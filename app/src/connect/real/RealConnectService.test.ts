@@ -290,7 +290,7 @@ describe('the real wallet’s signature for a site’s transaction', () => {
   function expiryFor(ledgerBounds: SiteTransaction['ledgerBounds'], latest = 1000): number {
     const cfg = chainConfigFor(MAINNET, MAINNET.rpcUrl);
     if (!cfg) throw new Error('no chain config');
-    const open: OpenCall = { call: { contract: encodeContractAddress(TOKEN), fn: 'transfer', args: [] }, source: 'G', account: WALLET, entry: ENTRY, resourceFee: 0n, archivedEntries: [], maxFee: 0n, events: [] };
+    const open: OpenCall = { call: { contract: encodeContractAddress(TOKEN), fn: 'transfer', args: [] }, source: 'G', account: WALLET, entry: ENTRY, recordedAt: latest, resourceFee: 0n, archivedEntries: [], maxFee: 0n, events: [] };
     const p = { kind: 'transaction', sent: { ledgerBounds, timeBounds: null }, open, latest };
     const target = (service() as unknown as { target(cfg: unknown, p: unknown, s: unknown): { unsigned: { expiresAt: number } } }).target(cfg, p, { rule: { rule: { id: 3 } } });
     return target.unsigned.expiresAt;

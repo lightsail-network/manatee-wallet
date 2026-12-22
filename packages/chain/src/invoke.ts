@@ -45,10 +45,10 @@ import {
 import { Account, Address, Operation, SorobanDataBuilder, TransactionBuilder, xdr } from '@stellar/stellar-sdk/base';
 import { type ChainConfig, feeLimits } from './config.ts';
 import { FeeTooHighError, inclusionFee } from './fees.ts';
-import { ContractCallError, archivedEntriesOf, isContractCodeKey } from './read.ts';
+import { type ClassicAccount, ContractCallError, archivedEntriesOf, isContractCodeKey, readClassicAccount } from './read.ts';
 import type { SimulateResult } from './rpc.ts';
 import { fromSdkScVal, toSdkScVal } from './sdk.ts';
-import { type FeePayer, type TxRecord, buildSignedRecord, nextSequence } from './tx.ts';
+import { FeeAccountMissingError, type FeePayer, type TxRecord, buildSignedRecord, nextSequence } from './tx.ts';
 
 export interface ContractCall {
   readonly contract: string;
@@ -269,7 +269,7 @@ export async function signEntries(
       out.push(entry);
       continue;
     }
-    const prepared = prepareAuthEntry(withOwnNonce(entry), {
+    const prepared = prepareAuthEntry(withNonce(entry, randomNonce()), {
       networkPassphrase: cfg.networkPassphrase,
       account: authorization.account,
       signatureExpirationLedger,
@@ -366,17 +366,18 @@ interface FirstLook {
   readonly archivedEntries: string[];
 }
 
+/** 63 bits, never negative. */
+const randomNonce = (): bigint => new DataView(secureRandomBytes(8).buffer).getBigUint64(0) & 0x7fffffffffffffffn;
+
 /**
- * The entry with a nonce of our own: random, 63 bits. The RPC's could be one
- * already used, which would make the call fail and `nonceState` report an
- * action that never happened as used. The second simulation, which runs
- * with the signed entries, gives the footprint for this nonce.
+ * The entry with a nonce of our choosing. The RPC's could be one already
+ * used, which would make the call fail and `nonceState` report an action that
+ * never happened as used. The second simulation, which runs with the signed
+ * entries, gives the footprint for this nonce.
  */
-function withOwnNonce(entry: AuthEntry): AuthEntry {
+function withNonce(entry: AuthEntry, nonce: bigint): AuthEntry {
   const c = entry.credentials;
-  if (c.type === 'sourceAccount') return entry;
-  const nonce = new DataView(secureRandomBytes(8).buffer).getBigUint64(0) & 0x7fffffffffffffffn;
-  return { ...entry, credentials: { ...c, nonce } };
+  return c.type === 'sourceAccount' ? entry : { ...entry, credentials: { ...c, nonce } };
 }
 
 /**
@@ -542,8 +543,14 @@ export interface UnsignedCall {
   readonly call: ContractCall;
   /** The fee account the simulation ran from. */
   readonly source: string;
+  /** The same, as read for that simulation: tells whether it can pay. */
+  readonly feeAccount?: ClassicAccount;
   readonly account: string;
   readonly ruleId: number;
+  /** The latest ledger when it was simulated. */
+  readonly recordedAt: number;
+  /** The nonce in the account's entry. */
+  readonly nonce: bigint;
   /** The ledger the authorisation expires at once signed. */
   readonly expiresAt: number;
   /** What the account's signers sign: the WebAuthn challenge, the ML-DSA message. */
@@ -580,9 +587,12 @@ export async function recordContractCall(
     readonly maxFee?: bigint;
   },
 ): Promise<UnsignedCall> {
-  const [sequence, latest] = await Promise.all([nextSequence(cfg, params.source), cfg.rpc.getLatestLedger()]);
-  const expiresAt = latest.sequence + (params.validForLedgers ?? 120);
-  const sim = await simulate(cfg, params.source, sequence, invokeOp(params.call, []), params.call.fn);
+  const fee = await readClassicAccount(cfg, params.source);
+  if (fee.state !== 'live') throw new FeeAccountMissingError(params.source);
+  const sim = await simulate(cfg, params.source, fee.value.sequence + 1n, invokeOp(params.call, []), params.call.fn);
+  const recordedAt = sim.latestLedger;
+  const nonce = randomNonce();
+  const expiresAt = recordedAt + (params.validForLedgers ?? 120);
   const recorded = (sim.results?.[0]?.auth ?? []).map((a) => decodeAuthEntry(base64Decode(a)));
   checkAuthorizationEntries(recorded, { call: params.call, subInvocations: params.expectedSubInvocations ?? [] }, params.account);
   const maxFee = params.maxFee ?? feeLimits(cfg).call;
@@ -590,7 +600,7 @@ export async function recordContractCall(
   let digest: Uint8Array | null = null;
   const entries = recorded.map((entry): AuthEntry | PreparedAuthEntry => {
     if (entry.credentials.type === 'sourceAccount') return entry;
-    const prepared = prepareAuthEntry(withOwnNonce(entry), {
+    const prepared = prepareAuthEntry(withNonce(entry, nonce), {
       networkPassphrase: cfg.networkPassphrase,
       account: params.account,
       signatureExpirationLedger: expiresAt,
@@ -604,8 +614,11 @@ export async function recordContractCall(
   return {
     call: params.call,
     source: params.source,
+    feeAccount: fee.value,
     account: params.account,
     ruleId: params.ruleId,
+    recordedAt,
+    nonce,
     expiresAt,
     digest,
     entries,
@@ -701,6 +714,8 @@ export interface OpenCall {
   readonly account: string;
   /** The account's one entry, unsigned, with a nonce of the wallet's own; null when the call needs nothing from the account. */
   readonly entry: AuthEntry | null;
+  /** The latest ledger when it was simulated. */
+  readonly recordedAt: number;
   /** The recording simulation's resource fee, stroops: an estimate before the tap. */
   readonly resourceFee: bigint;
   /** Base64 `LedgerKey`s of archived entries the call restores (and pays for). */
@@ -737,11 +752,11 @@ export async function recordOpenCall(
     if (address !== params.account) throw new ForeignAuthorizationError(address);
     if (entry !== null) throw new AuthorizationMismatchError('count');
     if (!equalBytes(encodeInvocation({ function: e.rootInvocation.function, subInvocations: [] }), root)) throw new AuthorizationMismatchError('root');
-    entry = withOwnNonce(e);
+    entry = withNonce(e, randomNonce());
   }
   const maxFee = params.maxFee ?? feeLimits(cfg).call;
   const look = await firstLook(cfg, sim, maxFee);
-  return { call: params.call, source: params.source, account: params.account, entry, resourceFee: look.resourceFee, archivedEntries: look.archivedEntries, maxFee, events: sim.events ?? [] };
+  return { call: params.call, source: params.source, account: params.account, entry, recordedAt: sim.latestLedger, resourceFee: look.resourceFee, archivedEntries: look.archivedEntries, maxFee, events: sim.events ?? [] };
 }
 
 /** The decimals a token contract gives for itself, `source` the account simulated from; null for an answer that is not a u32 of at most 38 (an i128 holds no more digits). */
@@ -758,7 +773,7 @@ export async function readTokenDecimals(cfg: ChainConfig, source: string, contra
  * with another rule (the passkey chosen) or a later expiry, keeping the nonce.
  */
 export function openCallToSign(cfg: ChainConfig, open: OpenCall, ruleId: number, expiresAt: number): UnsignedCall {
-  if (open.entry === null) throw new Error('the call needs no authorisation from the account');
+  if (open.entry === null || open.entry.credentials.type === 'sourceAccount') throw new Error('the call needs no authorisation from the account');
   const prepared = prepareAuthEntry(open.entry, {
     networkPassphrase: cfg.networkPassphrase,
     account: open.account,
@@ -771,6 +786,8 @@ export function openCallToSign(cfg: ChainConfig, open: OpenCall, ruleId: number,
     source: open.source,
     account: open.account,
     ruleId,
+    recordedAt: open.recordedAt,
+    nonce: open.entry.credentials.nonce,
     expiresAt,
     digest: prepared.digest,
     entries: [prepared],
