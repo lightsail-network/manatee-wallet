@@ -3,6 +3,7 @@ import { act, screen } from '@testing-library/react';
 import { NetworkUnavailable } from '../../src/wallet/errors';
 import { SAMPLE_ACCOUNT, SAMPLE_CONTRACT } from '../../src/wallet/mock/fixtures';
 import { muxAddress } from '@manatee/core';
+import { fakePreparation } from '../fakes';
 import { click, heading, history, renderApp, tapPasskey, type } from '../renderApp';
 
 const SIGNED_IN = { signedIn: true } as const;
@@ -252,6 +253,13 @@ describe('topping up the fee balance', () => {
 });
 
 describe('sends the chain would refuse', () => {
+  it('says how long a send signed and not sent is held back', async () => {
+    const { service } = renderApp('/send', SIGNED_IN);
+    vi.spyOn(service, 'prepare').mockReturnValue(fakePreparation('refused', { kind: 'signed-not-sent' }).handle);
+    await fillSend(SAMPLE_ACCOUNT, '40');
+    expect((await screen.findByRole('alert')).textContent).toBe('Not sent. Try again in about 10 minutes, after your approval expires.');
+  });
+
   it('says what the network fee would be when it is over the limit', async () => {
     renderApp('/send', { ...SIGNED_IN, flags: { preparationFeeTooHighOnce: true } });
     await fillSend(SAMPLE_ACCOUNT, '40');

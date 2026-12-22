@@ -218,7 +218,7 @@ import { debugNote, debugOn } from '../../debug/passkeyLog';
 import { mlDsaAlgorithmsOffered, mlDsaPin } from '../../debug/mlDsaPin';
 import { CeremonyPrompt, type CeremonyStart } from './CeremonyPrompt';
 import { type FeeKey, holdFeeKey } from './feeKey';
-import { type Built, Preparations, SignedNotSentError } from './preparations';
+import { type Built, PreparationRefused, Preparations } from './preparations';
 import type { CeremonyResult, CreatedPasskey, PasskeyAssertion, PasskeyProvider } from './passkeys/PasskeyProvider';
 import { addAsset, canAddAsset, moveReceipts, relayIdle, removeAsset, type RelayAccount } from './relay';
 import type { DeviceStore } from './storage/DeviceStore';
@@ -1644,7 +1644,7 @@ export class RealWalletService implements WalletService {
             ? 'expired'
             : 'unused'
           : await reading(() => nonceState(cfg, { account: held.account, nonce: held.nonce as bigint, expirationLedger: held.expirationLedger }));
-      if (state !== 'expired') throw new SignedNotSentError(held.expirationLedger);
+      if (state !== 'expired') throw new PreparationRefused({ kind: 'signed-not-sent' });
       this.held.delete(heldKey);
     }
     return this.build(action);

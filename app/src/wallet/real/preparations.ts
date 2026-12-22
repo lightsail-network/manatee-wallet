@@ -11,11 +11,14 @@ import type { PreparationProblem, PreparationState, PreparedAction } from '../ty
 import { NetworkUnavailable } from '../errors';
 import { isNetworkFailure } from './chainConfig';
 
-/** The same action was signed and not sent; its signature is valid until `expiresAt`. */
-export class SignedNotSentError extends Error {
-  constructor(readonly expiresAt: number) {
-    super(`signed and not sent; valid until ledger ${expiresAt}`);
-    this.name = 'SignedNotSentError';
+/** Thrown by a build when the action cannot be signed as it stands, and the screen can say why. */
+export class PreparationRefused extends Error {
+  constructor(
+    readonly problem: PreparationProblem,
+    options?: { cause?: unknown },
+  ) {
+    super(`the action cannot be signed: ${problem.kind}`, options);
+    this.name = 'PreparationRefused';
   }
 }
 
@@ -26,7 +29,7 @@ function failureOf(error: unknown): { state: PreparationState; problem: Preparat
   }
   if (error instanceof FeeTooHighError) return { state: 'refused', problem: { kind: 'fee-too-high', fee: error.fee, limit: error.limit } };
   if (error instanceof SharedCodeArchivedError) return { state: 'refused', problem: { kind: 'shared-code-archived' } };
-  if (error instanceof SignedNotSentError) return { state: 'refused', problem: { kind: 'signed-not-sent' } };
+  if (error instanceof PreparationRefused) return { state: 'refused', problem: error.problem };
   return { state: 'refused', problem: null };
 }
 
