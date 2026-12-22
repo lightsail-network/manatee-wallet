@@ -253,6 +253,7 @@ export const en = {
     incoming: (amount: string, code: string) => `Moving ${amount} ${code} from your Relay account into your wallet`,
     send: 'Send',
     receive: 'Receive',
+    swap: 'Swap',
     lowTitle: 'Fee balance is low',
     lowLine: (amount: string) => `${amount} XLM left.`,
     topUp: 'Top up fee balance',
@@ -346,6 +347,41 @@ export const en = {
     expired: 'It was not confirmed in time. Nothing was sent.',
     explorer: 'View on StellarExpert',
     changeAmount: 'Change amount',
+  },
+
+  swap: {
+    title: 'Swap',
+    pay: 'You pay',
+    receive: 'You receive',
+    flip: 'Swap the other way round',
+    /** What one of the asset paid brings, under the amounts. */
+    rate: (from: string, amount: string, to: string) => `1 ${from} ≈ ${amount} ${to}`,
+    cannotSwap: (from: string, to: string) => `${from} can’t be swapped for ${to} right now.`,
+    empty: (code: string) => `Enter how much ${code} to swap.`,
+    overBalance: (available: string) => `That is more than you have. You can swap up to ${available}.`,
+    reviewTitle: 'You are swapping',
+    atLeast: 'At least',
+    /** Under the title of the sheet that chooses how far under the quote a swap may land. */
+    atLeastHint: 'If the price moves more than this before your swap goes through, nothing is swapped.',
+    /** The row for how much less a swap this large gets than a small one. */
+    belowMarket: 'Below market',
+    lessThanMarket: (percent: string) => `You get about ${percent}% less than the market price.`,
+    swapAnyway: 'Swap anyway',
+    walletFee: 'Wallet fee',
+    free: 'Free',
+    through: 'Through',
+    priceMoved: 'The price has moved.',
+    useNewPrice: 'Use the new price',
+    swapping: 'Swapping',
+    swapped: 'Swapped',
+    notSwapped: 'Not swapped',
+    what: (paid: string, received: string) => `${paid} for ${received}`,
+    movedTooFar: 'The price moved too far. Nothing was swapped.',
+    /** On the review: the approval expired while the passkey was being confirmed. */
+    tookTooLong: 'That took too long. Nothing was swapped.',
+    expired: 'It was not confirmed in time. Nothing was swapped.',
+    earlierSwap: 'Your earlier swap went through instead.',
+    noAnswer: 'The network did not answer in time. Trying again is safe and cannot swap twice.',
   },
 
   receive: {

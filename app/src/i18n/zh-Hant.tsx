@@ -3,6 +3,7 @@
 // 手續費餘額、網路手續費、後量子保護、標準 / 後量子、啟用。
 
 import type { ReactNode } from 'react';
+import { en } from './en';
 import type { Messages } from './index';
 
 type Link = (label: string) => ReactNode;
@@ -246,6 +247,8 @@ export const zhHant: Messages = {
     incoming: (amount: string, code: string) => `正在將 ${amount} ${code} 從中繼帳戶轉入錢包`,
     send: '轉帳',
     receive: '收款',
+    // 尚未翻譯。
+    swap: en.home.swap,
     lowTitle: '手續費餘額不足',
     lowLine: (amount: string) => `剩餘 ${amount} XLM。`,
     topUp: '補充手續費餘額',
@@ -338,6 +341,9 @@ export const zhHant: Messages = {
     explorer: '在 StellarExpert 上查看',
     changeAmount: '修改金額',
   },
+
+  // 尚未翻譯。
+  swap: en.swap,
 
   receive: {
     title: '收款',

@@ -6,6 +6,7 @@
 // (contato), confirmar, autorizar, ativar, corretora.
 
 import type { ReactNode } from 'react';
+import { en } from './en';
 import type { Messages } from './index';
 
 type Link = (label: string) => ReactNode;
@@ -249,6 +250,8 @@ export const ptBR: Messages = {
     incoming: (amount: string, code: string) => `Transferindo ${amount} ${code} da sua conta intermediária para sua carteira`,
     send: 'Enviar',
     receive: 'Receber',
+    // Ainda não traduzido.
+    swap: en.home.swap,
     lowTitle: 'Saldo para taxas baixo',
     lowLine: (amount: string) => `Restam ${amount} XLM.`,
     topUp: 'Recarregar saldo para taxas',
@@ -343,6 +346,9 @@ export const ptBR: Messages = {
     explorer: 'Ver no StellarExpert',
     changeAmount: 'Alterar valor',
   },
+
+  // Ainda não traduzido.
+  swap: en.swap,
 
   receive: {
     title: 'Receber',

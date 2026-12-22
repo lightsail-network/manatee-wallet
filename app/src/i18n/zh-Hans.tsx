@@ -3,6 +3,7 @@
 // 手续费余额、网络手续费、后量子保护、标准 / 后量子、激活。
 
 import type { ReactNode } from 'react';
+import { en } from './en';
 import type { Messages } from './index';
 
 type Link = (label: string) => ReactNode;
@@ -246,6 +247,8 @@ export const zhHans: Messages = {
     incoming: (amount: string, code: string) => `正在把 ${amount} ${code} 从中转账户转入钱包`,
     send: '转账',
     receive: '收款',
+    // 尚未翻译。
+    swap: en.home.swap,
     lowTitle: '手续费余额不足',
     lowLine: (amount: string) => `剩余 ${amount} XLM。`,
     topUp: '补充手续费余额',
@@ -338,6 +341,9 @@ export const zhHans: Messages = {
     explorer: '在 StellarExpert 上查看',
     changeAmount: '修改金额',
   },
+
+  // 尚未翻译。
+  swap: en.swap,
 
   receive: {
     title: '收款',

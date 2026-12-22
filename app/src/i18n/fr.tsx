@@ -7,6 +7,7 @@
 // (contact), confirmer, autoriser, plateforme d’échange, actif, jeton.
 
 import type { ReactNode } from 'react';
+import { en } from './en';
 import type { Messages } from './index';
 
 type Link = (label: string) => ReactNode;
@@ -250,6 +251,8 @@ export const fr: Messages = {
     incoming: (amount: string, code: string) => `Transfert de ${amount} ${code} de votre compte relais vers votre portefeuille`,
     send: 'Envoyer',
     receive: 'Recevoir',
+    // Pas encore traduit.
+    swap: en.home.swap,
     lowTitle: 'Solde des frais faible',
     lowLine: (amount: string) => `Il reste ${amount} XLM.`,
     topUp: 'Recharger le solde des frais',
@@ -344,6 +347,9 @@ export const fr: Messages = {
     explorer: 'Voir sur StellarExpert',
     changeAmount: 'Modifier le montant',
   },
+
+  // Pas encore traduit.
+  swap: en.swap,
 
   receive: {
     title: 'Recevoir',

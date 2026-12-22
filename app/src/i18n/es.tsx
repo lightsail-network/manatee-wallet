@@ -5,6 +5,7 @@
 // comisiones, comisión de red, protección poscuántica, Estándar / Poscuántica.
 
 import type { ReactNode } from 'react';
+import { en } from './en';
 import type { Messages } from './index';
 
 type Link = (label: string) => ReactNode;
@@ -248,6 +249,8 @@ export const es: Messages = {
     incoming: (amount: string, code: string) => `Moviendo ${amount} ${code} de tu cuenta intermediaria a tu billetera`,
     send: 'Enviar',
     receive: 'Recibir',
+    // Sin traducir todavía.
+    swap: en.home.swap,
     lowTitle: 'Saldo para comisiones bajo',
     lowLine: (amount: string) => `Quedan ${amount} XLM.`,
     topUp: 'Recargar saldo para comisiones',
@@ -342,6 +345,9 @@ export const es: Messages = {
     explorer: 'Ver en StellarExpert',
     changeAmount: 'Cambiar monto',
   },
+
+  // Sin traducir todavía.
+  swap: en.swap,
 
   receive: {
     title: 'Recibir',
