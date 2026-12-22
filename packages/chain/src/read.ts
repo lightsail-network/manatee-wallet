@@ -226,6 +226,24 @@ export async function nonceState(
   return latestLedger > authorization.expirationLedger ? 'expired' : 'unused';
 }
 
+/** `SCErrorType` auth, `SCErrorCode` existing value: also what the host gives for an address asked twice in one call. */
+const AUTH_ERROR = 9;
+const EXISTING_VALUE = 4;
+/** The host's own words, which tell the two apart. */
+const NONCE_EXISTS = 'nonce already exists for address';
+
+/**
+ * Whether a call failed because its authorisation's nonce was used before:
+ * where it took over the nonce of another (`replaces`), the other one was
+ * applied. From the `ContractCallError` of `completeContractCall`, or from a
+ * `failed` outcome. Only the host's own diagnostic events count, not what a
+ * contract emits. False for any other failure, and without diagnostic events,
+ * which not every RPC gives: `nonceState` answers then too.
+ */
+export function nonceAlreadyUsed(failure: unknown): boolean {
+  return eventErrors(eventsOf(failure)).some((e) => e.byHost && e.errorType === AUTH_ERROR && e.code === EXISTING_VALUE && e.message === NONCE_EXISTS);
+}
+
 // ------------------------------------------------------------------ contracts
 
 export interface ContractInstance {

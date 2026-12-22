@@ -3,9 +3,18 @@
  * answers to simulateTransaction, sendTransaction and getTransaction. What a
  * malicious or confused RPC could answer is up to each test.
  */
-import { type AuthEntry, type SignerSignature, base64Encode, encodeAccountAddress, encodeAuthEntry, encodeContractAddress } from '@manatee/core';
-import { Keypair, SorobanDataBuilder, TransactionBuilder, xdr } from '@stellar/stellar-sdk/base';
-import { type ChainConfig, type FeePayer, type FetchLike, RpcClient, softwareFeePayer } from '../../src/index.ts';
+import {
+  type AuthEntry,
+  type ScVal,
+  type SignerSignature,
+  base64Encode,
+  encodeAccountAddress,
+  encodeAuthEntry,
+  encodeContractAddress,
+  scvVoid,
+} from '@manatee/core';
+import { Address, Keypair, SorobanDataBuilder, TransactionBuilder, xdr } from '@stellar/stellar-sdk/base';
+import { type ChainConfig, type FeePayer, type FetchLike, RpcClient, softwareFeePayer, toSdkScVal } from '../../src/index.ts';
 
 export const PASSPHRASE = 'Test SDF Network ; September 2015';
 
@@ -129,6 +138,30 @@ export function fundedFeePayer(chain: FakeChain, balance = 1_000_000_000n): FeeP
   const fee = Keypair.random();
   chain.accounts.set(fee.publicKey(), { balance, sequence: 10n });
   return softwareFeePayer(fee.publicKey(), new Uint8Array(fee.rawSecretKey()));
+}
+
+/**
+ * The base64 diagnostic event of an error, as the host writes it. `error`: an
+ * `SCError`, by the numbers of its XDR. `type`: 2 is the host's own
+ * diagnostic, 1 an event a contract emits.
+ */
+export function errorEvent(params: {
+  readonly error: { readonly type: 0; readonly contractCode: number } | { readonly type: number; readonly code: number };
+  readonly contract?: string;
+  readonly type?: number;
+  readonly data?: ScVal;
+}): string {
+  return (xdr.DiagnosticEvent as unknown as { fromXdrObject(o: unknown): { toXDR(f: 'base64'): string } })
+    .fromXdrObject({
+      inSuccessfulContractCall: false,
+      event: {
+        ext: { v: 0 },
+        contractId: Address.fromString(params.contract ?? randomContract()).toBuffer(),
+        type: params.type ?? 2,
+        body: { v: 0, v0: { topics: [{ type: 15, sym: 'error' }, { type: 2, error: params.error }], data: toSdkScVal(params.data ?? scvVoid).toXdrObject() } },
+      },
+    })
+    .toXDR('base64');
 }
 
 export function fakeChain(overrides: Partial<ChainConfig> = {}): FakeChain {

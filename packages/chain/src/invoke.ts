@@ -360,14 +360,25 @@ export async function estimateRestoreFee(cfg: ChainConfig, source: string, keys:
   }
 }
 
+/** The highest nonce of the library's own, and the highest it takes over: 63 bits, never negative. */
+export const MAX_NONCE = 0x7fffffffffffffffn;
+
+/**
+ * The longest a call that takes over a nonce may stay valid, in ledgers
+ * (about an hour), and the most a site may ask for too. No longer than any
+ * network remembers a used nonce at the least (720 ledgers on testnet, 17 280
+ * on mainnet): were the earlier authorisation used and its nonce forgotten
+ * while the later one is still valid, both could be applied.
+ */
+const REPLACEMENT_MAX_LEDGERS = 720;
+
 /** What a recording simulation says the call costs and restores, as far as it can tell before signing. */
 interface FirstLook {
   readonly resourceFee: bigint;
   readonly archivedEntries: string[];
 }
 
-/** 63 bits, never negative. */
-const randomNonce = (): bigint => new DataView(secureRandomBytes(8).buffer).getBigUint64(0) & 0x7fffffffffffffffn;
+const randomNonce = (): bigint => new DataView(secureRandomBytes(8).buffer).getBigUint64(0) & MAX_NONCE;
 
 /**
  * The entry with a nonce of our choosing. The RPC's could be one already
@@ -585,14 +596,34 @@ export async function recordContractCall(
     readonly expectedSubInvocations?: readonly AuthorizedInvocation[];
     /** The most the call may cost, stroops. Default `feeLimits(cfg).call`. Checked here already, before any signer. */
     readonly maxFee?: bigint;
+    /**
+     * An authorisation the account signed before and that can still be used:
+     * this one takes over its nonce, so that at most one of the two is ever
+     * applied, and expires no earlier than it (`expiresAt` may be later than
+     * `validForLedgers` says). Refused when this one would be valid for more
+     * than 720 ledgers. Ignored once the earlier one has expired: whether it
+     * was applied before that is for the caller to find out first.
+     */
+    readonly replaces?: Pick<SignedAuthorization, 'nonce' | 'expirationLedger'>;
   },
 ): Promise<UnsignedCall> {
+  if (params.replaces !== undefined) {
+    const { nonce, expirationLedger } = params.replaces;
+    if (nonce < 0n || nonce > MAX_NONCE) throw new Error('the nonce to take over is not between 0 and 2^63 - 1');
+    // Not a number would read as expired, and the call get a nonce of its own.
+    if (!Number.isSafeInteger(expirationLedger)) throw new Error('the authorisation to replace has no expiration ledger');
+  }
   const fee = await readClassicAccount(cfg, params.source);
   if (fee.state !== 'live') throw new FeeAccountMissingError(params.source);
   const sim = await simulate(cfg, params.source, fee.value.sequence + 1n, invokeOp(params.call, []), params.call.fn);
   const recordedAt = sim.latestLedger;
-  const nonce = randomNonce();
-  const expiresAt = recordedAt + (params.validForLedgers ?? 120);
+  // Expired as `nonceState` has it.
+  const replaces = params.replaces !== undefined && recordedAt <= params.replaces.expirationLedger ? params.replaces : undefined;
+  const nonce = replaces?.nonce ?? randomNonce();
+  const expiresAt = Math.max(recordedAt + (params.validForLedgers ?? 120), replaces?.expirationLedger ?? 0);
+  if (replaces !== undefined && expiresAt > recordedAt + REPLACEMENT_MAX_LEDGERS) {
+    throw new Error(`a call that replaces another cannot be valid for more than ${REPLACEMENT_MAX_LEDGERS} ledgers`);
+  }
   const recorded = (sim.results?.[0]?.auth ?? []).map((a) => decodeAuthEntry(base64Decode(a)));
   checkAuthorizationEntries(recorded, { call: params.call, subInvocations: params.expectedSubInvocations ?? [] }, params.account);
   const maxFee = params.maxFee ?? feeLimits(cfg).call;
