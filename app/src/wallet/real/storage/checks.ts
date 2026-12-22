@@ -186,6 +186,22 @@ const rpc: Check<RpcChoice> = oneOf<RpcChoice>(
   shape<{ mode: 'custom'; url: string }>({ mode: literal('custom'), url: string }),
 );
 
+/** The kinds of ticket this version knows. */
+const TICKET_KINDS: Record<SubmissionTicket['kind'], true> = { send: true, 'top-up': true, 'account-change': true };
+
+/**
+ * A submission of a kind of ticket that this version does not know: a newer
+ * one's. Not malformed, only not for this version.
+ */
+function isUnknownSubmission(entry: unknown): boolean {
+  const ticket = typeof entry === 'object' && entry !== null && 'ticket' in entry ? entry.ticket : null;
+  if (typeof ticket !== 'object' || ticket === null || !('kind' in ticket) || typeof ticket.kind !== 'string') return false;
+  return !Object.hasOwn(TICKET_KINDS, ticket.kind);
+}
+
+/** Of the records that are lists: which entries are left as they are, neither read nor dropped. */
+export const UNKNOWN_ENTRIES: { [K in keyof StoredRecords]?: (entry: unknown) => boolean } = { submissions: isUnknownSubmission };
+
 /** The guard for each record. */
 export const RECORD_CHECKS: { [K in keyof StoredRecords]: Check<StoredRecords[K]> } = {
   lastAccount,

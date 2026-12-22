@@ -1,7 +1,9 @@
 // The device store: records by name, one set per network, each saved as
 // {"v": STORE_VERSION, "data": …}. Reading tolerates anything: a record that
 // is missing, unreadable, of another version or of the wrong shape reads as
-// null. A newer version's record is left untouched for the newer app.
+// null. A newer version's record is left untouched for the newer app. So is an
+// entry of a list that only a newer app knows (UNKNOWN_ENTRIES): it is not
+// read, and is still there after a write.
 //
 // The contacts are kept apart: they are the person's own list, not the
 // wallet's working state, and exist nowhere else. They are stored as the
@@ -11,7 +13,7 @@
 
 import type { NetworkId } from '../../../config/networks';
 import { contactsJson, readContactsJson, type Contact } from '../../../lib/contacts';
-import { RECORD_CHECKS } from './checks';
+import { RECORD_CHECKS, UNKNOWN_ENTRIES } from './checks';
 import { STORE_VERSION, type RecordName, type StoredRecords } from './records';
 
 export interface DeviceStore {
@@ -19,6 +21,7 @@ export interface DeviceStore {
   /** The same read, at once: for what must be known before anything else runs (the chosen endpoint). */
   readNow<K extends RecordName>(name: K): StoredRecords[K] | null;
   write<K extends RecordName>(name: K, value: StoredRecords[K]): Promise<void>;
+  /** Entries only a newer app knows stay. */
   remove(name: RecordName): Promise<void>;
   /** Removes every record of this network. The contacts stay: they are the browser's, not a wallet's. */
   clear(): Promise<void>;
@@ -43,35 +46,53 @@ export function createDeviceStore(backend: KeyValueBackend, network: NetworkId):
   const key = (name: RecordName) => prefix + name;
   /** Not a record: the contacts document itself, outside the envelope. */
   const contactsKey = `${prefix}contacts`;
+
+  /** What is stored under a name, if it is of this version. */
+  function stored(name: RecordName): unknown {
+    let text: string | null;
+    try {
+      text = backend.get(key(name));
+    } catch {
+      return null;
+    }
+    if (text === null) return null;
+    let envelope: unknown;
+    try {
+      envelope = JSON.parse(text);
+    } catch {
+      return null;
+    }
+    if (typeof envelope !== 'object' || envelope === null || !('v' in envelope) || !('data' in envelope)) return null;
+    return envelope.v === STORE_VERSION ? envelope.data : null;
+  }
+
+  /** Of what is stored, the entries only a newer app knows. */
+  function unknownEntries(name: RecordName): unknown[] {
+    const isUnknown = UNKNOWN_ENTRIES[name];
+    const data = isUnknown ? stored(name) : null;
+    return isUnknown && Array.isArray(data) ? data.filter(isUnknown) : [];
+  }
+
   const store: DeviceStore = {
     async read<K extends RecordName>(name: K): Promise<StoredRecords[K] | null> {
       return store.readNow(name);
     },
     readNow<K extends RecordName>(name: K): StoredRecords[K] | null {
-      let text: string | null;
-      try {
-        text = backend.get(key(name));
-      } catch {
-        return null;
-      }
-      if (text === null) return null;
-      let envelope: unknown;
-      try {
-        envelope = JSON.parse(text);
-      } catch {
-        return null;
-      }
-      if (typeof envelope !== 'object' || envelope === null || !('v' in envelope) || !('data' in envelope)) return null;
-      if (envelope.v !== STORE_VERSION) return null;
+      const all = stored(name);
+      const isUnknown = UNKNOWN_ENTRIES[name];
+      const data: unknown = isUnknown && Array.isArray(all) ? all.filter((entry) => !isUnknown(entry)) : all;
       const check = RECORD_CHECKS[name];
-      return check(envelope.data) ? envelope.data : null;
+      return check(data) ? data : null;
     },
     async write<K extends RecordName>(name: K, value: StoredRecords[K]): Promise<void> {
       if (!RECORD_CHECKS[name](value)) throw new Error(`refusing to store a malformed ${name} record`);
-      backend.set(key(name), JSON.stringify({ v: STORE_VERSION, data: value }));
+      const data = Array.isArray(value) ? [...(value as unknown[]), ...unknownEntries(name)] : value;
+      backend.set(key(name), JSON.stringify({ v: STORE_VERSION, data }));
     },
     async remove(name: RecordName): Promise<void> {
-      backend.delete(key(name));
+      const unknown = unknownEntries(name);
+      if (unknown.length > 0) backend.set(key(name), JSON.stringify({ v: STORE_VERSION, data: unknown }));
+      else backend.delete(key(name));
     },
     async clear(): Promise<void> {
       for (const name of RECORD_NAMES) backend.delete(key(name));

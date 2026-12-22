@@ -1,9 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createDeviceStore, localStorageBackend, memoryBackend } from './DeviceStore';
 import { contactsJson, type Contact } from '../../../lib/contacts';
 import { MAINNET, TESTNET } from '../../../config/networks';
 import { STORE_VERSION, type RecordName, type StoredRecords } from './records';
-import { SAMPLE_OLDER_CREATION, SAMPLE_RECORDS } from './samples';
+import { SAMPLE_OLDER_CREATION, SAMPLE_RECORDS, SAMPLE_SUBMISSIONS } from './samples';
 import { PUBLIC_NAMES, SECRET_WORDS, type SecretFieldNames } from './secretFree';
 
 const NAMES = Object.keys(SAMPLE_RECORDS) as RecordName[];
@@ -119,6 +119,53 @@ describe('blocked storage', () => {
     } finally {
       if (original) Object.defineProperty(window, 'localStorage', original);
     }
+  });
+});
+
+describe('submissions only a newer app knows', () => {
+  const KEY = 'manatee-wallet:testnet:submissions';
+  const [send] = SAMPLE_SUBMISSIONS;
+  const topUp = SAMPLE_SUBMISSIONS.find((s) => s.ticket.kind === 'top-up')!;
+  const stake = { ticket: { kind: 'stake', hash: 'x', parts: [1, { a: null }] }, extra: 'kept' };
+  const holding = (...data: unknown[]) => memoryBackend({ [KEY]: JSON.stringify({ v: STORE_VERSION, data }) });
+  const held = (backend: ReturnType<typeof memoryBackend>) => (JSON.parse(backend.get(KEY)!) as { data: unknown[] }).data;
+
+  it('are ignored when read, and still there, unchanged, after the others are written or removed', async () => {
+    const backend = holding(stake, send);
+    const store = createDeviceStore(backend, 'testnet');
+    expect(await store.read('submissions')).toEqual([send]);
+    await store.write('submissions', [send!, topUp]);
+    expect(held(backend)).toEqual([send, topUp, stake]);
+    expect(await store.read('submissions')).toEqual([send, topUp]);
+    await store.remove('submissions');
+    expect(held(backend)).toEqual([stake]);
+    expect(await store.read('submissions')).toEqual([]);
+    await store.write('submissions', [topUp]);
+    expect(held(backend)).toEqual([topUp, stake]);
+  });
+
+  it('do not excuse one of a known kind that is malformed', async () => {
+    for (const bad of [{ ...send, submittedAt: 'now' }, { ticket: { kind: 7 } }, { ticket: null }, 'x']) {
+      expect(await createDeviceStore(holding(send, bad), 'testnet').read('submissions'), JSON.stringify(bad)).toBeNull();
+      expect(await createDeviceStore(holding(stake, bad), 'testnet').read('submissions'), JSON.stringify(bad)).toBeNull();
+    }
+  });
+
+  it('are looked for before a write only in the records that can have some', async () => {
+    const backend = holding(send);
+    const get = vi.spyOn(backend, 'get');
+    const store = createDeviceStore(backend, 'testnet');
+    await store.write('operations', SAMPLE_RECORDS.operations);
+    await store.remove('creation');
+    expect(get).not.toHaveBeenCalled();
+    await store.write('submissions', [send!]);
+    expect(get).toHaveBeenCalledTimes(1);
+  });
+
+  it('leave nothing behind when there are none', async () => {
+    const backend = holding(send);
+    await createDeviceStore(backend, 'testnet').remove('submissions');
+    expect(backend.get(KEY)).toBeNull();
   });
 });
 
