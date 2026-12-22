@@ -5,7 +5,7 @@ import { es } from './es';
 import { ptBR } from './pt-BR';
 import { fr } from './fr';
 import { zhHant } from './zh-Hant';
-import { formatXlm, type FormatOptions, type Stroops } from '../lib/amount';
+import { DECIMALS, formatQuote, formatXlm, type FormatOptions, type Stroops } from '../lib/amount';
 
 /** The shape every translation must have. */
 export type Messages = typeof en;
@@ -90,6 +90,12 @@ export function useI18n(): I18n {
 
 export function useMessages(): Messages {
   return useI18n().messages;
+}
+
+/** Formats an estimate, cut to six digits (see formatQuote), with the current language's separators. */
+export function useFormatQuote(): (units: bigint, decimals?: number) => string {
+  const { format } = useMessages();
+  return (units, decimals = DECIMALS) => formatQuote(units, { group: format.group, decimal: format.decimal }, decimals);
 }
 
 /** Formats stroops with the current language's separators. */

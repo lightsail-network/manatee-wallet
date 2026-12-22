@@ -70,6 +70,20 @@ export function formatUnits(units: bigint, decimals: number, options: FormatOpti
   return (negative ? '-' : '') + grouped + (fraction ? decimal + fraction : '');
 }
 
+/** Digits a quote shows, a zero before the point included. */
+const QUOTE_DIGITS = 6;
+
+/**
+ * An estimate: 574_313_084n → "57.4313", 1_148_626n → "0.11486". At most six
+ * digits and at least two decimals, cut and never rounded up: a quote is not
+ * shown better than it is.
+ */
+export function formatQuote(units: bigint, options: Pick<FormatOptions, 'group' | 'decimal'> = {}, decimals: number = DECIMALS): string {
+  // Digits before the point: none under 1, fewer than none for each zero after it.
+  const whole = units.toString().length - decimals;
+  return formatUnits(units, decimals, { ...options, maxDecimals: whole > 0 ? Math.max(2, QUOTE_DIGITS - whole) : QUOTE_DIGITS - 1 - whole });
+}
+
 /** An amount as it would be typed back into a field: "1284.5". */
 export function toInputValue(stroops: Stroops): string {
   return formatXlm(stroops, { minDecimals: 0, group: '' });

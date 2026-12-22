@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatUnits, formatXlm, MAX_STROOPS, parseXlm, toInputValue, xlm } from './amount';
+import { formatQuote, formatUnits, formatXlm, MAX_STROOPS, parseXlm, toInputValue, xlm } from './amount';
 
 describe('parseXlm', () => {
   it('reads whole and decimal amounts as stroops', () => {
@@ -87,5 +87,34 @@ describe('formatUnits', () => {
     expect(formatUnits(1_234_567n, 0, { minDecimals: 0 })).toBe('1,234,567');
     expect(formatUnits(5n, 18)).toBe('0.000000000000000005');
     expect(formatUnits(-2_000_000n, 6)).toBe('-2.00');
+  });
+});
+
+describe('formatQuote', () => {
+  it('shows six digits at most, a leading zero among them, and two decimals at least', () => {
+    expect(formatQuote(574_313_084n)).toBe('57.4313');
+    expect(formatQuote(12_345_678n)).toBe('1.23456');
+    expect(formatQuote(1_148_626n)).toBe('0.11486');
+    expect(formatQuote(68_959n)).toBe('0.0068959');
+    expect(formatQuote(1n)).toBe('0.0000001');
+    expect(formatQuote(xlm(500))).toBe('500.00');
+    expect(formatQuote(0n)).toBe('0.00');
+  });
+
+  it('keeps two decimals of an amount with more digits before the point', () => {
+    expect(formatQuote(1_228_403_599_999n)).toBe('122,840.35');
+    expect(formatQuote(xlm(9_876_543, 2_199_999))).toBe('9,876,543.21');
+  });
+
+  it('cuts and never rounds up', () => {
+    expect(formatQuote(579_999_999n)).toBe('57.9999');
+    expect(formatQuote(9_999_999n)).toBe('0.99999');
+    expect(formatQuote(99_999_999_999n)).toBe('9,999.99');
+  });
+
+  it('writes the separators it is given, and a rate of more decimals than an asset has', () => {
+    expect(formatQuote(1_228_403_599_999n, { group: '.', decimal: ',' })).toBe('122.840,35');
+    // 1 AQUA in BTC: under the smallest amount of BTC there is.
+    expect(formatQuote(405_678n, {}, 14)).toBe('0.0000000040567');
   });
 });
