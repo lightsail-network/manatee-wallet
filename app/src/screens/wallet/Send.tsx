@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 're
 import { useLocation, useNavigate } from 'react-router';
 import { checkDestination, normalizeAddress } from '../../lib/address';
 import { formatXlm, parseXlm, type AmountParse } from '../../lib/amount';
-import { NATIVE, XLM_ASSET, type AssetInfo, type HeldAsset } from '../../lib/assets';
+import { NATIVE, XLM_ASSET, type AssetInfo } from '../../lib/assets';
 import { readText } from '../../lib/clipboard';
 import { exchangeDeposit } from '../../lib/exchanges';
 import { byName, matchContact, takesRelay, type Contact } from '../../lib/contacts';
@@ -16,9 +16,10 @@ import { PATHS } from '../../app/paths';
 import { useNetworkId } from '../../app/network';
 import { usePage } from '../../app/usePage';
 import { useDevState } from '../../app/devState';
+import { AssetSheet } from './AssetSheet';
 import { ExchangeTag } from './ExchangeTag';
 import { RelaySwitch } from './RelaySwitch';
-import { useBalances } from './useBalances';
+import { useBalances, walletAssets } from './useBalances';
 import { useSendFlow } from './sendFlow';
 import { PendingSendNotice, usePendingSend } from './PendingSend';
 import { destinationError, memoMessage } from './fieldMessages';
@@ -49,8 +50,7 @@ export function Send() {
   const [pickOpen, setPickOpen] = useState(dev === 'pick');
   const [contactsOpen, setContactsOpen] = useState(dev === 'contacts');
   const contacts = useContacts().list;
-  // What the wallet holds: XLM first, then the other assets in order.
-  const held: HeldAsset[] = balances ? [{ ...XLM_ASSET, balance: balances.wallet }, ...balances.assets] : [];
+  const held = walletAssets(balances);
   // One no longer held falls back to XLM; before the balances arrive, the listed one names the form.
   const chosen = balances ? (held.find((a) => a.id === assetId) ?? held[0] ?? null) : null;
   const asset: AssetInfo = chosen ?? service.listedAssets().find((a) => a.id === assetId) ?? XLM_ASSET;
@@ -341,31 +341,17 @@ export function Send() {
         )}
       </Sea>
 
-      <Sheet open={pickOpen} onClose={() => setPickOpen(false)} labelledBy="pick-h" className="tall">
-        <h2 id="pick-h">{m.send.asset}</h2>
-        <ul className="picks">
-          {held.map((a) => (
-            <li key={a.id}>
-              <button
-                className="pick"
-                type="button"
-                aria-current={a.id === asset.id || undefined}
-                onClick={() => {
-                  setAssetId(a.id);
-                  setPickOpen(false);
-                }}
-              >
-                <Coin asset={a} />
-                <AssetName asset={a} />
-                <span className="bal">{fmt(a.balance)}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-        <button className="link close" type="button" onClick={() => setPickOpen(false)}>
-          {m.common.close}
-        </button>
-      </Sheet>
+      <AssetSheet
+        open={pickOpen}
+        onClose={() => setPickOpen(false)}
+        title={m.send.asset}
+        assets={held}
+        current={asset.id}
+        onPick={(id) => {
+          setAssetId(id);
+          setPickOpen(false);
+        }}
+      />
 
       <Sheet open={contactsOpen} onClose={() => setContactsOpen(false)} labelledBy="contacts-h" className="tall">
         <ContactPicker contacts={contacts ?? []} onPick={pickContact} onClose={() => setContactsOpen(false)} />

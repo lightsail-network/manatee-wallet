@@ -20,6 +20,11 @@ export function useBalances({ live = false, dropOnFailure = false }: { live?: bo
   });
 }
 
+/** What the wallet holds: XLM first, then the other assets in order. */
+export function walletAssets(balances: Balances | null): HeldAsset[] {
+  return balances ? [{ ...XLM_ASSET, balance: balances.wallet }, ...balances.assets] : [];
+}
+
 export function incomingAssets(balances: Balances | null): HeldAsset[] {
   if (!balances) return [];
   const incoming = balances.feeAssets.filter((a) => a.balance > 0n);

@@ -1,4 +1,5 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { expect } from 'vitest';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useNavigate, type NavigateFunction } from 'react-router';
 import { AppProviders, AppRoutes } from '../src/app/App';
 import { MockWalletService, type MockSetup } from '../src/wallet/mock/MockWalletService';
@@ -81,4 +82,12 @@ export async function submit(name: string | RegExp): Promise<void> {
     return element;
   }, { timeout: 3000 });
   fireEvent.click(target);
+}
+
+/** Opens an asset sheet from its button and chooses an asset, which closes it. */
+export async function chooseAsset(button: string | RegExp, title: string, code: string): Promise<void> {
+  fireEvent.click(await screen.findByRole('button', { name: button }));
+  const sheet = await screen.findByRole('dialog', { name: title });
+  fireEvent.click(within(sheet).getByRole('button', { name: new RegExp(`^${code}`) }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 }

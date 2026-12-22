@@ -1,16 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { SAMPLE_ACCOUNT, SAMPLE_CONTRACT } from '../../src/wallet/mock/fixtures';
-import { click, heading, renderApp, tapPasskey, type } from '../renderApp';
+import { chooseAsset, click, heading, renderApp, tapPasskey, type } from '../renderApp';
 
 const HOLDING = { signedIn: true, assets: { BTC: 41_250n, USDC: 2_500_000_000n, XRF: 20_000_000_000n } } as const;
 
-async function chooseAsset(code: string) {
-  fireEvent.click(await screen.findByRole('button', { name: /^Asset/ }));
-  const sheet = await screen.findByRole('dialog', { name: 'Asset' });
-  fireEvent.click(within(sheet).getByRole('button', { name: new RegExp(`^${code}`) }));
-  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-}
+const choose = (code: string) => chooseAsset(/^Asset/, 'Asset', code);
 
 describe('choosing what to send', () => {
   it('has no asset field when only XLM is held', async () => {
@@ -43,7 +38,7 @@ describe('choosing what to send', () => {
   it('leaves the choice as it was on Close, on Escape and on a tap outside', async () => {
     renderApp('/send', HOLDING);
     await heading('Send XLM');
-    await chooseAsset('USDC');
+    await choose('USDC');
     for (const leave of ['close', 'escape', 'outside'] as const) {
       fireEvent.click(screen.getByRole('button', { name: /^Asset/ }));
       const sheet = await screen.findByRole('dialog', { name: 'Asset' });
@@ -62,7 +57,7 @@ describe('choosing what to send', () => {
     await screen.findByText('1,284.50 XLM');
     fireEvent.click(screen.getByRole('button', { name: 'Max' }));
     expect((screen.getByLabelText('Amount') as HTMLInputElement).value).toBe('1284.50');
-    await chooseAsset('BTC');
+    await choose('BTC');
     fireEvent.click(screen.getByRole('button', { name: 'Max' }));
     expect((screen.getByLabelText('Amount') as HTMLInputElement).value).toBe('0.004125');
   });
@@ -70,7 +65,7 @@ describe('choosing what to send', () => {
   it('checks the amount against the chosen asset, in its code', async () => {
     renderApp('/send', HOLDING);
     await heading('Send XLM');
-    await chooseAsset('USDC');
+    await choose('USDC');
     type('Amount', '300');
     expect(await screen.findByText('That is more than you have. You can send up to 250.00 USDC.')).toBeTruthy();
   });
@@ -80,7 +75,7 @@ describe('sending another asset', () => {
   it('reviews the amount in the asset, the asset with its domain and the fee in XLM, then sends it', async () => {
     const { service } = renderApp('/send', HOLDING);
     await heading('Send XLM');
-    await chooseAsset('USDC');
+    await choose('USDC');
     type('To', SAMPLE_CONTRACT);
     type('Amount', '100');
     await click('Review');
@@ -102,7 +97,7 @@ describe('sending another asset', () => {
   it("refuses an account that can't hold it, under the address, before anything is signed", async () => {
     const { service } = renderApp('/send', { ...HOLDING, flags: { noTrustline: true } });
     await heading('Send XLM');
-    await chooseAsset('USDC');
+    await choose('USDC');
     type('To', SAMPLE_ACCOUNT);
     type('Amount', '100');
     await click('Review');
@@ -111,10 +106,10 @@ describe('sending another asset', () => {
     await heading('Send USDC');
     expect(screen.queryByRole('heading', { name: 'You are sending' })).toBeNull();
     // Another asset, or another address, and the line goes.
-    await chooseAsset('XLM');
+    await choose('XLM');
     expect(screen.queryByText(/can’t receive/)).toBeNull();
     // A contract needs nothing more.
-    await chooseAsset('USDC');
+    await choose('USDC');
     type('To', SAMPLE_CONTRACT);
     await click('Review');
     await heading('You are sending');
@@ -124,7 +119,7 @@ describe('sending another asset', () => {
   it('refuses on the review too when the trustline went in the meantime: the passkey is never asked for', async () => {
     const { service } = renderApp('/send', HOLDING);
     await heading('Send XLM');
-    await chooseAsset('USDC');
+    await choose('USDC');
     type('To', SAMPLE_ACCOUNT);
     type('Amount', '100');
     const review = screen.getByRole('button', { name: 'Review' });
