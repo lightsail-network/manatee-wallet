@@ -22,7 +22,7 @@ export function SendStatus() {
   const flow = useSendFlow();
   const signed = flow.result?.kind === 'ticket' && flow.result.ticket.kind === 'send' ? flow.result.ticket : null;
   const [step, setStep] = useState<RelayStep>(signed?.addAsset ? 'add' : 'wallet');
-  const { ticket, state, missing, retry } = useSubmission(flow, setStep);
+  const { ticket, state, missing, retry } = useSubmission('send', flow, setStep);
   const phase = state.status === 'failed' && state.atRelay ? 'at-relay' : state.status;
   const { list: contacts, save: saveContacts } = useContacts();
   const [saving, setSaving] = useState(false);

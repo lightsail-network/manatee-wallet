@@ -12,7 +12,7 @@ import { amountStyle } from './amountStyle';
 import { useSendFlow } from './sendFlow';
 import { useOnce } from '../../app/useOnce';
 import { FoldedAssets } from './FoldedAssets';
-import { PendingSendNotice, usePendingSend } from './PendingSend';
+import { PendingNotice, usePendingSubmission } from './PendingSubmission';
 
 export function Home() {
   const network = useNetworkId();
@@ -23,7 +23,7 @@ export function Home() {
   const { read, value: balances, retry } = useBalances({ live: true });
   const balanceText = balances ? fmt(balances.wallet, { maxDecimals: 2 }) : '';
   const flow = useSendFlow();
-  const pendingSend = usePendingSend();
+  const pendingSend = usePendingSubmission('send');
   const postQuantum = session.passkey.protection === 'post-quantum';
   usePage(m.common.brand);
   // Back home, a send in progress is over.
@@ -79,7 +79,7 @@ export function Home() {
 
             {balances && balances.assets.length > 0 && <Holdings assets={balances.assets} />}
 
-            {pendingSend && <PendingSendNotice ticket={pendingSend} />}
+            {pendingSend && <PendingNotice ticket={pendingSend} />}
 
             {session.unknownCode && <p className="notice warn">{m.home.unknownCode}</p>}
 

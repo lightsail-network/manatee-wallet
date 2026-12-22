@@ -7,33 +7,35 @@ import type { TicketOf } from '../../wallet/types';
 import { statusPath } from '../../app/paths';
 
 /**
- * A send that was submitted but not settled (the network did not answer):
- * undefined while it is being looked up, null when there is none.
+ * A send or a swap that was submitted but not settled (the network did not
+ * answer): undefined while it is being looked up, null when there is none.
  */
-export function usePendingSend(): TicketOf<'send'> | null | undefined {
+export function usePendingSubmission<K extends 'send' | 'swap'>(kind: K): TicketOf<K> | null | undefined {
   const service = useWalletService();
-  const [pending, setPending] = useState<TicketOf<'send'> | null | undefined>(undefined);
+  const [pending, setPending] = useState<TicketOf<K> | null | undefined>(undefined);
   useEffect(() => {
     let active = true;
-    void service.getPendingSubmission('send').then(
+    void service.getPendingSubmission(kind).then(
       (ticket) => active && setPending(ticket),
       () => active && setPending(null),
     );
     return () => {
       active = false;
     };
-  }, [service]);
+  }, [service, kind]);
   return pending;
 }
 
 /** It may still land: shown until it is settled, leading back to its status. */
-export function PendingSendNotice({ ticket }: { ticket: TicketOf<'send'> }) {
+export function PendingNotice({ ticket }: { ticket: TicketOf<'send' | 'swap'> }) {
   const m = useMessages();
   const fmt = useFormatXlm();
   return (
     <div className="notice warn" role="status">
       <b>{m.status.notConfirmed}</b>
-      {m.status.what(fmt(BigInt(ticket.amount)), ticket.asset?.code ?? m.common.xlm, shortAddress(ticket.to))}
+      {ticket.kind === 'send'
+        ? m.status.what(fmt(BigInt(ticket.amount)), ticket.asset?.code ?? m.common.xlm, shortAddress(ticket.to))
+        : m.swap.what(m.common.amountOf(fmt(BigInt(ticket.amountIn)), ticket.from.code), ticket.to.code)}
       <br />
       <Link className="btn small" to={statusPath(ticket)}>
         {m.common.tryAgain}

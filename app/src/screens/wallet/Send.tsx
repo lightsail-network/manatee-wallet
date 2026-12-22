@@ -21,7 +21,7 @@ import { ExchangeTag } from './ExchangeTag';
 import { RelaySwitch } from './RelaySwitch';
 import { useBalances, walletAssets } from './useBalances';
 import { useSendFlow } from './sendFlow';
-import { PendingSendNotice, usePendingSend } from './PendingSend';
+import { PendingNotice, usePendingSubmission } from './PendingSubmission';
 import { destinationError, memoMessage } from './fieldMessages';
 import { ContactMark, ContactText } from '../contacts/ContactParts';
 import { useContacts } from '../contacts/useContacts';
@@ -39,7 +39,7 @@ export function Send() {
   const navigate = useNavigate();
   const location = useLocation();
   // A send that may still land: no new one until it is settled.
-  const pendingSend = usePendingSend();
+  const pendingSend = usePendingSubmission('send');
 
   // Coming back from the review or a failed send: the same values, checked.
   const back = flow.draft;
@@ -187,7 +187,7 @@ export function Send() {
         <Title className="form-title">{m.send.title(asset.code)}</Title>
 
         {pendingSend ? (
-          <PendingSendNotice ticket={pendingSend} />
+          <PendingNotice ticket={pendingSend} />
         ) : read.state === 'unavailable' ? (
           <NetworkProblem onRetry={retry} />
         ) : (

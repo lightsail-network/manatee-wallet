@@ -6,7 +6,7 @@ import type { SubmissionOutcome } from '../../wallet/types';
 import { explorerTx, PATHS } from '../../app/paths';
 import { useNetworkId } from '../../app/network';
 
-/** How a send stands: `what` it was, and `lead` says more; its rows and buttons are the children. */
+/** How a send or a swap stands: `what` it was, and `lead` says more; its rows and buttons are the children. */
 export function Result({ mark, title, what, lead, children }: { mark: 'wait' | 'done' | 'bad'; title: string; what: string; lead?: string; children?: ReactNode }) {
   return (
     <section className="result">

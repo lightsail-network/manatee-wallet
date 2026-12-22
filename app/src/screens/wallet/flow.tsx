@@ -2,8 +2,8 @@ import { createContext, useContext, useMemo, useState, type ReactNode } from 're
 import type { SubmissionTicket } from '../../wallet/types';
 
 /**
- * What is being filled in and signed, shared by its form, its review and its
- * status screen. In memory only: after a reload the person starts from the form.
+ * A send or a swap in progress, shared by its form, its review and its status
+ * screen. In memory only: after a reload the person starts from the form.
  */
 export interface Flow<Draft, Review, NotSent extends string> {
   /** The form as filled in. */

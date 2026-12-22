@@ -19,9 +19,9 @@ interface Followed<NotSent extends string> {
  */
 export type SubmissionState<NotSent extends string> = SubmissionOutcome | { status: 'loading' | 'waiting' | 'unavailable' | NotSent };
 
-export interface Submission<NotSent extends string> {
+export interface Submission<K extends 'send' | 'swap', NotSent extends string> {
   /** Null while it is looked up, and when nothing was sent. */
-  ticket: TicketOf<'send'> | null;
+  ticket: TicketOf<K> | null;
   state: SubmissionState<NotSent>;
   /** After a reload: there is none to follow. */
   missing: boolean;
@@ -33,12 +33,12 @@ export interface Submission<NotSent extends string> {
  * Follows what the review signed. Works from the ticket alone, so after a
  * reload it picks up the stored submission.
  */
-export function useSubmission<NotSent extends string>(flow: Followed<NotSent>, progress?: RelayProgress): Submission<NotSent> {
+export function useSubmission<K extends 'send' | 'swap', NotSent extends string>(kind: K, flow: Followed<NotSent>, progress?: RelayProgress): Submission<K, NotSent> {
   const service = useWalletService();
   const { result } = flow;
   const sent = result !== null && 'ticket' in result;
-  // The send flow's ticket is always a send.
-  const [ticket, setTicket] = useState(sent ? (result.ticket as TicketOf<'send'>) : null);
+  // A flow's ticket is always of its own kind.
+  const [ticket, setTicket] = useState(sent ? (result.ticket as TicketOf<K>) : null);
   const [state, setState] = useState<SubmissionState<NotSent>>({ status: result === null ? 'loading' : sent ? 'waiting' : result.kind });
   const [attempt, setAttempt] = useState(0);
   const [missing, setMissing] = useState(false);
@@ -51,7 +51,7 @@ export function useSubmission<NotSent extends string>(flow: Followed<NotSent>, p
       flow.setDraft(null);
     }
     if (result) return;
-    void service.getPendingSubmission('send').then((stored) => {
+    void service.getPendingSubmission(kind).then((stored) => {
       if (stored) {
         setTicket(stored);
         setState({ status: 'waiting' });
