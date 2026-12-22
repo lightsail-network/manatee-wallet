@@ -18,6 +18,7 @@ export * from './limits.ts';
 export * from './invoke.ts';
 export * from './signers.ts';
 export * from './site.ts';
+export * from './swap.ts';
 export * from './aquarius.ts';
 export * from './wallet/money.ts';
 export * from './wallet/create.ts';

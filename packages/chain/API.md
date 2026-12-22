@@ -221,6 +221,14 @@ What the wallet's authorisation page takes from a site, and checks, before anyth
 - `NEW_ACCOUNT_MINIMUM` — 1 XLM.
 - `SendProblem`, `SendCheck`, `SendPreparation` — types.
 
+## Swapping
+
+What any place to swap at needs; the places have sections of their own.
+
+- `minimumReceived(amountOut, marginBps): bigint` — the least to accept for a quote, rounded down.
+- `priceImpact(full, reference): number` — by which fraction the rate of `full` is worse than that of a small swap of the same tokens, rounded down to nine decimals; 0 when it is not. Two `ok` quotes will do.
+- `SwapAmounts` — `{ amountIn; amountOut }`, what `priceImpact` compares: an `ok` quote will do.
+
 ## Swapping at Aquarius
 
 One token for another through the Aquarius AMM, in one call the wallet authorises: quote, record with a minimum, the passkey, complete, submit. All of it needs `cfg.aquarius`; without it these functions throw.
