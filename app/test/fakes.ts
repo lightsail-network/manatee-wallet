@@ -14,6 +14,7 @@ export function fakePreparation(state: PreparationState, problem: PreparationPro
       return () => void listeners.delete(listener);
     },
     retry: vi.fn(),
+    refresh: vi.fn(),
     release: () => undefined,
   } satisfies PreparedAction;
   return {

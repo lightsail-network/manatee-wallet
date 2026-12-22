@@ -1057,6 +1057,7 @@ export class MockWalletService implements WalletService {
         state = 'ready';
         for (const listener of listeners) listener();
       },
+      refresh: () => undefined,
       release: () => listeners.clear(),
     };
   }
@@ -1191,6 +1192,7 @@ export class MockWalletService implements WalletService {
             state = 'ready';
             for (const listener of listeners) listener();
           },
+          refresh: () => undefined,
           release: () => listeners.clear(),
         };
       },

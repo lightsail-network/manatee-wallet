@@ -144,7 +144,6 @@ export type PasskeyAction =
 /** `unavailable`: the network could not be reached; `refused`: the network (or the wallet) will not build it. */
 export type PreparationState = 'preparing' | 'ready' | 'unavailable' | 'refused' | 'fee-short';
 
-/** A prepared action, kept fresh by the service until released. The confirm button waits for "ready". */
 /**
  * Why a preparation was refused, when the screen can say more than "refused":
  * a network fee over the wallet's limit; the wallet's shared code archived
@@ -156,6 +155,7 @@ export type PreparationProblem =
   | { kind: 'shared-code-archived' }
   | { kind: 'signed-not-sent' };
 
+/** A prepared action, kept fresh by the service until released. The confirm button waits for "ready". */
 export interface PreparedAction {
   state(): PreparationState;
   /** With 'refused': why, when known. */
@@ -163,6 +163,8 @@ export interface PreparedAction {
   subscribe(listener: () => void): () => void;
   /** After "unavailable": prepare again. */
   retry(): void;
+  /** Prepares it again now, while what is ready stays on offer: for a call that is good for a short time only. */
+  refresh(): void;
   /** The screen is gone. */
   release(): void;
 }

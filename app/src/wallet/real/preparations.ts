@@ -38,6 +38,8 @@ export type Built =
   | {
       kind: 'call';
       unsigned: UnsignedCall;
+      /** For how many ledgers it was recorded. Default VALID_FOR. */
+      validFor?: number;
       addAsset?: boolean;
       /** The rule that signs: its passkey answers the prompt. */
       rule: PasskeyRule;
@@ -50,10 +52,28 @@ export type Built =
   /** The fee account cannot pay for it: top up first. */
   | { kind: 'fee-short' };
 
-/** Prepared again when fewer ledgers than this are left of the authorisation. */
-const REFRESH_BELOW = 60;
-/** Not offered to a tap with fewer ledgers left than this. */
-const READY_ABOVE = 15;
+/** How many ledgers a recorded call is valid for, unless it says otherwise. */
+const VALID_FOR = 120;
+
+/** How a recorded call is kept fresh. */
+interface Freshness {
+  /** Offered to a tap with at least this many ledgers left. */
+  readyAbove: number;
+  /** Prepared again with fewer than this left. */
+  refreshBelow: number;
+}
+
+/**
+ * By how many ledgers a call was recorded for. One good for less than usual
+ * leaves the tap three quarters of its time, and is prepared again three
+ * ledgers before it is too old for that.
+ */
+export function freshness(validFor = VALID_FOR): Freshness {
+  if (validFor >= VALID_FOR) return { readyAbove: 15, refreshBelow: validFor / 2 };
+  const readyAbove = Math.ceil((validFor * 3) / 4);
+  return { readyAbove, refreshBelow: readyAbove + 3 };
+}
+
 /** How often freshness is checked while anything is prepared. */
 const CHECK_MS = 5_000;
 /** A preparation nobody watches is dropped after this long. */
@@ -105,6 +125,9 @@ export class Preparations {
           this.entries.set(e.key, e);
           void this.rebuild(e);
           this.ensureTimer();
+        } else if (e.state === 'preparing' && !e.building) {
+          // Spent or no longer valid while nobody watched: prepared for whoever does now.
+          void this.rebuild(e);
         }
         return () => {
           mine.delete(listener);
@@ -114,6 +137,9 @@ export class Preparations {
       },
       retry: () => {
         if (e.state === 'unavailable' || e.state === 'refused') void this.rebuild(e);
+      },
+      refresh: () => {
+        if (e.state === 'ready') void this.rebuild(e);
       },
       release: () => {
         for (const listener of mine) e.listeners.delete(listener);
@@ -154,7 +180,7 @@ export class Preparations {
   ready(key: string): Built | null {
     const entry = this.entries.get(key);
     if (!entry || entry.state !== 'ready' || !entry.built) return null;
-    if (entry.built.kind === 'call' && this.latest !== null && entry.built.unsigned.expiresAt - this.latest < READY_ABOVE) return null;
+    if (entry.built.kind === 'call' && this.latest !== null && entry.built.unsigned.expiresAt - this.latest < freshness(entry.built.validFor).readyAbove) return null;
     return entry.built;
   }
 
@@ -179,7 +205,7 @@ export class Preparations {
       stale = entry.generation !== generation;
       if (!stale) {
         entry.built = built;
-        if (built.kind === 'call') this.latest = Math.max(this.latest ?? 0, built.unsigned.expiresAt - 120);
+        if (built.kind === 'call') this.latest = Math.max(this.latest ?? 0, built.unsigned.recordedAt);
         this.set(entry, built.kind === 'fee-short' ? 'fee-short' : 'ready');
       }
     } catch (error) {
@@ -222,7 +248,7 @@ export class Preparations {
     this.timer = undefined;
   }
 
-  /** Prepares again what is getting old (less than half its validity left). */
+  /** Prepares again what is getting old. */
   private async refresh(): Promise<void> {
     if (this.entries.size === 0) return this.stopTimer();
     try {
@@ -236,13 +262,18 @@ export class Preparations {
         void this.rebuild(entry);
         continue;
       }
-      if (entry.built?.kind !== 'call' || entry.building) continue;
-      const left = entry.built.unsigned.expiresAt - this.latest;
-      if (left < READY_ABOVE) {
-        entry.built = null;
-        this.set(entry, 'preparing');
-      }
-      if (left < REFRESH_BELOW) void this.rebuild(entry);
+      this.check(entry);
     }
+  }
+
+  private check(entry: Entry): void {
+    if (entry.built?.kind !== 'call' || entry.building || this.latest === null) return;
+    const left = entry.built.unsigned.expiresAt - this.latest;
+    const { readyAbove, refreshBelow } = freshness(entry.built.validFor);
+    if (left < readyAbove) {
+      entry.built = null;
+      this.set(entry, 'preparing');
+    }
+    if (left < refreshBelow) void this.rebuild(entry);
   }
 }

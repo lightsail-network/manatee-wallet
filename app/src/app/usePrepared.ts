@@ -10,6 +10,8 @@ export interface Preparation {
   /** With 'refused': why, when known. */
   problem?: PreparationProblem | null;
   retry(): void;
+  /** See PreparedAction.refresh. */
+  refresh(): void;
 }
 
 /** A stable key for an action: what it does, not which object describes it. */
@@ -29,7 +31,7 @@ export function usePreparedHandle(handle: PreparedAction | null): Preparation {
       handle.release();
     };
   }, [handle]);
-  return { state, ready: state === 'ready', problem: state === 'refused' ? (handle?.problem?.() ?? null) : null, retry: () => handle?.retry() };
+  return { state, ready: state === 'ready', problem: state === 'refused' ? (handle?.problem?.() ?? null) : null, retry: () => handle?.retry(), refresh: () => handle?.refresh() };
 }
 
 /**

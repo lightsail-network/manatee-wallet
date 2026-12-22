@@ -58,6 +58,6 @@ export function useRetryPreparation<S extends string>(operation: PendingOperatio
   const prepared = usePreparedHandle(handle);
   if (handle) return prepared;
   // Until the effect has asked: not ready yet, so a tap cannot run ahead of the preparation.
-  if (stopped && operation && !asked) return { state: 'preparing', ready: false, retry: () => undefined };
-  return { state: 'ready', ready: true, retry: () => undefined };
+  if (stopped && operation && !asked) return { state: 'preparing', ready: false, retry: () => undefined, refresh: () => undefined };
+  return { state: 'ready', ready: true, retry: () => undefined, refresh: () => undefined };
 }
