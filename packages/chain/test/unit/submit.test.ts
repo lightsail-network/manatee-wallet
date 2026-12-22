@@ -14,19 +14,16 @@ import {
   paymentOp,
   prepareClassic,
   prepareContractCall,
-  softwareFeePayer,
   submitRecord,
 } from '../../src/index.ts';
-import { fakeChain, randomContract, refusal, simResult } from './fake-chain.ts';
+import { fakeChain, fundedFeePayer, randomContract, refusal, simResult } from './fake-chain.ts';
 
 const XLM = 10_000_000n;
 
 function setup() {
   const chain = fakeChain();
-  const fee = Keypair.random();
-  chain.accounts.set(fee.publicKey(), { balance: 100n * XLM, sequence: 10n });
-  const feePayer = softwareFeePayer(fee.publicKey(), new Uint8Array(fee.rawSecretKey()));
-  return { chain, feePayer, fee: fee.publicKey() };
+  const feePayer = fundedFeePayer(chain);
+  return { chain, feePayer, fee: feePayer.address };
 }
 
 const classic = (s: ReturnType<typeof setup>) =>

@@ -3,9 +3,9 @@
  * answers to simulateTransaction, sendTransaction and getTransaction. What a
  * malicious or confused RPC could answer is up to each test.
  */
-import { type AuthEntry, base64Encode, encodeAccountAddress, encodeAuthEntry, encodeContractAddress } from '@manatee/core';
+import { type AuthEntry, type SignerSignature, base64Encode, encodeAccountAddress, encodeAuthEntry, encodeContractAddress } from '@manatee/core';
 import { Keypair, SorobanDataBuilder, TransactionBuilder, xdr } from '@stellar/stellar-sdk/base';
-import { type ChainConfig, type FetchLike, RpcClient } from '../../src/index.ts';
+import { type ChainConfig, type FeePayer, type FetchLike, RpcClient, softwareFeePayer } from '../../src/index.ts';
 
 export const PASSPHRASE = 'Test SDF Network ; September 2015';
 
@@ -119,6 +119,18 @@ export function refusal(code: 'txBadSeq' | 'txInsufficientFee'): string {
 
 export function randomContract(): string {
   return encodeContractAddress(Keypair.random().rawPublicKey());
+}
+
+/** What a signer of the account answers, for a chain that does not check it. */
+export const SIGNATURES: readonly SignerSignature[] = [
+  { signer: { type: 'External', verifier: randomContract(), keyData: new Uint8Array(33) }, sigData: new Uint8Array(64) },
+];
+
+/** A new fee account holding `balance` (default 100 XLM), and its key. */
+export function fundedFeePayer(chain: FakeChain, balance = 1_000_000_000n): FeePayer {
+  const fee = Keypair.random();
+  chain.accounts.set(fee.publicKey(), { balance, sequence: 10n });
+  return softwareFeePayer(fee.publicKey(), new Uint8Array(fee.rawSecretKey()));
 }
 
 export function fakeChain(overrides: Partial<ChainConfig> = {}): FakeChain {

@@ -5,7 +5,7 @@
  * 100 stroops and 0.1 XLM, and a fee too low raised within the same limits.
  */
 import { describe, expect, it } from 'vitest';
-import { Address, Keypair, xdr } from '@stellar/stellar-sdk/base';
+import { Address, xdr } from '@stellar/stellar-sdk/base';
 import {
   ArchivedEntriesError,
   type CreationPlan,
@@ -13,18 +13,15 @@ import {
   SharedCodeArchivedError,
   prepareContractCall,
   prepareDeployment,
-  softwareFeePayer,
   submitRecord,
 } from '../../src/index.ts';
-import { fakeChain, randomContract, refusal, simResult } from './fake-chain.ts';
+import { fakeChain, fundedFeePayer, randomContract, refusal, simResult } from './fake-chain.ts';
 
 const XLM = 10_000_000n;
 
 function setup() {
   const chain = fakeChain();
-  const fee = Keypair.random();
-  chain.accounts.set(fee.publicKey(), { balance: 100n * XLM, sequence: 10n });
-  const feePayer = softwareFeePayer(fee.publicKey(), new Uint8Array(fee.rawSecretKey()));
+  const feePayer = fundedFeePayer(chain);
   const call = { contract: randomContract(), fn: 'f', args: [] };
   return { chain, feePayer, call };
 }

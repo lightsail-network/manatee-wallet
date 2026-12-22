@@ -25,17 +25,12 @@ import {
   prepareRemoveBackupSigner,
   readRules,
   recordContractCall,
-  softwareFeePayer,
 } from '../../src/index.ts';
-import { fakeChain, randomContract, simResult } from './fake-chain.ts';
-
-const SIGNATURES = [{ signer: { type: 'External' as const, verifier: randomContract(), keyData: new Uint8Array(33) }, sigData: new Uint8Array(64) }];
+import { SIGNATURES, fakeChain, fundedFeePayer, randomContract, simResult } from './fake-chain.ts';
 
 function setup() {
   const chain = fakeChain();
-  const fee = Keypair.random();
-  chain.accounts.set(fee.publicKey(), { balance: 100_000_000n, sequence: 10n });
-  const feePayer = softwareFeePayer(fee.publicKey(), new Uint8Array(fee.rawSecretKey()));
+  const feePayer = fundedFeePayer(chain);
   const account = randomContract();
   const call = batchCall(account, [], 0);
   const entry = (nonce: bigint): AuthEntry => ({
@@ -44,7 +39,7 @@ function setup() {
   });
   let signed = 0;
   const authorization = { account, ruleId: 0, sign: async () => (signed++, SIGNATURES) };
-  return { chain, fee: fee.publicKey(), feePayer, account, call, entry, authorization, signed: () => signed };
+  return { chain, fee: feePayer.address, feePayer, account, call, entry, authorization, signed: () => signed };
 }
 
 describe('the nonce the account signs is its own, never the RPC’s', () => {

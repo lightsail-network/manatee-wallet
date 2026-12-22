@@ -3,7 +3,7 @@
  * contract that is not there, verifying a creation.
  */
 import { describe, expect, it } from 'vitest';
-import { Keypair, xdr } from '@stellar/stellar-sdk/base';
+import { xdr } from '@stellar/stellar-sdk/base';
 import {
   checkSend,
   feeAccountStatus,
@@ -11,20 +11,16 @@ import {
   prepareMoveExcess,
   readClassicAccount,
   recordFee,
-  softwareFeePayer,
   verifyCreation,
   type CreationPlan,
 } from '../../src/index.ts';
-import { fakeChain, randomContract, simResult } from './fake-chain.ts';
+import { fakeChain, fundedFeePayer, randomContract, simResult } from './fake-chain.ts';
 
 const XLM = 10_000_000n;
 
 function setup(balance = 100n * XLM) {
   const chain = fakeChain();
-  const fee = Keypair.random();
-  chain.accounts.set(fee.publicKey(), { balance, sequence: 10n });
-  const feePayer = softwareFeePayer(fee.publicKey(), new Uint8Array(fee.rawSecretKey()));
-  return { chain, feePayer, fee };
+  return { chain, feePayer: fundedFeePayer(chain, balance) };
 }
 
 describe('moving the excess', () => {

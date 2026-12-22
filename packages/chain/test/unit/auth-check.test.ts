@@ -8,7 +8,6 @@ import { describe, expect, it } from 'vitest';
 import {
   type AuthEntry,
   type AuthorizedInvocation,
-  type SignerSignature,
   base64Decode,
   decodeAuthEntry,
   scAddressFromStrKey,
@@ -16,7 +15,7 @@ import {
   scvI128,
   scvVoid,
 } from '@manatee/core';
-import { Keypair, xdr } from '@stellar/stellar-sdk/base';
+import { xdr } from '@stellar/stellar-sdk/base';
 import {
   AuthorizationMismatchError,
   FeeTooHighError,
@@ -28,13 +27,11 @@ import {
   completeContractCall,
   prepareContractCall,
   recordContractCall,
-  softwareFeePayer,
 } from '../../src/index.ts';
-import { fakeChain, randomContract, simResult } from './fake-chain.ts';
+import { SIGNATURES, fakeChain, fundedFeePayer, randomContract, simResult } from './fake-chain.ts';
 
 const ACCOUNT = randomContract();
 const ATTACKER = randomContract();
-const SIGNATURES: SignerSignature[] = [{ signer: { type: 'External', verifier: randomContract(), keyData: new Uint8Array(33) }, sigData: new Uint8Array(64) }];
 
 function invocation(call: ContractCall, subInvocations: AuthorizedInvocation[] = []): AuthorizedInvocation {
   return {
@@ -52,9 +49,7 @@ function accountEntry(root: AuthorizedInvocation, nonce = 1n): AuthEntry {
 
 function setup() {
   const chain = fakeChain();
-  const fee = Keypair.random();
-  chain.accounts.set(fee.publicKey(), { balance: 100_000_000n, sequence: 10n });
-  const feePayer = softwareFeePayer(fee.publicKey(), new Uint8Array(fee.rawSecretKey()));
+  const feePayer = fundedFeePayer(chain);
   let signed = 0;
   const authorization: AccountAuthorization = {
     account: ACCOUNT,

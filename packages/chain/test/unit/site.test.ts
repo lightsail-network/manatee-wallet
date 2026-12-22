@@ -57,7 +57,7 @@ import {
   toSdkScVal,
 } from '../../src/index.ts';
 import { createHash } from 'node:crypto';
-import { PASSPHRASE, fakeChain, randomContract, refusal, simResult } from './fake-chain.ts';
+import { PASSPHRASE, SIGNATURES, fakeChain, randomContract, refusal, simResult } from './fake-chain.ts';
 
 const fee = Keypair.random();
 const FEE = fee.publicKey();
@@ -423,8 +423,6 @@ function chainSetup() {
   const feePayer = softwareFeePayer(FEE, new Uint8Array(fee.rawSecretKey()));
   return { chain, feePayer };
 }
-
-const SIGNATURES = [{ signer: { type: 'External' as const, verifier: randomContract(), keyData: new Uint8Array(33) }, sigData: new Uint8Array(64) }];
 
 describe('recordOpenCall', () => {
   const subs = [contractFn(TOKEN, 'transfer')];
