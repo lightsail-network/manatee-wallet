@@ -255,7 +255,7 @@ test('several things in the Relay account: one notice, one confirmation', async 
   const topUpTo = async (excess: bigint) => {
     const relay = await readClassicAccount(cfg, w.plan.feeAccount);
     if (relay.state !== 'live') throw new Error('no Relay account');
-    const send = feeAccountStatus(relay.value).keep + excess - relay.value.balance;
+    const send = feeAccountStatus(cfg, relay.value).keep + excess - relay.value.balance;
     await confirm(await prepareClassic(cfg, { feePayer: ex.payer, operations: [paymentOp(w.plan.feeAccount, send)], label: 'to relay' }), ex.payer);
   };
   await topUpTo(3n * XLM);

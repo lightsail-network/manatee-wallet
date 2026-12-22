@@ -19,7 +19,7 @@ import {
   recoveryCodeToSeed64,
   wipe,
 } from '@manatee/core';
-import type { ChainConfig } from '../config.ts';
+import { type ChainConfig, feeRules } from '../config.ts';
 import { type AccountAuthorization, type PreparedCall, prepareContractCall } from '../invoke.ts';
 import { type ClassicAccount, type WalletAccount, lookupRecoveryIndex, readClassicAccount, readWalletAccount, signsAlone } from '../read.ts';
 import { recoveryCodeAccountSigner } from '../signers.ts';
@@ -111,14 +111,11 @@ export function recoveryAuthorization(found: Extract<RecoveryLookup, { state: 'f
 export interface FeeSource {
   readonly payer: FeePayer;
   readonly account: ClassicAccount | null;
-  /** Whether it can pay now: it exists, the backup key signs for it, and it holds at least `RECOVERY_MIN_SPENDABLE`. */
+  /** Whether it can pay now: it exists, the backup key signs for it, and it holds at least the network's `recoveryMinSpendable`. */
   readonly usable: boolean;
   /** Whether the backup key signs for it (with weight enough for any change), whatever it holds. */
   readonly signs: boolean;
 }
-
-/** What a fee source must hold, spendable, to be offered: enough for a few transactions, archived entries restored included. */
-export const RECOVERY_MIN_SPENDABLE = 500_000n;
 
 /** The two ways to pay, with whether each works right now. */
 export async function recoveryFeeSources(
@@ -132,18 +129,19 @@ export async function recoveryFeeSources(
   const mineLive = mine.state === 'live' ? mine.value : null;
   const backupSigns = feeLive !== null && signsAlone(feeLive, backup.publicKey);
   const mineSigns = mineLive !== null && signsAlone(mineLive, backup.publicKey);
+  const least = feeRules(cfg).recoveryMinSpendable;
   return {
     walletFeeAccount: {
       payer: softwareFeePayer(found.feeAccount, backup.secretKey),
       account: feeLive,
       signs: backupSigns,
-      usable: backupSigns && feeLive !== null && feeLive.spendable >= RECOVERY_MIN_SPENDABLE,
+      usable: backupSigns && feeLive !== null && feeLive.spendable >= least,
     },
     ownAccount: {
       payer: softwareFeePayer(own, backup.secretKey),
       account: mineLive,
       signs: mineSigns,
-      usable: mineSigns && mineLive !== null && mineLive.spendable >= RECOVERY_MIN_SPENDABLE,
+      usable: mineSigns && mineLive !== null && mineLive.spendable >= least,
     },
   };
 }

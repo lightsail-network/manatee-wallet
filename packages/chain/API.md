@@ -7,7 +7,7 @@ Every export of `src/index.ts`, grouped by task. `test/unit/api.test.ts` fails i
 - `RpcClient(options: { url; timeoutMs?; fetch? })` — JSON-RPC over `fetch`: `getLatestLedger`, `getNetwork`, `getLedgerEntries`, `simulateTransaction`, `sendTransaction`, `getTransaction`, `getFeeStats`, `call`. Ledger numbers in answers are checked; `getTransaction` must give `oldestLedger` too.
 - `NetworkError` — could not reach the network or it did not answer sensibly; offer a retry.
 - `RpcError` — the server answered with an error `{ code, data }`.
-- `ChainConfig` — `{ rpc, networkPassphrase, nativeToken, contracts, accountWasmHash, knownAccountWasmHashes, baseFee?, feeLimits? }`. `baseFee` is now the lowest inclusion fee, not the fee used. `contracts` has optional `mlDsaPasskeyVerifier` and `keyRegistry` (new).
+- `ChainConfig` — `{ rpc, networkPassphrase, nativeToken, contracts, accountWasmHash, knownAccountWasmHashes, baseFee?, feeLimits?, feeRules? }`. `baseFee` is now the lowest inclusion fee, not the fee used. `contracts` has optional `mlDsaPasskeyVerifier` and `keyRegistry` (new).
 - `configFromNetworkFile(file: NetworkFile, rpc?: Partial<RpcOptions>): ChainConfig` — from `app/local-network.json`; carries the two new contracts when the file has them.
 - `supportsMlDsaPasskeys(cfg): boolean` — the network has both the ML-DSA passkey verifier and the key registry.
 - `nativeTokenAddress(networkPassphrase): string` — XLM's token contract on a network.
@@ -18,7 +18,8 @@ Every export of `src/index.ts`, grouped by task. `test/unit/api.test.ts` fails i
 ## What transactions may cost
 
 - `FeeLimits` — `{ call; creation; inclusion }`, stroops: the most a transaction's total fee, the creation's, and the inclusion part may be.
-- `DEFAULT_FEE_LIMITS` — 1 XLM, 2 XLM (the 5 XLM activation less what the Relay account keeps), 0.1 XLM.
+- `DEFAULT_FEE_LIMITS` — 1 XLM, 2 XLM (the 5 XLM activation less what the Relay account keeps), 0.1 XLM: mainnet's, and a local network's.
+- `TESTNET_FEE_LIMITS` — 100 XLM, 200 XLM, 0.1 XLM: rent there can rise many times over. Pass it as `cfg.feeLimits`.
 - `feeLimits(cfg): FeeLimits` — the defaults with `cfg.feeLimits` over them.
 - `FeeTooHighError` — a transaction would cost more than its limit: `fee`, `limit` (stroops). Nothing was signed by the fee payer. Show the amount; only an explicit yes passes it back as `maxFee`.
 - `inclusionFee(cfg, { soroban; operations }): Promise<bigint>` — the 90th percentile of recent inclusion fees, between `minimumInclusionFee` and `maximumInclusionFee`; the minimum when the RPC cannot say.
@@ -184,7 +185,7 @@ What the wallet's authorisation page takes from a site, and checks, before anyth
 - `creationAddress(cfg, ephemeralSecretKey): string` — the address before anything exists.
 - `planWalletCreation(cfg, keys: CreationKeys, options?): Promise<CreationPlan>` — creation request and the passkey's 30-day pre-signed check; no secret inside. `keys.passkey.publicKey` is a core `PasskeyPublicKey`; with an ML-DSA one the constructor registers its key before rule 0 (throws without the two contracts), and `signPasskeyCheck` is a `passkeyAccountSigner` given `publicKey` (its key is public anyway). The passkey's check may come already signed. The recovery code signs no check any more (its signature would carry its ML-DSA public key to the RPC): `keys.signRecoveryCheck` is optional and ignored, and `plan.checks.recovery` is absent (older stored plans may still have one). Check the code's keys with core's `selfCheckRecoveryCode` while the words are in memory.
 - `presignCheck(cfg, { account; ruleId; expiresAt; sign }): Promise<PresignedCheck>` — signs one check, for an account that need not exist yet. Passkeys only: never with the recovery code, whose public key must not reach the RPC before a real transaction.
-- `creationFunding(cfg, plan): Promise<FundingState>` — `missing`, `short` or `funded` (5 XLM).
+- `creationFunding(cfg, plan): Promise<FundingState>` — `missing`, `short` or `funded` (`activationMinimum`).
 - `prepareDeployment(cfg, plan, feePayer): Promise<PreparedCall>` — the `deploy` call, at most `feeLimits(cfg).creation`.
 - `verifyCreation(cfg, plan): Promise<CreationState>` — `missing`, `different` (`reason`: `code`, `rule n`, `index`, `registry`: an ML-DSA passkey's key not read back byte for byte from the registry) or `created`; success whoever submitted. The code hash is checked before anything of the contract runs in simulation, and the recovery index must name the account.
 - `runPresignedChecks(cfg, plan)` — simulates the passkey's check: `{ passkey: CheckResult; recovery: CheckResult }`, where `recovery` is always `{ ok: true, notSimulated: true }` (a stored recovery check is not simulated; `verifyCreation` compares the recovery signer's whole `key_data` instead).
@@ -196,11 +197,15 @@ What the wallet's authorisation page takes from a site, and checks, before anyth
 
 ## Money rules
 
-- `feeAccountStatus(account: ClassicAccount): FeeAccountStatus` — keep, excess, spendable, whether to move or top up.
-- `prepareMoveExcess(cfg, { feePayer; wallet; token? }): Promise<PreparedCall | null>` — leaves at least `keep` after its own fee: sized from a pass nobody signs, and sized again if the fee comes out higher. Null when what is left to move is not above 0.1 XLM.
-- `prepareTopUp(cfg, { feePayer; authorization; amount?; token?; validForLedgers? }): Promise<PreparedCall | null>` — from the wallet, back to 2 XLM spendable. Without `amount`, at most `FEE_RULES.topUpMost`; more throws before anything is signed.
+- `FeeAccountRules` — `{ keepSpendable; moveThreshold; lowSpendable; topUpMost; topUpFee; activationMinimum; recoveryMinSpendable }`, stroops: the Relay account's amounts.
+- `DEFAULT_FEE_RULES` — keep 2 XLM, move above 0.1, top up below 1, at most 10, 0.02 for the top-up's own fee, activation 5, 0.05 to pay in recovery: mainnet's, and a local network's.
+- `TESTNET_FEE_RULES` — the same in the order above: 200, 10, 100, 1000, 2, 500, 10 XLM. Pass it as `cfg.feeRules`.
+- `feeRules(cfg): FeeAccountRules` — the defaults with `cfg.feeRules` over them.
+- `feeAccountStatus(cfg, account: ClassicAccount): FeeAccountStatus` — by the network's amounts (`cfg` is new): keep, excess, spendable, whether to move or top up.
+- `prepareMoveExcess(cfg, { feePayer; wallet; token? }): Promise<PreparedCall | null>` — leaves at least `keep` after its own fee: sized from a pass nobody signs, and sized again if the fee comes out higher. Null when what is left to move is not above `moveThreshold`.
+- `prepareTopUp(cfg, { feePayer; authorization; amount?; token?; validForLedgers? }): Promise<PreparedCall | null>` — from the wallet, back to `keepSpendable`. Without `amount`, at most `topUpMost`; more throws before anything is signed.
 - `transferCall(token, from, to, amount): ContractCall` — a token `transfer`.
-- `FEE_RULES` — wait 24 ledgers before automatic transfers, keep 2 XLM, move above 0.1 XLM, top up below 1 XLM, a top-up of its own amount at most 10 XLM (new, `topUpMost`), activation 5 XLM.
+- `FEE_RULES` — `relayWait`: 24 ledgers of quiet before automatic transfers, on every network. The amounts it held are in `feeRules(cfg)`.
 - `FeeAccountStatus` — type.
 
 ## Sending
@@ -245,8 +250,7 @@ What the wallet's authorisation page takes from a site, and checks, before anyth
 
 - `findWalletByRecoveryCode(cfg, words, account?): Promise<RecoveryLookup>` — `not-registered`, `no-account`, `archived`, `revoked`, `unsupported` or `found`.
 - `recoveryAuthorization(found): AccountAuthorization` — the recovery code signing through its rule.
-- `recoveryFeeSources(cfg, found)` — `{ walletFeeAccount; ownAccount }`, each `FeeSource` with `usable` (the key signs alone and it holds `RECOVERY_MIN_SPENDABLE`) and `signs` (new).
-- `RECOVERY_MIN_SPENDABLE` — 0.05 XLM.
+- `recoveryFeeSources(cfg, found)` — `{ walletFeeAccount; ownAccount }`, each `FeeSource` with `usable` (the key signs alone and it holds the network's `recoveryMinSpendable`) and `signs` (new).
 - `prepareRecoveryTransfer(cfg, { found; feePayer; to; amount; token?; validForLedgers? }): Promise<PreparedCall>` — move assets out.
 - `RecoveryCodeKeys`, `RecoveryLookup`, `FeeSource` — types.
 

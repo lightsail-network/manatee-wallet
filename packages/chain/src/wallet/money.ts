@@ -1,33 +1,24 @@
 /**
- * The fee account's money rules.
+ * The fee account's money rules. The amounts are the network's (`feeRules`);
+ * in brackets, the default ones.
  *
- * - It keeps what the network locks plus 2 XLM.
- * - More than 0.1 XLM above that is moved into the wallet: a token transfer
- *   from the fee account, which is the transaction's source.
+ * - It keeps what the network locks plus `keepSpendable` (2 XLM).
+ * - More than `moveThreshold` (0.1 XLM) above that is moved into the wallet: a
+ *   token transfer from the fee account, which is the transaction's source.
  * - What the wallet shows is the spendable balance (balance minus locked).
- * - Below 1 XLM spendable, a top-up from the wallet restores 2 XLM.
+ * - Below `lowSpendable` (1 XLM), a top-up from the wallet restores
+ *   `keepSpendable`.
  */
 import { scvAddress, scvI128 } from '@manatee/core';
-import type { ChainConfig } from '../config.ts';
+import { type ChainConfig, feeRules } from '../config.ts';
 import { type AccountAuthorization, type PreparedCall, prepareContractCall } from '../invoke.ts';
 import { type ClassicAccount, readClassicAccount } from '../read.ts';
 import { type FeePayer, FeeAccountMissingError, externalFeePayer, recordFee } from '../tx.ts';
 
-const XLM = 10_000_000n;
-
+/** The same on every network, in ledgers. The amounts are in `feeRules`. */
 export const FEE_RULES = {
-  /** Spendable balance the fee account keeps above what is locked. */
-  keepSpendable: 2n * XLM,
   /** A classic payment must finish within this window after the wallet transfer. */
   relayWait: 24,
-  /** Excess smaller than this stays. */
-  moveThreshold: XLM / 10n,
-  /** Below this spendable balance, top up. */
-  lowSpendable: XLM,
-  /** The most a top-up moves when its amount comes from the fee account's state (an RPC's word), not from the caller. */
-  topUpMost: 10n * XLM,
-  /** What must arrive before a wallet can be created. */
-  activationMinimum: 5n * XLM,
 } as const;
 
 export interface FeeAccountStatus {
@@ -35,7 +26,7 @@ export interface FeeAccountStatus {
   readonly locked: bigint;
   /** What the wallet shows as the fee balance. */
   readonly spendable: bigint;
-  /** `locked + 2 XLM`. */
+  /** `locked + keepSpendable`. */
   readonly keep: bigint;
   /** `balance − keep`, may be negative. */
   readonly excess: bigint;
@@ -45,17 +36,19 @@ export interface FeeAccountStatus {
   readonly topUpAmount: bigint;
 }
 
-export function feeAccountStatus(account: ClassicAccount): FeeAccountStatus {
-  const keep = account.locked + FEE_RULES.keepSpendable;
+/** By the amounts of `cfg`'s network. */
+export function feeAccountStatus(cfg: ChainConfig, account: ClassicAccount): FeeAccountStatus {
+  const rules = feeRules(cfg);
+  const keep = account.locked + rules.keepSpendable;
   const excess = account.balance - keep;
-  const needsTopUp = account.spendable < FEE_RULES.lowSpendable;
+  const needsTopUp = account.spendable < rules.lowSpendable;
   return {
     balance: account.balance,
     locked: account.locked,
     spendable: account.spendable,
     keep,
     excess,
-    shouldMoveExcess: excess > FEE_RULES.moveThreshold,
+    shouldMoveExcess: excess > rules.moveThreshold,
     needsTopUp,
     topUpAmount: needsTopUp ? keep - account.balance : 0n,
   };
@@ -76,7 +69,7 @@ export async function prepareMoveExcess(
 ): Promise<PreparedCall | null> {
   const fee = await readClassicAccount(cfg, params.feePayer.address);
   if (fee.state !== 'live') throw new FeeAccountMissingError(params.feePayer.address);
-  const status = feeAccountStatus(fee.value);
+  const status = feeAccountStatus(cfg, fee.value);
   if (!status.shouldMoveExcess) return null;
   const token = params.token ?? cfg.nativeToken;
   const prepare = (amount: bigint, payer: FeePayer) =>
@@ -89,7 +82,7 @@ export async function prepareMoveExcess(
   let cost = recordFee((await prepare(status.excess, externalFeePayer(params.feePayer.address))).record);
   for (let pass = 0; pass < 3; pass++) {
     const amount = status.excess - cost;
-    if (amount <= FEE_RULES.moveThreshold) return null;
+    if (amount <= feeRules(cfg).moveThreshold) return null;
     const prepared = await prepare(amount, params.feePayer);
     const charged = recordFee(prepared.record);
     // The fee may come out higher the second time: never leave less than `keep`.
@@ -102,7 +95,7 @@ export async function prepareMoveExcess(
 /**
  * Moves money from the wallet to the fee account, signed by the wallet. By
  * default the amount restores `keep` after this transaction's own fee, at
- * most `FEE_RULES.topUpMost` (10 XLM): beyond that it throws before anything
+ * most `topUpMost`: beyond that it throws before anything
  * is signed. Returns null when no top-up is needed.
  */
 export async function prepareTopUp(
@@ -126,11 +119,11 @@ export async function prepareTopUp(
   if (params.amount !== undefined) return params.amount > 0n ? prepare(params.amount) : null;
   const fee = await readClassicAccount(cfg, params.feePayer.address);
   if (fee.state !== 'live') throw new FeeAccountMissingError(params.feePayer.address);
-  const status = feeAccountStatus(fee.value);
+  const status = feeAccountStatus(cfg, fee.value);
   if (!status.needsTopUp) return null;
   // Each preparation asks the account to sign once; estimate the fee without signing.
-  const estimate = 2n * XLM / 100n;
-  const amount = status.topUpAmount + estimate;
-  if (amount > FEE_RULES.topUpMost) throw new Error(`the top-up would move ${amount} stroops, more than the ${FEE_RULES.topUpMost} allowed`);
+  const { topUpFee, topUpMost } = feeRules(cfg);
+  const amount = status.topUpAmount + topUpFee;
+  if (amount > topUpMost) throw new Error(`the top-up would move ${amount} stroops, more than the ${topUpMost} allowed`);
   return prepare(amount);
 }

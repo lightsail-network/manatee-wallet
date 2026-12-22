@@ -168,7 +168,7 @@ describe('sending', () => {
     );
     const low = await readClassicAccount(cfg, w.plan.feeAccount);
     if (low.state !== 'live') throw new Error('no fee account');
-    expect(feeAccountStatus(low.value).needsTopUp).toBe(true);
+    expect(feeAccountStatus(cfg, low.value).needsTopUp).toBe(true);
 
     const { authorization } = passkeyAuthorization(w);
     const top = await prepareTopUp(cfg, { feePayer: w.feePayer, authorization });
@@ -176,7 +176,7 @@ describe('sending', () => {
     fees.record('top up the fee account, passkey', (await confirm(top.record, w.feePayer)).feeCharged, top);
     const after = await readClassicAccount(cfg, w.plan.feeAccount);
     if (after.state !== 'live') throw new Error('no fee account');
-    const status = feeAccountStatus(after.value);
+    const status = feeAccountStatus(cfg, after.value);
     expect(status.needsTopUp).toBe(false);
     expect(status.spendable).toBeGreaterThanOrEqual(2n * XLM);
     expect(status.shouldMoveExcess).toBe(false);
@@ -190,7 +190,7 @@ describe('sending', () => {
     const settled = await readClassicAccount(cfg, w.plan.feeAccount);
     if (settled.state !== 'live') throw new Error('no fee account');
     // The fee charged is a little below the maximum the transaction offered, so it ends a little above keep.
-    const st = feeAccountStatus(settled.value);
+    const st = feeAccountStatus(cfg, settled.value);
     expect(st.balance - st.keep).toBeGreaterThanOrEqual(0n);
     expect(st.balance - st.keep).toBeLessThan(XLM / 100n);
     expect(await balance(w.account)).toBeGreaterThan(before + XLM);

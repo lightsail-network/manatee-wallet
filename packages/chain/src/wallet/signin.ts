@@ -103,7 +103,7 @@ export async function signInData(
     // Weight enough for any change of the fee account, not merely above 0.
     feeKeyIsSigner = signsAlone(live, pk);
   }
-  const status = live === null ? null : feeAccountStatus(live);
+  const status = live === null ? null : feeAccountStatus(cfg, live);
   return {
     state: 'ready',
     account,

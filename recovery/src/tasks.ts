@@ -107,7 +107,7 @@ export async function loadWallet(s: Session): Promise<WalletInfo> {
   ].filter((h) => h.amount > 0n);
   const relay = sources.walletFeeAccount;
   const account = relay.account;
-  const status = account === null ? null : feeAccountStatus(account);
+  const status = account === null ? null : feeAccountStatus(s.cfg, account);
   const items: RelayItem[] = [];
   for (const a of byOrder(s.assets)) {
     const line = read.lines.get(a.contract);

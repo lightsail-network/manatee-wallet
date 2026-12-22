@@ -52,6 +52,7 @@ import {
   creationAddress,
   externalFeePayer,
   feeAccountStatus,
+  feeRules,
   feeSignerHousekeeping,
   lookupRecoveryIndex,
   mlDsaSignature,
@@ -1070,7 +1071,7 @@ export class RealWalletService implements WalletService {
     const balanceOf = (token: string) => read.tokens.get(token)?.amount ?? 0n;
     const wallet = balanceOf(cfg.nativeToken);
     const fee = read.account ?? { state: 'missing' as const };
-    const status = fee.state === 'live' ? feeAccountStatus(fee.value) : null;
+    const status = fee.state === 'live' ? feeAccountStatus(cfg, fee.value) : null;
     const spendable = status?.spendable ?? 0n;
     const feeAssets = byOrder(this.network.assets).flatMap((asset) => {
       const line = read.lines.get(asset.contract);
@@ -1082,7 +1083,7 @@ export class RealWalletService implements WalletService {
       assets: heldAssets(this.network.assets, balanceOf),
       fee: spendable,
       feeLocked: status?.locked ?? 0n,
-      feeTarget: FEE_RULES.keepSpendable,
+      feeTarget: feeRules(cfg).keepSpendable,
       feeState: spendable < FEE_EMPTY_BELOW ? 'empty' : spendable < this.network.amounts.feeRemindBelow ? 'low' : 'ok',
       feeAssets,
       incoming: status?.shouldMoveExcess ? status.excess : null,
@@ -1197,7 +1198,7 @@ export class RealWalletService implements WalletService {
     const s = this.requireSession();
     const [wallet, fee] = await reading(() => Promise.all([readTokenBalance(cfg, cfg.nativeToken, s.account), readClassicAccount(cfg, s.feeAccount)]));
     if (fee.state !== 'live') throw new NetworkUnavailable('the fee account cannot be read');
-    const status = feeAccountStatus(fee.value);
+    const status = feeAccountStatus(cfg, fee.value);
     // Sized for a transaction the fee account was found short for, if any (see feeAccountCovers).
     const { move, sendToFeeAccount } = topUpPlan({ balance: status.balance, locked: status.locked, walletBalance: wallet, need: this.feeNeed });
     const after = status.spendable + (move > TOP_UP_FEE_ALLOWANCE ? move - TOP_UP_FEE_ALLOWANCE : 0n);
@@ -2289,7 +2290,7 @@ export class RealWalletService implements WalletService {
       need = SEND_FEE_ESTIMATE + restore;
     }
     need += extra;
-    const covers = feeAccountStatus(fee.value).spendable >= need;
+    const covers = feeAccountStatus(cfg, fee.value).spendable >= need;
     // Remembered for the top-up the screen offers next: it brings at least this much.
     this.feeNeed = covers ? null : need;
     return covers;

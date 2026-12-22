@@ -62,7 +62,7 @@ describe('creating a wallet', () => {
     if (fee.state !== 'live') throw new Error('no fee account');
     expect(fee.value.signers.map((s) => s.publicKey)).toEqual([w.recovery.backup.publicKey]);
     expect(fee.value.locked).toBe(15n * XLM / 10n);
-    const status = feeAccountStatus(fee.value);
+    const status = feeAccountStatus(cfg, fee.value);
     expect(status.balance).toBeGreaterThanOrEqual(35n * XLM / 10n);
     expect(status.balance).toBeLessThan(35n * XLM / 10n + XLM / 100n);
     expect(status.shouldMoveExcess).toBe(false);

@@ -7,7 +7,7 @@
  */
 import { expect, test } from '@playwright/test';
 import { Keypair } from '@stellar/stellar-sdk/base';
-import { type ListedAsset, FEE_RULES, feeAccountStatus, paymentOp, prepareClassic, readBalances, readClassicAccount, readTokenBalance } from '@manatee/chain';
+import { type ListedAsset, DEFAULT_FEE_RULES, feeAccountStatus, paymentOp, prepareClassic, readBalances, readClassicAccount, readTokenBalance } from '@manatee/chain';
 import { showAmount, shorten } from '../src/logic.ts';
 import { XLM, cfg, confirm, createAccount, createWallet, enterWords, mintTestAsset, newExchange, relayTakesTestAsset, testAsset } from './kit.ts';
 
@@ -86,7 +86,7 @@ test('what is in the Relay account goes into the wallet only when asked, its tru
   await confirm(await prepareClassic(cfg, { feePayer: ex.payer, operations: [paymentOp(w.plan.feeAccount, 10n * XLM)], label: 'to relay' }), ex.payer);
   const relay = await readClassicAccount(cfg, w.plan.feeAccount);
   if (relay.state !== 'live') throw new Error('no Relay account');
-  const excess = feeAccountStatus(relay.value).excess;
+  const excess = feeAccountStatus(cfg, relay.value).excess;
   const walletXlm = await readTokenBalance(cfg, cfg.nativeToken, w.account);
 
   await enterWords(page, w.words);
@@ -116,9 +116,9 @@ test('what is in the Relay account goes into the wallet only when asked, its tru
   const after = await lines();
   expect(after.lines.get(testAsset.contract)?.balance).toBe(0n);
   // What it keeps: 2 XLM, and what the network refunded of the fees it was charged at most.
-  const kept = after.account?.state === 'live' ? feeAccountStatus(after.account.value).spendable : 0n;
-  expect(kept).toBeGreaterThanOrEqual(FEE_RULES.keepSpendable);
-  expect(kept).toBeLessThan(FEE_RULES.keepSpendable + FEE_RULES.moveThreshold);
+  const kept = after.account?.state === 'live' ? feeAccountStatus(cfg, after.account.value).spendable : 0n;
+  expect(kept).toBeGreaterThanOrEqual(DEFAULT_FEE_RULES.keepSpendable);
+  expect(kept).toBeLessThan(DEFAULT_FEE_RULES.keepSpendable + DEFAULT_FEE_RULES.moveThreshold);
   await page.getByRole('button', { name: 'Back to the wallet' }).click();
   await expect(page.getByText(/is in the Relay account/)).toHaveCount(0);
 });

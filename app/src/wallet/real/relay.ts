@@ -88,7 +88,7 @@ export async function moveReceipts(relay: RelayAccount, assets: readonly ListedA
     const source = snapshot.account.value;
     const line = asset && snapshot.lines.get(asset.contract);
     if (asset && (!line?.authorized || line.balance <= 0n)) continue;
-    if (!asset && !feeAccountStatus(source).shouldMoveExcess) return;
+    if (!asset && !feeAccountStatus(cfg, source).shouldMoveExcess) return;
     let transfer;
     try {
       transfer = asset && line

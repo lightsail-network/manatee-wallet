@@ -35,7 +35,7 @@ describe('moving the excess', () => {
     const prepared = await prepareMoveExcess(s.chain.cfg, { feePayer: s.feePayer, wallet: randomContract() });
     const account = await readClassicAccount(s.chain.cfg, s.feePayer.address);
     if (prepared === null || account.state !== 'live') throw new Error('expected a move');
-    const status = feeAccountStatus(account.value);
+    const status = feeAccountStatus(s.chain.cfg, account.value);
     // The amount: the transfer's third argument.
     const body = xdr.Operation.fromXDR(prepared.record.operations[0]!, 'base64').toXdrObject().body as unknown as {
       invokeHostFunctionOp: { hostFunction: { invokeContract: { args: unknown[] } } };

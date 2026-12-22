@@ -4,7 +4,7 @@
  * is in the Relay account into the wallet, adding and removing passkeys.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { FEE_RULES, MAINNET_ASSETS } from '@manatee/chain';
+import { DEFAULT_FEE_RULES, MAINNET_ASSETS } from '@manatee/chain';
 import { encodeAccountAddress, encodeContractAddress, secureRandomBytes } from '@manatee/core';
 
 const chain = vi.hoisted(() => ({
@@ -89,7 +89,7 @@ describe('reading the wallet', () => {
     expect(info.balance).toBe(5n);
     // In the Relay account: the listed assets with an authorised balance, then XLM above what it keeps (2 XLM spendable).
     expect(info.relay.items.map((i) => [i.code, i.amount])).toEqual([['USDC', 250n * XLM], ['XLM', 11n * XLM]]);
-    expect(info.relay.feeBalance).toBe(FEE_RULES.keepSpendable);
+    expect(info.relay.feeBalance).toBe(DEFAULT_FEE_RULES.keepSpendable);
     expect(info.relay.change).toBeNull();
     // Its signers are compared with the wallet's keys, the backup signer being the one that signs.
     expect(chain.feeSignerHousekeeping.mock.calls[0]?.[2]).toBe(backup.publicKey);

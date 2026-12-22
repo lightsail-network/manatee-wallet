@@ -48,7 +48,7 @@ import {
   wipe,
 } from '@manatee/core';
 import { signerChangeOps, prepareClassic } from '../classic.ts';
-import { type ChainConfig, feeLimits, walletContracts } from '../config.ts';
+import { type ChainConfig, feeLimits, feeRules, walletContracts } from '../config.ts';
 import { type AccountSigner, type PreparedCall, prepareContractCall, signEntries, simulateSignedCall } from '../invoke.ts';
 import {
   ContractCallError,
@@ -60,7 +60,6 @@ import {
   readWalletAccount,
 } from '../read.ts';
 import type { FeePayer, TxRecord } from '../tx.ts';
-import { FEE_RULES } from './money.ts';
 
 /** About 30 days of 5-second ledgers. */
 export const PRESIGNED_CHECK_LEDGERS = 30 * 17_280;
@@ -222,12 +221,13 @@ export type FundingState =
   | { readonly state: 'short'; readonly balance: bigint; readonly needed: bigint }
   | { readonly state: 'funded'; readonly balance: bigint };
 
-/** Whether the fee account has received the 5 XLM creation needs. */
+/** Whether the fee account has received the XLM creation needs (`activationMinimum`). */
 export async function creationFunding(cfg: ChainConfig, plan: CreationPlan): Promise<FundingState> {
   const a = await readClassicAccount(cfg, plan.feeAccount);
   if (a.state !== 'live') return { state: 'missing' };
-  if (a.value.balance < FEE_RULES.activationMinimum) {
-    return { state: 'short', balance: a.value.balance, needed: FEE_RULES.activationMinimum - a.value.balance };
+  const { activationMinimum } = feeRules(cfg);
+  if (a.value.balance < activationMinimum) {
+    return { state: 'short', balance: a.value.balance, needed: activationMinimum - a.value.balance };
   }
   return { state: 'funded', balance: a.value.balance };
 }
