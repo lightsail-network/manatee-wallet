@@ -47,7 +47,9 @@ import type {
   SubmissionKind,
   SubmissionOutcome,
   SubmissionTicket,
+  SwapConfirmation,
   SwapOffer,
+  SwapOrder,
   SwapQuote,
   SwapRequest,
   TicketOf,
@@ -72,7 +74,7 @@ import type { SwapMargin } from '../lib/swapMargin';
  * Passkeys: methods marked "Passkey" ask for the passkey once per ceremony.
  * While a ceremony waits, `passkeyPrompt.state()` says so and whether the
  * panel needs a tap (see PromptState). Actions confirmed on a button
- * (sending, top-up, renaming, removing, approving, protection steps,
+ * (sending, swapping, top-up, renaming, removing, approving, protection steps,
  * replacing the recovery code) are prepared first with prepare(): the
  * button waits until the preparation is ready, and its tap starts the
  * prompt at once. Without a ready preparation they end as "cancelled".
@@ -198,6 +200,14 @@ export interface WalletService {
   quoteSwap(request: SwapRequest, signal?: AbortSignal): Promise<SwapQuote>;
   /** How much worse the offer's rate is than a small swap's, by the offer's own path or a better one, as a fraction (0.02 is 2%). Null when it cannot be told; never rejects. */
   getPriceImpact(offer: SwapOffer): Promise<number | null>;
+  /**
+   * The person is told that an earlier swap went through (a swap prepared with
+   * the problem `earlier-swap`). Until then every swap is prepared with it;
+   * after it the next one is a new swap.
+   */
+  earlierSwapSeen(): void;
+  /** Passkey. Signs, stores the ticket, submits. */
+  confirmSwap(order: SwapOrder): Promise<SwapConfirmation>;
   getTopUpQuote(): Promise<TopUpQuote>;
   /** Passkey. Moves XLM from the wallet to the fee account. */
   confirmTopUp(quote: TopUpQuote): Promise<PasskeyResult<SubmissionTicket>>;

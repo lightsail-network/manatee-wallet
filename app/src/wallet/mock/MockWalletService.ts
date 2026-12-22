@@ -93,9 +93,12 @@ import type {
   SubmissionKind,
   SubmissionOutcome,
   SubmissionTicket,
+  SwapConfirmation,
   SwapOffer,
+  SwapOrder,
   SwapQuote,
   SwapRequest,
+  TicketAsset,
   TicketOf,
   TopUpQuote,
   UnfinishedOperation,
@@ -124,6 +127,8 @@ const SIGNER_RESERVE = xlm(0, 5_000_000);
 const NEW_ACCOUNT_MINIMUM = xlm(1);
 /** About five minutes of ledgers: how long a signed authorisation stays valid. */
 const AUTH_LEDGERS = 60;
+/** About two minutes: a swap's. */
+const SWAP_AUTH_LEDGERS = 24;
 
 export type SignInScenario = 'wallet' | 'finishing' | 'protection-half-done' | 'other-device' | 'no-wallet' | 'removed' | 'fee-key-missing' | 'key-unavailable' | 'unsupported';
 
@@ -197,6 +202,14 @@ export interface MockFlags {
   swapQuoteUnavailableOnce: boolean;
   /** Asked again for the same swap, the price is 1.1% lower, and stays there. */
   swapPriceFalls: boolean;
+  /** The next swap fails on the network: its price moved past the least accepted. */
+  swapPriceMovedOnce: boolean;
+  /** The next swap's passkey takes longer than what it signs is valid. */
+  swapPasskeyTooLateOnce: boolean;
+  /** The next swap is not taken by the network before its authorisation expires. */
+  swapExpiresOnce: boolean;
+  /** The next swap fails on the network: the one signed before it went through after all. */
+  swapEarlierWentThroughOnce: boolean;
 }
 
 const DEFAULT_FLAGS: MockFlags = {
@@ -235,6 +248,10 @@ const DEFAULT_FLAGS: MockFlags = {
   swapQuoteHangs: false,
   swapQuoteUnavailableOnce: false,
   swapPriceFalls: false,
+  swapPriceMovedOnce: false,
+  swapPasskeyTooLateOnce: false,
+  swapExpiresOnce: false,
+  swapEarlierWentThroughOnce: false,
 };
 
 /** A starting point for the mock, used by the dev page and the tests. */
@@ -315,6 +332,12 @@ interface StoredSubmission {
   noAnswer: boolean;
   expires: boolean;
   refused: boolean;
+  /** A swap: what it brings. */
+  received?: Stroops;
+  /** A swap: it expires without the network ever failing to answer. */
+  late?: boolean;
+  /** A swap: it fails, for this. */
+  problem?: Extract<SubmissionOutcome, { status: 'failed' }>['reason'];
   settled: SubmissionOutcome | null;
 }
 
@@ -861,6 +884,31 @@ export class MockWalletService implements WalletService {
     return amountOut ? priceImpact(offer, { amountIn, amountOut }) : null;
   }
 
+  /** Nothing to forget: the mock's swaps are never sent again. */
+  earlierSwapSeen(): void {}
+
+  async confirmSwap(order: SwapOrder): Promise<SwapConfirmation> {
+    if ((await this.passkeyPrompt.wait()) === 'cancelled') return { ok: false, reason: 'cancelled' };
+    if (this.takeFlag('actionNetworkOnce')) return { ok: false, reason: 'network' };
+    if (this.takeFlag('swapPasskeyTooLateOnce')) return { ok: false, reason: 'too-late' };
+    const { from, to, amountIn, minOut, path } = order;
+    // A little under the quote, as it often lands, and never under the minimum.
+    const landed = partOf(mockAmountOut(this.assetCode(from), this.assetCode(to), amountIn) ?? 0n, 9_996n);
+    const received = landed > minOut ? landed : minOut;
+    const side = (id: string): TicketAsset => (id === NATIVE ? { code: XLM_ASSET.code } : { id, code: this.assetCode(id) });
+    const ticket = this.store(
+      { kind: 'swap', venue: path.venue, hash: this.hash(), authExpiresAtLedger: this.ledger + SWAP_AUTH_LEDGERS, from: side(from), to: side(to), amountIn: amountIn.toString() },
+      SWAP_FEE,
+      () => {
+        this.addBalance(from, -amountIn);
+        this.addBalance(to, received);
+        this.wallet.fee -= SWAP_FEE;
+      },
+      { received, late: this.takeFlag('swapExpiresOnce'), problem: this.takeFlag('swapPriceMovedOnce') ? 'price-moved' : this.takeFlag('swapEarlierWentThroughOnce') ? 'earlier-swap' : undefined },
+    );
+    return { ok: true, value: ticket };
+  }
+
   private assetCode(id: string): string {
     const asset = this.listedAssets().find((a) => a.id === id);
     if (!asset) throw new Error('the asset is not listed on this network');
@@ -915,7 +963,11 @@ export class MockWalletService implements WalletService {
       if (stored.expires) this.ledger = ticket.authExpiresAtLedger + 1;
       return { status: 'no-answer' };
     }
-    if (stored.refused) return this.settle(stored, 'failed');
+    if (stored.late) {
+      this.ledger = ticket.authExpiresAtLedger + 1;
+      return this.settle(stored, 'expired');
+    }
+    if (stored.refused || stored.problem) return this.settle(stored, 'failed');
     if (relay) {
       progress?.('payment');
       await this.wait('transaction');
@@ -1290,7 +1342,7 @@ export class MockWalletService implements WalletService {
     return operation;
   }
 
-  private store(ticket: SubmissionTicket, fee: Stroops, apply: () => void): SubmissionTicket {
+  private store(ticket: SubmissionTicket, fee: Stroops, apply: () => void, swap: Pick<StoredSubmission, 'received' | 'late' | 'problem'> = {}): SubmissionTicket {
     this.submissions.set(ticket.hash, {
       ticket,
       apply,
@@ -1298,6 +1350,7 @@ export class MockWalletService implements WalletService {
       noAnswer: this.takeFlag('sendNoAnswerOnce'),
       expires: this.takeFlag('submissionExpiresOnce'),
       refused: this.takeFlag('submissionRefusedOnce'),
+      ...swap,
       settled: null,
     });
     return ticket;
@@ -1328,9 +1381,8 @@ export class MockWalletService implements WalletService {
       stored.apply();
       this.balanceSource.invalidate();
     }
-    const settled: SubmissionOutcome = status === 'confirmed' ? { status, hash: stored.ticket.hash, fee: stored.fee } : { status };
-    stored.settled = settled;
-    return settled;
+    stored.settled = outcomeOf(stored, status);
+    return stored.settled;
   }
 
   private takeFlag(
@@ -1355,7 +1407,11 @@ export class MockWalletService implements WalletService {
       | 'actionNetworkOnce'
       | 'preparationUnavailableOnce'
       | 'preparationFeeShortOnce'
-      | 'swapQuoteUnavailableOnce',
+      | 'swapQuoteUnavailableOnce'
+      | 'swapPriceMovedOnce'
+      | 'swapPasskeyTooLateOnce'
+      | 'swapExpiresOnce'
+      | 'swapEarlierWentThroughOnce',
   ): boolean {
     const value = this.flags[name];
     this.flags[name] = false;
@@ -1391,6 +1447,12 @@ export class MockWalletService implements WalletService {
     }
     return out.slice(0, 64);
   }
+}
+
+function outcomeOf({ ticket, fee, received, problem }: StoredSubmission, status: 'confirmed' | 'expired' | 'failed'): SubmissionOutcome {
+  if (status === 'confirmed') return { status, hash: ticket.hash, fee, ...(received === undefined ? {} : { received }) };
+  if (status === 'failed' && problem) return { status, reason: problem };
+  return { status };
 }
 
 function creationAt(stage: MockCreation['stage'], received: Stroops, config: NetworkConfig, mlDsa = mlDsaOn(config)): MockCreation {

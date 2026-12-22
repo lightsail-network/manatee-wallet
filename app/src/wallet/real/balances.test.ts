@@ -51,6 +51,8 @@ describe('balances in a wallet session', () => {
   it.each(SAMPLE_SUBMISSIONS)('discards cached and pending balances after a confirmed $ticket.kind without restarting screens', async (submission) => {
     const { service, store } = await signedInWallet();
     const { ticket, record } = submission;
+    // The samples hold no real transaction.
+    vi.spyOn(chain, 'recordAuthorizations').mockReturnValue([]);
     await store.write('submissions', [{ ...submission, walletAddress: WALLET_ADDRESS }]);
     vi.spyOn(chain, 'submitRecord').mockResolvedValue({
       record, outcome: { status: 'confirmed', hash: ticket.hash, ledger: 1000, feeCharged: 100n, returnValue: null },

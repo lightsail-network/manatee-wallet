@@ -40,6 +40,10 @@ export type Built =
       unsigned: UnsignedCall;
       /** For how many ledgers it was recorded. Default VALID_FOR. */
       validFor?: number;
+      /** The next of its kind takes over its nonce: signed and not sent, it does not hold the action back. */
+      replaceable?: true;
+      /** Whoever watches it leaves once it is signed: not prepared again for them. */
+      once?: true;
       addAsset?: boolean;
       /** The rule that signs: its passkey answers the prompt. */
       rule: PasskeyRule;
@@ -211,14 +215,15 @@ export class Preparations {
     };
   }
 
-  /** The prepared call went through: its authorisation is used up, so prepare again for anyone still watching. */
+  /** The prepared call went through: its authorisation is used up, so prepare again for anyone still watching, unless it was wanted once only. */
   spent(key: string): void {
     const entry = this.entries.get(key);
     if (!entry) return;
+    const once = entry.built?.kind === 'call' && entry.built.once;
     entry.generation += 1;
     entry.built = null;
     this.set(entry, 'preparing');
-    if (entry.listeners.size > 0) void this.rebuild(entry);
+    if (!once && entry.listeners.size > 0) void this.rebuild(entry);
   }
 
   private async rebuild(entry: Entry): Promise<void> {

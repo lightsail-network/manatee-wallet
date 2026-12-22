@@ -120,6 +120,29 @@ describe('preparations', () => {
     preparations.reset();
   });
 
+  it.each([
+    { once: undefined, builds: 2, state: 'ready' },
+    { once: true as const, builds: 1, state: 'preparing' },
+  ])('once it is spent, prepares again for who still watches unless it was wanted once only (once: $once)', async ({ once, builds, state }) => {
+    vi.useFakeTimers();
+    const { count, build } = calls(() => 1000);
+    const preparations = new Preparations(async () => 1000);
+    const handle = preparations.handle('k', async () => ({ ...(await build()), ...(once ? { once } : {}) }) as Built);
+    const stop = handle.subscribe(() => undefined);
+    await vi.advanceTimersByTimeAsync(0);
+    preparations.spent('k');
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(count.builds).toBe(builds);
+    expect(handle.state()).toBe(state);
+    expect(preparations.ready('k') === null).toBe(once === true);
+    // No longer valid for another reason: prepared again either way.
+    preparations.invalidate(() => true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(handle.state()).toBe('ready');
+    stop();
+    preparations.reset();
+  });
+
   it('prepares a ready call again when asked to, still offering it, but not while the passkey is asked for', async () => {
     vi.useFakeTimers();
     let ledger = 1000;

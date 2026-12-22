@@ -38,7 +38,10 @@ import {
   FeeTooHighError,
   SharedCodeArchivedError,
   inclusionFee,
+  nonceAlreadyUsed,
   nonceState,
+  recordAuthorizations,
+  type SignedAuthorization,
   signedAuthorizationOf,
   type UnsignedCall,
   RpcClient,
@@ -156,7 +159,7 @@ import { checkRpcUrl } from '../../lib/rpc';
 import { DEFAULT_SWAP_MARGIN, type SwapMargin } from '../../lib/swapMargin';
 import type { NetworkConfig } from '../../config/networks';
 import { BalanceCache } from '../BalanceCache';
-import { actionKey, checkRecoveryInput, firstTicket, prepareSendDraft, topUpPlan, randomCheckPositions, readPairingText, sortAddRequestCheck } from '../common';
+import { actionKey, checkRecoveryInput, firstTicket, type OperationStep, prepareSendDraft, topUpPlan, randomCheckPositions, readPairingText, sortAddRequestCheck } from '../common';
 import { NetworkUnavailable } from '../errors';
 import type { WalletService } from '../WalletService';
 import type {
@@ -210,10 +213,14 @@ import type {
   SubmissionKind,
   SubmissionOutcome,
   SubmissionTicket,
+  SwapConfirmation,
   SwapOffer,
+  SwapOrder,
+  SwapProblem,
   SwapQuote,
   SwapRequest,
   SwapVenue,
+  TicketAsset,
   TicketOf,
   TopUpQuote,
   UnfinishedOperation,
@@ -227,13 +234,23 @@ import { type FeeKey, holdFeeKey } from './feeKey';
 import { type Built, PreparationRefused, Preparations } from './preparations';
 import type { CeremonyResult, CreatedPasskey, PasskeyAssertion, PasskeyProvider } from './passkeys/PasskeyProvider';
 import { addAsset, canAddAsset, moveReceipts, relayIdle, removeAsset, type RelayAccount } from './relay';
-import { bestQuote, quoteAt, quoteBy, type VenueQuote } from './swapVenues';
+import { bestQuote, priceMovedAt, quoteAt, quoteBy, receivedAt, recordAt, swapProblem, type VenueQuote } from './swapVenues';
 import type { DeviceStore } from './storage/DeviceStore';
 import type { Contact } from '../../lib/contacts';
+import { SignedSwaps, type SwapNonce } from './storage/SignedSwaps';
 import type { StoredOperation, StoredStep, StoredSubmission, UnfinishedCreation } from './storage/records';
 
 /** A hundredth of an XLM: swap fee estimates are rounded up to it. */
 const XLM_HUNDREDTH = 100_000n;
+/**
+ * How long a swap's authorisation is valid, about two minutes. Short: a swap
+ * that fails on the ledger leaves it unused, and it could still be applied
+ * until then. Not shorter: a hardware key takes its time, and the network has
+ * to be done within it too.
+ */
+const SWAP_LEDGERS = 24;
+/** How many times, a second apart, a transaction refused as too late is looked up before it counts as expired. */
+const LATE_CHECKS = 15;
 /** How often waitForJoin looks for the new passkey on the account. */
 const JOIN_POLL_MS = 3_000;
 /** Replacing the recovery code: the old backup signer off, the batch, the new backup signer on. */
@@ -291,15 +308,14 @@ function stoppableChainError(error: unknown): boolean {
 }
 
 
-/** A step of an operation to sign again, prepared like a passkey action. */
-interface OperationStep {
-  kind: 'operation-step';
-  operationId: string;
-  step: string;
-}
-
 /** A prepared call after its tap: signed and assembled, or why not. */
-type Signed = { ok: true; prepared: PreparedCall } | { ok: false; reason: 'cancelled' | 'network' | 'mismatch' };
+type Signed = { ok: true; prepared: PreparedCall } | { ok: false; reason: 'cancelled' | 'network' | 'mismatch'; unsent?: Unsent };
+
+/** A replaceable call signed and not sent: whoever asked for it finds out why, then has it prepared again. */
+interface Unsent {
+  unsigned: UnsignedCall;
+  error: unknown;
+}
 
 /** A ceremony that did not give an assertion: cancelled, or no PRF here. */
 class CeremonyStopped extends Error {
@@ -434,12 +450,14 @@ export class RealWalletService implements WalletService {
   private feeNeed: Stroops | null = null;
   /** Actions signed and not sent, by wallet and action key: whose authorisation, its nonce, and the ledger it is valid until. */
   private readonly held = new Map<string, { account: string; nonce: bigint | null; expirationLedger: number }>();
+  private readonly signedSwaps: SignedSwaps;
   private readonly preparations = new Preparations(async () => (await this.requireChain().rpc.getLatestLedger()).sequence);
 
   constructor(options: RealWalletOptions) {
     this.network = options.network;
     this.passkeys = options.passkeys;
     this.store = options.store;
+    this.signedSwaps = new SignedSwaps(options.store);
     this.checkValidForLedgers = options.checkValidForLedgers ?? PRESIGNED_CHECK_LEDGERS;
     this.chainConfig = chainConfigFor(this.network, this.network.rpcUrl);
     this.rpcLoaded = this.loadRpcChoice();
@@ -1251,6 +1269,115 @@ export class RealWalletService implements WalletService {
     }
   }
 
+  /** Passkey: the tap starts the prompt with the swap prepared while the review showed. */
+  async confirmSwap(order: SwapOrder): Promise<SwapConfirmation> {
+    switch (order.path.venue) {
+      case 'aquarius':
+        return this.confirmSwapCall(order);
+    }
+  }
+
+  /** A swap that is one contract call: signed, assembled and stored, like a send. */
+  private async confirmSwapCall(order: SwapOrder): Promise<SwapConfirmation> {
+    const cfg = this.requireChain();
+    const { venue } = order.path;
+    const action = { kind: 'swap', order } as const;
+    const prepareAgain = () => this.preparations.invalidate((key) => key === actionKey(action));
+    if (this.missesLastSwap(actionKey(action))) {
+      // Then in the place of that one.
+      prepareAgain();
+      return { ok: false, reason: 'cancelled' };
+    }
+    const signed = await this.confirmPrepared(action);
+    if (!signed.ok && signed.unsent) {
+      // Known before it is prepared again: a nonce found used is not taken over once more.
+      const problem = await this.unsentProblem(cfg, venue, signed.unsent);
+      prepareAgain();
+      return { ok: false, reason: problem ?? 'network' };
+    }
+    if (!signed.ok) return { ok: false, reason: signed.reason === 'network' ? 'network' : 'cancelled' };
+    const record = signed.prepared.record;
+    const ticket: SubmissionTicket = {
+      kind: 'swap',
+      venue,
+      hash: record.hash,
+      authExpiresAtLedger: authExpiry(record),
+      from: this.ticketAsset(order.from),
+      to: this.ticketAsset(order.to),
+      amountIn: order.amountIn.toString(),
+    };
+    await this.saveSubmission({ ticket, record, submittedAt: Date.now() });
+    return { ok: true, value: ticket };
+  }
+
+  /** Whether another tab signed a swap since this one was prepared: both could go through. */
+  private missesLastSwap(key: string): boolean {
+    const built = this.preparations.ready(key);
+    if (built?.kind !== 'call') return false;
+    const last = this.signedSwaps.last(built.unsigned.account);
+    // One that had expired, or was used, was forgotten when this was prepared.
+    return last !== null && last.nonce !== built.unsigned.nonce;
+  }
+
+  /** Why a swap could not be sent after the passkey: the earlier one went through, or its time ran out, however either showed; else by the error it met. Null for network trouble. */
+  private async unsentProblem(cfg: ChainConfig, venue: SwapVenue, { unsigned, error }: Unsent): Promise<SwapProblem | null> {
+    const problem = swapProblem(venue, error);
+    if (problem === 'price-moved') return problem;
+    const { account, nonce, expiresAt } = unsigned;
+    // Out of time it fails like any refused call when it is simulated. It can be in the next ledger at the
+    // earliest and in the one before `expiresAt` at the latest: too late once `expiresAt - 2` has passed.
+    const state = await this.nonceAfter(cfg, { account, nonce, expirationLedger: expiresAt - 2 }, error);
+    if (state === 'used') return 'earlier-swap';
+    return state === 'expired' || error instanceof AuthorizationExpiredError ? 'too-late' : problem;
+  }
+
+  /**
+   * The authorisation the wallet's last swap was signed with, for the next to
+   * take over: null when there is none that can still be used. Used, that swap
+   * went through after all, perhaps sent again by someone else: another in its
+   * place would be a second one, so none is prepared until the person knows
+   * (earlierSwapSeen).
+   */
+  private async swapToReplace(cfg: ChainConfig, s: Session): Promise<SwapNonce | null> {
+    const last = this.signedSwaps.last(s.account);
+    if (last === null) return null;
+    const state = await nonceState(cfg, { account: s.account, ...last });
+    if (state === 'unused') return last;
+    if (state === 'used') {
+      this.balanceSource.invalidate();
+      throw new PreparationRefused({ kind: 'earlier-swap' });
+    }
+    this.signedSwaps.forget(s.account, last.nonce);
+    return null;
+  }
+
+  earlierSwapSeen(): void {
+    const { account } = this.requireSession();
+    const last = this.signedSwaps.last(account);
+    if (last !== null) this.swapNonceUsed({ account, ...last });
+  }
+
+  /** A swap on this nonce was applied: nothing prepared to take it over can go through any more. */
+  private swapNonceUsed({ account, nonce }: SignedAuthorization): void {
+    this.signedSwaps.forget(account, nonce);
+    this.preparations.invalidate((key) => (JSON.parse(key) as { kind?: unknown }).kind === 'swap');
+  }
+
+  /**
+   * How the nonce of a swap that did not go through stands; null when that
+   * cannot be read. Used: the swap before it was applied, which is then over,
+   * and the balances are read again.
+   */
+  private async nonceAfter(cfg: ChainConfig, authorization: SignedAuthorization, failure: unknown): Promise<Awaited<ReturnType<typeof nonceState>> | null> {
+    // Without events, which not every RPC gives, the nonce itself tells.
+    const state = nonceAlreadyUsed(failure) ? 'used' : await nonceState(cfg, authorization).catch(() => null);
+    if (state === 'used') {
+      this.swapNonceUsed(authorization);
+      this.balanceSource.invalidate();
+    }
+    return state;
+  }
+
   private venueQuote(cfg: ChainConfig, venue: SwapVenue, { from, to, amountIn }: SwapRequest, signal?: AbortSignal): Promise<VenueQuote> {
     return quoteAt(cfg, venue, { account: this.requireSession().account, tokenIn: this.swapToken(cfg, from), tokenOut: this.swapToken(cfg, to), amountIn, ...(signal ? { signal } : {}) });
   }
@@ -1261,6 +1388,11 @@ export class RealWalletService implements WalletService {
     const listed = this.listedAsset(id);
     if (!listed) throw new Error('the asset is not listed on this network');
     return listed.contract;
+  }
+
+  private ticketAsset(id: string): TicketAsset {
+    const listed = id === NATIVE ? undefined : this.listedAsset(id);
+    return listed ? { id: listed.contract, code: listed.code } : { code: XLM_ASSET.code };
   }
 
   async getTopUpQuote(): Promise<TopUpQuote> {
@@ -1322,6 +1454,7 @@ export class RealWalletService implements WalletService {
     let stored = pending;
     ticket = stored.ticket;
     const session = this.requireSession();
+    if (ticket.kind === 'swap') return this.runSwap(cfg, session, ticket, stored);
     const feePayer = this.payer(session);
     const persist = async (record: TxRecord) => {
       stored = { ...stored, record };
@@ -1371,6 +1504,55 @@ export class RealWalletService implements WalletService {
       settled = { status: outcome.status };
     }
     return this.settleSubmission(ticket, settled);
+  }
+
+  /** A swap submitted and followed to its end: what it brought, or why it did not go through. */
+  private async runSwap(cfg: ChainConfig, s: Session, ticket: Extract<SubmissionTicket, { kind: 'swap' }>, stored: StoredSubmission): Promise<SubmissionOutcome> {
+    let { record } = stored;
+    const onRecord = async (next: TxRecord) => {
+      record = next;
+      await this.saveSubmission({ ...stored, record });
+    };
+    let outcome: Outcome;
+    switch (ticket.venue) {
+      // One transaction.
+      case 'aquarius':
+        outcome = await this.submitInQueue(cfg, record, { feePayer: this.payer(s), onRecord });
+        if (outcome.status === 'failed' && outcome.ledger === null && outcome.codes[0] === 'txTooLate') outcome = await this.lateOutcome(cfg, record);
+        break;
+    }
+    if (outcome.status === 'no-answer') return { status: 'no-answer' };
+    const [authorization] = recordAuthorizations(record);
+    let settled: SubmissionOutcome;
+    if (outcome.status === 'confirmed') {
+      // Its nonce is used up: the next swap needs one of its own.
+      if (authorization) this.swapNonceUsed(authorization);
+      const received = receivedAt(ticket.venue, outcome);
+      settled = { status: 'confirmed', hash: outcome.hash, fee: outcome.feeCharged, ...(received === null ? {} : { received }) };
+    } else if (priceMovedAt(ticket.venue, outcome)) {
+      settled = { status: 'failed', reason: 'price-moved' };
+    } else if (authorization && (await this.nonceAfter(cfg, authorization, outcome)) === 'used') {
+      settled = { status: 'failed', reason: 'earlier-swap' };
+    } else {
+      settled = { status: outcome.status };
+    }
+    return this.settleSubmission(ticket, settled);
+  }
+
+  /**
+   * The network refused a transaction as too late: it expired, unless an
+   * earlier try was taken, which shows once its last ledger has passed.
+   */
+  private async lateOutcome(cfg: ChainConfig, record: TxRecord): Promise<Outcome> {
+    for (let i = 0; i < LATE_CHECKS; i += 1) {
+      const seen = await checkRecord(cfg, record).catch((error: unknown) => {
+        if (!isNetworkFailure(error)) throw error;
+        return null;
+      });
+      if (seen !== null && seen.status !== 'pending') return seen;
+      await pause(1_000);
+    }
+    return { status: 'no-answer', hash: record.hash, error: 'refused as too late, and its last ledger is not seen yet' };
   }
 
   private async relayPayment(cfg: ChainConfig, s: Session, review: SendReview, ledger: number): Promise<TxRecord | null> {
@@ -2238,6 +2420,8 @@ export class RealWalletService implements WalletService {
         const destination = review.relay ? s.feeAccount : review.to;
         return record(keeper(), transferCall(listed === null ? cfg.nativeToken : listed.contract, s.account, destination, review.amount), 'send');
       }
+      case 'swap':
+        return this.buildSwap(cfg, s, action.order, keeper());
       case 'top-up':
         if (action.quote.move <= 0n) throw new Error('nothing to top up');
         return record(keeper(), transferCall(cfg.nativeToken, s.account, s.feeAccount, action.quote.move), 'top-up');
@@ -2298,6 +2482,21 @@ export class RealWalletService implements WalletService {
       case 'operation-step':
         return this.buildOperationStep(s, action, batch, keeper);
     }
+  }
+
+  /** A swap at the venue it was quoted at: the call its one confirmation signs. */
+  private async buildSwap(cfg: ChainConfig, s: Session, order: SwapOrder, rule: PasskeyRule): Promise<Built> {
+    // The tokens from this network's list, never from what the screen passed in.
+    const tokens = { tokenIn: this.swapToken(cfg, order.from), tokenOut: this.swapToken(cfg, order.to) };
+    // In the place of the last one signed, if that can still go through: at most one of the two does.
+    const replaces = await this.swapToReplace(cfg, s);
+    const unsigned = await recordAt(cfg, order.path, {
+      source: s.feeAccount, account: s.account, ruleId: rule.rule.id, ...tokens, amountIn: order.amountIn, minOut: order.minOut, validForLedgers: SWAP_LEDGERS, ...(replaces === null ? {} : { replaces }),
+    });
+    // It expired just now, and this one got a nonce of its own.
+    if (replaces !== null && unsigned.nonce !== replaces.nonce) this.signedSwaps.forget(s.account, replaces.nonce);
+    if (!(await this.feeAccountCovers(cfg, s, unsigned))) return { kind: 'fee-short' };
+    return { kind: 'call', label: 'swap', rule, unsigned, validFor: SWAP_LEDGERS, replaceable: true, once: true };
   }
 
   private async buildProtection(
@@ -2458,13 +2657,15 @@ export class RealWalletService implements WalletService {
   ): Promise<Signed> {
     const signed = await this.verifiedSignatures(s, built, ceremony);
     if (!signed.ok) return signed;
+    if (built.replaceable) await this.signedSwaps.remember(s.account, { nonce: built.unsigned.nonce, expirationLedger: built.unsigned.expiresAt });
     try {
       const prepared = await completeContractCall(cfg, built.unsigned, signed.signatures, { feePayer: this.payer(s), label: built.label });
       this.preparations.spent(key);
       return { ok: true, prepared };
     } catch (error) {
-      // Not sent, but signed: the authorisation stays valid until its ledger. The same action is held back until then.
       if (!stoppableChainError(error)) throw error;
+      if (built.replaceable) return { ok: false, reason: 'network', unsent: { unsigned: built.unsigned, error } };
+      // Not sent, but signed: the authorisation stays valid until its ledger. The same action is held back until then.
       const left = signedAuthorizationOf(error);
       // Per wallet: another wallet on this page may do the same action.
       this.held.set(`${s.account} ${key}`, { account: s.account, nonce: left?.nonce ?? null, expirationLedger: left?.expirationLedger ?? built.unsigned.expiresAt });

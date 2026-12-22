@@ -128,6 +128,7 @@ export interface PendingOperation<S extends string> {
  */
 export type PasskeyAction =
   | { kind: 'send'; review: SendReview }
+  | { kind: 'swap'; order: SwapOrder }
   | { kind: 'top-up'; quote: TopUpQuote }
   | { kind: 'rename'; passkeyId: string; name: string }
   | { kind: 'remove'; passkeyId: string }

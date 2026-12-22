@@ -18,7 +18,7 @@ import { parseXlm, type Stroops } from '../lib/amount';
 import type { AssetInfo } from '../lib/assets';
 import { exchangeDeposit } from '../lib/exchanges';
 import { checkAskedWords } from '../lib/recovery';
-import type { PairingCodeCheck, RecoveryCheck, RecoveryInput, RequestCheckItem, SendDraft, SendFieldError, SendPreparation, SubmissionKind, SubmissionTicket, TicketOf } from './types';
+import type { PairingCodeCheck, PasskeyAction, RecoveryCheck, RecoveryInput, RequestCheckItem, SendDraft, SendFieldError, SendPreparation, SubmissionKind, SubmissionTicket, SwapPath, TicketOf } from './types';
 
 /** The recovery code typed back: the words at the asked positions, every one of them. */
 export function checkRecoveryInput(code: readonly string[], asked: readonly number[], input: RecoveryInput): RecoveryCheck {
@@ -142,21 +142,38 @@ export function randomCheckPositions(random: (n: number) => number): number[] {
   return [...picked].sort((a, b) => a - b);
 }
 
-/** A stable key for a passkey action: the same content gives the same key, whatever the order of fields. */
-export function actionKey(action: unknown): string {
+/** A step of an operation to sign again, prepared like a passkey action. */
+export interface OperationStep {
+  kind: 'operation-step';
+  operationId: string;
+  step: string;
+}
+
+/** A stable key for a passkey action: the same content gives the same key, whatever the order of fields. A swap's path is in it by its own key. */
+export function actionKey(action: PasskeyAction | OperationStep): string {
   const canonical = (v: unknown): unknown => {
     if (typeof v === 'bigint') return `${v.toString()}n`;
     if (Array.isArray(v)) return v.map(canonical);
     if (v !== null && typeof v === 'object') return Object.fromEntries(Object.keys(v).sort().map((k) => [k, canonical((v as Record<string, unknown>)[k])]));
     return v;
   };
-  return JSON.stringify(canonical(action));
+  return JSON.stringify(canonical(action.kind === 'swap' ? { ...action, order: { ...action.order, path: pathKey(action.order.path) } } : action));
 }
 
 /** The first ticket of `kind`, or of any kind a screen follows by its ticket. */
 export function firstTicket<K extends SubmissionKind>(tickets: readonly SubmissionTicket[], kind?: K): TicketOf<K> | null {
   const found = tickets.find((ticket) => (kind === undefined ? ticket.kind !== 'account-change' : ticket.kind === kind));
   return (found as TicketOf<K> | undefined) ?? null;
+}
+
+/** What tells one way to carry out a swap from another. */
+export function pathKey(path: SwapPath): string {
+  switch (path.venue) {
+    case 'aquarius': {
+      const { tokenIn, tokenOut, swapsChainXdr } = path.route;
+      return `${path.venue} ${tokenIn} ${tokenOut} ${swapsChainXdr}`;
+    }
+  }
 }
 
 /**
