@@ -1,42 +1,18 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as chain from '@manatee/chain';
-import { accountView, decodeContractAddress } from '@manatee/core';
+import { deferred, signedInWallet } from '../../../test/realWallet';
 import { MAINNET, TESTNET } from '../../config/networks';
-import { newPasskeys } from '../createReal';
 import { NetworkUnavailable } from '../errors';
 import { SAMPLE_ACCOUNT, SAMPLE_CONTRACT, WALLET_ADDRESS } from '../mock/fixtures';
 import { MockWalletService } from '../mock/MockWalletService';
-import { RealWalletService } from './RealWalletService';
-import { holdFeeKey } from './feeKey';
 import * as relay from './relay';
-import { createDeviceStore, memoryBackend } from './storage/DeviceStore';
 import { SAMPLE_SUBMISSIONS } from './storage/samples';
-
-/** Open the same session as sign-in without a ceremony or a live network. */
-async function wallet(network = TESTNET) {
-  const store = createDeviceStore(memoryBackend(), network.id);
-  const service = new RealWalletService({ network, passkeys: newPasskeys(network), store });
-  const feeKey = await holdFeeKey(new Uint8Array(32));
-  const open = (account: string) => service['openSession']({
-    account, contractId: decodeContractAddress(account), credentialId: Uint8Array.of(1), feeKey,
-    hardeningKeyHash: new Uint8Array(), passkeyKey: { algorithm: 'P-256', bytes: new Uint8Array(65) },
-    userHandle: null, view: accountView([], chain.knownVerifiers(service['requireChain']())), unknownCode: false,
-  });
-  const { feeAccount } = open(WALLET_ADDRESS);
-  return { service, open, feeAccount, store };
-}
 
 const emptyLedger = { entries: [], latestLedger: 1000 };
 
-function deferred<T>() {
-  let finish!: (value: T) => void;
-  const promise = new Promise<T>((resolve) => { finish = resolve; });
-  return { promise, finish };
-}
-
 describe('balances in a wallet session', () => {
   it('shares one RPC read, keeps the last success on failure and checks the send separately', async () => {
-    const { service } = await wallet();
+    const { service } = await signedInWallet();
     const rpc = vi.spyOn(chain.RpcClient.prototype, 'getLedgerEntries').mockResolvedValue(emptyLedger);
     const first = service.getBalances();
     expect(service.getBalances()).toBe(first);
@@ -56,10 +32,10 @@ describe('balances in a wallet session', () => {
   });
 
   it('separates wallets and networks, even when the previous wallet is still reading', async () => {
-    const { service, open } = await wallet();
+    const { service, open } = await signedInWallet();
     const rpc = vi.spyOn(chain.RpcClient.prototype, 'getLedgerEntries').mockResolvedValue(emptyLedger);
     await service.getBalances();
-    expect((await wallet(MAINNET)).service.lastBalances()).toBeNull();
+    expect((await signedInWallet({ network: MAINNET })).service.lastBalances()).toBeNull();
     const old = deferred<chain.GetLedgerEntriesResult>();
     rpc.mockReturnValueOnce(old.promise);
     const previous = service.getBalances();
@@ -73,7 +49,7 @@ describe('balances in a wallet session', () => {
   });
 
   it.each(SAMPLE_SUBMISSIONS)('discards cached and pending balances after a confirmed $ticket.kind without restarting screens', async (submission) => {
-    const { service, store } = await wallet();
+    const { service, store } = await signedInWallet();
     const { ticket, record } = submission;
     await store.write('submissions', [{ ...submission, walletAddress: WALLET_ADDRESS }]);
     vi.spyOn(chain, 'submitRecord').mockResolvedValue({
@@ -106,7 +82,7 @@ describe('balances in a wallet session', () => {
   });
 
   it('keeps a Relay send pending until the payment confirms, then reports its hash and all fees', async () => {
-    const { service, store } = await wallet();
+    const { service, store } = await signedInWallet();
     const first = SAMPLE_SUBMISSIONS[0]!;
     if (first.ticket.kind !== 'send') throw new Error('expected a send');
     const asset = TESTNET.assets[0]!;
@@ -126,7 +102,7 @@ describe('balances in a wallet session', () => {
   });
 
   it('reports an interrupted send at Relay when only the wallet transfer was confirmed', async () => {
-    const { service, store } = await wallet();
+    const { service, store } = await signedInWallet();
     const first = SAMPLE_SUBMISSIONS[0]!;
     if (first.ticket.kind !== 'send') throw new Error('expected a send');
     const ticket = { ...first.ticket, relay: { memo: '123' } };
@@ -136,7 +112,7 @@ describe('balances in a wallet session', () => {
   });
 
   it('discards the accepted assets and fee balance when a Relay asset is removed', async () => {
-    const { service } = await wallet();
+    const { service } = await signedInWallet();
     const asset = TESTNET.assets[0]!;
     vi.spyOn(chain, 'readBalances').mockResolvedValue({
       tokens: new Map(), account: null, latestLedger: 1000,
@@ -170,7 +146,7 @@ describe('balances in a wallet session', () => {
   });
 
   it('starts one automatic Relay return per fresh read and ignores a late response from the old RPC', async () => {
-    const { service, feeAccount } = await wallet();
+    const { service, feeAccount } = await signedInWallet();
     const asset = TESTNET.assets[0]!;
     const receipt: chain.BalanceRead = {
       tokens: new Map(), accountModified: 900, latestLedger: 1000,
