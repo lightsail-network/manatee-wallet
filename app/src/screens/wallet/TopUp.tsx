@@ -47,8 +47,8 @@ export function TopUp() {
     setPhase({ kind: 'review' });
     try {
       // After a reload, a top-up already submitted is followed, not quoted again.
-      const stored = await service.getPendingSubmission();
-      if (stored?.kind === 'top-up') return follow(stored, false);
+      const stored = await service.getPendingSubmission('top-up');
+      if (stored) return follow(stored, false);
       const q = await service.getTopUpQuote();
       setQuote(q);
       if (dev === 'waiting') devWaiting.current = true;

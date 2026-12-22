@@ -101,6 +101,19 @@ describe('balances in a wallet session', () => {
     expect(read).not.toHaveBeenCalled();
   });
 
+  it('finds a pending submission by its kind, whichever was signed first', async () => {
+    const { service, store } = await signedInWallet();
+    const mine = SAMPLE_SUBMISSIONS.map((s) => ({ ...s, walletAddress: WALLET_ADDRESS }));
+    for (const stored of [mine, [...mine].reverse()]) {
+      await store.write('submissions', stored);
+      const kinds = stored.map((s) => s.ticket.kind).filter((kind) => kind !== 'account-change');
+      expect((await service.getPendingSubmission())?.kind).toBe(kinds[0]);
+      for (const kind of ['send', 'top-up'] as const) {
+        expect(await service.getPendingSubmission(kind)).toEqual(stored.find((s) => s.ticket.kind === kind)?.ticket ?? null);
+      }
+    }
+  });
+
   it('reports an interrupted send at Relay when only the wallet transfer was confirmed', async () => {
     const { service, store } = await signedInWallet();
     const first = SAMPLE_SUBMISSIONS[0]!;

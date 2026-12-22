@@ -3,22 +3,20 @@ import { Link } from 'react-router';
 import { shortAddress } from '../../lib/address';
 import { useFormatXlm, useMessages } from '../../i18n';
 import { useWalletService } from '../../wallet/context';
-import type { SubmissionTicket } from '../../wallet/types';
-import { PATHS } from '../../app/paths';
-
-type PendingSendTicket = Extract<SubmissionTicket, { kind: 'send' }>;
+import type { TicketOf } from '../../wallet/types';
+import { statusPath } from '../../app/paths';
 
 /**
  * A send that was submitted but not settled (the network did not answer):
  * undefined while it is being looked up, null when there is none.
  */
-export function usePendingSend(): PendingSendTicket | null | undefined {
+export function usePendingSend(): TicketOf<'send'> | null | undefined {
   const service = useWalletService();
-  const [pending, setPending] = useState<PendingSendTicket | null | undefined>(undefined);
+  const [pending, setPending] = useState<TicketOf<'send'> | null | undefined>(undefined);
   useEffect(() => {
     let active = true;
-    void service.getPendingSubmission().then(
-      (ticket) => active && setPending(ticket?.kind === 'send' ? ticket : null),
+    void service.getPendingSubmission('send').then(
+      (ticket) => active && setPending(ticket),
       () => active && setPending(null),
     );
     return () => {
@@ -29,7 +27,7 @@ export function usePendingSend(): PendingSendTicket | null | undefined {
 }
 
 /** It may still land: shown until it is settled, leading back to its status. */
-export function PendingSendNotice({ ticket }: { ticket: PendingSendTicket }) {
+export function PendingSendNotice({ ticket }: { ticket: TicketOf<'send'> }) {
   const m = useMessages();
   const fmt = useFormatXlm();
   return (
@@ -37,7 +35,7 @@ export function PendingSendNotice({ ticket }: { ticket: PendingSendTicket }) {
       <b>{m.status.notConfirmed}</b>
       {m.status.what(fmt(BigInt(ticket.amount)), ticket.asset?.code ?? m.common.xlm, shortAddress(ticket.to))}
       <br />
-      <Link className="btn small" to={PATHS.status}>
+      <Link className="btn small" to={statusPath(ticket)}>
         {m.common.tryAgain}
       </Link>
     </div>

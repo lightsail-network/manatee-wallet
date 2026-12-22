@@ -351,6 +351,12 @@ export type SubmissionTicket =
   | { kind: 'top-up'; hash: string; authExpiresAtLedger: number; amount: string }
   | { kind: 'account-change'; hash: string; authExpiresAtLedger: number; change: AccountChange };
 
+/** The ticket of one kind of submission. */
+export type TicketOf<K extends SubmissionTicket['kind']> = Extract<SubmissionTicket, { kind: K }>;
+
+/** What a screen follows by its ticket. An account change comes back as an operation instead. */
+export type SubmissionKind = Exclude<SubmissionTicket['kind'], 'account-change'>;
+
 /** Every change to the account is one signed transaction, submitted and retried like a send. */
 export type AccountChange = 'rename' | 'protection-step-1' | 'protection-step-2' | 'protection-undo' | UnfinishedOperation['kind'];
 

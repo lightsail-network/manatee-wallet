@@ -44,8 +44,10 @@ import type {
   SetupOutcome,
   SetupStep,
   SignInOutcome,
+  SubmissionKind,
   SubmissionOutcome,
   SubmissionTicket,
+  TicketOf,
   TopUpQuote,
   UnfinishedOperation,
   WalletSession,
@@ -88,8 +90,12 @@ export interface WalletService {
   getSession(): Promise<WalletSession | null>;
   /** A wallet being created on this device, or null. */
   getCreation(): Promise<CreationState | null>;
-  /** A send or top-up submitted but not yet known to have landed or expired. (Account changes come back through getPendingOperation.) */
-  getPendingSubmission(): Promise<SubmissionTicket | null>;
+  /**
+   * A send or top-up submitted but not yet known to have landed or
+   * expired: the first of `kind`, or of any of them. (Account changes come
+   * back through getPendingOperation.)
+   */
+  getPendingSubmission<K extends SubmissionKind = SubmissionKind>(kind?: K): Promise<TicketOf<K> | null>;
   /** An account change that did not finish. Needs a session. */
   getPendingOperation(): Promise<UnfinishedOperation | null>;
 

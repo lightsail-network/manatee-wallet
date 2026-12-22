@@ -32,7 +32,7 @@ import {
   PASSKEY_ALGORITHMS_OFFERED,
 } from '@manatee/core';
 import { BalanceCache } from '../BalanceCache';
-import { checkRecoveryInput, prepareSendDraft, readPairingText, sortAddRequestCheck } from '../common';
+import { checkRecoveryInput, firstTicket, prepareSendDraft, readPairingText, sortAddRequestCheck } from '../common';
 import { MAINNET, type NetworkConfig } from '../../config/networks';
 import { SoftPasskeyProvider } from '../real/passkeys/SoftPasskeyProvider';
 import type { PasskeyProvider, RelyingParty } from '../real/passkeys/PasskeyProvider';
@@ -89,8 +89,10 @@ import type {
   SetupOutcome,
   SetupStep,
   SignInOutcome,
+  SubmissionKind,
   SubmissionOutcome,
   SubmissionTicket,
+  TicketOf,
   TopUpQuote,
   UnfinishedOperation,
   WalletSession,
@@ -453,9 +455,8 @@ export class MockWalletService implements WalletService {
     return { stage: this.creation.stage };
   }
 
-  async getPendingSubmission(): Promise<SubmissionTicket | null> {
-    for (const stored of this.submissions.values()) if (!stored.settled && stored.ticket.kind !== 'account-change') return stored.ticket;
-    return null;
+  async getPendingSubmission<K extends SubmissionKind = SubmissionKind>(kind?: K): Promise<TicketOf<K> | null> {
+    return firstTicket([...this.submissions.values()].filter((s) => !s.settled).map((s) => s.ticket), kind);
   }
 
   async getPendingOperation(): Promise<UnfinishedOperation | null> {

@@ -154,7 +154,7 @@ import { checkAskedWords, type WordEntry } from '../../lib/recovery';
 import { checkRpcUrl } from '../../lib/rpc';
 import type { NetworkConfig } from '../../config/networks';
 import { BalanceCache } from '../BalanceCache';
-import { actionKey, checkRecoveryInput, prepareSendDraft, topUpPlan, randomCheckPositions, readPairingText, sortAddRequestCheck } from '../common';
+import { actionKey, checkRecoveryInput, firstTicket, prepareSendDraft, topUpPlan, randomCheckPositions, readPairingText, sortAddRequestCheck } from '../common';
 import { NetworkUnavailable } from '../errors';
 import type { WalletService } from '../WalletService';
 import type {
@@ -205,8 +205,10 @@ import type {
   SetupStep,
   SignInOutcome,
   StepOutcome,
+  SubmissionKind,
   SubmissionOutcome,
   SubmissionTicket,
+  TicketOf,
   TopUpQuote,
   UnfinishedOperation,
   WalletSession,
@@ -462,10 +464,9 @@ export class RealWalletService implements WalletService {
     return { stage: 'activate' };
   }
 
-  async getPendingSubmission(): Promise<SubmissionTicket | null> {
-    if (this.firstRelay) return this.firstRelay.ticket;
-    const submissions = await this.submissionsHere();
-    return submissions.find((s) => s.ticket.kind !== 'account-change')?.ticket ?? null;
+  async getPendingSubmission<K extends SubmissionKind = SubmissionKind>(kind?: K): Promise<TicketOf<K> | null> {
+    const tickets = (await this.submissionsHere()).map((s) => s.ticket);
+    return firstTicket(this.firstRelay ? [this.firstRelay.ticket, ...tickets] : tickets, kind);
   }
 
   async getPendingOperation(): Promise<UnfinishedOperation | null> {

@@ -1,5 +1,5 @@
 import type { NetworkId } from '../config/networks';
-import type { CreationStage } from '../wallet/types';
+import type { CreationStage, SubmissionKind, TicketOf } from '../wallet/types';
 
 export const PATHS = {
   welcome: '/welcome',
@@ -43,6 +43,16 @@ export function creationPath(stage: CreationStage): string {
       return PATHS.activate;
     case 'resume':
       return PATHS.welcome;
+  }
+}
+
+/** Where a submission is followed until it is settled. */
+export function statusPath(ticket: TicketOf<SubmissionKind>): string {
+  switch (ticket.kind) {
+    case 'send':
+      return PATHS.status;
+    case 'top-up':
+      return PATHS.topUp;
   }
 }
 

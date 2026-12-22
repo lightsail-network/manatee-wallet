@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router';
 import { useWalletService, useWalletState } from '../wallet/context';
-import { PATHS } from './paths';
+import { PATHS, statusPath } from './paths';
 
 /**
  * On load or after signing in, takes the person to anything left unfinished: a submitted send or
@@ -20,8 +20,7 @@ export function ResumePending() {
     checked.current = true;
     void (async () => {
       const submission = await service.getPendingSubmission();
-      if (submission?.kind === 'send') return navigate(PATHS.status, { replace: true });
-      if (submission?.kind === 'top-up') return navigate(PATHS.topUp, { replace: true });
+      if (submission) return navigate(statusPath(submission), { replace: true });
       const operation = await service.getPendingOperation();
       switch (operation?.kind) {
         case 'add-passkey':

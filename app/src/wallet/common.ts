@@ -18,7 +18,7 @@ import { parseXlm, type Stroops } from '../lib/amount';
 import type { AssetInfo } from '../lib/assets';
 import { exchangeDeposit } from '../lib/exchanges';
 import { checkAskedWords } from '../lib/recovery';
-import type { PairingCodeCheck, RecoveryCheck, RecoveryInput, RequestCheckItem, SendDraft, SendFieldError, SendPreparation } from './types';
+import type { PairingCodeCheck, RecoveryCheck, RecoveryInput, RequestCheckItem, SendDraft, SendFieldError, SendPreparation, SubmissionKind, SubmissionTicket, TicketOf } from './types';
 
 /** The recovery code typed back: the words at the asked positions, every one of them. */
 export function checkRecoveryInput(code: readonly string[], asked: readonly number[], input: RecoveryInput): RecoveryCheck {
@@ -151,6 +151,12 @@ export function actionKey(action: unknown): string {
     return v;
   };
   return JSON.stringify(canonical(action));
+}
+
+/** The first ticket of `kind`, or of any kind a screen follows by its ticket. */
+export function firstTicket<K extends SubmissionKind>(tickets: readonly SubmissionTicket[], kind?: K): TicketOf<K> | null {
+  const found = tickets.find((ticket) => (kind === undefined ? ticket.kind !== 'account-change' : ticket.kind === kind));
+  return (found as TicketOf<K> | undefined) ?? null;
 }
 
 /**
