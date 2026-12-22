@@ -141,6 +141,39 @@ describe('useRead with a live refresh', () => {
     expect(add.mock.calls.some(([type]) => type === 'visibilitychange')).toBe(false);
   });
 
+  it('with a fresh initial value, waits refreshMs before the first read, and reads at once when asked to', async () => {
+    const load = vi.fn(async () => 2);
+    const { result } = renderHook(() => useRead(load, [], { initial: 1, initialIsFresh: true, refreshMs: 15_000 }), { reactStrictMode: true });
+    await advance(14_999);
+    expect(load).not.toHaveBeenCalled();
+    expect(result.current.read).toEqual({ state: 'ready', value: 1 });
+    await advance(1);
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(result.current.value).toBe(2);
+    act(() => result.current.retry());
+    await settle();
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it('reads nothing while paused, drops what was on its way, and reads at once afterwards', async () => {
+    let answer!: (n: number) => void;
+    const load = vi.fn(() => new Promise<number>((resolve) => { answer = resolve; }));
+    const { result, rerender } = renderHook(({ paused }) => useRead(load, [], { initial: 1, initialIsFresh: true, refreshMs: 15_000, paused }), { initialProps: { paused: false } });
+    await advance(15_000);
+    expect(load).toHaveBeenCalledTimes(1);
+    rerender({ paused: true });
+    await act(async () => answer(2));
+    expect(result.current.value).toBe(1);
+    await advance(60_000);
+    act(() => setVisibility('visible'));
+    await settle();
+    expect(load).toHaveBeenCalledTimes(1);
+    rerender({ paused: false });
+    expect(load).toHaveBeenCalledTimes(2);
+    await act(async () => answer(3));
+    expect(result.current.value).toBe(3);
+  });
+
   it('stops when the screen goes away', async () => {
     const load = vi.fn(async () => 1);
     const { unmount } = renderHook(() => useRead(load, [], { pollMs: 10, keepPolling: never, refreshMs: 15_000 }));

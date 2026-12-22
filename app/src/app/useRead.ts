@@ -17,6 +17,10 @@ interface ReadOptions<T> {
   keepPolling?: (value: T) => boolean;
   refreshMs?: number;
   dropOnFailure?: boolean;
+  /** The initial value was read a moment ago: the first read waits refreshMs, like those after it. */
+  initialIsFresh?: boolean;
+  /** Nothing is read while true, and an answer on its way is dropped; read at once when it ends. */
+  paused?: boolean;
 }
 
 function initialRead<T>(deps: readonly unknown[], value: T | null): { deps: readonly unknown[]; read: ReadState<T>; value: T | null } {
@@ -52,8 +56,14 @@ export function useRead<T>(
   loadRef.current = load;
   const pollRef = useRef(options);
   pollRef.current = options;
+  const paused = options?.paused ?? false;
+  const wasPaused = useRef(false);
 
   useEffect(() => {
+    if (paused) {
+      wasPaused.current = true;
+      return;
+    }
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let busy = false;
@@ -102,14 +112,15 @@ export function useRead<T>(
     };
     const live = pollRef.current?.refreshMs !== undefined;
     if (live) document.addEventListener('visibilitychange', onVisibility);
-    void run();
+    if (loaded && pollRef.current?.initialIsFresh && !wasPaused.current) schedule(last);
+    else void run();
     return () => {
       stopped = true;
       clearTimeout(timer);
       if (live) document.removeEventListener('visibilitychange', onVisibility);
     };
     // The caller's deps, plus attempt so "Try again" reads again.
-  }, [...deps, attempt]);
+  }, [...deps, attempt, paused]);
 
   // An unexpected error is re-thrown during render so it is not swallowed.
   if (failure) throw failure;
