@@ -23,7 +23,7 @@ Every export of `src/index.ts`, grouped by task. `test/unit/api.test.ts` fails i
 - `TESTNET_FEE_LIMITS` — 100 XLM, 200 XLM, 0.1 XLM: rent there can rise many times over. Pass it as `cfg.feeLimits`.
 - `feeLimits(cfg): FeeLimits` — the defaults with `cfg.feeLimits` over them.
 - `FeeTooHighError` — a transaction would cost more than its limit: `fee`, `limit` (stroops). Nothing was signed by the fee payer. Show the amount; only an explicit yes passes it back as `maxFee`.
-- `inclusionFee(cfg, { soroban; operations }): Promise<bigint>` — the 90th percentile of recent inclusion fees, between `minimumInclusionFee` and `maximumInclusionFee`; the minimum when the RPC cannot say.
+- `inclusionFee(cfg, { soroban; operations; fresh? }): Promise<bigint>` — the 90th percentile of recent inclusion fees, between `minimumInclusionFee` and `maximumInclusionFee`; the minimum when the RPC cannot say. The network is asked at most every 15 seconds for each `RpcClient`; `fresh` asks now, as after a fee refused as too low.
 - `minimumInclusionFee(cfg)`, `maximumInclusionFee(cfg, operations)` — 100 stroops (or `baseFee`), and 0.1 XLM shared by the operations.
 
 ## Reading

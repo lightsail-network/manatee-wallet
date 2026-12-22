@@ -260,7 +260,7 @@ export async function submitRecord(
         if (code === 'txInsufficientFee' && payer !== undefined && feeRaises < 3) {
           const operations = current.operations.length;
           const was = BigInt(current.inclusionFee);
-          const offered = await inclusionFee(cfg, { soroban: current.sorobanData !== null, operations });
+          const offered = await inclusionFee(cfg, { soroban: current.sorobanData !== null, operations, fresh: true });
           const most = maximumInclusionFee(cfg, operations);
           const raised = [offered, was * 2n].reduce((a, b) => (a > b ? a : b));
           const fee = raised > most ? most : raised;
@@ -365,7 +365,7 @@ export async function sendRecord(
     if (code === 'txInsufficientFee' && feeRaises < 3) {
       const operations = current.operations.length;
       const was = BigInt(current.inclusionFee);
-      const offered = await inclusionFee(cfg, { soroban: current.sorobanData !== null, operations });
+      const offered = await inclusionFee(cfg, { soroban: current.sorobanData !== null, operations, fresh: true });
       const most = maximumInclusionFee(cfg, operations);
       const raised = offered > was * 2n ? offered : was * 2n;
       const fee = raised > most ? most : raised;

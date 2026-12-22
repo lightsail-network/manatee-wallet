@@ -4,18 +4,20 @@
  * restored, no separate restore, the inclusion fee from recent fees within
  * 100 stroops and 0.1 XLM, and a fee too low raised within the same limits.
  */
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Address, xdr } from '@stellar/stellar-sdk/base';
 import {
   ArchivedEntriesError,
   type CreationPlan,
   FeeTooHighError,
   SharedCodeArchivedError,
+  inclusionFee,
   prepareContractCall,
   prepareDeployment,
+  sendRecord,
   submitRecord,
 } from '../../src/index.ts';
-import { fakeChain, fundedFeePayer, randomContract, refusal, simResult } from './fake-chain.ts';
+import { type FakeChain, fakeChain, fundedFeePayer, randomContract, refusal, simResult } from './fake-chain.ts';
 
 const XLM = 10_000_000n;
 
@@ -89,15 +91,59 @@ describe('inclusion fee', () => {
   });
 
   it('offers what recent transactions paid, between 100 stroops and 0.1 XLM', async () => {
+    for (const [answer, fee] of [
+      [stats('5000'), '5000'],
+      [stats('900000000'), '1000000'],
+      [stats('7'), '100'],
+      [{ nonsense: true }, '100'],
+    ] as const) {
+      const { chain, feePayer, call } = setup();
+      chain.feeStats = () => answer;
+      expect((await prepareContractCall(chain.cfg, { feePayer, call, label: 't' })).record.inclusionFee).toBe(fee);
+    }
+  });
+
+  describe('asked for again and again', () => {
+    beforeEach(() => void vi.useFakeTimers());
+    afterEach(() => void vi.useRealTimers());
+    const soroban = { soroban: true, operations: 1 };
+    const asked = (chain: FakeChain) => chain.calls.filter((method) => method === 'getFeeStats').length;
+
+    it('asks the network once in 15 seconds, for calls at the same time and for both kinds of transaction', async () => {
+      const { chain } = setup();
+      chain.feeStats = () => ({ ...stats('5000'), inclusionFee: stats('300').inclusionFee });
+      expect(await Promise.all([inclusionFee(chain.cfg, soroban), inclusionFee(chain.cfg, { soroban: false, operations: 1 })])).toEqual([5000n, 300n]);
+      chain.feeStats = () => stats('6000');
+      vi.advanceTimersByTime(14_999);
+      expect(await inclusionFee(chain.cfg, soroban)).toBe(5000n);
+      expect(asked(chain)).toBe(1);
+      vi.advanceTimersByTime(1);
+      expect(await inclusionFee(chain.cfg, soroban)).toBe(6000n);
+      expect(asked(chain)).toBe(2);
+    });
+
+    it('asks again at once after no answer, of another RPC, and when told to', async () => {
+      const { chain } = setup();
+      chain.feeStats = () => ({ nonsense: true });
+      expect(await inclusionFee(chain.cfg, soroban)).toBe(100n);
+      chain.feeStats = () => stats('5000');
+      expect(await inclusionFee(chain.cfg, soroban)).toBe(5000n);
+      const other = setup().chain;
+      other.feeStats = () => stats('7000');
+      expect(await inclusionFee(other.cfg, soroban)).toBe(7000n);
+      chain.feeStats = () => stats('6000');
+      expect(await inclusionFee(chain.cfg, { ...soroban, fresh: true })).toBe(6000n);
+      expect(await inclusionFee(chain.cfg, soroban)).toBe(6000n);
+    });
+  });
+
+  it('goes by the fees of the moment after a refusal, not by those it was built with', async () => {
     const { chain, feePayer, call } = setup();
+    chain.feeStats = () => stats('100');
+    const { record } = await prepareContractCall(chain.cfg, { feePayer, call, label: 't' });
     chain.feeStats = () => stats('5000');
-    expect((await prepareContractCall(chain.cfg, { feePayer, call, label: 't' })).record.inclusionFee).toBe('5000');
-    chain.feeStats = () => stats('900000000');
-    expect((await prepareContractCall(chain.cfg, { feePayer, call, label: 't' })).record.inclusionFee).toBe('1000000');
-    chain.feeStats = () => stats('7');
-    expect((await prepareContractCall(chain.cfg, { feePayer, call, label: 't' })).record.inclusionFee).toBe('100');
-    chain.feeStats = () => ({ nonsense: true });
-    expect((await prepareContractCall(chain.cfg, { feePayer, call, label: 't' })).record.inclusionFee).toBe('100');
+    chain.send = () => (chain.sent.length === 1 ? { status: 'ERROR', hash: '00', latestLedger: chain.latest, errorResultXdr: refusal('txInsufficientFee') } : { status: 'PENDING', hash: '00', latestLedger: chain.latest });
+    expect(await sendRecord(chain.cfg, record, { feePayer })).toMatchObject({ status: 'accepted', record: { inclusionFee: '5000' } });
   });
 
   it('raises a fee too low with the same sequence number, keeps both hashes, and stops at the limit', async () => {
