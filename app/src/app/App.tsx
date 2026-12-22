@@ -8,7 +8,7 @@ import { ScannerProvider, type QrScanner } from '../device/scanner';
 import type { Services } from './services';
 import { CancelPasskeyOnLeave } from './CancelPasskeyOnLeave';
 import { ResumePending } from './ResumePending';
-import { RequireCreation, RequireWallet, StartRedirect } from './guards';
+import { RequireCreation, RequireSwaps, RequireWallet, StartRedirect } from './guards';
 import { PATHS } from './paths';
 import { TimingContext, type Timing } from './timing';
 import { NetworkProvider } from './network';
@@ -27,9 +27,13 @@ import { Home } from '../screens/wallet/Home';
 import { Send } from '../screens/wallet/Send';
 import { SendReview } from '../screens/wallet/SendReview';
 import { SendStatus } from '../screens/wallet/SendStatus';
+import { Swap } from '../screens/wallet/Swap';
+import { SwapReview } from '../screens/wallet/SwapReview';
+import { SwapStatus } from '../screens/wallet/SwapStatus';
 import { Receive } from '../screens/wallet/Receive';
 import { TopUp } from '../screens/wallet/TopUp';
 import { SendFlowProvider } from '../screens/wallet/sendFlow';
+import { SwapFlowProvider } from '../screens/wallet/swapFlow';
 import { Settings } from '../screens/settings/Settings';
 import { AddPasskey } from '../screens/settings/AddPasskey';
 import { PairDevice } from '../screens/settings/PairDevice';
@@ -53,6 +57,7 @@ export function AppRoutes() {
       <CancelPasskeyOnLeave />
       <ResumePending />
       <SendFlowProvider>
+        <SwapFlowProvider>
         <Routes>
           <Route path="/" element={<StartRedirect />} />
           <Route path={PATHS.welcome} element={<Welcome />} />
@@ -80,6 +85,11 @@ export function AppRoutes() {
             <Route path={PATHS.send} element={<Send />} />
             <Route path={PATHS.review} element={<SendReview />} />
             <Route path={PATHS.status} element={<SendStatus />} />
+            <Route element={<RequireSwaps />}>
+              <Route path={PATHS.swap} element={<Swap />} />
+              <Route path={PATHS.swapReview} element={<SwapReview />} />
+              <Route path={PATHS.swapStatus} element={<SwapStatus />} />
+            </Route>
             <Route path={PATHS.receive} element={<Receive />} />
             <Route path={PATHS.topUp} element={<TopUp />} />
 
@@ -108,6 +118,7 @@ export function AppRoutes() {
           )}
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        </SwapFlowProvider>
       </SendFlowProvider>
     </>
   );

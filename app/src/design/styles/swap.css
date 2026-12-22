@@ -1,0 +1,68 @@
+/* Swapping: the third action on home, the form's card, and the review's two sides. */
+
+/* ---------- Home: three actions ----------
+   Equal thirds; less side padding, so the longest label (French "Échanger") fits at 320 px. */
+.ui-wallet .actions.three { gap: 8px; }
+.ui-wallet .actions.three .btn { flex: 1 1 0; min-width: 0; padding-inline: 6px; font-size: 17px; white-space: nowrap; }
+
+/* ---------- The swap card ----------
+   One card, parted by a waterline. Above it, what you type; below it, in the
+   water, what comes out. */
+.swap { position: relative; margin-top: 16px; border-radius: 28px; background: rgba(255,255,255,.36);
+  /* The height of the part above the waterline. */
+  --pay: 142px; }
+.swap::before { content: ""; position: absolute; inset: 0 0 auto; height: calc(var(--pay) + 10px); border-radius: 28px 28px 0 0; background: rgba(255,255,255,.66);
+  -webkit-mask: linear-gradient(#000 0 0) top / 100% calc(100% - 19px) no-repeat, var(--wave) bottom / 100% 20px no-repeat;
+  mask: linear-gradient(#000 0 0) top / 100% calc(100% - 19px) no-repeat, var(--wave) bottom / 100% 20px no-repeat;
+  --wave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 432 20' preserveAspectRatio='none'%3E%3Cpath d='M0 0V10c36-9 72-9 108 0s72 9 108 0 72-9 108 0 72 9 108 0V0z'/%3E%3C/svg%3E"); }
+.swap .side { position: relative; height: var(--pay); padding: 16px 16px 26px 18px; display: flex; flex-direction: column; justify-content: space-between; }
+.swap .side.get { height: 114px; padding-top: 22px; padding-bottom: 16px; }
+.swap .side > label, .swap .side > .label { font-size: 15px; font-weight: 700; line-height: 1.3; }
+.swap .line { display: flex; align-items: center; gap: 12px; }
+.swap .num { flex: 1 1 0; min-width: 0; container-type: inline-size; height: 44px; display: flex; align-items: center; }
+/* As large as fits: --digits is the width in digits, as for the balance on home. */
+.swap .num > input, .swap .num > output { display: block; width: 100%; padding: 0; border: 0; background: none; color: var(--ink); font: 800 34px/1.25 var(--font); font-size: min(34px, calc(100cqi / (var(--digits, 4) * .66))); font-variant-numeric: tabular-nums; letter-spacing: -.01em; white-space: nowrap; }
+.swap .num > input:focus-visible { outline: none; }
+.swap .num > input::placeholder { color: rgba(15,76,92,.4); }
+.swap .num > output.none { color: rgba(15,76,92,.4); }
+.swap .num .bubbles { margin-left: 2px; }
+.swap .side.pay:focus-within { outline: 3px solid var(--sun); outline-offset: 2px; border-radius: 28px 28px 14px 14px; }
+.swap .side.pay:has(button:focus-visible) { outline: 0; }
+.swap.invalid .side.pay .num > input { color: var(--coral); }
+
+/* The asset, as a pill that opens the sheet */
+.swap .which { flex: none; display: inline-flex; align-items: center; gap: 9px; min-height: 44px; padding: 6px 14px 6px 7px; border: 0; border-radius: 999px; background: var(--foam); color: var(--ink); font: 700 17px/1.2 var(--font); cursor: pointer; }
+.swap .which .down { width: 12px; height: 7px; flex: none; }
+.swap .which:focus-visible { border-radius: 999px; }
+.swap .foot-line { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 24px; font-size: 14px; color: var(--ink-soft); }
+.swap .foot-line .link { padding: 0; font-size: 14px; font-weight: 700; color: var(--ink); }
+
+/* The other way round: a bubble floating on the waterline */
+.swap .flip { position: absolute; z-index: 1; left: 50%; top: var(--pay); width: 44px; height: 44px; margin: -22px 0 0 -22px; border: 0; border-radius: 50%; display: grid; place-items: center; background: var(--ink); color: var(--foam); cursor: pointer; box-shadow: 0 0 0 4px #d3f0eb; }
+.swap .flip svg { width: 20px; height: 20px; transition: transform .28s cubic-bezier(.3,.7,.3,1); }
+.swap .flip.turned svg { transform: rotate(180deg); }
+.swap .flip:focus-visible { border-radius: 50%; outline-offset: 5px; }
+
+.under-swap { min-height: 21px; margin-top: 12px; padding: 0 4px; }
+.under-swap .hint { font-variant-numeric: tabular-nums; }
+
+/* ---------- Review ---------- */
+.ui-wallet .legs { display: grid; gap: 0; margin-top: 14px; }
+.ui-wallet .leg { display: flex; align-items: center; gap: 14px; }
+.ui-wallet .leg .what { flex: 1; min-width: 0; container-type: inline-size; }
+.ui-wallet .leg .review-amount { margin: 0; font-size: min(34px, calc((100cqi - 62px) / (var(--digits, 6) * .61))); white-space: nowrap; }
+.ui-wallet .leg .dom { display: block; margin-top: 1px; font-size: 13px; color: var(--ink-soft); }
+.ui-wallet .legs .to-next { width: 44px; height: 38px; display: grid; place-items: center; }
+.ui-wallet .legs .to-next svg { width: 16px; height: 22px; }
+/* A line above the button: something to agree to first, or to know. */
+.line-and-button { margin-top: 22px; }
+.line-and-button .lead { margin: 0; font-weight: 700; }
+.line-and-button .stack { margin-top: 16px; }
+
+/* "At least" opens the choice of how far under the quote the swap may land: the label, as a link. */
+.ui-wallet .kv dt .link { padding: 0; font: inherit; color: inherit; }
+/* A choice without a coin: the same row, a little lower. */
+.ui-wallet .pick.margin { min-height: 52px; }
+
+@media (min-width: 900px) { .swap { margin-top: 22px; } }
+@media (prefers-reduced-motion: reduce) { .swap .flip svg { transition: none; } }

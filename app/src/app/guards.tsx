@@ -1,5 +1,5 @@
 import { Navigate, Outlet } from 'react-router';
-import { useWalletState } from '../wallet/context';
+import { useWalletService, useWalletState } from '../wallet/context';
 import type { CreationStage } from '../wallet/types';
 import { creationPath, PATHS } from './paths';
 
@@ -9,6 +9,12 @@ export function RequireWallet() {
   if (!ready) return null;
   if (!session) return <Navigate to={PATHS.welcome} replace />;
   return <Outlet />;
+}
+
+/** The swap screens: only where the network has swaps, home elsewhere. */
+export function RequireSwaps() {
+  const { canSwap } = useWalletService();
+  return canSwap ? <Outlet /> : <Navigate to={PATHS.home} replace />;
 }
 
 /**

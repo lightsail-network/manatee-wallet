@@ -49,6 +49,24 @@ export function AddressBookIcon() {
   );
 }
 
+/** Two arrows, one up and one down: the two sides change places. */
+export function FlipIcon() {
+  return (
+    <svg viewBox="0 0 20 20" aria-hidden="true">
+      <path d="M6.500 3v13.500M3 13.200l3.500 3.500L10 13.200M13.500 17V3.500M10 6.800l3.500-3.500L17 6.800" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+/** From what goes in, above, to what comes out. */
+export function ArrowDownIcon() {
+  return (
+    <svg viewBox="0 0 16 22" aria-hidden="true">
+      <path d="M8 2v17M2.500 13.500 8 19l5.500-5.500" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 /** For a link that opens another site. */
 export function OutIcon() {
   return (

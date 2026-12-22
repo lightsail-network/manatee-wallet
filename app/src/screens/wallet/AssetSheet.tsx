@@ -1,13 +1,13 @@
 import { AssetName, Coin, Sheet } from '../../design/components';
 import { useFormatXlm, useMessages } from '../../i18n';
-import type { HeldAsset } from '../../lib/assets';
+import type { AssetInfo, HeldAsset } from '../../lib/assets';
 
-/** The sheet an asset is chosen from, each with its balance. */
+/** The sheet an asset is chosen from: what the wallet holds with its balance, any other without. */
 export function AssetSheet({ open, onClose, title, assets, current, onPick }: {
   open: boolean;
   onClose: () => void;
   title: string;
-  assets: readonly HeldAsset[];
+  assets: readonly (AssetInfo & Partial<HeldAsset>)[];
   /** The id of the one chosen now. */
   current: string;
   onPick: (id: string) => void;
@@ -23,7 +23,7 @@ export function AssetSheet({ open, onClose, title, assets, current, onPick }: {
             <button className="pick" type="button" aria-current={a.id === current || undefined} onClick={() => onPick(a.id)}>
               <Coin asset={a} />
               <AssetName asset={a} />
-              <span className="bal">{fmt(a.balance)}</span>
+              <span className="bal">{a.balance === undefined ? '' : fmt(a.balance)}</span>
             </button>
           </li>
         ))}

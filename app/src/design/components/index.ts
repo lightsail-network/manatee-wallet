@@ -4,7 +4,7 @@ export { CopyButton } from './CopyButton';
 export { AssetName, ChevronDown, Coin } from './Coin';
 export { cx } from './cx';
 export { BackLink, Bed, Brand, Dive, NetworkLabelContext, Screen, Sea, Shore, Trail, type Group } from './Frame';
-export { AddressBookIcon, Bubbles, ChevronRight, DoneMark, OutIcon, PasteIcon, PhoneIcon, ResultMark, ScanIcon, SmallTick, TwoDevicesIcon } from './Icons';
+export { AddressBookIcon, ArrowDownIcon, Bubbles, ChevronRight, DoneMark, FlipIcon, OutIcon, PasteIcon, PhoneIcon, ResultMark, ScanIcon, SmallTick, TwoDevicesIcon } from './Icons';
 export { InfoButton } from './InfoButton';
 export { Manatee } from './Manatee';
 export { MoreLink } from './MoreLink';

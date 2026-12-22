@@ -1,15 +1,16 @@
 import { Link } from 'react-router';
 import { shortAddress } from '../../lib/address';
 import type { HeldAsset } from '../../lib/assets';
-import { AssetName, Bed, Brand, Bubbles, Coin, CopyButton, Manatee, MoreLink, NetworkProblem, Screen, Sea, Shore } from '../../design/components';
+import { AssetName, Bed, Brand, Bubbles, Coin, CopyButton, cx, Manatee, MoreLink, NetworkProblem, Screen, Sea, Shore } from '../../design/components';
 import { useFormatXlm, useMessages } from '../../i18n';
-import { useSession } from '../../wallet/context';
+import { useSession, useWalletService } from '../../wallet/context';
 import { explorerContract, PATHS } from '../../app/paths';
 import { useNetworkId } from '../../app/network';
 import { usePage } from '../../app/usePage';
 import { incomingAssets, useBalances } from './useBalances';
 import { amountStyle } from './amountStyle';
 import { useSendFlow } from './sendFlow';
+import { useSwapFlow } from './swapFlow';
 import { useOnce } from '../../app/useOnce';
 import { FoldedAssets } from './FoldedAssets';
 import { PendingNotice, usePendingSubmission } from './PendingSubmission';
@@ -23,11 +24,17 @@ export function Home() {
   const { read, value: balances, retry } = useBalances({ live: true });
   const balanceText = balances ? fmt(balances.wallet, { maxDecimals: 2 }) : '';
   const flow = useSendFlow();
+  const swapFlow = useSwapFlow();
   const pendingSend = usePendingSubmission('send');
+  const pendingSwap = usePendingSubmission('swap');
+  const { canSwap } = useWalletService();
   const postQuantum = session.passkey.protection === 'post-quantum';
   usePage(m.common.brand);
-  // Back home, a send in progress is over.
-  useOnce(() => flow.clear());
+  // Back home, a send or swap in progress is over.
+  useOnce(() => {
+    flow.clear();
+    swapFlow.clear();
+  });
 
   return (
     <Screen group="wallet" wide className="home">
@@ -68,18 +75,24 @@ export function Home() {
               </p>
             </div>
 
-            <div className="actions">
+            <div className={cx('actions', canSwap && 'three')}>
               <Link className="btn" to={PATHS.send}>
                 {m.home.send}
               </Link>
               <Link className="btn quiet" to={PATHS.receive}>
                 {m.home.receive}
               </Link>
+              {canSwap && (
+                <Link className="btn quiet" to={PATHS.swap}>
+                  {m.home.swap}
+                </Link>
+              )}
             </div>
 
             {balances && balances.assets.length > 0 && <Holdings assets={balances.assets} />}
 
             {pendingSend && <PendingNotice ticket={pendingSend} />}
+            {pendingSwap && <PendingNotice ticket={pendingSwap} />}
 
             {session.unknownCode && <p className="notice warn">{m.home.unknownCode}</p>}
 
