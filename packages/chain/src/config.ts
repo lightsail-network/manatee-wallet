@@ -2,6 +2,7 @@
 import { type KnownVerifiers, type WalletContracts, hexToBytes } from '@manatee/core';
 import { Asset } from '@stellar/stellar-sdk/base';
 import { RpcClient, type RpcOptions } from './rpc.ts';
+import type { AquariusConfig } from './aquarius.ts';
 
 export interface ChainConfig {
   readonly rpc: RpcClient;
@@ -27,6 +28,8 @@ export interface ChainConfig {
   readonly feeLimits?: Partial<FeeLimits>;
   /** What the fee account keeps, moves and is topped up with. Defaults: `DEFAULT_FEE_RULES`. */
   readonly feeRules?: Partial<FeeAccountRules>;
+  /** For swaps at Aquarius: `MAINNET_AQUARIUS` or `TESTNET_AQUARIUS`. A network without it has none there. */
+  readonly aquarius?: AquariusConfig;
 }
 
 export interface FeeLimits {

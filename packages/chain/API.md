@@ -8,7 +8,7 @@ Every export of `src/index.ts`, grouped by task. `test/unit/api.test.ts` fails i
 - `NetworkError` — could not reach the network or it did not answer sensibly; offer a retry.
 - `postJson(url, body, { what; timeoutMs?; fetch?; signal? }): Promise<{ ok; status; text }>` — one POST of JSON, given up after 15 s by default: the answer whole, whatever its status; `NetworkError` when none comes, the signal's own reason once `signal` is aborted.
 - `RpcError` — the server answered with an error `{ code, data }`.
-- `ChainConfig` — `{ rpc, networkPassphrase, nativeToken, contracts, accountWasmHash, knownAccountWasmHashes, baseFee?, feeLimits?, feeRules? }`. `baseFee` is now the lowest inclusion fee, not the fee used. `contracts` has optional `mlDsaPasskeyVerifier` and `keyRegistry` (new).
+- `ChainConfig` — `{ rpc, networkPassphrase, nativeToken, contracts, accountWasmHash, knownAccountWasmHashes, baseFee?, feeLimits?, feeRules?, aquarius? }`. `baseFee` is now the lowest inclusion fee, not the fee used. `contracts` has optional `mlDsaPasskeyVerifier` and `keyRegistry` (new). `aquarius` (new): see Swapping at Aquarius; without it the network has no swaps there.
 - `configFromNetworkFile(file: NetworkFile, rpc?: Partial<RpcOptions>): ChainConfig` — from `app/local-network.json`; carries the two new contracts when the file has them.
 - `supportsMlDsaPasskeys(cfg): boolean` — the network has both the ML-DSA passkey verifier and the key registry.
 - `nativeTokenAddress(networkPassphrase): string` — XLM's token contract on a network.
@@ -219,6 +219,16 @@ What the wallet's authorisation page takes from a site, and checks, before anyth
 - `checkSend(cfg, { from; to; amount; token?; asset? }): Promise<SendCheck>` — destination kind, balance, new-account minimum; for `C…`/`W…`, `contractExists`: false means nothing is there and a send is lost, so ask for a confirmation that says so. With `asset` (a classic asset, whose contract must be `token` when both are given), a send to `G…`/`M…` is checked with `canReceiveAsset`: `destinationCanReceive`, and the problem `cannot-receive`.
 - `NEW_ACCOUNT_MINIMUM` — 1 XLM.
 - `SendProblem`, `SendCheck`, `SendPreparation` — types.
+
+## Swapping at Aquarius
+
+A way from one token to another through the Aquarius AMM. It needs `cfg.aquarius`; without it `findAquariusRoute` throws.
+
+- `MAINNET_AQUARIUS`, `TESTNET_AQUARIUS` — the `AquariusConfig` of each network: Aquarius's router and path API.
+- `findAquariusRoute(cfg, { tokenIn; tokenOut; amountIn; signal? }): Promise<AquariusRoute | null>` — asks the path API and checks its route. Null when there is none, or Aquarius does not know a token. `NetworkError` when the API cannot be reached or does not answer sensibly; `AquariusRouteError` for a bad route. The API's own amounts are not returned. `signal` aborts the request.
+- `aquariusRouteFromXdr(chainXdr, { tokenIn; tokenOut }): AquariusRoute` — local: reads a base64 `swaps_chain` and checks it: 1 to 4 pools, each holding the token that goes in and the one that comes out, from `tokenIn` to `tokenOut`. The route keeps it both ways: `swapsChain` for the call, and `swapsChainXdr` as given, to tell one route from another.
+- `AquariusRouteError` — a route that cannot be read or does not lead from one token to the other.
+- `AquariusConfig`, `AquariusRoute` — types. `AquariusConfig` is `{ router; pathApi; timeoutMs?; fetch? }`.
 
 ## Account changes
 
