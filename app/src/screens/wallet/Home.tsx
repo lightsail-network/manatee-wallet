@@ -1,4 +1,3 @@
-import type { CSSProperties } from 'react';
 import { Link } from 'react-router';
 import { shortAddress } from '../../lib/address';
 import type { HeldAsset } from '../../lib/assets';
@@ -9,6 +8,7 @@ import { explorerContract, PATHS } from '../../app/paths';
 import { useNetworkId } from '../../app/network';
 import { usePage } from '../../app/usePage';
 import { incomingAssets, useBalances } from './useBalances';
+import { amountStyle } from './amountStyle';
 import { useSendFlow } from './sendFlow';
 import { useOnce } from '../../app/useOnce';
 import { FoldedAssets } from './FoldedAssets';
@@ -153,13 +153,4 @@ function Holdings({ assets }: { assets: HeldAsset[] }) {
       <FoldedAssets assets={assets} row={row} className="holdings" />
     </section>
   );
-}
-
-/**
- * The balance's width in digits (separators count about half a digit), for
- * the stylesheet to size it so it fits its column: see .amount in wallet.css.
- */
-function amountStyle(text: string): CSSProperties {
-  const width = [...text].reduce((n, c) => n + (/\d/.test(c) ? 1 : 0.5), 0);
-  return { '--digits': String(Math.max(width, 6)) } as CSSProperties;
 }
