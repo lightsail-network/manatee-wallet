@@ -3,7 +3,6 @@
 // 手续费余额、网络手续费、后量子保护、标准 / 后量子、激活。
 
 import type { ReactNode } from 'react';
-import { en } from './en';
 import type { Messages } from './index';
 
 type Link = (label: string) => ReactNode;
@@ -247,8 +246,7 @@ export const zhHans: Messages = {
     incoming: (amount: string, code: string) => `正在把 ${amount} ${code} 从中转账户转入钱包`,
     send: '转账',
     receive: '收款',
-    // 尚未翻译。
-    swap: en.home.swap,
+    swap: '兑换',
     lowTitle: '手续费余额不足',
     lowLine: (amount: string) => `剩余 ${amount} XLM。`,
     topUp: '补充手续费余额',
@@ -342,8 +340,36 @@ export const zhHans: Messages = {
     changeAmount: '修改金额',
   },
 
-  // 尚未翻译。
-  swap: en.swap,
+  swap: {
+    title: '兑换',
+    pay: '支付',
+    receive: '获得',
+    flip: '对调资产',
+    rate: (from: string, amount: string, to: string) => `1 ${from} ≈ ${amount} ${to}`,
+    cannotSwap: (from: string, to: string) => `${from} 暂时无法兑换为 ${to}。`,
+    empty: (code: string) => `请输入要兑换的 ${code} 金额。`,
+    overBalance: (available: string) => `超过了余额，最多可兑换 ${available}。`,
+    reviewTitle: '确认兑换',
+    atLeast: '至少获得',
+    atLeastHint: '兑换完成前，价格变动超过这个幅度就不会兑换。',
+    belowMarket: '低于市价',
+    lessThanMarket: (percent: string) => `会比市价少换到约 ${percent}%。`,
+    swapAnyway: '仍要兑换',
+    walletFee: '钱包手续费',
+    free: '免费',
+    through: '兑换服务',
+    priceMoved: '价格已变动。',
+    useNewPrice: '使用新价格',
+    swapping: '正在兑换',
+    swapped: '已兑换',
+    notSwapped: '未兑换',
+    what: (paid: string, received: string) => `${paid} 兑换为 ${received}`,
+    movedTooFar: '价格变动过大，未兑换任何资产。',
+    tookTooLong: '确认超时，未兑换任何资产。',
+    expired: '网络未能及时确认，未兑换任何资产。',
+    earlierSwap: '实际完成的是之前那笔兑换。',
+    noAnswer: '网络响应超时。可以放心重试，不会重复兑换。',
+  },
 
   receive: {
     title: '收款',

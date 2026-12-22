@@ -3,7 +3,6 @@
 // 手續費餘額、網路手續費、後量子保護、標準 / 後量子、啟用。
 
 import type { ReactNode } from 'react';
-import { en } from './en';
 import type { Messages } from './index';
 
 type Link = (label: string) => ReactNode;
@@ -247,8 +246,7 @@ export const zhHant: Messages = {
     incoming: (amount: string, code: string) => `正在將 ${amount} ${code} 從中繼帳戶轉入錢包`,
     send: '轉帳',
     receive: '收款',
-    // 尚未翻譯。
-    swap: en.home.swap,
+    swap: '兌換',
     lowTitle: '手續費餘額不足',
     lowLine: (amount: string) => `剩餘 ${amount} XLM。`,
     topUp: '補充手續費餘額',
@@ -342,8 +340,36 @@ export const zhHant: Messages = {
     changeAmount: '修改金額',
   },
 
-  // 尚未翻譯。
-  swap: en.swap,
+  swap: {
+    title: '兌換',
+    pay: '支付',
+    receive: '收到',
+    flip: '對調資產',
+    rate: (from: string, amount: string, to: string) => `1 ${from} ≈ ${amount} ${to}`,
+    cannotSwap: (from: string, to: string) => `${from} 暫時無法兌換成 ${to}。`,
+    empty: (code: string) => `請輸入要兌換的 ${code} 金額。`,
+    overBalance: (available: string) => `超過餘額，最多可兌換 ${available}。`,
+    reviewTitle: '確認兌換',
+    atLeast: '至少收到',
+    atLeastHint: '兌換完成前，價格變動超過這個幅度，就不會兌換。',
+    belowMarket: '低於市價',
+    lessThanMarket: (percent: string) => `換到的比市價少約 ${percent}%。`,
+    swapAnyway: '仍要兌換',
+    walletFee: '錢包手續費',
+    free: '免費',
+    through: '兌換服務',
+    priceMoved: '價格已變動。',
+    useNewPrice: '改用新價格',
+    swapping: '正在兌換',
+    swapped: '已兌換',
+    notSwapped: '未兌換',
+    what: (paid: string, received: string) => `${paid} 換成 ${received}`,
+    movedTooFar: '價格變動過大，沒有兌換任何資產。',
+    tookTooLong: '確認逾時，沒有兌換任何資產。',
+    expired: '網路未能及時確認，沒有兌換任何資產。',
+    earlierSwap: '實際完成的是先前那筆兌換。',
+    noAnswer: '網路回應逾時。可以放心重試，不會重複兌換。',
+  },
 
   receive: {
     title: '收款',

@@ -7,7 +7,6 @@
 // (contact), confirmer, autoriser, plateforme d’échange, actif, jeton.
 
 import type { ReactNode } from 'react';
-import { en } from './en';
 import type { Messages } from './index';
 
 type Link = (label: string) => ReactNode;
@@ -251,8 +250,7 @@ export const fr: Messages = {
     incoming: (amount: string, code: string) => `Transfert de ${amount} ${code} de votre compte relais vers votre portefeuille`,
     send: 'Envoyer',
     receive: 'Recevoir',
-    // Pas encore traduit.
-    swap: en.home.swap,
+    swap: 'Échanger',
     lowTitle: 'Solde des frais faible',
     lowLine: (amount: string) => `Il reste ${amount} XLM.`,
     topUp: 'Recharger le solde des frais',
@@ -348,8 +346,36 @@ export const fr: Messages = {
     changeAmount: 'Modifier le montant',
   },
 
-  // Pas encore traduit.
-  swap: en.swap,
+  swap: {
+    title: 'Échanger',
+    pay: 'Vous payez',
+    receive: 'Vous recevez',
+    flip: 'Inverser les actifs',
+    rate: (from: string, amount: string, to: string) => `1 ${from} ≈ ${amount} ${to}`,
+    cannotSwap: (from: string, to: string) => `Impossible d’échanger ${from} contre ${to} pour le moment.`,
+    empty: (code: string) => `Indiquez combien de ${code} échanger.`,
+    overBalance: (available: string) => `C’est plus que ce que vous avez. Vous pouvez échanger jusqu’à ${available}.`,
+    reviewTitle: 'Vous échangez',
+    atLeast: 'Minimum reçu',
+    atLeastHint: 'Si le prix varie au-delà de cette limite avant que l’échange n’aboutisse, rien n’est échangé.',
+    belowMarket: 'Sous le marché',
+    lessThanMarket: (percent: string) => `Vous recevez environ ${percent} % de moins qu’au prix du marché.`,
+    swapAnyway: 'Échanger quand même',
+    walletFee: 'Nos frais',
+    free: 'Gratuits',
+    through: 'Via',
+    priceMoved: 'Le prix a changé.',
+    useNewPrice: 'Accepter le nouveau prix',
+    swapping: 'Échange en cours',
+    swapped: 'Échangé',
+    notSwapped: 'Non échangé',
+    what: (paid: string, received: string) => `${paid} contre ${received}`,
+    movedTooFar: 'Le prix a trop changé. Rien n’a été échangé.',
+    tookTooLong: 'Cela a pris trop de temps. Rien n’a été échangé.',
+    expired: 'L’échange n’a pas été confirmé à temps. Rien n’a été échangé.',
+    earlierSwap: 'C’est votre échange précédent qui a abouti.',
+    noAnswer: 'Le réseau n’a pas répondu à temps. Vous pouvez réessayer sans risque : rien ne sera échangé deux fois.',
+  },
 
   receive: {
     title: 'Recevoir',

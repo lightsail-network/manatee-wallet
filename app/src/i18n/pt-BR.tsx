@@ -6,7 +6,6 @@
 // (contato), confirmar, autorizar, ativar, corretora.
 
 import type { ReactNode } from 'react';
-import { en } from './en';
 import type { Messages } from './index';
 
 type Link = (label: string) => ReactNode;
@@ -250,8 +249,7 @@ export const ptBR: Messages = {
     incoming: (amount: string, code: string) => `Transferindo ${amount} ${code} da sua conta intermediária para sua carteira`,
     send: 'Enviar',
     receive: 'Receber',
-    // Ainda não traduzido.
-    swap: en.home.swap,
+    swap: 'Trocar',
     lowTitle: 'Saldo para taxas baixo',
     lowLine: (amount: string) => `Restam ${amount} XLM.`,
     topUp: 'Recarregar saldo para taxas',
@@ -347,8 +345,36 @@ export const ptBR: Messages = {
     changeAmount: 'Alterar valor',
   },
 
-  // Ainda não traduzido.
-  swap: en.swap,
+  swap: {
+    title: 'Trocar',
+    pay: 'Você paga',
+    receive: 'Você recebe',
+    flip: 'Inverter a troca',
+    rate: (from: string, amount: string, to: string) => `1 ${from} ≈ ${amount} ${to}`,
+    cannotSwap: (from: string, to: string) => `Não é possível trocar ${from} por ${to} agora.`,
+    empty: (code: string) => `Digite quanto ${code} você quer trocar.`,
+    overBalance: (available: string) => `Isso é mais do que você tem. Você pode trocar até ${available}.`,
+    reviewTitle: 'Você está trocando',
+    atLeast: 'No mínimo',
+    atLeastHint: 'Se o preço mudar mais do que isso até a troca ser concluída, nada será trocado.',
+    belowMarket: 'Você perde',
+    lessThanMarket: (percent: string) => `Você recebe cerca de ${percent}% a menos do que o valor de mercado.`,
+    swapAnyway: 'Trocar mesmo assim',
+    walletFee: 'Nossa taxa',
+    free: 'Grátis',
+    through: 'Via',
+    priceMoved: 'O preço mudou.',
+    useNewPrice: 'Usar o novo preço',
+    swapping: 'Trocando',
+    swapped: 'Troca feita',
+    notSwapped: 'Troca não feita',
+    what: (paid: string, received: string) => `${paid} por ${received}`,
+    movedTooFar: 'O preço mudou demais. Nada foi trocado.',
+    tookTooLong: 'Demorou demais. Nada foi trocado.',
+    expired: 'Não foi confirmada a tempo. Nada foi trocado.',
+    earlierSwap: 'Sua troca anterior foi concluída no lugar desta.',
+    noAnswer: 'A rede não respondeu a tempo. Você pode tentar de novo sem risco de trocar duas vezes.',
+  },
 
   receive: {
     title: 'Receber',

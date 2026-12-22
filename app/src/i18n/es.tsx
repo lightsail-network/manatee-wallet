@@ -5,7 +5,6 @@
 // comisiones, comisión de red, protección poscuántica, Estándar / Poscuántica.
 
 import type { ReactNode } from 'react';
-import { en } from './en';
 import type { Messages } from './index';
 
 type Link = (label: string) => ReactNode;
@@ -249,8 +248,7 @@ export const es: Messages = {
     incoming: (amount: string, code: string) => `Moviendo ${amount} ${code} de tu cuenta intermediaria a tu billetera`,
     send: 'Enviar',
     receive: 'Recibir',
-    // Sin traducir todavía.
-    swap: en.home.swap,
+    swap: 'Cambiar',
     lowTitle: 'Saldo para comisiones bajo',
     lowLine: (amount: string) => `Quedan ${amount} XLM.`,
     topUp: 'Recargar saldo para comisiones',
@@ -346,8 +344,36 @@ export const es: Messages = {
     changeAmount: 'Cambiar monto',
   },
 
-  // Sin traducir todavía.
-  swap: en.swap,
+  swap: {
+    title: 'Cambiar',
+    pay: 'Pagas',
+    receive: 'Recibes',
+    flip: 'Cambiar al revés',
+    rate: (from: string, amount: string, to: string) => `1 ${from} ≈ ${amount} ${to}`,
+    cannotSwap: (from: string, to: string) => `Por ahora no se puede cambiar ${from} por ${to}.`,
+    empty: (code: string) => `Ingresa cuántos ${code} quieres cambiar.`,
+    overBalance: (available: string) => `Es más de lo que tienes. Puedes cambiar hasta ${available}.`,
+    reviewTitle: 'Vas a cambiar',
+    atLeast: 'Al menos',
+    atLeastHint: 'Si el precio varía más de esto antes de que se complete el cambio, no se cambia nada.',
+    belowMarket: 'Recibes menos',
+    lessThanMarket: (percent: string) => `Recibes cerca de un ${percent}% menos que al precio de mercado.`,
+    swapAnyway: 'Cambiar de todos modos',
+    walletFee: 'Comisión propia',
+    free: 'Gratis',
+    through: 'Vía',
+    priceMoved: 'El precio varió.',
+    useNewPrice: 'Usar el nuevo precio',
+    swapping: 'Cambiando',
+    swapped: 'Cambio hecho',
+    notSwapped: 'No se cambió',
+    what: (paid: string, received: string) => `${paid} por ${received}`,
+    movedTooFar: 'El precio varió demasiado. No se cambió nada.',
+    tookTooLong: 'Pasó demasiado tiempo. No se cambió nada.',
+    expired: 'No se confirmó a tiempo. No se cambió nada.',
+    earlierSwap: 'Se completó tu cambio anterior en lugar de este.',
+    noAnswer: 'La red no respondió a tiempo. Puedes reintentar sin riesgo: no se cambiará dos veces.',
+  },
 
   receive: {
     title: 'Recibir',
