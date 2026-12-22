@@ -4,6 +4,7 @@
 // goes up and down with what the network stores.
 
 import { readTokenBalance } from '@manatee/chain';
+import { encodeContractAddress, secureRandomBytes } from '@manatee/core';
 import { TESTNET } from '../src/config/networks';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CountingPasskeys, Device, Exchange, XLM, cfg, network, onTestnet, typedBack } from './kit';
@@ -44,17 +45,16 @@ describe.skipIf(!onTestnet)('a new wallet at testnet’s prices', () => {
 
   it('sends XLM to a contract that holds none yet', async () => {
     const { service } = device;
-    // Another wallet's address nobody has used: the send creates its balance, which is what costs.
-    const to = 'CDLZPFT7V4SEH2KVJ72CEUVW75EFR6ED2LMRUL7JZTEKGR4KXPLH4XWA';
-    const held = await readTokenBalance(cfg, cfg.nativeToken, to);
+    // An address nobody has used: the send creates its balance, which is what costs.
+    const to = encodeContractAddress(secureRandomBytes(32));
     const prepared = await service.prepareSend({ to, amount: '5' });
     if (!prepared.ok) throw new Error(`the send does not check out: ${JSON.stringify(prepared.errors)}`);
     const signed = await device.confirm({ kind: 'send', review: prepared.review }, (s) => s.confirmSend(prepared.review));
     if (!signed.ok) throw new Error(`the send was not signed: ${signed.reason}`);
     const outcome = await service.waitForSubmission(signed.value);
-    console.log('sent:', outcome, `(shown as about ${prepared.review.feeEstimate}); held before: ${held}`);
+    console.log('sent:', outcome, `(shown as about ${prepared.review.feeEstimate})`);
     expect(outcome.status).toBe('confirmed');
-    expect(await readTokenBalance(cfg, cfg.nativeToken, to)).toBe(held + 5n * XLM);
+    expect(await readTokenBalance(cfg, cfg.nativeToken, to)).toBe(5n * XLM);
   });
 
   it('sends XLM to a G account', async () => {
