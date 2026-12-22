@@ -320,6 +320,8 @@ export interface ReadResult {
   readonly value: ScVal;
   /** Base64 `LedgerKey`s of the archived entries the call read (restored by the next transaction that touches them). */
   readonly archivedEntries: readonly string[];
+  /** What the simulation says its resources would cost in a transaction, stroops; absent when the RPC gave none. */
+  readonly resourceFee?: bigint;
 }
 
 /** The archived entries a simulation lists: `archivedSorobanEntries` are indices into the read-write footprint. */
@@ -359,6 +361,7 @@ export async function simulateReadDetailed(cfg: ChainConfig, contract: string, f
   return {
     value: fromSdkScVal(xdr.ScVal.fromXDR(result.xdr, 'base64')),
     archivedEntries: archivedEntriesOf(sim.transactionData ?? sim.restorePreamble?.transactionData),
+    ...(/^\d{1,19}$/.test(sim.minResourceFee ?? '') ? { resourceFee: BigInt(sim.minResourceFee as string) } : {}),
   };
 }
 

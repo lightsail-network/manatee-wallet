@@ -43,7 +43,7 @@ Every export of `src/index.ts`, grouped by task. `test/unit/api.test.ts` fails i
 - `nonceState(cfg, { account; nonce; expirationLedger }): Promise<'used' | 'unused' | 'expired'>` — whether a signed authorisation was used, from its nonce entry: `used` (it took effect, never again), `unused` (not yet; it still could until the ledger), `expired` (it no longer can; whether it did is known only from the transaction).
 - `nonceLedgerKey(address, nonce): string` — the base64 `LedgerKey` of that nonce entry.
 - `simulateRead(cfg, contract, fn, args): Promise<ScVal>` — any read-only call.
-- `simulateReadDetailed(cfg, contract, fn, args): Promise<ReadResult>` — the value and the archived entries the call read (it still reads them).
+- `simulateReadDetailed(cfg, contract, fn, args): Promise<ReadResult>` — the value and the archived entries the call read (it still reads them), with the simulation's `resourceFee` when the RPC gave one.
 - `archivedEntriesOf(transactionData?: string): string[]` — the archived entries a simulation lists (`archivedSorobanEntries`), as base64 `LedgerKey`s. Indices outside the footprint are refused.
 - `isContractCodeKey(key): boolean` — whether a base64 `LedgerKey` is contract code.
 - `ContractCallError` — a call refused in simulation: `detail`, `events`, `errors`, `contractErrorCode` (the innermost contract error).
