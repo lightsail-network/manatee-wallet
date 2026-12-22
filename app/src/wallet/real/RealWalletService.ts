@@ -2274,8 +2274,13 @@ export class RealWalletService implements WalletService {
 
   /** Whether the fee account's spendable balance pays for a transaction, with what it restores. */
   private async feeAccountCovers(cfg: ChainConfig, s: Session, unsigned?: UnsignedCall, extra = 0n): Promise<boolean> {
-    const fee = await readClassicAccount(cfg, s.feeAccount);
-    if (fee.state !== 'live') return false;
+    // As it was read to record the call.
+    let fee = unsigned?.feeAccount;
+    if (!fee) {
+      const read = await readClassicAccount(cfg, s.feeAccount);
+      if (read.state !== 'live') return false;
+      fee = read.value;
+    }
     // The call's own first simulation, restores included, when it gave one: a quarter more for the
     // verifiers the final simulation also runs, and the network's inclusion fee.
     let need: bigint;
@@ -2286,7 +2291,7 @@ export class RealWalletService implements WalletService {
       need = this.network.amounts.sendFeeEstimate + restore;
     }
     need += extra;
-    const covers = feeAccountStatus(cfg, fee.value).spendable >= need;
+    const covers = feeAccountStatus(cfg, fee).spendable >= need;
     // Remembered for the top-up the screen offers next: it brings at least this much.
     this.feeNeed = covers ? null : need;
     return covers;
