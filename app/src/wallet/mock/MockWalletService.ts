@@ -9,10 +9,11 @@
 import { checkDestination, isAccountAddress } from '../../lib/address';
 import { xlm, type Stroops } from '../../lib/amount';
 import { NATIVE, XLM_ASSET, assetInfo, heldAssets, type AssetInfo } from '../../lib/assets';
-import { MAINNET_ASSETS, BASE_RESERVE, byOrder } from '@manatee/chain';
+import { MAINNET_ASSETS, BASE_RESERVE, byOrder, priceImpact } from '@manatee/chain';
 import { checkPasskeyName, nextPasskeyName } from '../../lib/names';
 import { checkAskedWords, type WordEntry } from '../../lib/recovery';
 import { checkRpcUrl } from '../../lib/rpc';
+import { DEFAULT_SWAP_MARGIN, type SwapMargin } from '../../lib/swapMargin';
 import { contactsText, isContact, MAX_CONTACTS, type Contact } from '../../lib/contacts';
 import {
   ascii,
@@ -92,6 +93,9 @@ import type {
   SubmissionKind,
   SubmissionOutcome,
   SubmissionTicket,
+  SwapOffer,
+  SwapQuote,
+  SwapRequest,
   TicketOf,
   TopUpQuote,
   UnfinishedOperation,
@@ -108,8 +112,10 @@ import {
   NEW_RECOVERY_CODE,
   REPLACE_CHECK_POSITIONS,
   SAMPLE_CONTRACT,
+  SWAP_FEE,
   WALLET_ADDRESS,
 } from './fixtures';
+import { mockAmountOut, partOf } from './swaps';
 import { TapPrompt } from './TapPrompt';
 
 // Stellar's own reserves: 1 XLM for an account, 0.5 XLM per extra signer.
@@ -183,6 +189,14 @@ export interface MockFlags {
   /** No G or M address can receive an asset other than XLM (no trustline). */
   noTrustline: boolean;
   relayPaymentFails: boolean;
+  /** The network has no swaps. */
+  noSwaps: boolean;
+  /** A quote never comes. */
+  swapQuoteHangs: boolean;
+  /** The next quote finds no network. */
+  swapQuoteUnavailableOnce: boolean;
+  /** Asked again for the same swap, the price is 1.1% lower, and stays there. */
+  swapPriceFalls: boolean;
 }
 
 const DEFAULT_FLAGS: MockFlags = {
@@ -217,6 +231,10 @@ const DEFAULT_FLAGS: MockFlags = {
   feeNeedsOutsideXlm: false,
   noTrustline: false,
   relayPaymentFails: false,
+  noSwaps: false,
+  swapQuoteHangs: false,
+  swapQuoteUnavailableOnce: false,
+  swapPriceFalls: false,
 };
 
 /** A starting point for the mock, used by the dev page and the tests. */
@@ -320,6 +338,9 @@ export class MockWalletService implements WalletService {
   private counter = 0;
   private ledger = 1_000_000;
   private submissions = new Map<string, StoredSubmission>();
+  private margin: SwapMargin = DEFAULT_SWAP_MARGIN;
+  /** Swaps quoted so far, for the price to fall the second time (swapPriceFalls). */
+  private quoted = new Set<string>();
   private unfinished: UnfinishedOperation | null = null;
   private pairing: PairingCode | null = null;
   /** This device's password manager, for the passkey it makes to join a wallet. */
@@ -379,6 +400,9 @@ export class MockWalletService implements WalletService {
     this.creation = setup.creation ? creationAt(setup.creation.stage, setup.creation.received ?? 0n, this.config) : null;
     this.network = { mode: 'default' };
     this.submissions.clear();
+    this.margin = DEFAULT_SWAP_MARGIN;
+    // A new one: a quote still under way counts in the world it was asked in.
+    this.quoted = new Set();
     this.unfinished = null;
     this.pairing = null;
     this.additionalName = null;
@@ -800,6 +824,49 @@ export class MockWalletService implements WalletService {
     return { ok: true, value: ticket };
   }
 
+  get canSwap(): boolean {
+    return this.config.swapVenues.length > 0 && !this.flags.noSwaps;
+  }
+
+  swapMargin(): SwapMargin {
+    return this.margin;
+  }
+
+  setSwapMargin(margin: SwapMargin): void {
+    this.margin = margin;
+  }
+
+  async quoteSwap(request: SwapRequest, signal?: AbortSignal): Promise<SwapQuote> {
+    if (this.flags.swapQuoteHangs) return new Promise((_, reject) => signal?.addEventListener('abort', () => reject(signal.reason)));
+    const { quoted } = this;
+    await this.read('network', signal);
+    if (this.takeFlag('swapQuoteUnavailableOnce')) throw new NetworkUnavailable();
+    const { from, to, amountIn } = request;
+    let amountOut = mockAmountOut(this.assetCode(from), this.assetCode(to), amountIn);
+    if (amountOut === null) return { ok: false, reason: 'cannot-swap' };
+    if (amountIn > this.balanceOf(from)) return { ok: false, reason: 'over-balance' };
+    const key = `${from} ${to} ${amountIn}`;
+    if (this.flags.swapPriceFalls && quoted.has(key)) amountOut = partOf(amountOut, 9_890n);
+    quoted.add(key);
+    // So little that less any margin nothing would be left to insist on.
+    if (amountOut <= 1n) return { ok: false, reason: 'cannot-swap' };
+    const path = { venue: 'aquarius', route: { tokenIn: from, tokenOut: to, swapsChain: { type: 'void' }, swapsChainXdr: '' } } as const;
+    return { ok: true, offer: { from, to, amountIn, amountOut, feeEstimate: SWAP_FEE, path } };
+  }
+
+  async getPriceImpact(offer: SwapOffer): Promise<number | null> {
+    await this.wait('quick');
+    const amountIn = offer.amountIn / 100n || 1n;
+    const amountOut = mockAmountOut(this.assetCode(offer.from), this.assetCode(offer.to), amountIn);
+    return amountOut ? priceImpact(offer, { amountIn, amountOut }) : null;
+  }
+
+  private assetCode(id: string): string {
+    const asset = this.listedAssets().find((a) => a.id === id);
+    if (!asset) throw new Error('the asset is not listed on this network');
+    return asset.code;
+  }
+
   private balanceOf(id: string): Stroops {
     return id === NATIVE ? this.wallet.balance : (this.wallet.assets.get(id) ?? 0n);
   }
@@ -1114,8 +1181,9 @@ export class MockWalletService implements WalletService {
   }
 
   /** A read: rejects with NetworkUnavailable while the network is down. */
-  private async read(kind: keyof typeof DELAY): Promise<void> {
+  private async read(kind: keyof typeof DELAY, signal?: AbortSignal): Promise<void> {
     await this.wait(kind);
+    signal?.throwIfAborted();
     if (this.flags.networkDown) throw new NetworkUnavailable();
   }
 
@@ -1286,7 +1354,8 @@ export class MockWalletService implements WalletService {
       | 'newPasskeyExistsOnce'
       | 'actionNetworkOnce'
       | 'preparationUnavailableOnce'
-      | 'preparationFeeShortOnce',
+      | 'preparationFeeShortOnce'
+      | 'swapQuoteUnavailableOnce',
   ): boolean {
     const value = this.flags[name];
     this.flags[name] = false;

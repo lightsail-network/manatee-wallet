@@ -10,8 +10,8 @@ import { holdFeeKey } from '../src/wallet/real/feeKey';
 import { RealWalletService } from '../src/wallet/real/RealWalletService';
 import { createDeviceStore, memoryBackend } from '../src/wallet/real/storage/DeviceStore';
 
-export async function signedInWallet({ network = TESTNET } = {}) {
-  const store = createDeviceStore(memoryBackend(), network.id);
+export async function signedInWallet({ network = TESTNET, backend = memoryBackend(), account = WALLET_ADDRESS } = {}) {
+  const store = createDeviceStore(backend, network.id);
   const service = new RealWalletService({ network, passkeys: newPasskeys(network), store });
   const feeKey = await holdFeeKey(new Uint8Array(32));
   /** Signs in to a wallet, also one after another. */
@@ -20,7 +20,7 @@ export async function signedInWallet({ network = TESTNET } = {}) {
     hardeningKeyHash: new Uint8Array(), passkeyKey: { algorithm: 'P-256', bytes: new Uint8Array(65) },
     userHandle: null, view: accountView([], knownVerifiers(service['requireChain']())), unknownCode: false,
   });
-  const { feeAccount } = open(WALLET_ADDRESS);
+  const { feeAccount } = open(account);
   return { service, open, feeAccount, store };
 }
 

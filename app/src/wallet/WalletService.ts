@@ -47,12 +47,16 @@ import type {
   SubmissionKind,
   SubmissionOutcome,
   SubmissionTicket,
+  SwapOffer,
+  SwapQuote,
+  SwapRequest,
   TicketOf,
   TopUpQuote,
   UnfinishedOperation,
   WalletSession,
 } from './types';
 import type { Contact } from '../lib/contacts';
+import type { SwapMargin } from '../lib/swapMargin';
 
 /**
  * Everything the screens need from the wallet. Components never touch
@@ -180,6 +184,20 @@ export interface WalletService {
   checkSend(review: SendReview): Promise<SendCheck>;
   /** Passkey. Signs, stores the ticket, submits. */
   confirmSend(review: SendReview): Promise<PasskeyResult<SubmissionTicket>>;
+  /** Whether assets can be swapped on this network. The methods below are only for where they can. */
+  readonly canSwap: boolean;
+  /** How far under its quote a swap may land: the choice kept on this device, for whichever wallet. */
+  swapMargin(): SwapMargin;
+  /** Kept where the browser lets it be; elsewhere for this visit. */
+  setSwapMargin(margin: SwapMargin): void;
+  /**
+   * What a swap would bring now, tried out on the network. No passkey. Once
+   * `signal` is aborted nothing more is asked, and it rejects with the
+   * signal's reason (an AbortError by default), never NetworkUnavailable.
+   */
+  quoteSwap(request: SwapRequest, signal?: AbortSignal): Promise<SwapQuote>;
+  /** How much worse the offer's rate is than a small swap's, by the offer's own path or a better one, as a fraction (0.02 is 2%). Null when it cannot be told; never rejects. */
+  getPriceImpact(offer: SwapOffer): Promise<number | null>;
   getTopUpQuote(): Promise<TopUpQuote>;
   /** Passkey. Moves XLM from the wallet to the fee account. */
   confirmTopUp(quote: TopUpQuote): Promise<PasskeyResult<SubmissionTicket>>;

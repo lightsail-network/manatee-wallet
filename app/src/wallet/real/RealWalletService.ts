@@ -50,6 +50,7 @@ import {
   transferCall,
   checkSend as chainCheckSend,
   creationAddress,
+  priceImpact,
   externalFeePayer,
   feeAccountStatus,
   feeSignerHousekeeping,
@@ -152,6 +153,7 @@ import { fromBase64Url, toBase64Url } from '../../lib/base64url';
 import { checkPasskeyName, nextPasskeyName } from '../../lib/names';
 import { checkAskedWords, type WordEntry } from '../../lib/recovery';
 import { checkRpcUrl } from '../../lib/rpc';
+import { DEFAULT_SWAP_MARGIN, type SwapMargin } from '../../lib/swapMargin';
 import type { NetworkConfig } from '../../config/networks';
 import { BalanceCache } from '../BalanceCache';
 import { actionKey, checkRecoveryInput, firstTicket, prepareSendDraft, topUpPlan, randomCheckPositions, readPairingText, sortAddRequestCheck } from '../common';
@@ -208,6 +210,10 @@ import type {
   SubmissionKind,
   SubmissionOutcome,
   SubmissionTicket,
+  SwapOffer,
+  SwapQuote,
+  SwapRequest,
+  SwapVenue,
   TicketOf,
   TopUpQuote,
   UnfinishedOperation,
@@ -221,10 +227,13 @@ import { type FeeKey, holdFeeKey } from './feeKey';
 import { type Built, PreparationRefused, Preparations } from './preparations';
 import type { CeremonyResult, CreatedPasskey, PasskeyAssertion, PasskeyProvider } from './passkeys/PasskeyProvider';
 import { addAsset, canAddAsset, moveReceipts, relayIdle, removeAsset, type RelayAccount } from './relay';
+import { bestQuote, quoteAt, quoteBy, type VenueQuote } from './swapVenues';
 import type { DeviceStore } from './storage/DeviceStore';
 import type { Contact } from '../../lib/contacts';
 import type { StoredOperation, StoredStep, StoredSubmission, UnfinishedCreation } from './storage/records';
 
+/** A hundredth of an XLM: swap fee estimates are rounded up to it. */
+const XLM_HUNDREDTH = 100_000n;
 /** How often waitForJoin looks for the new passkey on the account. */
 const JOIN_POLL_MS = 3_000;
 /** Replacing the recovery code: the old backup signer off, the batch, the new backup signer on. */
@@ -380,6 +389,8 @@ export class RealWalletService implements WalletService {
   private rpcSaves = 0;
   private readonly rpcLoaded: Promise<void>;
 
+  /** The choice for swaps, once read or made. */
+  private margin: SwapMargin | null = null;
   private session: Session | null = null;
   readonly balanceSource = new BalanceCache();
   private draft: Draft | null = null;
@@ -1186,6 +1197,70 @@ export class RealWalletService implements WalletService {
     await this.saveSubmission({ ticket, record, submittedAt: Date.now() });
     if (review.relay) this.relayApprovals.set(ticket.hash, structuredClone(review));
     return { ok: true, value: ticket };
+  }
+
+  get canSwap(): boolean {
+    return this.chainConfig !== null && this.network.swapVenues.length > 0;
+  }
+
+  swapMargin(): SwapMargin {
+    return (this.margin ??= this.store.readNow('swapMargin') ?? DEFAULT_SWAP_MARGIN);
+  }
+
+  setSwapMargin(margin: SwapMargin): void {
+    this.margin = margin;
+    // Not kept where storage is blocked; it still applies for this visit.
+    void this.store.write('swapMargin', margin).catch(() => undefined);
+  }
+
+  async quoteSwap(request: SwapRequest, signal?: AbortSignal): Promise<SwapQuote> {
+    const cfg = this.requireChain();
+    const quote = bestQuote(await reading(() => Promise.all(this.network.swapVenues.map(({ venue }) => this.venueQuote(cfg, venue, request, signal)))));
+    if (!quote.ok) return quote;
+    // So little that less any margin nothing would be left to insist on.
+    if (quote.amountOut <= 1n) return { ok: false, reason: 'cannot-swap' };
+    const { from, to, amountIn } = request;
+    const fee = quote.resourceFee === null ? null : await this.expectedFee(cfg, quote.resourceFee);
+    signal?.throwIfAborted();
+    return {
+      ok: true,
+      offer: {
+        from, to, amountIn, amountOut: quote.amountOut, path: quote.path,
+        feeEstimate: fee === null ? null : ((fee + XLM_HUNDREDTH - 1n) / XLM_HUNDREDTH) * XLM_HUNDREDTH,
+      },
+    };
+  }
+
+  /**
+   * Compared with a swap of a hundredth of the amount at the same venue, by
+   * whichever brings more: the offer's own path, for which only the network
+   * is asked, or the best one for so little, where the venue finds one.
+   */
+  async getPriceImpact(offer: SwapOffer): Promise<number | null> {
+    try {
+      const cfg = this.requireChain();
+      const amountIn = offer.amountIn / 100n || 1n;
+      const answers = await Promise.allSettled([
+        quoteBy(cfg, offer.path, { account: this.requireSession().account, amountIn }),
+        this.venueQuote(cfg, offer.path.venue, { ...offer, amountIn }),
+      ]);
+      const reference = bestQuote(answers.flatMap((answer) => (answer.status === 'fulfilled' ? [answer.value] : [])));
+      return reference.ok ? priceImpact(offer, reference) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private venueQuote(cfg: ChainConfig, venue: SwapVenue, { from, to, amountIn }: SwapRequest, signal?: AbortSignal): Promise<VenueQuote> {
+    return quoteAt(cfg, venue, { account: this.requireSession().account, tokenIn: this.swapToken(cfg, from), tokenOut: this.swapToken(cfg, to), amountIn, ...(signal ? { signal } : {}) });
+  }
+
+  /** The token contract of an asset swapped: XLM's, or one from this network's list. */
+  private swapToken(cfg: ChainConfig, id: string): string {
+    if (id === NATIVE) return cfg.nativeToken;
+    const listed = this.listedAsset(id);
+    if (!listed) throw new Error('the asset is not listed on this network');
+    return listed.contract;
   }
 
   async getTopUpQuote(): Promise<TopUpQuote> {
@@ -2272,6 +2347,15 @@ export class RealWalletService implements WalletService {
     return recordContractCall(cfg, { source: s.feeAccount, call, account: s.account, ruleId: rule.rule.id });
   }
 
+  /**
+   * What a call will cost, from its first simulation, restores included: a
+   * quarter more for the verifiers the final simulation also runs, and the
+   * network's inclusion fee.
+   */
+  private async expectedFee(cfg: ChainConfig, resourceFee: bigint): Promise<bigint> {
+    return resourceFee + resourceFee / 4n + (await inclusionFee(cfg, { soroban: true, operations: 1 }));
+  }
+
   /** Whether the fee account's spendable balance pays for a transaction, with what it restores. */
   private async feeAccountCovers(cfg: ChainConfig, s: Session, unsigned?: UnsignedCall, extra = 0n): Promise<boolean> {
     // As it was read to record the call.
@@ -2281,11 +2365,10 @@ export class RealWalletService implements WalletService {
       if (read.state !== 'live') return false;
       fee = read.value;
     }
-    // The call's own first simulation, restores included, when it gave one: a quarter more for the
-    // verifiers the final simulation also runs, and the network's inclusion fee.
+    // The call's own first simulation, when it gave one.
     let need: bigint;
     if (unsigned?.resourceFee !== undefined) {
-      need = unsigned.resourceFee + unsigned.resourceFee / 4n + (await inclusionFee(cfg, { soroban: true, operations: 1 }));
+      need = await this.expectedFee(cfg, unsigned.resourceFee);
     } else {
       const restore = s.archived.length > 0 ? ((await estimateRestoreFee(cfg, s.feeAccount, s.archived)) ?? 0n) : 0n;
       need = this.network.amounts.sendFeeEstimate + restore;

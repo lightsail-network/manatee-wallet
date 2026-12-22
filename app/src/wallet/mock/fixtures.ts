@@ -24,6 +24,8 @@ export const REPLACE_CHECK_POSITIONS = [4, 11, 19] as const;
 
 export const ESTABLISHED_BALANCE = xlm(1284, 5_000_000);
 export const NETWORK_FEE = xlm(0, 100_000);
+/** A swap costs more than a transfer: it goes through several contracts. */
+export const SWAP_FEE = xlm(0, 200_000);
 
 const contact = (name: string, address: string, memo = ''): Contact => ({ name, address, relay: memo !== '', memo });
 const BINANCE = 'GABFQIK63R2NETJM7T673EAMZN4RJLLGP3OFUEJU5SZVTGWUKULZJNL6';
