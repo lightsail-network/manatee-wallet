@@ -129,19 +129,19 @@ describe('languages', () => {
     expect(zhHant.inRelay(['250.00 USDC', '18.00 AQUA', '40.00 EURC', '3.00 XLM'])).toBe('中繼帳戶裡有 250.00 USDC、18.00 AQUA 和另外 2 種');
   });
 
-  it('translates everything but names, addresses and amounts', () => {
+  it('translates everything but names and addresses', () => {
     const same = (l: Lang) =>
       strings(TEXT[l])
         .filter(([path, text]) => text === strings(TEXT.en).find(([p]) => p === path)?.[1])
         .map(([path]) => path);
-    expect(same('zhHans')).toEqual(['brand', 'host', 'sendAboutAmount', 'explorer']);
+    expect(same('zhHans')).toEqual(['brand', 'host', 'explorer']);
     // Mainnet and Testnet stay network names; "General" and the closing full stop are the same in Spanish.
-    expect(same('es')).toEqual(['brand', 'testnet', 'host', 'mainnet', 'networkFile[2]', 'general', 'sendAboutAmount', 'explorer']);
+    expect(same('es')).toEqual(['brand', 'testnet', 'host', 'mainnet', 'networkFile[2]', 'general', 'explorer']);
     // Mainnet and Testnet stay network names; the closing full stop is the same.
-    expect(same('ptBR')).toEqual(['brand', 'testnet', 'host', 'mainnet', 'networkFile[2]', 'sendAboutAmount', 'explorer']);
+    expect(same('ptBR')).toEqual(['brand', 'testnet', 'host', 'mainnet', 'networkFile[2]', 'explorer']);
     // Mainnet and Testnet stay network names; "Standard", "Max" and the closing full stop are the same in French.
-    expect(same('fr')).toEqual(['brand', 'testnet', 'host', 'mainnet', 'networkFile[2]', 'standard', 'max', 'sendAboutAmount', 'explorer']);
-    // Only names, the address and the amount, as in Simplified Chinese.
-    expect(same('zhHant')).toEqual(['brand', 'host', 'sendAboutAmount', 'explorer']);
+    expect(same('fr')).toEqual(['brand', 'testnet', 'host', 'mainnet', 'networkFile[2]', 'standard', 'max', 'explorer']);
+    // Only names and the address, as in Simplified Chinese.
+    expect(same('zhHant')).toEqual(['brand', 'host', 'explorer']);
   });
 });

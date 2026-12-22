@@ -18,6 +18,7 @@ import {
   SharedCodeArchivedError,
   canReceiveAsset,
   checkSend,
+  feeRules,
   findWalletByRecoveryCode,
   readStellarAsset,
   readTokenBalance,
@@ -42,6 +43,7 @@ import {
   MAX_DECIMALS,
   amountDigits,
   explorerLink,
+  formatAmount,
   isKnownWord,
   nextPasskeyName,
   parseAmount,
@@ -121,8 +123,8 @@ let pairing: { code: PairingCode; madeAt: number; used: boolean } | null = null;
 
 const XLM_DECIMALS = 7;
 const XLM_COIN = { code: 'XLM', icon: 'XLM.png' } as const;
-/** About what one transaction costs, as the wallet estimates a payment. */
-const FEE = 100_000n;
+/** About what one transaction costs on the network in use. */
+const fee = () => showAmount((settings as NetworkSettings).feeEstimate, XLM_DECIMALS);
 
 const page = document.getElementById('page') as HTMLElement;
 
@@ -762,7 +764,7 @@ function confirmInto(items: readonly RelayItem[], back: () => void): void {
     going: () => items.map((item, k) => going(showAmount(item.amount, XLM_DECIMALS), item.code, k > 0 ? 'next' : undefined)),
     after: () => [h('section', { class: 'to' }, h('h2', {}, T.from), h('p', { class: 'lead from' }, T.intoWallet))],
     // One transaction each.
-    fee: items.length > 1 ? T.aboutEach(showAmount(FEE, XLM_DECIMALS)) : T.about(showAmount(FEE, XLM_DECIMALS)),
+    fee: items.length > 1 ? T.aboutEach(fee()) : T.about(fee()),
     relayOnly: true,
     back,
     task: () => intoWalletTask(s(), items.map((item) => ({ ...item, label: T.steps.into(showAmount(item.amount, XLM_DECIMALS), item.code) }))),
@@ -992,7 +994,7 @@ function screenMove(form: MoveForm, options: { focus?: boolean } = {}): void {
           h('section', { class: 'to' }, h('h2', {}, T.to), address(dest)),
         ],
         warning: check.contractExists === false ? T.contractMissing : check.contractDestination ? T.contractWarning : null,
-        fee: T.about(showAmount(FEE, XLM_DECIMALS)),
+        fee: T.about(fee()),
         relayOnly: false,
         back: () => screenMove({ ...form, to: dest }),
         task: () => moveTask(s(), { to: dest, amount: value, token: token.contract, label: T.steps.move(shown, token.code) }),
@@ -1108,7 +1110,7 @@ function screenFees(job: Job, to: string, relay: boolean): void {
           lead(T.topUpLead),
           h('p', { class: 'status', role: 'status' }, bubbles(), h('span', {}, T.waitingXlm)),
           h('div', { class: 'fee-addr' }, qr(to), address(to), copyButton(to, T.copyAddress, 'btn quiet')),
-          h('div', { class: 'min' }, h('span', {}, T.sendAbout), h('b', {}, T.sendAboutAmount)),
+          h('div', { class: 'min' }, h('span', {}, T.sendAbout), h('b', {}, `${formatAmount(feeRules(s().cfg).keepSpendable, XLM_DECIMALS)} XLM`)),
         ),
       ],
       { wide: true, group: 'ui-onboarding' },

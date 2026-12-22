@@ -160,7 +160,6 @@ const en = {
   topUpLead: 'It pays the fees. Send XLM to this address.',
   waitingXlm: 'Waiting for XLM',
   sendAbout: 'Send about',
-  sendAboutAmount: '2 XLM',
 
   // Running.
   working: 'Working',
@@ -366,7 +365,6 @@ const zhHans: Text = {
   topUpLead: '它用来付手续费。请向这个地址转入 XLM。',
   waitingXlm: '等待 XLM 到账',
   sendAbout: '转入约',
-  sendAboutAmount: '2 XLM',
 
   // Running.
   working: '正在处理',
@@ -562,7 +560,6 @@ const es: Text = {
   topUpLead: 'Paga las comisiones. Envía XLM a esta dirección.',
   waitingXlm: 'Esperando XLM',
   sendAbout: 'Envía unos',
-  sendAboutAmount: '2 XLM',
 
   // Running.
   working: 'Procesando',
@@ -757,7 +754,6 @@ const ptBR: Text = {
   topUpLead: 'Ela paga as taxas. Envie XLM para este endereço.',
   waitingXlm: 'Aguardando XLM',
   sendAbout: 'Envie cerca de',
-  sendAboutAmount: '2 XLM',
 
   // Running.
   working: 'Processando',
@@ -952,7 +948,6 @@ const fr: Text = {
   topUpLead: 'Il paie les frais. Envoyez des XLM à cette adresse.',
   waitingXlm: 'En attente des XLM',
   sendAbout: 'Envoyez environ',
-  sendAboutAmount: '2 XLM',
 
   // Running.
   working: 'Traitement en cours',
@@ -1144,7 +1139,6 @@ const zhHant: Text = {
   topUpLead: '它用來支付手續費。請將 XLM 轉入這個地址。',
   waitingXlm: '等待 XLM 入帳',
   sendAbout: '轉入約',
-  sendAboutAmount: '2 XLM',
 
   // Running.
   working: '正在處理',

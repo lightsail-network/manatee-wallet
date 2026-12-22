@@ -6,7 +6,7 @@
  * instead of failing. Nothing here is fetched; the tool must work after our
  * site is gone.
  */
-import { type ChainConfig, type ListedAsset, MAINNET_ASSETS, RpcClient, TESTNET_ASSETS, listedAssetsFromJson, nativeTokenAddress } from '@manatee/chain';
+import { type ChainConfig, DEFAULT_FEE_LIMITS, DEFAULT_FEE_RULES, type FeeAccountRules, type FeeLimits, type ListedAsset, MAINNET_ASSETS, RpcClient, TESTNET_ASSETS, TESTNET_FEE_LIMITS, TESTNET_FEE_RULES, listedAssetsFromJson, nativeTokenAddress } from '@manatee/chain';
 import { NETWORK_PASSPHRASE, P256_VERIFIER, WALLET_SITE, decodeContractAddress, hexToBytes } from '@manatee/core';
 
 export type NetworkChoice = 'mainnet' | 'testnet' | 'custom';
@@ -27,7 +27,15 @@ export interface NetworkSettings {
   readonly origin: string | null;
   /** The assets the wallet lists besides XLM: what moving everything out takes along. */
   readonly assets: readonly ListedAsset[];
+  /** The most a transaction may cost, and the Relay account's amounts: the wallet's own on that network. */
+  readonly feeLimits: FeeLimits;
+  readonly feeRules: FeeAccountRules;
+  /** About what one transaction costs, stroops, as the wallet estimates a payment. */
+  readonly feeEstimate: bigint;
 }
+
+/** Mainnet's amounts, and any network's this tool does not know. */
+const MONEY = { feeLimits: DEFAULT_FEE_LIMITS, feeRules: DEFAULT_FEE_RULES, feeEstimate: 100_000n } as const;
 
 type Known = Omit<NetworkSettings, 'rpcUrl'>;
 
@@ -44,6 +52,7 @@ export const KNOWN_NETWORKS: Readonly<Record<'mainnet' | 'testnet', Known>> = {
     rpId: WALLET_SITE.mainnet.rpId,
     origin: WALLET_SITE.mainnet.origin,
     assets: MAINNET_ASSETS,
+    ...MONEY,
   },
   // contracts/deployments/testnet.json: generation 1 of 2026-12-07, at fixed addresses (the deployer is not needed here).
   testnet: {
@@ -57,6 +66,9 @@ export const KNOWN_NETWORKS: Readonly<Record<'mainnet' | 'testnet', Known>> = {
     rpId: WALLET_SITE.testnet.rpId,
     origin: WALLET_SITE.testnet.origin,
     assets: TESTNET_ASSETS,
+    feeLimits: TESTNET_FEE_LIMITS,
+    feeRules: TESTNET_FEE_RULES,
+    feeEstimate: 100_000n,
   },
 };
 
@@ -140,6 +152,7 @@ export function settingsFromNetworkFile(text: string): NetworkSettings {
     rpId: str(site['rpId']),
     origin: str(site['origin']),
     assets,
+    ...MONEY,
   };
 }
 
@@ -160,5 +173,7 @@ export function toChainConfig(s: NetworkSettings, timeoutMs = 30_000): ChainConf
     },
     accountWasmHash: hashes[0] ?? new Uint8Array(32),
     knownAccountWasmHashes: hashes,
+    feeLimits: s.feeLimits,
+    feeRules: s.feeRules,
   };
 }

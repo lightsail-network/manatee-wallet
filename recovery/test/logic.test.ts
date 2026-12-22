@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { DEFAULT_FEE_LIMITS, DEFAULT_FEE_RULES, TESTNET_FEE_LIMITS, TESTNET_FEE_RULES } from '@manatee/chain';
 import { NETWORK_PASSPHRASE, generateRecoveryCode, P256_VERIFIER } from '@manatee/core';
 import { amountDigits, explorerLink, formatAmount, isKnownWord, nextPasskeyName, parseAmount, plainAmount, shorten, showAmount, showBalance, spreadWords, tokenName } from '../src/logic.ts';
 import { DEFAULT_RPC_URL, KNOWN_NETWORKS, isAllowedRpcUrl, knownSettings, missingContracts, settingsFromNetworkFile, toChainConfig } from '../src/networks.ts';
@@ -169,6 +170,12 @@ describe('networks', () => {
     expect(cfg.contracts.mlDsaPasskeyVerifier).toBe('CABZVEMLKWEUOLGAKBNMF2MDMBJFJUDFNP4QMMDDQNUEUNCUHAUGXXNM');
     expect(cfg.contracts.keyRegistry).toBe('CDAXXS3TCMRX3KXS3LUR3UR2OEE6AOVNNJOUPNMRKKL757Y55MJZJFVO');
     expect(toChainConfig(knownSettings('mainnet', 'https://rpc.example')).contracts.keyRegistry).toBe('CAHBONSOCIRHQQIUNXOSBUEKDSF555ZJKYUHBVDA65XOBSJHXXSYACH7');
+    // The wallet's amounts on each network; mainnet's for one the tool does not know.
+    const money = ({ feeLimits, feeRules }: ReturnType<typeof toChainConfig>) => [feeLimits, feeRules];
+    expect(money(cfg)).toEqual([DEFAULT_FEE_LIMITS, DEFAULT_FEE_RULES]);
+    expect(money(toChainConfig(knownSettings('mainnet', 'https://rpc.example')))).toEqual([DEFAULT_FEE_LIMITS, DEFAULT_FEE_RULES]);
+    expect(money(toChainConfig(knownSettings('testnet', 'https://rpc.example')))).toEqual([TESTNET_FEE_LIMITS, TESTNET_FEE_RULES]);
+    expect([KNOWN_NETWORKS.mainnet.feeEstimate, KNOWN_NETWORKS.testnet.feeEstimate]).toEqual([100_000n, 100_000n]);
     expect(() => settingsFromNetworkFile('{}')).toThrow();
     expect(() => settingsFromNetworkFile('nope')).toThrow();
   });
