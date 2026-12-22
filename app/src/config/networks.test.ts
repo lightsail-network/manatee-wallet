@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { MAINNET_ASSETS, stellarAssetContract } from '@manatee/chain';
+import { feeLimits as limitsOf, feeRules as rulesOf, MAINNET_ASSETS, stellarAssetContract } from '@manatee/chain';
 import { xlm } from '../lib/amount';
 import { isContractAddress } from '../lib/address';
+import { chainConfigFor } from '../wallet/real/chainConfig';
 import { localNetwork, MAINNET, networkConfig, selectedNetwork, TESTNET, onDevelopmentHost } from './networks';
 import { parseLocalNetwork } from './localNetwork';
 import testnetDeployment from '../../../contracts/deployments/testnet.json';
@@ -39,8 +40,59 @@ describe('network configuration', () => {
     expect(knownAccountWasmHashes).toEqual([accountWasmHash]);
   });
 
-  it('keeps the money rules in one place', () => {
-    expect(MAINNET.amounts).toEqual({ activationMinimum: xlm(5), feeAccountKeeps: xlm(3, 5_000_000), feeRemindBelow: xlm(1) });
+  it('keeps mainnet’s money as it is, whatever testnet’s becomes, and a local network’s the same', () => {
+    const mainnet = {
+      amounts: {
+        activationMinimum: 50_000_000n,
+        feeAccountKeeps: 35_000_000n,
+        feeRemindBelow: 10_000_000n,
+        feeEmptyBelow: 100_000n,
+        sendFeeEstimate: 100_000n,
+        topUpMargin: 1_000_000n,
+      },
+      feeLimits: { call: 10_000_000n, creation: 20_000_000n, inclusion: 1_000_000n },
+      feeRules: {
+        keepSpendable: 20_000_000n,
+        moveThreshold: 1_000_000n,
+        lowSpendable: 10_000_000n,
+        topUpMost: 100_000_000n,
+        topUpFee: 200_000n,
+        activationMinimum: 50_000_000n,
+        recoveryMinSpendable: 500_000n,
+      },
+    };
+    for (const { amounts, feeLimits, feeRules } of [MAINNET, localNetwork(null)]) expect({ amounts, feeLimits, feeRules }).toEqual(mainnet);
+    const cfg = chainConfigFor(MAINNET, MAINNET.rpcUrl)!;
+    expect([limitsOf(cfg), rulesOf(cfg)]).toEqual([mainnet.feeLimits, mainnet.feeRules]);
+  });
+
+  it('gives testnet its own, and passes them to the chain library', () => {
+    expect(TESTNET.amounts).toEqual({ activationMinimum: xlm(500), feeAccountKeeps: xlm(201, 5_000_000), feeRemindBelow: xlm(100), feeEmptyBelow: xlm(0, 1_000_000), sendFeeEstimate: xlm(0, 100_000), topUpMargin: xlm(10) });
+    const cfg = chainConfigFor(TESTNET, TESTNET.rpcUrl)!;
+    expect(limitsOf(cfg)).toEqual({ call: xlm(100), creation: xlm(200), inclusion: xlm(0, 1_000_000) });
+    expect(rulesOf(cfg)).toMatchObject({ keepSpendable: xlm(200), lowSpendable: xlm(100), activationMinimum: xlm(500) });
+  });
+
+  it.each([MAINNET, TESTNET, localNetwork(null)])('$id: the amounts fit each other', ({ amounts, feeLimits, feeRules }) => {
+    const locked = amounts.feeAccountKeeps - feeRules.keepSpendable;
+    expect(locked).toBe(xlm(1, 5_000_000));
+    // Even a creation at its limit leaves the fee account above the reminder.
+    expect(amounts.activationMinimum - locked - feeLimits.creation).toBeGreaterThanOrEqual(feeRules.lowSpendable);
+    // What activates a wallet is more than its fee account keeps: something reaches the wallet.
+    expect(amounts.activationMinimum).toBeGreaterThan(amounts.feeAccountKeeps);
+    // Until the reminder shows, the fee account can pay for any call within the limit.
+    expect(feeRules.lowSpendable).toBeGreaterThanOrEqual(feeLimits.call);
+    // A top-up may bring back all that is kept, and what the dearest call needs.
+    expect(feeRules.topUpMost).toBeGreaterThanOrEqual(feeRules.keepSpendable + feeRules.topUpFee);
+    expect(feeRules.topUpMost).toBeGreaterThanOrEqual(feeLimits.call + amounts.topUpMargin + feeRules.topUpFee);
+    expect(amounts.feeEmptyBelow).toBeLessThan(amounts.feeRemindBelow);
+    expect(amounts.feeRemindBelow).toBeLessThan(feeRules.keepSpendable);
+    expect(feeRules.moveThreshold).toBeLessThan(feeRules.keepSpendable);
+    expect([amounts.activationMinimum, amounts.feeRemindBelow]).toEqual([feeRules.activationMinimum, feeRules.lowSpendable]);
+  });
+
+  it('asks for no more on testnet than its faucet gives at once', () => {
+    expect(TESTNET.amounts.activationMinimum).toBeLessThanOrEqual(xlm(10_000));
   });
 
   it('uses mainnet unless the build says otherwise', () => {

@@ -12,7 +12,7 @@ import {
   type PasskeyAlgorithm,
 } from '@manatee/core';
 import { validPaymentMemo } from '@manatee/chain';
-import type { NetworkId } from '../config/networks';
+import type { NetworkConfig, NetworkId } from '../config/networks';
 import { checkDestination, type OwnAddresses } from '../lib/address';
 import { parseXlm, type Stroops } from '../lib/amount';
 import type { AssetInfo } from '../lib/assets';
@@ -153,29 +153,24 @@ export function actionKey(action: unknown): string {
   return JSON.stringify(canonical(action));
 }
 
-const XLM = 10_000_000n;
-/** What a top-up restores: 2 XLM spendable. */
-export const TOP_UP_SPENDABLE = 2n * XLM;
-/** Room for the top-up transaction's own fee. */
-export const TOP_UP_FEE_ALLOWANCE = (2n * XLM) / 100n;
-/** Above what a pending transaction needs, so the next ones are covered too. */
-export const TOP_UP_MARGIN = XLM / 10n;
-/** No top-up moves more than this from the wallet; a larger need is sent to the fee account from outside. */
-export const TOP_UP_MOST = 10n * XLM;
-
 /**
  * What a top-up moves from the wallet to the fee account: enough for the
- * larger of 2 XLM spendable and what a pending transaction needs plus a
- * margin. When the wallet cannot cover that, or it is beyond any sensible
+ * larger of what the network's rules keep spendable and what a pending
+ * transaction needs plus a margin. When the wallet cannot cover that, or it is beyond any sensible
  * top-up, nothing moves and the shortfall is to be sent to the fee account.
  */
-export function topUpPlan(p: { balance: Stroops; locked: Stroops; walletBalance: Stroops; need: Stroops | null }): { move: Stroops; sendToFeeAccount: Stroops | null } {
-  const target = p.need !== null && p.need + TOP_UP_MARGIN > TOP_UP_SPENDABLE ? p.need + TOP_UP_MARGIN : TOP_UP_SPENDABLE;
+export function topUpPlan(
+  network: Pick<NetworkConfig, 'feeRules' | 'amounts'>,
+  p: { balance: Stroops; locked: Stroops; walletBalance: Stroops; need: Stroops | null },
+): { move: Stroops; sendToFeeAccount: Stroops | null } {
+  const { keepSpendable, topUpFee, topUpMost } = network.feeRules;
+  const pending = p.need === null ? 0n : p.need + network.amounts.topUpMargin;
+  const target = pending > keepSpendable ? pending : keepSpendable;
   const short = p.locked + target - p.balance;
   if (short <= 0n) return { move: 0n, sendToFeeAccount: null };
   // The top-up is a transaction the fee account pays for: with less than that, it cannot run at all.
-  if (p.balance - p.locked < TOP_UP_FEE_ALLOWANCE) return { move: 0n, sendToFeeAccount: short };
-  const move = short + TOP_UP_FEE_ALLOWANCE;
-  if (move > p.walletBalance || move > TOP_UP_MOST) return { move: 0n, sendToFeeAccount: short };
+  if (p.balance - p.locked < topUpFee) return { move: 0n, sendToFeeAccount: short };
+  const move = short + topUpFee;
+  if (move > p.walletBalance || move > topUpMost) return { move: 0n, sendToFeeAccount: short };
   return { move, sendToFeeAccount: null };
 }

@@ -3,7 +3,17 @@
 // the passkey RP ID and origin, and the wallet's money rules. Which network
 // a build uses is chosen at build time with VITE_NETWORK (see selected()).
 
-import { MAINNET_ASSETS, TESTNET_ASSETS, type ListedAsset } from '@manatee/chain';
+import {
+  DEFAULT_FEE_LIMITS,
+  DEFAULT_FEE_RULES,
+  type FeeAccountRules,
+  type FeeLimits,
+  type ListedAsset,
+  MAINNET_ASSETS,
+  TESTNET_ASSETS,
+  TESTNET_FEE_LIMITS,
+  TESTNET_FEE_RULES,
+} from '@manatee/chain';
 import { xlm, type Stroops } from '../lib/amount';
 import { parseLocalNetwork, type LocalNetworkFile } from './localNetwork';
 // app/local-network.json where it may be used (development, tests); null in other builds, so it never ships.
@@ -48,6 +58,10 @@ export interface NetworkConfig {
   fixtures: { thresholdPolicy: string | null };
   /** The assets the wallet lists besides XLM, with their token contracts and bundled icons (public/coins). */
   assets: readonly ListedAsset[];
+  /** The most a transaction may cost, by kind. */
+  feeLimits: FeeLimits;
+  /** What the fee account keeps, moves and is topped up with. */
+  feeRules: FeeAccountRules;
   amounts: {
     /** XLM needed at the fee account to activate a wallet. */
     activationMinimum: Stroops;
@@ -55,14 +69,28 @@ export interface NetworkConfig {
     feeAccountKeeps: Stroops;
     /** Remind the person to top up below this spendable fee balance. */
     feeRemindBelow: Stroops;
+    /** Below this spendable balance the fee account cannot pay for a transaction. */
+    feeEmptyBelow: Stroops;
+    /** What the review shows as a send's network fee: more than a transfer costs on most days. */
+    sendFeeEstimate: Stroops;
+    /** What a top-up brings above what a pending transaction needs, so the next ones are covered too. */
+    topUpMargin: Stroops;
   };
 }
 
-const AMOUNTS: NetworkConfig['amounts'] = {
-  activationMinimum: xlm(5),
-  feeAccountKeeps: xlm(3, 5_000_000),
-  feeRemindBelow: xlm(1),
-};
+/** Locked by every network in a new wallet's fee account: 1 XLM for the account, 0.5 for its backup signer. */
+const LOCKED = xlm(1, 5_000_000);
+
+/** A network's money: chain's rules and limits, and the amounts here. What they must hold between them is in networks.test.ts. */
+function money(feeRules: FeeAccountRules, feeLimits: FeeLimits, small: Pick<NetworkConfig['amounts'], 'feeEmptyBelow' | 'sendFeeEstimate' | 'topUpMargin'>) {
+  const { activationMinimum, keepSpendable, lowSpendable } = feeRules;
+  return { feeRules, feeLimits, amounts: { activationMinimum, feeAccountKeeps: keepSpendable + LOCKED, feeRemindBelow: lowSpendable, ...small } };
+}
+
+/** Mainnet's, and a local network's. */
+const MONEY = money(DEFAULT_FEE_RULES, DEFAULT_FEE_LIMITS, { feeEmptyBelow: xlm(0, 100_000), sendFeeEstimate: xlm(0, 100_000), topUpMargin: xlm(0, 1_000_000) });
+/** Testnet's, wide: its XLM is free, and its rent can rise many times over. */
+const TESTNET_MONEY = money(TESTNET_FEE_RULES, TESTNET_FEE_LIMITS, { feeEmptyBelow: xlm(0, 1_000_000), sendFeeEstimate: xlm(0, 100_000), topUpMargin: xlm(10) });
 
 /** spec/formats.md section 12. */
 export const MAINNET: NetworkConfig = {
@@ -88,7 +116,7 @@ export const MAINNET: NetworkConfig = {
   friendbotUrl: null,
   fixtures: { thresholdPolicy: null },
   assets: MAINNET_ASSETS,
-  amounts: AMOUNTS,
+  ...MONEY,
 };
 
 export const TESTNET: NetworkConfig = {
@@ -114,7 +142,7 @@ export const TESTNET: NetworkConfig = {
   friendbotUrl: 'https://friendbot.stellar.org',
   fixtures: { thresholdPolicy: null },
   assets: TESTNET_ASSETS,
-  amounts: AMOUNTS,
+  ...TESTNET_MONEY,
 };
 
 /**
@@ -144,7 +172,7 @@ export function localNetwork(file: LocalNetworkFile | null): NetworkConfig {
     },
     rpId: 'localhost',
     origin: localOrigin(),
-    amounts: AMOUNTS,
+    ...MONEY,
   };
 }
 

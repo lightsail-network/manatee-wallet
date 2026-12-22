@@ -28,6 +28,8 @@ export function chainConfigFor(network: NetworkConfig, rpcUrl: string): ChainCon
     },
     accountWasmHash: hexToBytes(c.accountWasmHash),
     knownAccountWasmHashes: (c.knownAccountWasmHashes.length ? c.knownAccountWasmHashes : [c.accountWasmHash]).map(hexToBytes),
+    feeLimits: network.feeLimits,
+    feeRules: network.feeRules,
   };
 }
 

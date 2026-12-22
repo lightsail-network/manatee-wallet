@@ -32,7 +32,7 @@ import {
   PASSKEY_ALGORITHMS_OFFERED,
 } from '@manatee/core';
 import { BalanceCache } from '../BalanceCache';
-import { TOP_UP_FEE_ALLOWANCE, checkRecoveryInput, prepareSendDraft, readPairingText, sortAddRequestCheck } from '../common';
+import { checkRecoveryInput, prepareSendDraft, readPairingText, sortAddRequestCheck } from '../common';
 import { MAINNET, type NetworkConfig } from '../../config/networks';
 import { SoftPasskeyProvider } from '../real/passkeys/SoftPasskeyProvider';
 import type { PasskeyProvider, RelyingParty } from '../real/passkeys/PasskeyProvider';
@@ -302,6 +302,8 @@ const SETUP_STEPS: readonly SetupStep[] = ['account', 'check', 'fee-account', 'm
 
 /** The assets the mock world lists: mainnet's on every network, so that every state can be shown. */
 const LISTED = MAINNET_ASSETS;
+/** And mainnet's amounts, for the same reason. */
+const { amounts: AMOUNTS, feeRules: FEE_RULES } = MAINNET;
 
 export class MockWalletService implements WalletService {
   readonly passkeyPrompt: TapPrompt;
@@ -513,7 +515,7 @@ export class MockWalletService implements WalletService {
   async getActivation(): Promise<ActivationStatus> {
     await this.read('quick');
     const creation = this.creation ?? creationAt('activate', 0n, this.config);
-    const minimum = this.config.amounts.activationMinimum;
+    const minimum = AMOUNTS.activationMinimum;
     // A scripted deposit: nothing at first, then 3 XLM, then 22 XLM more.
     creation.polls += 1;
     const scripted = this.flags.noDeposit || creation.polls < 3 ? 0n : creation.polls < 5 ? xlm(3) : xlm(25);
@@ -583,7 +585,7 @@ export class MockWalletService implements WalletService {
     if ((await this.passkeyPrompt.wait()) === 'cancelled') return { kind: 'cancelled' };
     await this.read('network');
 
-    const minimum = this.config.amounts.activationMinimum;
+    const minimum = AMOUNTS.activationMinimum;
     if (options.credential === 'pending-creation' && this.creation) {
       if (this.creation.stage === 'resume') this.creation.stage = this.creation.received >= minimum ? 'setup' : 'activate';
       return { kind: 'unfinished', feeAccount: FEE_ACCOUNT, received: this.creation.received, minimum };
@@ -700,7 +702,7 @@ export class MockWalletService implements WalletService {
       fee: w.fee,
       feeLocked: this.feeLocked(w),
       feeTarget: this.feeTarget(),
-      feeState: w.fee < NETWORK_FEE ? 'empty' : w.fee < this.config.amounts.feeRemindBelow ? 'low' : 'ok',
+      feeState: w.fee < NETWORK_FEE ? 'empty' : w.fee < AMOUNTS.feeRemindBelow ? 'low' : 'ok',
       incoming: w.incoming?.amount ?? null,
     };
   }
@@ -804,7 +806,7 @@ export class MockWalletService implements WalletService {
     const target = this.feeTarget();
     if (this.flags.feeNeedsOutsideXlm) return { move: 0n, sendToFeeAccount: xlm(2), feeNow: w.fee, feeAfter: w.fee, walletNow: w.balance, walletAfter: w.balance };
     // Too little to pay for the top-up itself: XLM must come from outside.
-    if (w.fee < TOP_UP_FEE_ALLOWANCE) return { move: 0n, sendToFeeAccount: target - w.fee, feeNow: w.fee, feeAfter: w.fee, walletNow: w.balance, walletAfter: w.balance };
+    if (w.fee < FEE_RULES.topUpFee) return { move: 0n, sendToFeeAccount: target - w.fee, feeNow: w.fee, feeAfter: w.fee, walletNow: w.balance, walletAfter: w.balance };
     const move = w.fee < target ? target - w.fee : 0n;
     return { move, sendToFeeAccount: null, feeNow: w.fee, feeAfter: w.fee + move, walletNow: w.balance, walletAfter: w.balance - move };
   }
@@ -1131,7 +1133,7 @@ export class MockWalletService implements WalletService {
 
   /** The spendable fee balance a full fee account has: what it keeps, less the reserve of one passkey and the recovery code. */
   private feeTarget(): Stroops {
-    return this.config.amounts.feeAccountKeeps - ACCOUNT_RESERVE - SIGNER_RESERVE;
+    return AMOUNTS.feeAccountKeeps - ACCOUNT_RESERVE - SIGNER_RESERVE;
   }
 
   private feeLocked(wallet: MockWallet): Stroops {
@@ -1140,7 +1142,7 @@ export class MockWalletService implements WalletService {
 
   /** What the fee account passes on: everything above what it keeps. */
   private intoWallet(received: Stroops): Stroops {
-    const keep = this.config.amounts.feeAccountKeeps;
+    const keep = AMOUNTS.feeAccountKeeps;
     return received > keep ? received - keep : 0n;
   }
 
@@ -1312,7 +1314,7 @@ export class MockWalletService implements WalletService {
 }
 
 function creationAt(stage: MockCreation['stage'], received: Stroops, config: NetworkConfig, mlDsa = mlDsaOn(config)): MockCreation {
-  const arrived = received >= config.amounts.activationMinimum;
+  const arrived = received >= AMOUNTS.activationMinimum;
   return {
     stage,
     words: FIRST_RECOVERY_CODE,

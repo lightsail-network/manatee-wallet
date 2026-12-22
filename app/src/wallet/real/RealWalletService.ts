@@ -52,7 +52,6 @@ import {
   creationAddress,
   externalFeePayer,
   feeAccountStatus,
-  feeRules,
   feeSignerHousekeeping,
   lookupRecoveryIndex,
   mlDsaSignature,
@@ -155,7 +154,7 @@ import { checkAskedWords, type WordEntry } from '../../lib/recovery';
 import { checkRpcUrl } from '../../lib/rpc';
 import type { NetworkConfig } from '../../config/networks';
 import { BalanceCache } from '../BalanceCache';
-import { TOP_UP_FEE_ALLOWANCE, actionKey, checkRecoveryInput, prepareSendDraft, topUpPlan, randomCheckPositions, readPairingText, sortAddRequestCheck } from '../common';
+import { actionKey, checkRecoveryInput, prepareSendDraft, topUpPlan, randomCheckPositions, readPairingText, sortAddRequestCheck } from '../common';
 import { NetworkUnavailable } from '../errors';
 import type { WalletService } from '../WalletService';
 import type {
@@ -224,11 +223,6 @@ import type { DeviceStore } from './storage/DeviceStore';
 import type { Contact } from '../../lib/contacts';
 import type { StoredOperation, StoredStep, StoredSubmission, UnfinishedCreation } from './storage/records';
 
-const XLM = 10_000_000n;
-/** What the review screen shows as the network fee: more than a transfer costs today. */
-const SEND_FEE_ESTIMATE = XLM / 100n;
-/** Below this spendable balance the fee account cannot pay for a transaction. */
-const FEE_EMPTY_BELOW = XLM / 100n;
 /** How often waitForJoin looks for the new passkey on the account. */
 const JOIN_POLL_MS = 3_000;
 /** Replacing the recovery code: the old backup signer off, the batch, the new backup signer on. */
@@ -1083,8 +1077,8 @@ export class RealWalletService implements WalletService {
       assets: heldAssets(this.network.assets, balanceOf),
       fee: spendable,
       feeLocked: status?.locked ?? 0n,
-      feeTarget: feeRules(cfg).keepSpendable,
-      feeState: spendable < FEE_EMPTY_BELOW ? 'empty' : spendable < this.network.amounts.feeRemindBelow ? 'low' : 'ok',
+      feeTarget: this.network.feeRules.keepSpendable,
+      feeState: spendable < this.network.amounts.feeEmptyBelow ? 'empty' : spendable < this.network.amounts.feeRemindBelow ? 'low' : 'ok',
       feeAssets,
       incoming: status?.shouldMoveExcess ? status.excess : null,
     };
@@ -1126,7 +1120,7 @@ export class RealWalletService implements WalletService {
     const balance = read.tokens.get(token)?.amount ?? 0n;
     const asset = listed === null ? XLM_ASSET : assetInfo(listed);
     const prepared = prepareSendDraft(draft, {
-      network: this.network.id, own: { wallet: s.account, feeAccount: s.feeAccount }, asset, balance, feeEstimate: SEND_FEE_ESTIMATE,
+      network: this.network.id, own: { wallet: s.account, feeAccount: s.feeAccount }, asset, balance, feeEstimate: this.network.amounts.sendFeeEstimate,
     });
     // Another asset to a G or M address: the account must be able to hold it, or nothing is sent.
     if (prepared.ok && listed !== null && (prepared.review.type === 'G' || prepared.review.type === 'M')) {
@@ -1200,8 +1194,9 @@ export class RealWalletService implements WalletService {
     if (fee.state !== 'live') throw new NetworkUnavailable('the fee account cannot be read');
     const status = feeAccountStatus(cfg, fee.value);
     // Sized for a transaction the fee account was found short for, if any (see feeAccountCovers).
-    const { move, sendToFeeAccount } = topUpPlan({ balance: status.balance, locked: status.locked, walletBalance: wallet, need: this.feeNeed });
-    const after = status.spendable + (move > TOP_UP_FEE_ALLOWANCE ? move - TOP_UP_FEE_ALLOWANCE : 0n);
+    const { move, sendToFeeAccount } = topUpPlan(this.network, { balance: status.balance, locked: status.locked, walletBalance: wallet, need: this.feeNeed });
+    const { topUpFee } = this.network.feeRules;
+    const after = status.spendable + (move > topUpFee ? move - topUpFee : 0n);
     return { move, sendToFeeAccount, feeNow: status.spendable, feeAfter: move > 0n ? after : status.spendable, walletNow: wallet, walletAfter: wallet - move };
   }
 
@@ -2287,7 +2282,7 @@ export class RealWalletService implements WalletService {
       need = unsigned.resourceFee + unsigned.resourceFee / 4n + (await inclusionFee(cfg, { soroban: true, operations: 1 }));
     } else {
       const restore = s.archived.length > 0 ? ((await estimateRestoreFee(cfg, s.feeAccount, s.archived)) ?? 0n) : 0n;
-      need = SEND_FEE_ESTIMATE + restore;
+      need = this.network.amounts.sendFeeEstimate + restore;
     }
     need += extra;
     const covers = feeAccountStatus(cfg, fee.value).spendable >= need;

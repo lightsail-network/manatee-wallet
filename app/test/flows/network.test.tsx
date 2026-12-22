@@ -1,8 +1,10 @@
 // What names the network follows the build's: the header's tag, the
 // explorer links, the endpoint messages.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen } from '@testing-library/react';
+import { TESTNET } from '../../src/config/networks';
+import { MockWalletService } from '../../src/wallet/mock/MockWalletService';
 import { click, heading, renderApp, tapPasskey, type } from '../renderApp';
 
 const SIGNED_IN = { signedIn: true } as const;
@@ -53,6 +55,16 @@ describe("the build's network", () => {
     await click('Get test XLM');
     await heading('Your XLM has arrived');
     expect(screen.getByText('10,000.00 XLM arrived')).toBeTruthy();
+  });
+
+  it('asks on the activation screen for what the wallet says the network needs', async () => {
+    const service = new MockWalletService({ speed: 0, setup: { creation: { stage: 'activate' }, flags: { noDeposit: true } }, network: TESTNET });
+    const waiting = await service.getActivation();
+    if (waiting.state === 'arrived') throw new Error('nothing was sent yet');
+    vi.spyOn(service, 'getActivation').mockResolvedValue({ ...waiting, minimum: TESTNET.amounts.activationMinimum });
+    renderApp('/create/activate', {}, 'en', service, 'testnet');
+    await heading('Activate your wallet');
+    expect((await screen.findByText('Send at least')).parentElement?.textContent).toContain('500 XLM');
   });
 
   it('says when friendbot gave nothing', async () => {
