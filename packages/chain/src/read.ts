@@ -71,8 +71,7 @@ export class ContractCallError extends Error {
    */
   get contractErrorCode(): number | null {
     const m = /Error\(Contract, #(\d+)\)/.exec(this.detail);
-    const first = this.errors.find((e) => e.errorType === 0);
-    return first ? first.code : m ? Number(m[1]) : null;
+    return firstContractError(this.errors) ?? (m ? Number(m[1]) : null);
   }
 }
 
@@ -82,30 +81,68 @@ export interface EventError {
   /** `SCErrorType`: 0 contract, 2 context, 9 auth, … */
   readonly errorType: number;
   readonly code: number;
+  /** What the event says in words, or null when it says nothing that can be read. */
+  readonly message: string | null;
+  /** Whether it is the host's own diagnostic event: a contract can cause only `log` ones of those, never an `error`. */
+  readonly byHost: boolean;
 }
 
 /** The errors in base64 diagnostic events (topics `["error", Error(…)]`), in order. */
 export function eventErrors(events: readonly string[]): EventError[] {
-  const out: EventError[] = [];
-  for (const b64 of events) {
-    let event;
-    try {
-      event = xdr.DiagnosticEvent.fromXDR(b64, 'base64').toXdrObject().event;
-    } catch {
-      continue;
-    }
-    if (event.body.v !== 0) continue;
-    const topics = event.body.v0.topics.map((t) => decodeScVal(xdr.ScVal.fromXdrObject(t).toXDR()));
-    const [first, second] = topics;
-    if (first?.type !== 'symbol' || first.value !== 'error' || second?.type !== 'error') continue;
-    const id = event.contractId;
-    out.push({
-      contract: id === null ? null : Address.contract(id as unknown as Uint8Array).toString(),
-      errorType: second.errorType,
-      code: second.code,
-    });
+  return events.map(errorOfEvent).filter((e) => e !== null);
+}
+
+/** The error a base64 `DiagnosticEvent` reports, or null when it reports none or cannot be read. */
+function errorOfEvent(b64: string): EventError | null {
+  let event;
+  try {
+    event = xdr.DiagnosticEvent.fromXDR(b64, 'base64').toXdrObject().event;
+  } catch {
+    return null;
   }
-  return out;
+  if (event.body.v !== 0) return null;
+  const { topics, data } = event.body.v0;
+  const [first, second] = topics.map((t) => decodeScVal(xdr.ScVal.fromXdrObject(t).toXDR()));
+  if (first?.type !== 'symbol' || first.value !== 'error' || second?.type !== 'error') return null;
+  const id = event.contractId;
+  return {
+    contract: id === null ? null : Address.contract(id as unknown as Uint8Array).toString(),
+    errorType: second.errorType,
+    code: second.code,
+    message: messageOf(xdr.ScVal.fromXdrObject(data)),
+    byHost: event.type === DIAGNOSTIC_EVENT,
+  };
+}
+
+/** `ContractEventType` diagnostic. */
+const DIAGNOSTIC_EVENT = 2;
+
+/** The words of an error event: its data, or the first of them when values follow. */
+function messageOf(data: xdr.ScVal): string | null {
+  try {
+    const said = decodeScVal(data.toXDR());
+    const words = said.type === 'vec' ? said.value?.[0] : said;
+    return words?.type === 'string' ? new TextDecoder().decode(words.value) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The diagnostic events a failure carries: a `ContractCallError`, or a `failed` outcome. */
+function eventsOf(failure: unknown): readonly string[] {
+  const events = typeof failure === 'object' && failure !== null ? (failure as { readonly events?: unknown }).events : undefined;
+  return Array.isArray(events) ? (events as readonly string[]) : [];
+}
+
+const firstContractError = (errors: readonly EventError[]): number | null => errors.find((e) => e.errorType === 0)?.code ?? null;
+
+/**
+ * The contract error code a call failed with, from its `ContractCallError` or
+ * a `failed` outcome. Null for any other failure, and for an outcome without
+ * diagnostic events, which not every RPC gives.
+ */
+export function contractErrorCodeOf(failure: unknown): number | null {
+  return failure instanceof ContractCallError ? failure.contractErrorCode : firstContractError(eventErrors(eventsOf(failure)));
 }
 
 // ------------------------------------------------------------------ ledger keys

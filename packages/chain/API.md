@@ -46,7 +46,8 @@ Every export of `src/index.ts`, grouped by task. `test/unit/api.test.ts` fails i
 - `archivedEntriesOf(transactionData?: string): string[]` — the archived entries a simulation lists (`archivedSorobanEntries`), as base64 `LedgerKey`s. Indices outside the footprint are refused.
 - `isContractCodeKey(key): boolean` — whether a base64 `LedgerKey` is contract code.
 - `ContractCallError` — a call refused in simulation: `detail`, `events`, `errors`, `contractErrorCode` (the innermost contract error).
-- `eventErrors(events: string[]): EventError[]` — the errors in diagnostic events, innermost first.
+- `contractErrorCodeOf(failure): number | null` — the contract error a call failed with, from its `ContractCallError` or a `failed` outcome. Null for any other failure, and for an outcome without diagnostic events, which not every RPC gives.
+- `eventErrors(events: string[]): EventError[]` — the errors in diagnostic events, innermost first: `contract` (null for the host), `errorType`, `code`, the `message` in words when there is one, and `byHost`, whether it is the host's own diagnostic event and not one a contract emitted.
 - `accountLedgerKey(address): string`, `contractInstanceLedgerKey(contract): string` — base64 `LedgerKey`s.
 - `contractInstanceFromEntry(entryXdr, address): ScVal` — a contract's instance from its `LedgerEntryData`, checked to be the instance of `address`.
 - `entryFor(entries, key): LedgerEntryResult | null` — of the entries an RPC returned, the one for exactly `key` (compared as XDR).
