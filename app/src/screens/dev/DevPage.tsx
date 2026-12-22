@@ -3,6 +3,8 @@ import { useNavigate, useSearchParams } from 'react-router';
 import { useWalletService, useWalletState } from '../../wallet/context';
 import { MockWalletService } from '../../wallet/mock/MockWalletService';
 import { useSendFlow } from '../wallet/sendFlow';
+import { useSwapFlow } from '../wallet/swapFlow';
+import { parseXlm } from '../../lib/amount';
 import { DEV_GROUPS, devEntryId, findDevEntry, isOwnDocument, type DevEntry } from './entries';
 import { PATHS } from '../../app/paths';
 import { LOCALES, useI18n, type Locale } from '../../i18n';
@@ -20,6 +22,7 @@ export default function DevPage() {
   const service = useWalletService();
   const { refresh } = useWalletState();
   const flow = useSendFlow();
+  const swapFlow = useSwapFlow();
   const navigate = useNavigate();
   const [fast, setFast] = useState(false);
   const [params] = useSearchParams();
@@ -49,6 +52,7 @@ export default function DevPage() {
     mock.reset(entry.setup);
     mock.passkeyPrompt.autoConfirm(entry.autoConfirm ?? 0);
     flow.clear();
+    swapFlow.clear();
     if (entry.send) {
       const asset = entry.send.asset === undefined ? undefined : mock.listedAssets().find((a) => a.code === entry.send?.asset)?.id;
       const relay = entry.send.memo !== undefined ? { memo: entry.send.memo } : undefined;
@@ -57,6 +61,17 @@ export default function DevPage() {
       if (entry.path.startsWith(PATHS.review)) {
         const prepared = await mock.prepareSend(draft);
         if (prepared.ok) flow.setReview(prepared.review);
+      }
+    }
+    if (entry.swap) {
+      const side = (code: string) => mock.listedAssets().find((a) => a.code === code);
+      const [from, to, amount] = [side(entry.swap.from ?? 'XLM'), side(entry.swap.to ?? 'USDC'), parseXlm(entry.swap.amount)];
+      if (from && to && amount.ok) {
+        swapFlow.setDraft({ from: from.id, to: to.id, amount: entry.swap.amount });
+        if (entry.path.startsWith(PATHS.swapReview)) {
+          const quote = await mock.quoteSwap({ from: from.id, to: to.id, amountIn: amount.stroops });
+          if (quote.ok) swapFlow.setReview({ from, to, offer: quote.offer });
+        }
       }
     }
     await refresh(() => navigate(entry.path));

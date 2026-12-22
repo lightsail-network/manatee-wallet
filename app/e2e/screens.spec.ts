@@ -121,7 +121,7 @@ function markFocusables(): number {
   return all.length;
 }
 
-/** The focused control's mark, and whether a focus ring shows on it or its box. */
+/** The focused control's mark, and whether a focus ring shows on it or its box (on the swap form, the whole side it is on). */
 function focusState(): { mark: string | null; ring: boolean; inDialog: boolean; label: string } {
   const el = document.activeElement as HTMLElement | null;
   const ringOn = (node: Element | null) => {
@@ -132,7 +132,7 @@ function focusState(): { mark: string | null; ring: boolean; inDialog: boolean; 
   const dialog = document.querySelector('[role="dialog"]');
   return {
     mark: el?.getAttribute('data-e2e-focus') ?? null,
-    ring: ringOn(el) || ringOn(el?.parentElement ?? null),
+    ring: ringOn(el) || ringOn(el?.parentElement ?? null) || ringOn(el?.closest('.side') ?? null),
     inDialog: !dialog || (el !== null && dialog.contains(el)),
     label: el ? `${el.tagName.toLowerCase()} "${(el.textContent ?? el.getAttribute('aria-label') ?? '').trim().slice(0, 30)}"` : 'none',
   };

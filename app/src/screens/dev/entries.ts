@@ -16,6 +16,8 @@ export interface DevEntry {
   autoConfirm?: number;
   /** Send screens start from this form (and its review, on the review path). `asset`: a listed asset's code. */
   send?: { to: string; amount: string; asset?: string; memo?: string };
+  /** Swap screens start from this form (and its review, on the review path). By code; XLM to USDC unless given. */
+  swap?: { from?: string; to?: string; amount: string };
   /** Overrides the speed of the mock's waits: 0 lands on a result at once, 3 holds a progress step. */
   speed?: number;
 }
@@ -37,6 +39,8 @@ const MANY_ASSETS: MockSetup = {
   signedIn: true,
   assets: { yXLM: xlm(500), USDC: xlm(250), AQUA: xlm(18_400), BTC: 41_250n, EURC: xlm(120), CETES: xlm(1520), PYUSD: xlm(75), XRF: xlm(2000), BLND: xlm(312, 5_500_000) },
 };
+/** Enough USDC to move the price of an asset with little in its pools. */
+const RICH: MockSetup = { signedIn: true, assets: { USDC: xlm(1520), AQUA: xlm(18_400), BTC: 41_250n } };
 const RELAY: MockSetup = { signedIn: true, feeAssets: { USDC: 0n, EURC: 0n } };
 const MANY_RELAY: MockSetup = { signedIn: true, feeAssets: { USDC: 0n, EURC: 0n, AQUA: 0n, yXLM: 0n, BTC: 0n, PYUSD: 0n, XRF: 0n } };
 const ARRIVED: MockSetup = { signedIn: true, feeAssets: { USDC: 0n, AQUA: xlm(4200) } };
@@ -170,6 +174,7 @@ export const DEV_GROUPS: { title: string; screens: DevScreen[] }[] = [
           { label: 'Normal', setup: SIGNED_IN, path: PATHS.home },
           { label: 'Post-quantum passkey in use', setup: { ...SIGNED_IN, wallet: 'all-pq' }, path: PATHS.home },
           { label: 'Fee balance low', setup: { ...SIGNED_IN, fee: 'low' }, path: PATHS.home },
+          { label: 'Network without swaps', setup: { ...FEW_ASSETS, flags: { noSwaps: true } }, path: PATHS.home },
           { label: 'Fee balance empty', setup: { ...SIGNED_IN, fee: 'empty' }, path: PATHS.home },
           { label: 'Moving in from Relay account', setup: { ...SIGNED_IN, incoming: true }, path: PATHS.home },
           { label: 'Balance with seven decimals', setup: { ...SIGNED_IN, balance: 99_968_034_848n }, path: PATHS.home },
@@ -240,6 +245,49 @@ export const DEV_GROUPS: { title: string; screens: DevScreen[] }[] = [
           { label: 'Sent with a memo, not saved', setup: CONTACTS, path: at(PATHS.review, 'waiting'), send: { to: RAY, amount: '60', memo: '7731' }, autoConfirm: 1, speed: 0 },
           { label: 'Sent to a contact', setup: CONTACTS, path: at(PATHS.review, 'waiting'), send: { to: ACCOUNT, amount: '40' }, autoConfirm: 1, speed: 0 },
           { label: 'Sent, contacts full', setup: { ...CONTACTS, contacts: sampleContacts(200) }, path: at(PATHS.review, 'waiting'), send: { to: RAY, amount: '40' }, autoConfirm: 1, speed: 0 },
+        ],
+      },
+      {
+        name: 'Swap',
+        states: [
+          { label: 'Empty', setup: FEW_ASSETS, path: PATHS.swap },
+          { label: 'Quoting', setup: { ...FEW_ASSETS, flags: { swapQuoteHangs: true } }, path: PATHS.swap, swap: { amount: '500' } },
+          { label: 'Quoted', setup: FEW_ASSETS, path: PATHS.swap, swap: { amount: '500' } },
+          { label: 'Over balance', setup: FEW_ASSETS, path: PATHS.swap, swap: { amount: '2000' } },
+          { label: 'No route', setup: { ...FEW_ASSETS, assets: { ...FEW_ASSETS.assets, ARST: xlm(52_000) } }, path: PATHS.swap, swap: { from: 'ARST', amount: '20000' } },
+          { label: 'Network problem', setup: { ...FEW_ASSETS, flags: { swapQuoteUnavailableOnce: true } }, path: PATHS.swap, swap: { amount: '500' } },
+          { label: 'Choosing what to pay', setup: FEW_ASSETS, path: at(PATHS.swap, 'pick-from'), swap: { amount: '500' } },
+          { label: 'Choosing what to receive', setup: FEW_ASSETS, path: at(PATHS.swap, 'pick-to'), swap: { amount: '500' } },
+          { label: 'Long amounts', setup: FEW_ASSETS, path: PATHS.swap, swap: { to: 'AQUA', amount: '1,284.5' } },
+          { label: 'Very long amounts', setup: { ...FEW_ASSETS, balance: 1_234_567_891_234_567n }, path: PATHS.swap, swap: { to: 'AQUA', amount: '123456789.1234567' } },
+          { label: 'Small amount', setup: FEW_ASSETS, path: PATHS.swap, swap: { from: 'USDC', to: 'BTC', amount: '100' } },
+        ],
+      },
+      {
+        name: 'Review swap',
+        states: [
+          { label: 'Review', setup: FEW_ASSETS, path: PATHS.swapReview, swap: { amount: '500' } },
+          { label: 'Choosing the minimum', setup: FEW_ASSETS, path: at(PATHS.swapReview, 'margin'), swap: { amount: '500' } },
+          { label: 'Waiting for passkey', setup: FEW_ASSETS, path: at(PATHS.swapReview, 'waiting'), swap: { amount: '500' } },
+          { label: 'Took too long', setup: { ...FEW_ASSETS, flags: { swapPasskeyTooLateOnce: true } }, path: at(PATHS.swapReview, 'waiting'), swap: { amount: '500' }, autoConfirm: 1 },
+          { label: 'Price moved', setup: { ...FEW_ASSETS, flags: { swapPriceFalls: true } }, path: PATHS.swapReview, swap: { amount: '500' } },
+          { label: 'Below market', setup: RICH, path: PATHS.swapReview, swap: { from: 'USDC', to: 'BLND', amount: '300' } },
+          { label: 'Far below market', setup: RICH, path: PATHS.swapReview, swap: { from: 'USDC', to: 'BLND', amount: '1000' } },
+          { label: 'Far below market, agreed', setup: RICH, path: at(PATHS.swapReview, 'anyway'), swap: { from: 'USDC', to: 'BLND', amount: '1000' } },
+          { label: 'Network unavailable while preparing', setup: { ...FEW_ASSETS, flags: { preparationUnavailableOnce: true } }, path: PATHS.swapReview, swap: { amount: '500' } },
+          { label: 'Relay account too low', setup: { ...FEW_ASSETS, flags: { preparationFeeShortOnce: true } }, path: PATHS.swapReview, swap: { amount: '500' } },
+        ],
+      },
+      {
+        name: 'Swap status',
+        states: [
+          { label: 'Swapping', setup: FEW_ASSETS, path: at(PATHS.swapReview, 'waiting'), swap: { amount: '500' }, autoConfirm: 1, speed: 3 },
+          { label: 'Swapped', setup: FEW_ASSETS, path: at(PATHS.swapReview, 'waiting'), swap: { amount: '500' }, autoConfirm: 1, speed: 0 },
+          { label: 'Not swapped: price', setup: { ...FEW_ASSETS, flags: { swapPriceMovedOnce: true } }, path: at(PATHS.swapReview, 'waiting'), swap: { amount: '500' }, autoConfirm: 1, speed: 0 },
+          { label: 'Not swapped: expired', setup: { ...FEW_ASSETS, flags: { swapExpiresOnce: true } }, path: at(PATHS.swapReview, 'waiting'), swap: { amount: '500' }, autoConfirm: 1, speed: 0 },
+          { label: 'Not swapped: the earlier one went through', setup: { ...FEW_ASSETS, flags: { swapEarlierWentThroughOnce: true } }, path: at(PATHS.swapReview, 'waiting'), swap: { amount: '500' }, autoConfirm: 1, speed: 0 },
+          { label: 'Not swapped: refused by the network', setup: { ...FEW_ASSETS, flags: { submissionRefusedOnce: true } }, path: at(PATHS.swapReview, 'waiting'), swap: { amount: '500' }, autoConfirm: 1, speed: 0 },
+          { label: 'Not confirmed', setup: { ...FEW_ASSETS, flags: { sendNoAnswerOnce: true } }, path: at(PATHS.swapReview, 'waiting'), swap: { amount: '500' }, autoConfirm: 1, speed: 0 },
         ],
       },
       {
