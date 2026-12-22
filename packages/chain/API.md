@@ -6,6 +6,7 @@ Every export of `src/index.ts`, grouped by task. `test/unit/api.test.ts` fails i
 
 - `RpcClient(options: { url; timeoutMs?; fetch? })` — JSON-RPC over `fetch`: `getLatestLedger`, `getNetwork`, `getLedgerEntries`, `simulateTransaction`, `sendTransaction`, `getTransaction`, `getFeeStats`, `call`. Ledger numbers in answers are checked; `getTransaction` must give `oldestLedger` too.
 - `NetworkError` — could not reach the network or it did not answer sensibly; offer a retry.
+- `postJson(url, body, { what; timeoutMs?; fetch?; signal? }): Promise<{ ok; status; text }>` — one POST of JSON, given up after 15 s by default: the answer whole, whatever its status; `NetworkError` when none comes, the signal's own reason once `signal` is aborted.
 - `RpcError` — the server answered with an error `{ code, data }`.
 - `ChainConfig` — `{ rpc, networkPassphrase, nativeToken, contracts, accountWasmHash, knownAccountWasmHashes, baseFee?, feeLimits?, feeRules? }`. `baseFee` is now the lowest inclusion fee, not the fee used. `contracts` has optional `mlDsaPasskeyVerifier` and `keyRegistry` (new).
 - `configFromNetworkFile(file: NetworkFile, rpc?: Partial<RpcOptions>): ChainConfig` — from `app/local-network.json`; carries the two new contracts when the file has them.

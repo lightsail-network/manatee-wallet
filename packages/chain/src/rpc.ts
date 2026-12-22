@@ -40,6 +40,48 @@ export interface RpcOptions {
   readonly fetch?: FetchLike;
 }
 
+/**
+ * Posts `body` as JSON and gives the answer whole, whatever its status.
+ * Throws `NetworkError`, which begins with `what`, when none comes, and the
+ * signal's own reason (an `AbortError` by default) once `signal` is aborted.
+ */
+export async function postJson(
+  url: string,
+  body: unknown,
+  options: {
+    readonly what: string;
+    /** Default 15 s. */
+    readonly timeoutMs?: number | undefined;
+    /** Default `globalThis.fetch`. */
+    readonly fetch?: FetchLike | undefined;
+    readonly signal?: AbortSignal | undefined;
+  },
+): Promise<{ readonly ok: boolean; readonly status: number; readonly text: string }> {
+  const { what, timeoutMs = 15_000, signal } = options;
+  signal?.throwIfAborted();
+  // Browsers require fetch to be called on the global object ("Illegal invocation" otherwise).
+  const fetchFn: FetchLike = options.fetch ?? ((to, init) => globalThis.fetch(to, init));
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  const timer = setTimeout(abort, timeoutMs);
+  signal?.addEventListener('abort', abort);
+  try {
+    const response = await fetchFn(url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+    return { ok: response.ok, status: response.status, text: await response.text() };
+  } catch (e) {
+    signal?.throwIfAborted();
+    throw new NetworkError(controller.signal.aborted ? `${what}: no answer within ${timeoutMs} ms` : `${what}: ${String(e)}`, { cause: e });
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', abort);
+  }
+}
+
 // ------------------------------------------------------------------ responses (the fields we use)
 
 export interface LatestLedger {
@@ -116,47 +158,22 @@ const isLedger = (v: unknown): v is number => typeof v === 'number' && Number.is
 
 export class RpcClient {
   readonly url: string;
-  private readonly timeoutMs: number;
-  private readonly fetchFn: FetchLike;
+  private readonly timeoutMs: number | undefined;
+  private readonly fetchFn: FetchLike | undefined;
   private nextId = 1;
 
   constructor(options: RpcOptions) {
     this.url = options.url;
-    this.timeoutMs = options.timeoutMs ?? 15_000;
-    if (options.fetch !== undefined) {
-      this.fetchFn = options.fetch;
-    } else {
-      if (typeof globalThis.fetch !== 'function') throw new Error('no fetch available');
-      // Browsers require fetch to be called on the global object ("Illegal invocation" otherwise).
-      this.fetchFn = (url, init) => globalThis.fetch(url, init);
-    }
+    if (options.fetch === undefined && typeof globalThis.fetch !== 'function') throw new Error('no fetch available');
+    this.timeoutMs = options.timeoutMs;
+    this.fetchFn = options.fetch;
   }
 
   /** One JSON-RPC call. Throws `NetworkError` or `RpcError`. */
   async call<T>(method: string, params?: Record<string, unknown>): Promise<T> {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
-    let text: string;
-    try {
-      const response = await this.fetchFn(this.url, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ jsonrpc: '2.0', id: this.nextId++, method, ...(params ? { params } : {}) }),
-        signal: controller.signal,
-      });
-      text = await response.text();
-      if (!response.ok && !text.trim().startsWith('{')) {
-        throw new NetworkError(`${method}: HTTP ${response.status}`);
-      }
-    } catch (e) {
-      if (e instanceof NetworkError) throw e;
-      throw new NetworkError(
-        controller.signal.aborted ? `${method}: no answer within ${this.timeoutMs} ms` : `${method}: ${String(e)}`,
-        { cause: e },
-      );
-    } finally {
-      clearTimeout(timer);
-    }
+    const request = { jsonrpc: '2.0', id: this.nextId++, method, ...(params ? { params } : {}) };
+    const { ok, status, text } = await postJson(this.url, request, { what: method, timeoutMs: this.timeoutMs, fetch: this.fetchFn });
+    if (!ok && !text.trim().startsWith('{')) throw new NetworkError(`${method}: HTTP ${status}`);
     let body: unknown;
     try {
       body = JSON.parse(text);

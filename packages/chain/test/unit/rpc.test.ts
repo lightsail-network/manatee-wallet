@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { type FetchLike, NetworkError, RpcClient, RpcError } from '../../src/index.ts';
+import { type FetchLike, NetworkError, RpcClient, RpcError, postJson } from '../../src/index.ts';
 
 const answer =
   (body: string, status = 200): FetchLike =>
   async () => ({ ok: status < 400, status, text: async () => body });
+
+const hang: FetchLike = (_u, init) => new Promise((_r, reject) => init.signal.addEventListener('abort', () => reject(new Error('aborted'))));
 
 describe('RpcClient', () => {
   it('returns the result', async () => {
@@ -35,10 +37,26 @@ describe('RpcClient', () => {
   });
 
   it('times out', async () => {
-    const hang: FetchLike = (_u, init) =>
-      new Promise((_r, reject) => init.signal.addEventListener('abort', () => reject(new Error('aborted'))));
     const e = await new RpcClient({ url: 'x', fetch: hang, timeoutMs: 20 }).getLatestLedger().catch((x: unknown) => x);
     expect(e).toBeInstanceOf(NetworkError);
     expect((e as Error).message).toMatch(/no answer within 20 ms/);
+  });
+});
+
+describe('postJson', () => {
+  it('rejects with the reason of the caller’s signal, not as network trouble', async () => {
+    const stop = new AbortController();
+    const asked = postJson('x', {}, { what: 't', fetch: hang, signal: stop.signal }).catch((e: unknown) => e);
+    stop.abort();
+    expect(await asked).toBe(stop.signal.reason);
+    expect(stop.signal.reason).toMatchObject({ name: 'AbortError' });
+  });
+
+  it('asks nothing when the signal was aborted before', async () => {
+    const reason = new Error('no longer wanted');
+    const fetch: FetchLike = () => {
+      throw new Error('asked');
+    };
+    await expect(postJson('x', {}, { what: 't', fetch, signal: AbortSignal.abort(reason) })).rejects.toBe(reason);
   });
 });
