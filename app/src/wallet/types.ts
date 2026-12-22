@@ -5,6 +5,7 @@
 import type { Stroops } from '../lib/amount';
 import type { DestinationType } from '../lib/address';
 import type { AssetInfo, HeldAsset } from '../lib/assets';
+import type { AquariusRoute } from '@manatee/chain';
 
 export type { AssetInfo, HeldAsset, Stroops };
 
@@ -148,12 +149,14 @@ export type PreparationState = 'preparing' | 'ready' | 'unavailable' | 'refused'
  * Why a preparation was refused, when the screen can say more than "refused":
  * a network fee over the wallet's limit; the wallet's shared code archived
  * on this network; or the same action signed a moment ago and not sent,
- * whose signature is still valid (trying again now could pay twice).
+ * whose signature is still valid (trying again now could pay twice). A swap:
+ * see SwapProblem.
  */
 export type PreparationProblem =
   | { kind: 'fee-too-high'; fee: Stroops; limit: Stroops }
   | { kind: 'shared-code-archived' }
-  | { kind: 'signed-not-sent' };
+  | { kind: 'signed-not-sent' }
+  | { kind: Exclude<SwapProblem, 'too-late'> };
 
 /** A prepared action, kept fresh by the service until released. The confirm button waits for "ready". */
 export interface PreparedAction {
@@ -341,6 +344,60 @@ export type SendPreparation = { ok: true; review: SendReview } | { ok: false; er
 /** `cannot-receive`: another asset than XLM to a G or M account without an authorised trustline for it. */
 export type SendCheck = { ok: true } | { ok: false; reason: 'new-account-minimum' | 'cannot-receive' };
 
+/** What a swap is asked for: two assets, by id (NATIVE for XLM), and how much of the first goes in. */
+export interface SwapRequest {
+  from: string;
+  to: string;
+  amountIn: Stroops;
+}
+
+/**
+ * How a swap is carried out, by where it goes: what the service needs to carry
+ * out what was quoted. Screens hand it back and read only `venue`.
+ */
+export type SwapPath = { venue: 'aquarius'; route: AquariusRoute };
+export type SwapVenue = SwapPath['venue'];
+
+/** What a swap would do now, at the venue that gives the most. */
+export interface SwapOffer extends SwapRequest {
+  amountOut: Stroops;
+  /** Null when the network did not say. */
+  feeEstimate: Stroops | null;
+  path: SwapPath;
+}
+
+/** `cannot-swap`: there is no way between the two assets for this amount now. */
+export type SwapQuote = { ok: true; offer: SwapOffer } | { ok: false; reason: 'cannot-swap' | 'over-balance' };
+
+/** What the passkey signs: this much in, by this path. */
+export interface SwapOrder extends SwapRequest {
+  /** The least that is accepted: the swap fails rather than bring less. */
+  minOut: Stroops;
+  path: SwapPath;
+}
+
+/**
+ * Why a swap does not go through:
+ * - `price-moved`: its price went past `minOut`;
+ * - `cannot-swap`: there is no way between the two assets for it now;
+ * - `too-late`: the passkey took longer than what it signed is valid;
+ * - `earlier-swap`: the swap signed before it, in whose place it is, went
+ *   through after all.
+ */
+export type SwapProblem = 'price-moved' | 'cannot-swap' | 'too-late' | 'earlier-swap';
+
+/** Of these, the ones a swap ends with, on the network or before it is sent. The others are said while it is reviewed. */
+export type SwapFailure = Extract<SwapProblem, 'price-moved' | 'earlier-swap'>;
+
+/** Signed; or tried once more after the passkey and not sent. */
+export type SwapConfirmation = PasskeyResult<SubmissionTicket> | { ok: false; reason: SwapProblem };
+
+/** An asset in a ticket. `id`: absent for XLM. */
+export interface TicketAsset {
+  id?: string;
+  code: string;
+}
+
 /**
  * A signed transaction, stored by the service before it is submitted so a
  * reload can pick it up. Plain JSON: amounts are stroops written
@@ -350,6 +407,8 @@ export type SendCheck = { ok: true } | { ok: false; reason: 'new-account-minimum
 export type SubmissionTicket =
   /** `asset`: another asset than XLM (absent in tickets stored before assets, all XLM). */
   | { kind: 'send'; relay?: RelaySend; addAsset?: boolean; hash: string; authExpiresAtLedger: number; to: string; amount: string; asset?: { id: string; code: string } }
+  /** `venue`: where it goes, and so how it is followed. */
+  | { kind: 'swap'; venue: SwapVenue; hash: string; authExpiresAtLedger: number; from: TicketAsset; to: TicketAsset; amountIn: string }
   | { kind: 'top-up'; hash: string; authExpiresAtLedger: number; amount: string }
   | { kind: 'account-change'; hash: string; authExpiresAtLedger: number; change: AccountChange };
 
@@ -373,13 +432,14 @@ export type NoAnswer = { ok: false; reason: 'no-answer'; ticket: SubmissionTicke
 export type Refused = { ok: false; reason: 'failed' };
 
 export type SubmissionOutcome =
-  | { status: 'confirmed'; hash: string; fee: Stroops }
+  /** `received`: what a swap brought; absent when the network did not say, and for anything else. */
+  | { status: 'confirmed'; hash: string; fee: Stroops; received?: Stroops }
   /** The network did not answer in time. Resubmitting is safe. */
   | { status: 'no-answer' }
   /** The authorisation expired before the network took it: nothing was sent. */
   | { status: 'expired' }
-  /** The network refused it: nothing was sent. */
-  | { status: 'failed'; atRelay?: boolean };
+  /** The network refused it: nothing was sent. `reason`: of a swap, where the network said. */
+  | { status: 'failed'; atRelay?: boolean; reason?: SwapFailure };
 
 export interface TopUpQuote {
   move: Stroops;

@@ -9,9 +9,11 @@
 /join         /  200
 /home         /  200
 /send         /  200
+/swap         /  200
 /receive      /  200
 /top-up       /  200
 /settings     /  200
 /create/*     /  200
 /send/*       /  200
+/swap/*       /  200
 /settings/*   /  200

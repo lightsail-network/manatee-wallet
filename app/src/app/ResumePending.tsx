@@ -4,7 +4,7 @@ import { useWalletService, useWalletState } from '../wallet/context';
 import { PATHS, statusPath } from './paths';
 
 /**
- * On load or after signing in, takes the person to anything left unfinished: a submitted send or
+ * On load or after signing in, takes the person to anything left unfinished: a submitted send, swap or
  * top-up (its status view), or an account change (its steps). Once per load.
  */
 export function ResumePending() {

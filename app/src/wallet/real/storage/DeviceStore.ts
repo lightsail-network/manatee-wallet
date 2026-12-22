@@ -39,7 +39,7 @@ export interface KeyValueBackend {
   keys(): string[];
 }
 
-const RECORD_NAMES: readonly RecordName[] = ['lastAccount', 'creation', 'submissions', 'operations', 'rpc'];
+const RECORD_NAMES: readonly RecordName[] = ['lastAccount', 'creation', 'submissions', 'operations', 'rpc', 'swapMargin', 'signedSwaps'];
 
 export function createDeviceStore(backend: KeyValueBackend, network: NetworkId): DeviceStore {
   const prefix = `manatee-wallet:${network}:`;

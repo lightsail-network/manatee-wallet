@@ -16,6 +16,9 @@ export const PATHS = {
   send: '/send',
   review: '/send/review',
   status: '/send/status',
+  swap: '/swap',
+  swapReview: '/swap/review',
+  swapStatus: '/swap/status',
   receive: '/receive',
   topUp: '/top-up',
   settings: '/settings',
@@ -51,6 +54,8 @@ export function statusPath(ticket: TicketOf<SubmissionKind>): string {
   switch (ticket.kind) {
     case 'send':
       return PATHS.status;
+    case 'swap':
+      return PATHS.swapStatus;
     case 'top-up':
       return PATHS.topUp;
   }

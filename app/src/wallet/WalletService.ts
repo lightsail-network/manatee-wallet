@@ -91,7 +91,7 @@ export interface WalletService {
   /** A wallet being created on this device, or null. */
   getCreation(): Promise<CreationState | null>;
   /**
-   * A send or top-up submitted but not yet known to have landed or
+   * A send, swap or top-up submitted but not yet known to have landed or
    * expired: the first of `kind`, or of any of them. (Account changes come
    * back through getPendingOperation.)
    */
@@ -186,8 +186,8 @@ export interface WalletService {
   /** Waits for a submitted transaction, also one found after a reload. */
   waitForSubmission(ticket: SubmissionTicket, progress?: RelayProgress): Promise<SubmissionOutcome>;
   /**
-   * Submits the same signed transaction again (a send, a top-up or an account
-   * change); never signs anew. "expired" once its authorisation has passed.
+   * Submits the same signed transaction again (a send, a swap, a top-up or an
+   * account change); never signs anew. "expired" once its authorisation has passed.
    */
   resubmit(ticket: SubmissionTicket, progress?: RelayProgress): Promise<SubmissionOutcome>;
 

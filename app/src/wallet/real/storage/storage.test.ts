@@ -3,6 +3,7 @@ import { createDeviceStore, localStorageBackend, memoryBackend } from './DeviceS
 import { contactsJson, type Contact } from '../../../lib/contacts';
 import { MAINNET, TESTNET } from '../../../config/networks';
 import { STORE_VERSION, type RecordName, type StoredRecords } from './records';
+import type { SubmissionTicket } from '../../types';
 import { SAMPLE_OLDER_CREATION, SAMPLE_RECORDS, SAMPLE_SUBMISSIONS } from './samples';
 import { PUBLIC_NAMES, SECRET_WORDS, type SecretFieldNames } from './secretFree';
 
@@ -122,30 +123,59 @@ describe('blocked storage', () => {
   });
 });
 
+describe('swap tickets', () => {
+  it('are kept with both assets, XLM without an id, and refused when a part is missing or malformed', async () => {
+    const store = createDeviceStore(memoryBackend(), 'testnet');
+    const submission = SAMPLE_SUBMISSIONS.find((s) => s.ticket.kind === 'swap')!;
+    const ticket = submission.ticket as Extract<SubmissionTicket, { kind: 'swap' }>;
+    await store.write('submissions', [submission]);
+    expect(await store.read('submissions')).toEqual([submission]);
+    const { amountIn: _, ...withoutAmount } = ticket;
+    const { venue: __, ...withoutVenue } = ticket;
+    for (const bad of [
+      withoutAmount,
+      withoutVenue,
+      { ...ticket, venue: 'elsewhere' },
+      { ...ticket, venue: 'toString' },
+      { ...ticket, amountIn: '1.5' },
+      { ...ticket, amountIn: 5_000_000_000 },
+      { ...ticket, hash: 'ab' },
+      { ...ticket, authExpiresAtLedger: '1036' },
+      { ...ticket, from: 'XLM' },
+      { ...ticket, to: { id: 'CCW6' } },
+      { ...ticket, to: { id: 7, code: 'USDC' } },
+    ]) {
+      await expect(store.write('submissions', [{ ...submission, ticket: bad as never }]), JSON.stringify(bad)).rejects.toThrow();
+    }
+  });
+});
+
 describe('submissions only a newer app knows', () => {
   const KEY = 'manatee-wallet:testnet:submissions';
   const [send] = SAMPLE_SUBMISSIONS;
-  const topUp = SAMPLE_SUBMISSIONS.find((s) => s.ticket.kind === 'top-up')!;
+  const swap = SAMPLE_SUBMISSIONS.find((s) => s.ticket.kind === 'swap')!;
   const stake = { ticket: { kind: 'stake', hash: 'x', parts: [1, { a: null }] }, extra: 'kept' };
+  const elsewhere = { ...swap, ticket: { ...swap.ticket, venue: 'elsewhere', steps: 3 } };
   const holding = (...data: unknown[]) => memoryBackend({ [KEY]: JSON.stringify({ v: STORE_VERSION, data }) });
   const held = (backend: ReturnType<typeof memoryBackend>) => (JSON.parse(backend.get(KEY)!) as { data: unknown[] }).data;
 
   it('are ignored when read, and still there, unchanged, after the others are written or removed', async () => {
-    const backend = holding(stake, send);
+    const backend = holding(stake, send, elsewhere);
     const store = createDeviceStore(backend, 'testnet');
     expect(await store.read('submissions')).toEqual([send]);
-    await store.write('submissions', [send!, topUp]);
-    expect(held(backend)).toEqual([send, topUp, stake]);
-    expect(await store.read('submissions')).toEqual([send, topUp]);
+    await store.write('submissions', [send!, swap]);
+    expect(held(backend)).toEqual([send, swap, stake, elsewhere]);
+    expect(await store.read('submissions')).toEqual([send, swap]);
     await store.remove('submissions');
-    expect(held(backend)).toEqual([stake]);
+    expect(held(backend)).toEqual([stake, elsewhere]);
     expect(await store.read('submissions')).toEqual([]);
-    await store.write('submissions', [topUp]);
-    expect(held(backend)).toEqual([topUp, stake]);
+    await store.write('submissions', [swap]);
+    expect(held(backend)).toEqual([swap, stake, elsewhere]);
   });
 
   it('do not excuse one of a known kind that is malformed', async () => {
-    for (const bad of [{ ...send, submittedAt: 'now' }, { ticket: { kind: 7 } }, { ticket: null }, 'x']) {
+    const { venue: _, ...withoutVenue } = swap.ticket as Extract<SubmissionTicket, { kind: 'swap' }>;
+    for (const bad of [{ ...send, submittedAt: 'now' }, { ...swap, ticket: withoutVenue }, { ...swap, ticket: { ...swap.ticket, amountIn: '-1' } }, { ticket: { kind: 7 } }, { ticket: null }, 'x']) {
       expect(await createDeviceStore(holding(send, bad), 'testnet').read('submissions'), JSON.stringify(bad)).toBeNull();
       expect(await createDeviceStore(holding(stake, bad), 'testnet').read('submissions'), JSON.stringify(bad)).toBeNull();
     }
@@ -156,6 +186,7 @@ describe('submissions only a newer app knows', () => {
     const get = vi.spyOn(backend, 'get');
     const store = createDeviceStore(backend, 'testnet');
     await store.write('operations', SAMPLE_RECORDS.operations);
+    await store.write('signedSwaps', SAMPLE_RECORDS.signedSwaps);
     await store.remove('creation');
     expect(get).not.toHaveBeenCalled();
     await store.write('submissions', [send!]);

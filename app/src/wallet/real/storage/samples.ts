@@ -28,6 +28,7 @@ const RECORD: TxRecord = {
 
 export const SAMPLE_SUBMISSIONS: StoredSubmission[] = [
   { walletAddress: 'CBQH', ticket: { kind: 'send', hash: HASH, authExpiresAtLedger: 1060, to: 'GDXK', amount: '400000000' }, record: RECORD, submittedAt: 1 },
+  { walletAddress: 'CBQH', ticket: { kind: 'swap', venue: 'aquarius', hash: HASH, authExpiresAtLedger: 1036, from: { code: 'XLM' }, to: { id: 'CCW6', code: 'USDC' }, amountIn: '5000000000' }, record: { ...RECORD, label: 'swap' }, submittedAt: 4 },
   { ticket: { kind: 'top-up', hash: HASH, authExpiresAtLedger: 1060, amount: '6800000' }, record: { ...RECORD, firstLedger: 1000, maxFee: '20000000', supersedes: [HASH] }, submittedAt: 2 },
   { ticket: { kind: 'account-change', hash: HASH, authExpiresAtLedger: 1060, change: 'rename' }, record: { ...RECORD, sorobanData: null, authExpirationLedger: null }, submittedAt: 3 },
 ];
@@ -99,6 +100,8 @@ export const SAMPLE_RECORDS: StoredRecords = {
   submissions: SAMPLE_SUBMISSIONS,
   operations: SAMPLE_OPERATIONS,
   rpc: { mode: 'custom', url: 'https://rpc.example.org' },
+  swapMargin: 100,
+  signedSwaps: [{ walletAddress: 'CBQH', nonce: '9223372036854775807', expirationLedger: 1024 }],
 };
 
 /** A creation stored before the recovery code stopped signing a check: it still reads (the check is dropped once loaded). */

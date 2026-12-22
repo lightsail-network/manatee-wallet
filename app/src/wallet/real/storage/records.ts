@@ -16,6 +16,7 @@
 import type { PasskeyAlgorithm } from '@manatee/core';
 import type { CreationPlan, TxRecord } from '@manatee/chain';
 import type { NetworkId } from '../../../config/networks';
+import type { SwapMargin } from '../../../lib/swapMargin';
 import type { AssertNone, SecretFieldNames } from './secretFree';
 import type { AddStep, ProtectionChange, RemoveStep, ReplaceStep, RpcChoice, SetupStep, SubmissionTicket } from '../../types';
 
@@ -52,7 +53,7 @@ export interface UnfinishedCreation {
   startedAt: number;
 }
 
-/** A send, top-up or account change, kept from before it is submitted until it lands or expires. */
+/** A send, swap, top-up or account change, kept from before it is submitted until it lands or expires. */
 export interface StoredSubmission {
   /** The wallet it belongs to: only that wallet's session sees it. Missing in records from before; those are left alone. */
   walletAddress?: string;
@@ -64,6 +65,18 @@ export interface StoredSubmission {
   /** The signed transaction: resubmitted as it is, never signed again. Replaced when chain rebuilds it on a taken sequence number. */
   record: TxRecord;
   submittedAt: number;
+}
+
+/**
+ * The authorisation of the last swap a wallet's passkey signed. It can be used
+ * until its ledger, by anyone, whatever became of that swap: the next swap
+ * takes over its nonce, so that at most one of the two is ever applied.
+ */
+export interface SignedSwap {
+  walletAddress: string;
+  /** A 63-bit number, decimal. */
+  nonce: string;
+  expirationLedger: number;
 }
 
 /** One step's signed transaction, kept until the step is confirmed. */
@@ -127,6 +140,10 @@ export interface StoredRecords {
   submissions: StoredSubmission[];
   operations: StoredOperation[];
   rpc: RpcChoice;
+  /** How far under its quote a swap may land, in basis points. */
+  swapMargin: SwapMargin;
+  /** One for each wallet at most. */
+  signedSwaps: SignedSwap[];
 }
 
 export type RecordName = keyof StoredRecords;

@@ -108,7 +108,7 @@ describe('balances in a wallet session', () => {
       await store.write('submissions', stored);
       const kinds = stored.map((s) => s.ticket.kind).filter((kind) => kind !== 'account-change');
       expect((await service.getPendingSubmission())?.kind).toBe(kinds[0]);
-      for (const kind of ['send', 'top-up'] as const) {
+      for (const kind of ['send', 'swap', 'top-up'] as const) {
         expect(await service.getPendingSubmission(kind)).toEqual(stored.find((s) => s.ticket.kind === kind)?.ticket ?? null);
       }
     }

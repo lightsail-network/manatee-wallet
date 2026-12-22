@@ -1,9 +1,13 @@
+import { MAX_NONCE } from '@manatee/chain';
 import type { PasskeyAlgorithm } from '@manatee/core';
-import type { AddStep, ProtectionChange, RemoveStep, ReplaceStep, RpcChoice, SetupStep, SubmissionTicket, AccountChange } from '../../types';
+import { isSwapMargin } from '../../../lib/swapMargin';
+import { isSwapVenue } from '../../../lib/swapVenues';
+import type { AddStep, ProtectionChange, RemoveStep, ReplaceStep, RpcChoice, SetupStep, SubmissionTicket, TicketAsset, AccountChange } from '../../types';
 import type {
   CreationPlan,
   LastAccount,
   NewPasskeyPublic,
+  SignedSwap,
   StoredOperation,
   StoredRecords,
   StoredStep,
@@ -101,6 +105,8 @@ const creation = shape<UnfinishedCreation>({
   startedAt: number,
 });
 
+const ticketAsset = shape<TicketAsset>({ id: optional(string), code: string });
+
 const ticket: Check<SubmissionTicket> = oneOf<SubmissionTicket>(
   shape<Extract<SubmissionTicket, { kind: 'send' }>>({
     kind: literal('send'),
@@ -112,6 +118,15 @@ const ticket: Check<SubmissionTicket> = oneOf<SubmissionTicket>(
     amount: digits,
     // Tickets stored before other assets are XLM sends, without it.
     asset: optional(shape<{ id: string; code: string }>({ id: string, code: string })),
+  }),
+  shape<Extract<SubmissionTicket, { kind: 'swap' }>>({
+    kind: literal('swap'),
+    venue: isSwapVenue,
+    hash: hex(32),
+    authExpiresAtLedger: number,
+    from: ticketAsset,
+    to: ticketAsset,
+    amountIn: digits,
   }),
   shape<Extract<SubmissionTicket, { kind: 'top-up' }>>({
     kind: literal('top-up'),
@@ -181,22 +196,26 @@ const operation: Check<StoredOperation> = oneOf<StoredOperation>(
   shape<Extract<StoredOperation, { kind: 'protection' }>>({ kind: literal('protection'), id: string, walletAddress, credentialId: base64url, passkeyName: string, change, startedAt: number }),
 );
 
+const nonce: Check<string> = (v): v is string => digits(v) && v.length <= 19 && BigInt(v) <= MAX_NONCE;
+const signedSwap = shape<SignedSwap>({ walletAddress: string, nonce, expirationLedger: (v): v is number => Number.isSafeInteger(v) });
+
 const rpc: Check<RpcChoice> = oneOf<RpcChoice>(
   shape<{ mode: 'default' }>({ mode: literal('default') }),
   shape<{ mode: 'custom'; url: string }>({ mode: literal('custom'), url: string }),
 );
 
 /** The kinds of ticket this version knows. */
-const TICKET_KINDS: Record<SubmissionTicket['kind'], true> = { send: true, 'top-up': true, 'account-change': true };
+const TICKET_KINDS: Record<SubmissionTicket['kind'], true> = { send: true, swap: true, 'top-up': true, 'account-change': true };
 
 /**
- * A submission of a kind of ticket that this version does not know: a newer
- * one's. Not malformed, only not for this version.
+ * A submission of a kind of ticket, or a swap at a venue, that this version
+ * does not know: a newer one's. Not malformed, only not for this version.
  */
 function isUnknownSubmission(entry: unknown): boolean {
   const ticket = typeof entry === 'object' && entry !== null && 'ticket' in entry ? entry.ticket : null;
   if (typeof ticket !== 'object' || ticket === null || !('kind' in ticket) || typeof ticket.kind !== 'string') return false;
-  return !Object.hasOwn(TICKET_KINDS, ticket.kind);
+  if (!Object.hasOwn(TICKET_KINDS, ticket.kind)) return true;
+  return ticket.kind === 'swap' && 'venue' in ticket && typeof ticket.venue === 'string' && !isSwapVenue(ticket.venue);
 }
 
 /** Of the records that are lists: which entries are left as they are, neither read nor dropped. */
@@ -209,4 +228,6 @@ export const RECORD_CHECKS: { [K in keyof StoredRecords]: Check<StoredRecords[K]
   submissions: arrayOf(submission),
   operations: arrayOf(operation),
   rpc,
+  swapMargin: isSwapMargin,
+  signedSwaps: arrayOf(signedSwap),
 };
