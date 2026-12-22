@@ -5,11 +5,15 @@
 import {
   type ChainConfig,
   type FeePayer,
+  type Outcome,
+  type TxRecord,
   createAccountOp,
+  nextSequence,
   paymentOp,
   prepareClassic,
   prepareContractCall,
   prepareUploadWasm,
+  rebuildRecord,
   softwareFeePayer,
   submitRecord,
   transferCall,
@@ -32,10 +36,10 @@ const networkFile: unknown = typeof __MANATEE_NETWORK__ === 'undefined' ? null :
 const parsedFile = networkFile === null ? null : parseLocalNetwork(networkFile);
 if (networkFile !== null && parsedFile === null) throw new Error('the network file given by the test config does not read');
 const fromFile = parsedFile === null ? networkConfig('local') : localNetwork(parsedFile);
-/** On testnet with the app's own amounts and fee limits; a local network has mainnet's. */
+/** On testnet with the app's own swaps, amounts and fee limits; a local network has no swaps, and mainnet's amounts. */
 export const network =
   fromFile.networkPassphrase === TESTNET.networkPassphrase
-    ? { ...fromFile, amounts: TESTNET.amounts, feeLimits: TESTNET.feeLimits, feeRules: TESTNET.feeRules }
+    ? { ...fromFile, swapVenues: TESTNET.swapVenues, amounts: TESTNET.amounts, feeLimits: TESTNET.feeLimits, feeRules: TESTNET.feeRules }
     : fromFile;
 /** `stroops`, or what activates a wallet on this network when that is more. */
 export const toActivate = (stroops: bigint) => (stroops > network.amounts.activationMinimum ? stroops : network.amounts.activationMinimum);
@@ -276,6 +280,14 @@ export class Exchange {
   async pay(to: string, stroops: bigint, create: boolean): Promise<void> {
     const record = await prepareClassic(cfg, { feePayer: this.payer, operations: [create ? createAccountOp(to, stroops) : paymentOp(to, stroops)], label: 'exchange' });
     await confirm(record, this.payer);
+  }
+
+  /** Puts another account's signed operation in a transaction of the exchange's own, as anyone can who has seen it, and waits for how it ends. */
+  async resend(record: TxRecord): Promise<Outcome> {
+    const own = await rebuildRecord(cfg, { ...record, source: this.address }, await nextSequence(cfg, this.address), this.payer);
+    // The one it was taken from is another transaction, not an earlier try of this one.
+    const { supersedes: _, ...alone } = own;
+    return (await submitRecord(cfg, alone, { maxWaitMs: 90_000 })).outcome;
   }
 
   /** Installs contract code, paid by the exchange. */
