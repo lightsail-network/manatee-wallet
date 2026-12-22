@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { FeeShort } from '../../app/FeeShort';
 import { Link, Navigate, useNavigate } from 'react-router';
 import { Address, BackLink, Coin, PasskeyPanel, Screen, Sea, Shore, Title } from '../../design/components';
@@ -10,7 +10,7 @@ import { isNetworkUnavailable } from '../../wallet/errors';
 import { PATHS } from '../../app/paths';
 import { useNetworkId } from '../../app/network';
 import { usePage } from '../../app/usePage';
-import { useDevState } from '../../app/devState';
+import { useDevConfirm } from '../../app/useDevConfirm';
 import { usePrepared } from '../../app/usePrepared';
 import { PreparationProblem } from '../../app/PreparationProblem';
 import { matchContact } from '../../lib/contacts';
@@ -27,7 +27,6 @@ export function SendReview() {
   const network = useNetworkId();
   const flow = useSendFlow();
   const navigate = useNavigate();
-  const dev = useDevState();
   const [phase, setPhase] = useState<'review' | 'waiting' | 'unavailable'>('review');
   const [check, setCheck] = useState<SendCheck | 'unavailable' | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -81,14 +80,7 @@ export function SendReview() {
     else prepared.retry();
   }
 
-  // Development: ?state=waiting confirms as soon as the send is prepared.
-  const devStarted = useRef(false);
-  useEffect(() => {
-    if (dev === 'waiting' && review && ready && !devStarted.current) {
-      devStarted.current = true;
-      confirm(review);
-    }
-  });
+  useDevConfirm(review !== null && ready, () => review && confirm(review));
 
   if (!review) return <Navigate to={PATHS.send} replace />;
   const exchange = exchangeDeposit(network, review.to);
