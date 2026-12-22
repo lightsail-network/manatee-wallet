@@ -153,7 +153,8 @@ export interface ExpectedAuthorization {
   readonly subInvocations?: readonly AuthorizedInvocation[];
 }
 
-function invocationOf(call: ContractCall, subInvocations: readonly AuthorizedInvocation[]): AuthorizedInvocation {
+/** A call as an authorisation entry has it, with the calls inside it that are authorised too. */
+export function invocationOf(call: ContractCall, subInvocations: readonly AuthorizedInvocation[] = []): AuthorizedInvocation {
   return {
     function: { type: 'contractFn', contract: scAddressFromStrKey(call.contract), functionName: call.fn, args: call.args },
     subInvocations,
@@ -170,7 +171,7 @@ function invocationOf(call: ContractCall, subInvocations: readonly AuthorizedInv
 export function checkAuthorizationEntries(entries: readonly AuthEntry[], expected: ExpectedAuthorization, account: string | undefined): void {
   const subs = expected.subInvocations ?? [];
   const want = encodeInvocation(invocationOf(expected.call, subs));
-  const wantRootOnly = encodeInvocation(invocationOf(expected.call, []));
+  const wantRootOnly = encodeInvocation(invocationOf(expected.call));
   let addressEntries = 0;
   for (const entry of entries) {
     const c = entry.credentials;
@@ -774,7 +775,7 @@ export async function recordOpenCall(
   const sequence = await nextSequence(cfg, params.source);
   const sim = await simulate(cfg, params.source, sequence, invokeOp(params.call, []), params.call.fn);
   const recorded = (sim.results?.[0]?.auth ?? []).map((a) => decodeAuthEntry(base64Decode(a)));
-  const root = encodeInvocation(invocationOf(params.call, []));
+  const root = encodeInvocation(invocationOf(params.call));
   let entry: AuthEntry | null = null;
   for (const e of recorded) {
     const c = e.credentials;
