@@ -45,17 +45,18 @@ describe('preparations', () => {
 
   /** Builds a call for `validFor` ledgers from the ledger `now` gives, counting. */
   function calls(now: () => number, validFor?: number) {
-    const count = { builds: 0 };
+    const count = { builds: 0, fail: null as Error | null };
     const build = async (): Promise<Built> => {
       count.builds += 1;
+      if (count.fail) throw count.fail;
       return { kind: 'call', unsigned: { recordedAt: now(), expiresAt: now() + (validFor ?? 120) } as UnsignedCall, rule: {} as never, label: 'x', ...(validFor === undefined ? {} : { validFor }) };
     };
     return { count, build };
   }
 
   it('leaves the tap most of a short call’s time, and a call of 120 ledgers as it was', () => {
-    expect(freshness(120)).toEqual({ readyAbove: 15, refreshBelow: 60 });
-    expect(freshness(24)).toEqual({ readyAbove: 18, refreshBelow: 21 });
+    expect(freshness(120)).toEqual({ readyAbove: 15, refreshBelow: 60, short: false });
+    expect(freshness(24)).toEqual({ readyAbove: 18, refreshBelow: 21, short: true });
   });
 
   it.each([
@@ -119,7 +120,7 @@ describe('preparations', () => {
     preparations.reset();
   });
 
-  it('prepares a ready call again when asked to, still offering it', async () => {
+  it('prepares a ready call again when asked to, still offering it, but not while the passkey is asked for', async () => {
     vi.useFakeTimers();
     let ledger = 1000;
     const { count, build } = calls(() => ledger, 24);
@@ -135,6 +136,111 @@ describe('preparations', () => {
     expect(count.builds).toBe(2);
     expect(states).not.toContain('preparing');
     expect(preparations.ready('k')).toMatchObject({ unsigned: { expiresAt: 1026 } });
+    // Eight ledgers pass at the prompt: nothing is recorded meanwhile, and it is once the prompt is given up.
+    const done = preparations.asking('k');
+    ledger = 1010;
+    handle.refresh();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(count.builds).toBe(2);
+    done(false);
+    expect(handle.state()).toBe('preparing');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(count.builds).toBe(3);
+    expect(handle.state()).toBe('ready');
+    stop();
+    preparations.reset();
+  });
+
+  describe('while the page is hidden', () => {
+    function page() {
+      let visibility: DocumentVisibilityState = 'visible';
+      vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility);
+      return (next: DocumentVisibilityState) => {
+        visibility = next;
+        document.dispatchEvent(new Event('visibilitychange'));
+      };
+    }
+
+    it('asks nothing for a short call, and offers it again only once it is checked', async () => {
+      vi.useFakeTimers();
+      const turn = page();
+      let ledger = 1000;
+      const { count, build } = calls(() => ledger, 24);
+      let answer: (() => void) | null = null;
+      const latest = vi.fn(() => new Promise<number>((resolve) => { answer = () => resolve(ledger); }));
+      const preparations = new Preparations(latest);
+      const handle = preparations.handle('k', build);
+      const states: string[] = [];
+      const stop = handle.subscribe(() => states.push(handle.state()));
+      await vi.advanceTimersByTimeAsync(0);
+      turn('hidden');
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect([latest.mock.calls.length, count.builds]).toEqual([0, 1]);
+
+      // Back soon: the same one is offered again.
+      ledger = 1002;
+      turn('visible');
+      expect([handle.state(), preparations.ready('k')]).toEqual(['preparing', null]);
+      answer!();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(handle.state()).toBe('ready');
+      expect(preparations.ready('k')).toMatchObject({ unsigned: { recordedAt: 1000 } });
+      expect(states).toEqual(['ready', 'preparing', 'ready']);
+      expect([latest.mock.calls.length, count.builds]).toEqual([1, 1]);
+
+      // Back late: another is prepared, and the old one is never offered.
+      turn('hidden');
+      ledger = 1012;
+      turn('visible');
+      answer!();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(preparations.ready('k')).toMatchObject({ unsigned: { recordedAt: 1012 } });
+      expect(count.builds).toBe(2);
+      stop();
+      preparations.reset();
+    });
+
+    it('keeps a call of 120 ledgers fresh, and on offer when the page is back', async () => {
+      vi.useFakeTimers();
+      const turn = page();
+      let ledger = 1000;
+      const { count, build } = calls(() => ledger);
+      const preparations = new Preparations(async () => ledger);
+      const handle = preparations.handle('k', build);
+      const stop = handle.subscribe(() => undefined);
+      await vi.advanceTimersByTimeAsync(0);
+      turn('hidden');
+      ledger = 1061;
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(count.builds).toBe(2);
+      turn('visible');
+      expect(handle.state()).toBe('ready');
+      expect(preparations.ready('k')).toMatchObject({ unsigned: { recordedAt: 1061 } });
+      stop();
+      preparations.reset();
+    });
+  });
+
+  it.each([
+    { validFor: 24, state: 'ready' },
+    { validFor: undefined, state: 'unavailable' },
+  ])('after a new try that finds no network, a call of $validFor ledgers is $state', async ({ validFor, state }) => {
+    vi.useFakeTimers();
+    let ledger = 1000;
+    const { count, build } = calls(() => ledger, validFor);
+    const preparations = new Preparations(async () => ledger);
+    const handle = preparations.handle('k', build);
+    const stop = handle.subscribe(() => undefined);
+    await vi.advanceTimersByTimeAsync(0);
+    count.fail = new NetworkUnavailable();
+    ledger = validFor === undefined ? 1061 : 1004;
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(count.builds).toBe(2);
+    expect(handle.state()).toBe(state);
+    // Not past the time it is good for.
+    ledger = 1110;
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(handle.state()).toBe('unavailable');
     stop();
     preparations.reset();
   });

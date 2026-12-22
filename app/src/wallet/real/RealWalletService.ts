@@ -2328,7 +2328,10 @@ export class RealWalletService implements WalletService {
     if (!s || !cfg || !built) return Promise.resolve({ ok: false, reason: 'cancelled' });
     if (built.kind === 'key-first') return this.confirmKeyFirst(s, action, built.rule);
     if (built.kind === 'fee-short') return Promise.resolve({ ok: false, reason: 'cancelled' });
-    return this.finishPrepared(s, cfg, key, built, this.startAssertion(action, built));
+    const done = this.preparations.asking(key);
+    const ceremony = this.startAssertion(action, built);
+    void ceremony.then((result) => done(result !== 'cancelled' && result.ok), () => done(false));
+    return this.finishPrepared(s, cfg, key, built, ceremony);
   }
 
   private startAssertion(action: PasskeyAction | OperationStep, built: Extract<Built, { kind: 'call' }>) {

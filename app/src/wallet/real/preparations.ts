@@ -61,6 +61,12 @@ interface Freshness {
   readyAbove: number;
   /** Prepared again with fewer than this left. */
   refreshBelow: number;
+  /**
+   * Good for a short time only, and so prepared again often: left as it is
+   * while the passkey is asked for and while the page is hidden, and, when the
+   * network is not reached for a new one, on offer for as long as it is good.
+   */
+  short: boolean;
 }
 
 /**
@@ -69,9 +75,9 @@ interface Freshness {
  * ledgers before it is too old for that.
  */
 export function freshness(validFor = VALID_FOR): Freshness {
-  if (validFor >= VALID_FOR) return { readyAbove: 15, refreshBelow: validFor / 2 };
+  if (validFor >= VALID_FOR) return { readyAbove: 15, refreshBelow: validFor / 2, short: false };
   const readyAbove = Math.ceil((validFor * 3) / 4);
-  return { readyAbove, refreshBelow: readyAbove + 3 };
+  return { readyAbove, refreshBelow: readyAbove + 3, short: true };
 }
 
 /** How often freshness is checked while anything is prepared. */
@@ -85,6 +91,8 @@ interface Entry {
   state: PreparationState;
   built: Built | null;
   building: boolean;
+  /** The passkey is being asked for with what was built. */
+  asking: boolean;
   listeners: Set<() => void>;
   dropTimer: ReturnType<typeof setTimeout> | undefined;
   /** Bumped when what was built no longer counts (spent, a new session or endpoint): a build started before is thrown away. */
@@ -92,10 +100,17 @@ interface Entry {
   problem: PreparationProblem | null;
 }
 
+/** What is prepared is a call good for a short time only. */
+const isShort = ({ built }: Entry) => built?.kind === 'call' && freshness(built.validFor).short;
+
+const pageHidden = () => typeof document !== 'undefined' && document.visibilityState === 'hidden';
+
 export class Preparations {
   private readonly entries = new Map<string, Entry>();
   private timer: ReturnType<typeof setInterval> | undefined;
   private latest: number | null = null;
+  /** The page is in view again: the check of what was left as it is meanwhile. None of that is offered before it is done. */
+  private returning: Promise<void> | null = null;
 
   constructor(private readonly latestLedger: () => Promise<number>) {}
 
@@ -103,7 +118,7 @@ export class Preparations {
   handle(key: string, build: () => Promise<Built>): PreparedAction {
     let entry = this.entries.get(key);
     if (!entry) {
-      entry = { key, build, state: 'preparing', built: null, building: false, listeners: new Set(), dropTimer: undefined, generation: 0, problem: null };
+      entry = { key, build, state: 'preparing', built: null, building: false, asking: false, listeners: new Set(), dropTimer: undefined, generation: 0, problem: null };
       this.entries.set(key, entry);
       void this.rebuild(entry);
       this.ensureTimer();
@@ -114,7 +129,7 @@ export class Preparations {
     this.scheduleDrop(e);
     const mine = new Set<() => void>();
     return {
-      state: () => e.state,
+      state: () => this.stateOf(e),
       problem: () => (e.state === 'refused' ? e.problem : null),
       subscribe: (listener) => {
         mine.add(listener);
@@ -139,7 +154,7 @@ export class Preparations {
         if (e.state === 'unavailable' || e.state === 'refused') void this.rebuild(e);
       },
       refresh: () => {
-        if (e.state === 'ready') void this.rebuild(e);
+        if (e.state === 'ready' && !e.asking) void this.rebuild(e);
       },
       release: () => {
         for (const listener of mine) e.listeners.delete(listener);
@@ -179,9 +194,21 @@ export class Preparations {
   /** Synchronously: what the tap uses, when it is ready and fresh; null otherwise. */
   ready(key: string): Built | null {
     const entry = this.entries.get(key);
-    if (!entry || entry.state !== 'ready' || !entry.built) return null;
+    if (!entry || this.stateOf(entry) !== 'ready' || !entry.built) return null;
     if (entry.built.kind === 'call' && this.latest !== null && entry.built.unsigned.expiresAt - this.latest < freshness(entry.built.validFor).readyAbove) return null;
     return entry.built;
+  }
+
+  /** The passkey is asked for with what is prepared for `key`, until the function returned says how that ended. */
+  asking(key: string): (signed: boolean) => void {
+    const entry = this.entries.get(key);
+    if (!entry) return () => undefined;
+    entry.asking = true;
+    return (signed) => {
+      entry.asking = false;
+      // Signed, it is spent or prepared again. Else it is offered again, if it is still good.
+      if (!signed && isShort(entry)) this.check(entry);
+    };
   }
 
   /** The prepared call went through: its authorisation is used up, so prepare again for anyone still watching. */
@@ -210,10 +237,10 @@ export class Preparations {
       }
     } catch (error) {
       stale = entry.generation !== generation;
-      if (!stale) {
+      const failure = failureOf(error);
+      if (!stale && !(failure.state === 'unavailable' && isShort(entry))) {
         entry.built = null;
         // Not reached is not the same as refused: the screen says which, and why when it can.
-        const failure = failureOf(error);
         entry.problem = failure.problem;
         this.set(entry, failure.state);
       }
@@ -222,6 +249,11 @@ export class Preparations {
     }
     // Built for what no longer counts: build again for whoever still watches.
     if (stale && entry.listeners.size > 0) void this.rebuild(entry);
+  }
+
+  /** As it is offered: see `returning`. */
+  private stateOf(entry: Entry): PreparationState {
+    return entry.state === 'ready' && this.returning !== null && isShort(entry) ? 'preparing' : entry.state;
   }
 
   private set(entry: Entry, state: PreparationState): void {
@@ -241,16 +273,33 @@ export class Preparations {
   private ensureTimer(): void {
     if (this.timer !== undefined) return;
     this.timer = setInterval(() => void this.refresh(), CHECK_MS);
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', this.onVisibility);
   }
 
   private stopTimer(): void {
     clearInterval(this.timer);
     this.timer = undefined;
+    if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', this.onVisibility);
+  }
+
+  private readonly onVisibility = (): void => {
+    if (pageHidden() || ![...this.entries.values()].some(isShort)) return;
+    const check = this.refresh();
+    this.setReturning(check);
+    void check.finally(() => {
+      if (this.returning === check) this.setReturning(null);
+    });
+  };
+
+  private setReturning(check: Promise<void> | null): void {
+    this.returning = check;
+    for (const entry of this.entries.values()) if (isShort(entry)) this.set(entry, entry.state);
   }
 
   /** Prepares again what is getting old. */
   private async refresh(): Promise<void> {
     if (this.entries.size === 0) return this.stopTimer();
+    if (pageHidden() && [...this.entries.values()].every(isShort)) return;
     try {
       this.latest = await this.latestLedger();
     } catch {
@@ -262,7 +311,7 @@ export class Preparations {
         void this.rebuild(entry);
         continue;
       }
-      this.check(entry);
+      if (!(isShort(entry) && (entry.asking || pageHidden()))) this.check(entry);
     }
   }
 
