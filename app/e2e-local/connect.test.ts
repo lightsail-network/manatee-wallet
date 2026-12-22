@@ -46,7 +46,7 @@ import { RealConnectService } from '../src/connect/real/RealConnectService';
 import type { Approval, Prepared, SigningRequest } from '../src/connect/service';
 import { createDeviceStore, memoryBackend, type KeyValueBackend } from '../src/wallet/real/storage/DeviceStore';
 import type { WalletSession } from '../src/wallet/types';
-import { CountingPasskeys, Device, Exchange, XLM, cfg, network, sleep, taps, typedBack, toActivate } from './kit';
+import { CountingPasskeys, Device, Exchange, XLM, cfg, network, sleep, taps, typedBack } from './kit';
 import { mintTestAsset, testAssetOf, type TestAssetFile } from './testAsset';
 
 const passkeys = new CountingPasskeys('connect');
@@ -120,7 +120,7 @@ beforeAll(async () => {
   recoveryWords = [...words];
   expect(await phone.service.checkRecoveryCode(await typedBack(phone.service, words))).toEqual({ ok: true });
   const waiting = await phone.service.getActivation();
-  await exchange.pay(waiting.feeAccount, toActivate(5n * XLM), true);
+  await exchange.pay(waiting.feeAccount, 5n * XLM, true);
   await phone.service.getActivation();
   expect(await phone.service.runSetup(() => undefined)).toEqual({ ok: true });
   const s = await phone.service.getSession();
@@ -328,7 +328,7 @@ describe('the authorisation page on the local network', () => {
     const words = await tablet.service.getRecoveryCode();
     expect(await tablet.service.checkRecoveryCode(await typedBack(tablet.service, words))).toEqual({ ok: true });
     const waiting = await tablet.service.getActivation();
-    await exchange.pay(waiting.feeAccount, toActivate(5n * XLM), true);
+    await exchange.pay(waiting.feeAccount, 5n * XLM, true);
     await tablet.service.getActivation();
     expect(await tablet.service.runSetup(() => undefined)).toEqual({ ok: true });
     const other = await tablet.service.getSession();

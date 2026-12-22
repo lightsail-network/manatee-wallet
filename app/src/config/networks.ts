@@ -14,8 +14,6 @@ import {
   MAINNET_ASSETS,
   TESTNET_AQUARIUS,
   TESTNET_ASSETS,
-  TESTNET_FEE_LIMITS,
-  TESTNET_FEE_RULES,
 } from '@manatee/chain';
 import { xlm, type Stroops } from '../lib/amount';
 import { parseLocalNetwork, type LocalNetworkFile } from './localNetwork';
@@ -89,16 +87,19 @@ export interface NetworkConfig {
 /** Locked by every network in a new wallet's fee account: 1 XLM for the account, 0.5 for its backup signer. */
 const LOCKED = xlm(1, 5_000_000);
 
-/** A network's money: chain's rules and limits, and the amounts here. What they must hold between them is in networks.test.ts. */
-function money(feeRules: FeeAccountRules, feeLimits: FeeLimits, small: Pick<NetworkConfig['amounts'], 'feeEmptyBelow' | 'sendFeeEstimate' | 'topUpMargin'>) {
-  const { activationMinimum, keepSpendable, lowSpendable } = feeRules;
-  return { feeRules, feeLimits, amounts: { activationMinimum, feeAccountKeeps: keepSpendable + LOCKED, feeRemindBelow: lowSpendable, ...small } };
-}
-
-/** Mainnet's, and a local network's. */
-const MONEY = money(DEFAULT_FEE_RULES, DEFAULT_FEE_LIMITS, { feeEmptyBelow: xlm(0, 100_000), sendFeeEstimate: xlm(0, 100_000), topUpMargin: xlm(0, 1_000_000) });
-/** Testnet's, wide: its XLM is free, and its rent can rise many times over. */
-const TESTNET_MONEY = money(TESTNET_FEE_RULES, TESTNET_FEE_LIMITS, { feeEmptyBelow: xlm(0, 1_000_000), sendFeeEstimate: xlm(0, 100_000), topUpMargin: xlm(10) });
+/** Every network's money: chain's rules and limits, and the amounts here. What they must hold between them is in networks.test.ts. */
+const MONEY: Pick<NetworkConfig, 'feeRules' | 'feeLimits' | 'amounts'> = {
+  feeRules: DEFAULT_FEE_RULES,
+  feeLimits: DEFAULT_FEE_LIMITS,
+  amounts: {
+    activationMinimum: DEFAULT_FEE_RULES.activationMinimum,
+    feeAccountKeeps: DEFAULT_FEE_RULES.keepSpendable + LOCKED,
+    feeRemindBelow: DEFAULT_FEE_RULES.lowSpendable,
+    feeEmptyBelow: xlm(0, 100_000),
+    sendFeeEstimate: xlm(0, 100_000),
+    topUpMargin: xlm(0, 1_000_000),
+  },
+};
 
 /** spec/formats.md section 12. */
 export const MAINNET: NetworkConfig = {
@@ -152,7 +153,7 @@ export const TESTNET: NetworkConfig = {
   fixtures: { thresholdPolicy: null },
   assets: TESTNET_ASSETS,
   swapVenues: [{ venue: 'aquarius', config: TESTNET_AQUARIUS }],
-  ...TESTNET_MONEY,
+  ...MONEY,
 };
 
 /**

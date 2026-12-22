@@ -1,5 +1,5 @@
-// A new wallet on Stellar's testnet with the app's own amounts and fee limits
-// for it, funded as the button on the activation screen does, and one send.
+// A new wallet on Stellar's testnet with the app's amounts and fee limits,
+// funded as the button on the activation screen does, and one send.
 // Testnet only (npm run test:e2e:testnet). It says what each cost: rent there
 // goes up and down with what the network stores.
 

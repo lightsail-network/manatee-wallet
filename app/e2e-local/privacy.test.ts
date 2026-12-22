@@ -6,7 +6,7 @@
 
 import { base64Decode, base64Encode, bytesToHex, deriveRecoveryKeys, recoveryCodeToSeed64 } from '@manatee/core';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { CountingPasskeys, Device, Exchange, XLM, typedBack, toActivate } from './kit';
+import { CountingPasskeys, Device, Exchange, XLM, typedBack } from './kit';
 
 const bodies: string[] = [];
 const realFetch = globalThis.fetch;
@@ -72,7 +72,7 @@ describe("the recovery code's public key stays in the browser", () => {
     const words = await device.service.getRecoveryCode();
     expect(await device.service.checkRecoveryCode(await typedBack(device.service, words))).toEqual({ ok: true });
     const { feeAccount } = await device.service.getActivation();
-    await exchange.pay(feeAccount, toActivate(20n * XLM), true);
+    await exchange.pay(feeAccount, 20n * XLM, true);
     await device.service.getActivation();
     expect(await device.service.runSetup(() => undefined)).toEqual({ ok: true });
 

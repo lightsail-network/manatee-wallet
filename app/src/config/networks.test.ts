@@ -49,7 +49,7 @@ describe('network configuration', () => {
     expect(localNetwork(null).swapVenues).toEqual([]);
   });
 
-  it('keeps mainnet’s money as it is, whatever testnet’s becomes, and a local network’s the same', () => {
+  it('keeps mainnet’s money as it is, with testnet’s and a local network’s the same', () => {
     const mainnet = {
       amounts: {
         activationMinimum: 50_000_000n,
@@ -70,16 +70,11 @@ describe('network configuration', () => {
         recoveryMinSpendable: 500_000n,
       },
     };
-    for (const { amounts, feeLimits, feeRules } of [MAINNET, localNetwork(null)]) expect({ amounts, feeLimits, feeRules }).toEqual(mainnet);
-    const cfg = chainConfigFor(MAINNET, MAINNET.rpcUrl)!;
-    expect([limitsOf(cfg), rulesOf(cfg)]).toEqual([mainnet.feeLimits, mainnet.feeRules]);
-  });
-
-  it('gives testnet its own, and passes them to the chain library', () => {
-    expect(TESTNET.amounts).toEqual({ activationMinimum: xlm(500), feeAccountKeeps: xlm(201, 5_000_000), feeRemindBelow: xlm(100), feeEmptyBelow: xlm(0, 1_000_000), sendFeeEstimate: xlm(0, 100_000), topUpMargin: xlm(10) });
-    const cfg = chainConfigFor(TESTNET, TESTNET.rpcUrl)!;
-    expect(limitsOf(cfg)).toEqual({ call: xlm(100), creation: xlm(200), inclusion: xlm(0, 1_000_000) });
-    expect(rulesOf(cfg)).toMatchObject({ keepSpendable: xlm(200), lowSpendable: xlm(100), activationMinimum: xlm(500) });
+    for (const { amounts, feeLimits, feeRules } of [MAINNET, TESTNET, localNetwork(null)]) expect({ amounts, feeLimits, feeRules }).toEqual(mainnet);
+    for (const network of [MAINNET, TESTNET]) {
+      const cfg = chainConfigFor(network, network.rpcUrl)!;
+      expect([limitsOf(cfg), rulesOf(cfg)]).toEqual([mainnet.feeLimits, mainnet.feeRules]);
+    }
   });
 
   it.each([MAINNET, TESTNET, localNetwork(null)])('$id: the amounts fit each other', ({ amounts, feeLimits, feeRules }) => {
@@ -98,10 +93,6 @@ describe('network configuration', () => {
     expect(amounts.feeRemindBelow).toBeLessThan(feeRules.keepSpendable);
     expect(feeRules.moveThreshold).toBeLessThan(feeRules.keepSpendable);
     expect([amounts.activationMinimum, amounts.feeRemindBelow]).toEqual([feeRules.activationMinimum, feeRules.lowSpendable]);
-  });
-
-  it('asks for no more on testnet than its faucet gives at once', () => {
-    expect(TESTNET.amounts.activationMinimum).toBeLessThanOrEqual(xlm(10_000));
   });
 
   it('uses mainnet unless the build says otherwise', () => {

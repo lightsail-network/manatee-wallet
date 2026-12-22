@@ -9,7 +9,7 @@ import { PAIRING, mlDsaPublicKeyHash } from '@manatee/core';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { setMlDsaPin } from '../src/debug/mlDsaPin';
 import type { WalletSession } from '../src/wallet/types';
-import { CountingPasskeys, Device, Exchange, XLM, cfg, network, taps, typedBack, toActivate } from './kit';
+import { CountingPasskeys, Device, Exchange, XLM, cfg, network, taps, typedBack } from './kit';
 
 let exchange: Exchange;
 /** The phone's password manager makes ML-DSA-87 passkeys. */
@@ -40,7 +40,7 @@ describe.runIf(hasContracts)('a wallet with ML-DSA passkeys', () => {
     const words = await phone.service.getRecoveryCode();
     expect(await phone.service.checkRecoveryCode(await typedBack(phone.service, words))).toEqual({ ok: true });
     const { feeAccount } = await phone.service.getActivation();
-    await exchange.pay(feeAccount, toActivate(20n * XLM), true);
+    await exchange.pay(feeAccount, 20n * XLM, true);
     await phone.service.getActivation();
     expect(await phone.service.runSetup(() => undefined)).toEqual({ ok: true });
     // Creating the passkey and checking it: no more confirmations than with P-256.
@@ -177,7 +177,7 @@ describe('a P-256 wallet', () => {
     const words = await device.service.getRecoveryCode();
     expect(await device.service.checkRecoveryCode(await typedBack(device.service, words))).toEqual({ ok: true });
     const { feeAccount } = await device.service.getActivation();
-    await exchange.pay(feeAccount, toActivate(20n * XLM), true);
+    await exchange.pay(feeAccount, 20n * XLM, true);
     await device.service.getActivation();
     expect(await device.service.runSetup(() => undefined)).toEqual({ ok: true });
     // P-256: rule 0 hardened from the start.
@@ -215,7 +215,7 @@ describe('a P-256 wallet', () => {
     const words = await device.service.getRecoveryCode();
     expect(await device.service.checkRecoveryCode(await typedBack(device.service, words))).toEqual({ ok: true });
     const { feeAccount } = await device.service.getActivation();
-    await exchange.pay(feeAccount, toActivate(5n * XLM), true);
+    await exchange.pay(feeAccount, 5n * XLM, true);
     const arrived = await device.service.getActivation();
     // The creation costs a little more, and still fits the 5 XLM: something goes into the wallet.
     if (arrived.state !== 'arrived') throw new Error('not arrived');
@@ -275,7 +275,7 @@ describe.runIf(hasContracts)('a wallet whose first passkey is pinned to ML-DSA-4
       const words = await device.service.getRecoveryCode();
       expect(await device.service.checkRecoveryCode(await typedBack(device.service, words))).toEqual({ ok: true });
       const { feeAccount } = await device.service.getActivation();
-      await exchange.pay(feeAccount, toActivate(20n * XLM), true);
+      await exchange.pay(feeAccount, 20n * XLM, true);
       await device.service.getActivation();
       expect(await device.service.runSetup(() => undefined)).toEqual({ ok: true });
       expect((await device.service.getSession())?.passkey).toMatchObject({ name: 'manatee#01', key: 'ml-dsa-44', protection: 'post-quantum' });

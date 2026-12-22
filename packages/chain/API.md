@@ -19,8 +19,7 @@ Every export of `src/index.ts`, grouped by task. `test/unit/api.test.ts` fails i
 ## What transactions may cost
 
 - `FeeLimits` — `{ call; creation; inclusion }`, stroops: the most a transaction's total fee, the creation's, and the inclusion part may be.
-- `DEFAULT_FEE_LIMITS` — 1 XLM, 2 XLM (the 5 XLM activation less what the Relay account keeps), 0.1 XLM: mainnet's, and a local network's.
-- `TESTNET_FEE_LIMITS` — 100 XLM, 200 XLM, 0.1 XLM: rent there can rise many times over. Pass it as `cfg.feeLimits`.
+- `DEFAULT_FEE_LIMITS` — 1 XLM, 2 XLM (the 5 XLM activation less what the Relay account keeps), 0.1 XLM.
 - `feeLimits(cfg): FeeLimits` — the defaults with `cfg.feeLimits` over them.
 - `FeeTooHighError` — a transaction would cost more than its limit: `fee`, `limit` (stroops). Nothing was signed by the fee payer. Show the amount; only an explicit yes passes it back as `maxFee`.
 - `inclusionFee(cfg, { soroban; operations; fresh? }): Promise<bigint>` — the 90th percentile of recent inclusion fees, between `minimumInclusionFee` and `maximumInclusionFee`; the minimum when the RPC cannot say. The network is asked at most every 15 seconds for each `RpcClient`; `fresh` asks now, as after a fee refused as too low.
@@ -203,8 +202,7 @@ What the wallet's authorisation page takes from a site, and checks, before anyth
 ## Money rules
 
 - `FeeAccountRules` — `{ keepSpendable; moveThreshold; lowSpendable; topUpMost; topUpFee; activationMinimum; recoveryMinSpendable }`, stroops: the Relay account's amounts.
-- `DEFAULT_FEE_RULES` — keep 2 XLM, move above 0.1, top up below 1, at most 10, 0.02 for the top-up's own fee, activation 5, 0.05 to pay in recovery: mainnet's, and a local network's.
-- `TESTNET_FEE_RULES` — the same in the order above: 200, 10, 100, 1000, 2, 500, 10 XLM. Pass it as `cfg.feeRules`.
+- `DEFAULT_FEE_RULES` — keep 2 XLM, move above 0.1, top up below 1, at most 10, 0.02 for the top-up's own fee, activation 5, 0.05 to pay in recovery.
 - `feeRules(cfg): FeeAccountRules` — the defaults with `cfg.feeRules` over them.
 - `feeAccountStatus(cfg, account: ClassicAccount): FeeAccountStatus` — by the network's amounts (`cfg` is new): keep, excess, spendable, whether to move or top up.
 - `prepareMoveExcess(cfg, { feePayer; wallet; token? }): Promise<PreparedCall | null>` — leaves at least `keep` after its own fee: sized from a pass nobody signs, and sized again if the fee comes out higher. Null when what is left to move is not above `moveThreshold`.

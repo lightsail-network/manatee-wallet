@@ -36,13 +36,11 @@ const networkFile: unknown = typeof __MANATEE_NETWORK__ === 'undefined' ? null :
 const parsedFile = networkFile === null ? null : parseLocalNetwork(networkFile);
 if (networkFile !== null && parsedFile === null) throw new Error('the network file given by the test config does not read');
 const fromFile = parsedFile === null ? networkConfig('local') : localNetwork(parsedFile);
-/** On testnet with the app's own swaps, amounts and fee limits; a local network has no swaps, and mainnet's amounts. */
+/** On testnet with the app's swaps, which a network file cannot give; a local network has none. */
 export const network =
   fromFile.networkPassphrase === TESTNET.networkPassphrase
-    ? { ...fromFile, swapVenues: TESTNET.swapVenues, amounts: TESTNET.amounts, feeLimits: TESTNET.feeLimits, feeRules: TESTNET.feeRules }
+    ? { ...fromFile, swapVenues: TESTNET.swapVenues }
     : fromFile;
-/** `stroops`, or what activates a wallet on this network when that is more. */
-export const toActivate = (stroops: bigint) => (stroops > network.amounts.activationMinimum ? stroops : network.amounts.activationMinimum);
 /** Set by vitest.testnet.config.mjs only, which refuses to run unless asked for by name. */
 declare const __MANATEE_ALLOW_TESTNET__: unknown;
 const testnetAllowed = typeof __MANATEE_ALLOW_TESTNET__ !== 'undefined' && __MANATEE_ALLOW_TESTNET__ === true;

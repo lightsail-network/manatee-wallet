@@ -23,7 +23,7 @@ import { toBase64Url } from '../src/lib/base64url';
 import { memoryBackend } from '../src/wallet/real/storage/DeviceStore';
 import { STORE_VERSION } from '../src/wallet/real/storage/records';
 import type { SetupStep } from '../src/wallet/types';
-import { CountingPasskeys, Device, Exchange, XLM, cfg, network, onTestnet, sleep, taps, typedBack, toActivate } from './kit';
+import { CountingPasskeys, Device, Exchange, XLM, cfg, network, onTestnet, sleep, taps, typedBack } from './kit';
 
 let exchange: Exchange;
 beforeAll(async () => {
@@ -44,7 +44,7 @@ async function finishCreation(device: Device): Promise<{ feeAccount: string }> {
   const words = await device.service.getRecoveryCode();
   expect(await device.service.checkRecoveryCode(await typedBack(device.service, words))).toEqual({ ok: true });
   const { feeAccount } = await device.service.getActivation();
-  await exchange.pay(feeAccount, toActivate(6n * XLM), true);
+  await exchange.pay(feeAccount, 6n * XLM, true);
   await device.service.getActivation();
   expect(await device.service.runSetup(() => undefined)).toEqual({ ok: true });
   return { feeAccount };
@@ -53,7 +53,7 @@ async function finishCreation(device: Device): Promise<{ feeAccount: string }> {
 /** A whole wallet: created, funded, set up. */
 async function newWallet(device: Device) {
   const started = await startCreation(device);
-  await exchange.pay(started.feeAccount, toActivate(20n * XLM), true);
+  await exchange.pay(started.feeAccount, 20n * XLM, true);
   await device.service.getActivation();
   expect(await device.service.runSetup(() => undefined)).toEqual({ ok: true });
   const session = await device.service.getSession();
@@ -164,7 +164,7 @@ describe('pre-signed checks that cannot be used at setup', () => {
     const latest = (await cfg.rpc.getLatestLedger()).sequence;
     const { feeAccount } = await startCreation(device);
     await untilLedger(latest + 14);
-    await exchange.pay(feeAccount, toActivate(6n * XLM), true);
+    await exchange.pay(feeAccount, 6n * XLM, true);
 
     // The page was reloaded meanwhile: the words are gone; signing in brings the fee key back.
     const service = device.reload();
@@ -186,7 +186,7 @@ describe('pre-signed checks that cannot be used at setup', () => {
     const latest = (await cfg.rpc.getLatestLedger()).sequence;
     const { feeAccount } = await startCreation(device);
     await untilLedger(latest + 14);
-    await exchange.pay(feeAccount, toActivate(6n * XLM), true);
+    await exchange.pay(feeAccount, 6n * XLM, true);
     await device.service.getActivation();
     // The recovery code signs no check: the account is compared with the plan. The plan's lookup key
     // here is not the code's, so the recovery index does not find the account with it, and setup
@@ -553,7 +553,7 @@ describe('a creation transaction that expired before it landed', () => {
     const passkeys = new CountingPasskeys('expired deploy');
     const device = new Device(passkeys);
     const { feeAccount } = await startCreation(device);
-    await exchange.pay(feeAccount, toActivate(6n * XLM), true);
+    await exchange.pay(feeAccount, 6n * XLM, true);
     await device.service.getActivation();
     // The deployment was stored, the page closed, and it expired unsent.
     const key = 'manatee-wallet:local:creation';

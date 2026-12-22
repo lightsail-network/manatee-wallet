@@ -10,7 +10,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import localNetworkFile from 'virtual:manatee-local-network';
 import type { SendReview } from '../src/wallet/types';
 import { testAssetOf, type TestAssetFile } from './testAsset';
-import { confirm, CountingPasskeys, Device, Exchange, XLM, cfg, network, newAccountAddress, sleep, typedBack, toActivate } from './kit';
+import { confirm, CountingPasskeys, Device, Exchange, XLM, cfg, network, newAccountAddress, sleep, typedBack } from './kit';
 
 const [TEST] = network.assets;
 if (!TEST) throw new Error('app/local-network.json has no test asset: run contracts/scripts/local-network.sh deploy');
@@ -76,7 +76,7 @@ describe('a listed asset in the wallet', () => {
     const words = await device.service.getRecoveryCode();
     expect(await device.service.checkRecoveryCode(await typedBack(device.service, words))).toEqual({ ok: true });
     const { feeAccount } = await device.service.getActivation();
-    await exchange.pay(feeAccount, toActivate(20n * XLM), true);
+    await exchange.pay(feeAccount, 20n * XLM, true);
     await device.service.getActivation();
     expect(await device.service.runSetup(() => undefined)).toEqual({ ok: true });
     wallet = (await device.service.getSession())?.address ?? '';

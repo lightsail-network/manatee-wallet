@@ -61,10 +61,10 @@ describe("the build's network", () => {
     const service = new MockWalletService({ speed: 0, setup: { creation: { stage: 'activate' }, flags: { noDeposit: true } }, network: TESTNET });
     const waiting = await service.getActivation();
     if (waiting.state === 'arrived') throw new Error('nothing was sent yet');
-    vi.spyOn(service, 'getActivation').mockResolvedValue({ ...waiting, minimum: TESTNET.amounts.activationMinimum });
+    vi.spyOn(service, 'getActivation').mockResolvedValue({ ...waiting, minimum: 120_000_000n });
     renderApp('/create/activate', {}, 'en', service, 'testnet');
     await heading('Activate your wallet');
-    expect((await screen.findByText('Send at least')).parentElement?.textContent).toContain('500 XLM');
+    expect((await screen.findByText('Send at least')).parentElement?.textContent).toContain('12 XLM');
   });
 
   it('says when friendbot gave nothing', async () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAINNET, TESTNET } from '../config/networks';
+import { MAINNET } from '../config/networks';
 import { topUpPlan as planFor } from './common';
 
 const XLM = 10_000_000n;
@@ -9,15 +9,6 @@ const TOP_UP_MARGIN = XLM / 10n;
 const topUpPlan = (p: Parameters<typeof planFor>[1]) => planFor(MAINNET, p);
 
 describe('how much a top-up moves', () => {
-  it('tops up a testnet fee account that holds what the default rules keep, from a wallet that has it', () => {
-    // 1.1422312 spendable, as a wallet set up before testnet had amounts of its own: 198.8577688 short of 200.
-    const plan = planFor(TESTNET, { balance: locked + 11_422_312n, locked, walletBalance: 8892n * XLM, need: null });
-    expect(plan).toEqual({ move: 1_988_577_688n + TESTNET.feeRules.topUpFee, sendToFeeAccount: null });
-    // Down to what a top-up itself costs there.
-    expect(planFor(TESTNET, { balance: locked + XLM / 10n, locked, walletBalance: 8892n * XLM, need: null }).sendToFeeAccount).toBeNull();
-    expect(planFor(TESTNET, { balance: locked + XLM / 20n, locked, walletBalance: 8892n * XLM, need: null }).move).toBe(0n);
-  });
-
   it('restores 2 XLM spendable when nothing pending needs more', () => {
     // 0.9 spendable: 1.1 short, plus the top-up's own fee.
     expect(topUpPlan({ balance: locked + 9n * XLM / 10n, locked, walletBalance: 100n * XLM, need: null })).toEqual({ move: 11n * XLM / 10n + TOP_UP_FEE_ALLOWANCE, sendToFeeAccount: null });
@@ -44,12 +35,18 @@ describe('how much a top-up moves', () => {
     expect(topUpPlan({ balance: locked + XLM / 100n, locked, walletBalance: 100n * XLM, need: null }).move).toBe(0n);
   });
 
-  it('goes by the network’s amounts: on testnet back to 200 XLM, and for any call within its limit', () => {
-    const plan = (spendable: bigint, need: bigint | null) => planFor(TESTNET, { balance: locked + spendable, locked, walletBalance: 5000n * XLM, need });
-    expect(plan(90n * XLM, null)).toEqual({ move: 1101n * XLM / 10n, sendToFeeAccount: null });
-    expect(plan(200n * XLM, null)).toEqual({ move: 0n, sendToFeeAccount: null });
-    expect(plan(150n * XLM, 300n * XLM)).toEqual({ move: 1601n * XLM / 10n, sendToFeeAccount: null });
-    expect(plan(XLM, null)).toEqual({ move: 1991n * XLM / 10n, sendToFeeAccount: null });
-    expect(plan(XLM / 20n, null)).toEqual({ move: 0n, sendToFeeAccount: 19995n * XLM / 100n });
+  it('goes by the network’s amounts, where it has its own', () => {
+    const network = {
+      feeRules: { ...MAINNET.feeRules, keepSpendable: 20n * XLM, topUpFee: XLM / 10n, topUpMost: 100n * XLM },
+      amounts: { ...MAINNET.amounts, topUpMargin: XLM },
+    };
+    const plan = (spendable: bigint, need: bigint | null) => planFor(network, { balance: locked + spendable, locked, walletBalance: 5000n * XLM, need });
+    expect(plan(9n * XLM, null)).toEqual({ move: 111n * XLM / 10n, sendToFeeAccount: null });
+    expect(plan(20n * XLM, null)).toEqual({ move: 0n, sendToFeeAccount: null });
+    expect(plan(15n * XLM, 30n * XLM)).toEqual({ move: 161n * XLM / 10n, sendToFeeAccount: null });
+    expect(plan(15n * XLM, 150n * XLM)).toEqual({ move: 0n, sendToFeeAccount: 136n * XLM });
+    // Down to what the top-up itself costs.
+    expect(plan(XLM / 10n, null)).toEqual({ move: 20n * XLM, sendToFeeAccount: null });
+    expect(plan(XLM / 20n, null)).toEqual({ move: 0n, sendToFeeAccount: 1995n * XLM / 100n });
   });
 });

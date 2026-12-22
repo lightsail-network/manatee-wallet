@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Keypair } from '@stellar/stellar-sdk/base';
-import { type ClassicAccount, DEFAULT_FEE_LIMITS, DEFAULT_FEE_RULES, TESTNET_FEE_LIMITS, TESTNET_FEE_RULES, feeAccountStatus, feeLimits, feeRules, prepareMoveExcess, prepareTopUp, readClassicAccount, signerChangeOps, softwareFeePayer, stroopsToAmount } from '../../src/index.ts';
+import { type ClassicAccount, DEFAULT_FEE_LIMITS, DEFAULT_FEE_RULES, feeAccountStatus, feeLimits, feeRules, prepareMoveExcess, prepareTopUp, readClassicAccount, signerChangeOps, softwareFeePayer, stroopsToAmount } from '../../src/index.ts';
 import { type FakeAccount, fakeChain, randomContract } from './fake-chain.ts';
 
 const XLM = 10_000_000n;
@@ -51,8 +51,8 @@ describe('fee account rules', () => {
   });
 });
 
-describe('amounts by network', () => {
-  it('are these by default, mainnet and local networks alike', () => {
+describe('amounts by configuration', () => {
+  it('are these by default', () => {
     expect(feeLimits(cfg)).toEqual({ call: XLM, creation: 2n * XLM, inclusion: XLM / 10n });
     expect(feeRules(cfg)).toEqual({
       keepSpendable: 2n * XLM,
@@ -66,18 +66,20 @@ describe('amounts by network', () => {
     expect([feeLimits(cfg), feeRules(cfg)]).toEqual([DEFAULT_FEE_LIMITS, DEFAULT_FEE_RULES]);
   });
 
-  it('are the configuration’s where it has any: testnet’s fee account keeps, is topped up and moves by its own', async () => {
-    const chain = fakeChain({ feeLimits: TESTNET_FEE_LIMITS, feeRules: TESTNET_FEE_RULES });
-    expect(feeLimits(chain.cfg)).toEqual(TESTNET_FEE_LIMITS);
-    const s = feeAccountStatus(chain.cfg, account(500n * XLM, 1));
-    expect(s.keep).toBe(2015n * XLM / 10n);
+  it('are the configuration’s where it has any: the fee account keeps, is topped up and moves by them', async () => {
+    const own = { keepSpendable: 20n * XLM, moveThreshold: XLM / 2n, lowSpendable: 10n * XLM };
+    const chain = fakeChain({ feeLimits: { call: 5n * XLM }, feeRules: own });
+    expect(feeLimits(chain.cfg)).toEqual({ ...DEFAULT_FEE_LIMITS, call: 5n * XLM });
+    expect(feeRules(chain.cfg)).toEqual({ ...DEFAULT_FEE_RULES, ...own });
+    const s = feeAccountStatus(chain.cfg, account(50n * XLM, 1));
+    expect(s.keep).toBe(215n * XLM / 10n);
     expect(s.shouldMoveExcess).toBe(true);
     // More than enough for the default ones; too little here.
-    const low = feeAccountStatus(chain.cfg, account(50n * XLM, 1));
-    expect([low.shouldMoveExcess, low.needsTopUp, low.topUpAmount]).toEqual([false, true, 1515n * XLM / 10n]);
+    const low = feeAccountStatus(chain.cfg, account(5n * XLM, 1));
+    expect([low.shouldMoveExcess, low.needsTopUp, low.topUpAmount]).toEqual([false, true, 165n * XLM / 10n]);
     const fee = Keypair.random();
-    // 0.4 XLM over what it keeps (1 locked, 200 spendable): under the threshold, so it stays.
-    chain.accounts.set(fee.publicKey(), { balance: 2014n * XLM / 10n, sequence: 1n });
+    // 0.4 XLM over what it keeps (1 locked, 20 spendable): under the threshold, so it stays.
+    chain.accounts.set(fee.publicKey(), { balance: 214n * XLM / 10n, sequence: 1n });
     const feePayer = softwareFeePayer(fee.publicKey(), new Uint8Array(fee.rawSecretKey()));
     expect(await prepareMoveExcess(chain.cfg, { feePayer, wallet: randomContract() })).toBeNull();
     expect(chain.calls).not.toContain('simulateTransaction');

@@ -54,13 +54,6 @@ const XLM = 10_000_000n;
  */
 export const DEFAULT_FEE_LIMITS: FeeLimits = { call: XLM, creation: 2n * XLM, inclusion: XLM / 10n };
 
-/**
- * Testnet's: its XLM is free, and its rent rises many times over whenever what
- * it stores passes the network's target. A new wallet cost 5 to 9 XLM there on
- * 2026-12-22, a transfer to a new holder about 3.
- */
-export const TESTNET_FEE_LIMITS: FeeLimits = { call: 100n * XLM, creation: 200n * XLM, inclusion: XLM / 10n };
-
 export function feeLimits(cfg: ChainConfig): FeeLimits {
   return { ...DEFAULT_FEE_LIMITS, ...cfg.feeLimits };
 }
@@ -91,24 +84,6 @@ export const DEFAULT_FEE_RULES: FeeAccountRules = {
   topUpFee: (2n * XLM) / 100n,
   activationMinimum: 5n * XLM,
   recoveryMinSpendable: XLM / 20n,
-};
-
-/**
- * Testnet's. Wide, for the reasons and in the proportions of
- * `TESTNET_FEE_LIMITS`, where an amount has to pay for new entries: what is
- * kept, when to top up and by how much, what activates a wallet. Close to the
- * default ones where it concerns transactions that create none, which stay
- * cheap there too: a fee account set up under the default amounts holds 1 to
- * 2 XLM, and must still be topped up, moved from and offered in recovery.
- */
-export const TESTNET_FEE_RULES: FeeAccountRules = {
-  keepSpendable: 200n * XLM,
-  moveThreshold: XLM / 2n,
-  lowSpendable: 100n * XLM,
-  topUpMost: 1000n * XLM,
-  topUpFee: XLM / 10n,
-  activationMinimum: 500n * XLM,
-  recoveryMinSpendable: XLM,
 };
 
 export function feeRules(cfg: ChainConfig): FeeAccountRules {
