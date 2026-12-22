@@ -4,12 +4,15 @@
 // a build uses is chosen at build time with VITE_NETWORK (see selected()).
 
 import {
+  type AquariusConfig,
   DEFAULT_FEE_LIMITS,
   DEFAULT_FEE_RULES,
   type FeeAccountRules,
   type FeeLimits,
   type ListedAsset,
+  MAINNET_AQUARIUS,
   MAINNET_ASSETS,
+  TESTNET_AQUARIUS,
   TESTNET_ASSETS,
   TESTNET_FEE_LIMITS,
   TESTNET_FEE_RULES,
@@ -42,6 +45,9 @@ export interface NetworkContracts {
   knownAccountWasmHashes: string[];
 }
 
+/** A venue a network has, with what it needs there. */
+export type SwapVenueConfig = { venue: 'aquarius'; config: AquariusConfig };
+
 export interface NetworkConfig {
   id: NetworkId;
   /** Shown only where the network must be named: testnet and local builds. */
@@ -58,6 +64,8 @@ export interface NetworkConfig {
   fixtures: { thresholdPolicy: string | null };
   /** The assets the wallet lists besides XLM, with their token contracts and bundled icons (public/coins). */
   assets: readonly ListedAsset[];
+  /** Where assets can be swapped. None: the wallet shows no swaps on this network. */
+  swapVenues: readonly SwapVenueConfig[];
   /** The most a transaction may cost, by kind. */
   feeLimits: FeeLimits;
   /** What the fee account keeps, moves and is topped up with. */
@@ -116,6 +124,7 @@ export const MAINNET: NetworkConfig = {
   friendbotUrl: null,
   fixtures: { thresholdPolicy: null },
   assets: MAINNET_ASSETS,
+  swapVenues: [{ venue: 'aquarius', config: MAINNET_AQUARIUS }],
   ...MONEY,
 };
 
@@ -142,6 +151,7 @@ export const TESTNET: NetworkConfig = {
   friendbotUrl: 'https://friendbot.stellar.org',
   fixtures: { thresholdPolicy: null },
   assets: TESTNET_ASSETS,
+  swapVenues: [{ venue: 'aquarius', config: TESTNET_AQUARIUS }],
   ...TESTNET_MONEY,
 };
 
@@ -159,6 +169,7 @@ export function localNetwork(file: LocalNetworkFile | null): NetworkConfig {
     friendbotUrl: file?.friendbotUrl ?? null,
     fixtures: { thresholdPolicy: file?.fixtures.thresholdPolicy ?? null },
     assets: file?.assets ?? [],
+    swapVenues: [],
     contracts: {
       nativeToken: file?.nativeToken ?? null,
       deployer: file?.contracts.deployer ?? null,

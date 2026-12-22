@@ -3,7 +3,7 @@
 
 import { type ChainConfig, NetworkError, RpcClient, RpcError, nativeTokenAddress } from '@manatee/chain';
 import { hexToBytes } from '@manatee/core';
-import type { NetworkConfig } from '../../config/networks';
+import type { NetworkConfig, SwapVenueConfig } from '../../config/networks';
 import { NetworkUnavailable } from '../errors';
 
 /** How long one RPC call may take. */
@@ -30,7 +30,16 @@ export function chainConfigFor(network: NetworkConfig, rpcUrl: string): ChainCon
     knownAccountWasmHashes: (c.knownAccountWasmHashes.length ? c.knownAccountWasmHashes : [c.accountWasmHash]).map(hexToBytes),
     feeLimits: network.feeLimits,
     feeRules: network.feeRules,
+    ...network.swapVenues.map(venuePart).reduce((all, part) => ({ ...all, ...part }), {}),
   };
+}
+
+/** The part of chain's configuration a swap venue has. */
+function venuePart(venue: SwapVenueConfig): Pick<ChainConfig, 'aquarius'> {
+  switch (venue.venue) {
+    case 'aquarius':
+      return { aquarius: venue.config };
+  }
 }
 
 /** A failure to reach the network or a server error, as screens see it. */

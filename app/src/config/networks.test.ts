@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { feeLimits as limitsOf, feeRules as rulesOf, MAINNET_ASSETS, stellarAssetContract } from '@manatee/chain';
+import { feeLimits as limitsOf, feeRules as rulesOf, MAINNET_ASSETS, MAINNET_AQUARIUS, stellarAssetContract, TESTNET_AQUARIUS } from '@manatee/chain';
 import { xlm } from '../lib/amount';
 import { isContractAddress } from '../lib/address';
 import { chainConfigFor } from '../wallet/real/chainConfig';
@@ -38,6 +38,15 @@ describe('network configuration', () => {
     }
     expect(accountWasmHash).toMatch(/^[0-9a-f]{64}$/);
     expect(knownAccountWasmHashes).toEqual([accountWasmHash]);
+  });
+
+  it('has swaps on mainnet and testnet, each through its own router, and none on a local network', () => {
+    expect(chainConfigFor(MAINNET, MAINNET.rpcUrl)?.aquarius).toBe(MAINNET_AQUARIUS);
+    expect(chainConfigFor(TESTNET, TESTNET.rpcUrl)?.aquarius).toBe(TESTNET_AQUARIUS);
+    expect(MAINNET_AQUARIUS.router).not.toBe(TESTNET_AQUARIUS.router);
+    expect(MAINNET.swapVenues.map((v) => v.venue)).toEqual(['aquarius']);
+    expect(TESTNET.swapVenues.map((v) => v.venue)).toEqual(['aquarius']);
+    expect(localNetwork(null).swapVenues).toEqual([]);
   });
 
   it('keeps mainnet’s money as it is, whatever testnet’s becomes, and a local network’s the same', () => {
