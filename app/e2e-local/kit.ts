@@ -15,7 +15,7 @@ import {
   transferCall,
 } from '@manatee/chain';
 import { PASSKEY_ALGORITHMS_OFFERED, ascii, ed25519KeyPairFromSeed, encodeAccountAddress, secureRandomBytes, type MlDsaParam } from '@manatee/core';
-import { localNetwork, networkConfig } from '../src/config/networks';
+import { localNetwork, networkConfig, TESTNET } from '../src/config/networks';
 import { parseLocalNetwork } from '../src/config/localNetwork';
 import { chainConfigFor } from '../src/wallet/real/chainConfig';
 import type { CeremonyResult, CreatedPasskey, CreatePasskeyOptions, GetAssertionOptions, PasskeyAssertion } from '../src/wallet/real/passkeys/PasskeyProvider';
@@ -31,7 +31,14 @@ declare const __MANATEE_NETWORK__: unknown;
 const networkFile: unknown = typeof __MANATEE_NETWORK__ === 'undefined' ? null : __MANATEE_NETWORK__;
 const parsedFile = networkFile === null ? null : parseLocalNetwork(networkFile);
 if (networkFile !== null && parsedFile === null) throw new Error('the network file given by the test config does not read');
-export const network = parsedFile === null ? networkConfig('local') : localNetwork(parsedFile);
+const fromFile = parsedFile === null ? networkConfig('local') : localNetwork(parsedFile);
+/** On testnet with the app's own amounts and fee limits; a local network has mainnet's. */
+export const network =
+  fromFile.networkPassphrase === TESTNET.networkPassphrase
+    ? { ...fromFile, amounts: TESTNET.amounts, feeLimits: TESTNET.feeLimits, feeRules: TESTNET.feeRules }
+    : fromFile;
+/** `stroops`, or what activates a wallet on this network when that is more. */
+export const toActivate = (stroops: bigint) => (stroops > network.amounts.activationMinimum ? stroops : network.amounts.activationMinimum);
 /** Set by vitest.testnet.config.mjs only, which refuses to run unless asked for by name. */
 declare const __MANATEE_ALLOW_TESTNET__: unknown;
 const testnetAllowed = typeof __MANATEE_ALLOW_TESTNET__ !== 'undefined' && __MANATEE_ALLOW_TESTNET__ === true;
