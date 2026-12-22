@@ -691,7 +691,7 @@ export class MockWalletService implements WalletService {
     }
     if (w.moveAt !== null && Date.now() >= w.moveAt) {
       for (const [id, amount] of w.feeAssets) {
-        w.assets.set(id, (w.assets.get(id) ?? 0n) + amount);
+        this.addBalance(id, amount);
         w.feeAssets.set(id, 0n);
       }
       w.moveAt = null;
@@ -699,7 +699,7 @@ export class MockWalletService implements WalletService {
     return {
       wallet: w.balance,
       feeAssets: byOrder(LISTED).filter((a) => w.feeAssets.has(a.contract)).map((a) => ({ ...assetInfo(a), balance: w.feeAssets.get(a.contract) ?? 0n })),
-      assets: heldAssets(LISTED, (c) => w.assets.get(c) ?? 0n),
+      assets: heldAssets(LISTED, (contract) => this.balanceOf(contract)),
       fee: w.fee,
       feeLocked: this.feeLocked(w),
       feeTarget: this.feeTarget(),
@@ -728,7 +728,7 @@ export class MockWalletService implements WalletService {
       if (balance > 0n) {
         progress?.('move', balance);
         await this.wait('step');
-        w.assets.set(id, (w.assets.get(id) ?? 0n) + balance);
+        this.addBalance(id, balance);
         w.feeAssets.set(id, 0n);
         this.balanceSource.invalidate();
       }
@@ -750,7 +750,7 @@ export class MockWalletService implements WalletService {
     const listed = draft.asset === undefined || draft.asset === NATIVE ? null : LISTED.find((a) => a.contract === draft.asset);
     if (listed === undefined) return { ok: false, errors: [{ field: 'asset', reason: 'not-listed' }] };
     const asset = listed === null ? XLM_ASSET : assetInfo(listed);
-    const balance = listed === null ? this.wallet.balance : (this.wallet.assets.get(listed.contract) ?? 0n);
+    const balance = this.balanceOf(asset.id);
     const prepared = prepareSendDraft(draft, {
       network: this.config.id, own: { wallet: this.wallet.address, feeAccount: this.wallet.feeAccount }, asset, balance, feeEstimate: NETWORK_FEE,
     });
@@ -793,12 +793,20 @@ export class MockWalletService implements WalletService {
       },
       NETWORK_FEE,
       () => {
-        if (review.asset.id === NATIVE) this.wallet.balance -= review.amount;
-        else this.wallet.assets.set(review.asset.id, (this.wallet.assets.get(review.asset.id) ?? 0n) - review.amount);
+        this.addBalance(review.asset.id, -review.amount);
         this.wallet.fee -= NETWORK_FEE;
       },
     );
     return { ok: true, value: ticket };
+  }
+
+  private balanceOf(id: string): Stroops {
+    return id === NATIVE ? this.wallet.balance : (this.wallet.assets.get(id) ?? 0n);
+  }
+
+  private addBalance(id: string, amount: Stroops): void {
+    if (id === NATIVE) this.wallet.balance += amount;
+    else this.wallet.assets.set(id, this.balanceOf(id) + amount);
   }
 
   async getTopUpQuote(): Promise<TopUpQuote> {
