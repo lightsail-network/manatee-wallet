@@ -60,7 +60,6 @@ import {
   feeAccountStatus,
   feeSignerHousekeeping,
   lookupRecoveryIndex,
-  mlDsaSignature,
   passkeySignature,
   planOps,
   planWalletCreation,
@@ -239,6 +238,7 @@ import { type FeeKey, holdFeeKey } from './feeKey';
 import { type Built, PreparationRefused, Preparations } from './preparations';
 import type { CeremonyResult, CreatedPasskey, PasskeyAssertion, PasskeyProvider } from './passkeys/PasskeyProvider';
 import { addAsset, canAddAsset, moveReceipts, relayIdle, removeAsset, type RelayAccount } from './relay';
+import { hardeningSignature, lateAssertion, signaturesFor, signersOf } from './signatures';
 import { bestQuote, priceMovedAt, quoteAt, quoteBy, receivedAt, recordAt, swapProblem, type VenueQuote } from './swapVenues';
 import type { DeviceStore } from './storage/DeviceStore';
 import type { Contact } from '../../lib/contacts';
@@ -2238,12 +2238,9 @@ export class RealWalletService implements WalletService {
   }
 
   private signersOf(rule: PasskeyRule): { passkey: Signer; hardening: Signer | null } {
-    const cfg = this.requireChain();
-    const external = rule.rule.signers.filter((x): x is Extract<Signer, { type: 'External' }> => x.type === 'External');
-    const verifier = rule.kind === 'ml-dsa-passkey' ? cfg.contracts.mlDsaPasskeyVerifier : cfg.contracts.p256Verifier;
-    const passkey = external.find((x) => x.verifier === verifier);
+    const { passkey, hardening } = signersOf(this.requireChain(), rule);
     if (!passkey) throw new Error('a passkey rule without a passkey signer');
-    return { passkey, hardening: rule.kind === 'p256-hardened' ? (external.find((x) => x.verifier === cfg.contracts.mlDsaVerifier) ?? null) : null };
+    return { passkey, hardening };
   }
 
   // ---------- Transactions ----------
@@ -2671,18 +2668,8 @@ export class RealWalletService implements WalletService {
 
   /** The signatures of a passkey rule over a digest: the passkey's, and with hardening the ML-DSA key's from the same PRF output. */
   private signaturesFor(s: Session, rule: PasskeyRule, a: PasskeyAssertion, digest: Uint8Array): SignerSignature[] {
-    const signers = this.signersOf(rule);
     // An ML-DSA passkey's signature carries its key: the one read at sign-in for the passkey in use.
-    const out: SignerSignature[] = [passkeySignature(signers.passkey, a, rule.kind === 'ml-dsa-passkey' ? s.passkeyKey : undefined)];
-    if (signers.hardening) {
-      const pair = deriveHardeningKeyPair(a.prf, s.contractId);
-      try {
-        out.push(mlDsaSignature(signers.hardening, pair, digest));
-      } finally {
-        wipe(pair.secretKey);
-      }
-    }
-    return out;
+    return signaturesFor(this.signersOf(rule), a, { passkeyKey: rule.kind === 'ml-dsa-passkey' ? s.passkeyKey : undefined, contractId: s.contractId, digest });
   }
 
   private unfinishedOf(op: Exclude<StoredOperation, { kind: 'protection' }>): UnfinishedOperation {
@@ -3103,16 +3090,6 @@ function plannedHardening(plan: CreationPlan): Extract<Signer, { type: 'External
   return second?.type === 'External' ? second : null;
 }
 
-/** The hardening key's signature over a digest: its key pair from the PRF output, used once. */
-function hardeningSignature(signer: Signer, prf: Uint8Array, contractId: Uint8Array, digest: Uint8Array): SignerSignature {
-  const pair = deriveHardeningKeyPair(prf, contractId);
-  try {
-    return mlDsaSignature(signer, pair, digest);
-  } finally {
-    wipe(pair.secretKey);
-  }
-}
-
 function signsAs(signer: Signer, a: PasskeyAssertion, publicKey?: PasskeyPublicKey): boolean {
   try {
     passkeySignature(signer, a, publicKey);
@@ -3129,11 +3106,6 @@ function isSigner(account: ClassicAccount, key: Uint8Array): boolean {
 
 function protectionOf(rule: PasskeyRule): ProtectionLevel {
   return ruleProtection(rule) === 'post-quantum' ? 'post-quantum' : 'standard';
-}
-
-/** An assertion that ended after its cancel: its PRF output is not kept. */
-function lateAssertion(late: CeremonyResult<PasskeyAssertion>): void {
-  if (late.ok) wipe(late.value.prf);
 }
 
 function ceremonyUnsupported(result: Exclude<CeremonyResult<unknown>, { ok: true }>): boolean {

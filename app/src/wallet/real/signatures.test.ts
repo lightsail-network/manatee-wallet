@@ -16,6 +16,7 @@ import { WALLET_ADDRESS } from '../mock/fixtures';
 import { chainConfigFor } from './chainConfig';
 import type { PasskeyAssertion, PasskeyProvider } from './passkeys/PasskeyProvider';
 import { SoftPasskeyProvider } from './passkeys/SoftPasskeyProvider';
+import { lateAssertion, signaturesFor, signersOf } from './signatures';
 import { createDeviceStore, memoryBackend } from './storage/DeviceStore';
 
 type Kind = core.PasskeyRule['kind'];
@@ -92,6 +93,55 @@ function watchKeys() {
     fee: () => fee.mock.results.map((r) => r.value as Uint8Array),
   };
 }
+
+describe('the signers of a rule, and their signatures', () => {
+  it.each(KINDS)('%s: signs with every signer of the rule, and leaves the PRF output to the caller', async (kind) => {
+    const passkey = await passkeyOf(kind);
+    const a = await passkey.confirm();
+    const prf = a.prf.slice();
+    const keys = watchKeys();
+    const { passkey: own, hardening } = signersOf(cfg, passkey.rule);
+    expect([own, hardening]).toEqual([passkey.rule.rule.signers[0], passkey.rule.rule.signers[1] ?? null]);
+    const passkeyKey = kind === 'ml-dsa-passkey' ? passkey.publicKey : undefined;
+    expectSigned(signaturesFor({ passkey: own!, hardening }, a, { passkeyKey, contractId, digest }), passkey, a);
+    expect(a.prf).toEqual(prf);
+    expect(keys.hardening().every(wiped)).toBe(true);
+  });
+
+  it('has null for a signer the rule should have and does not, and signs with the passkey alone when told to', async () => {
+    const passkey = await passkeyOf('p256-hardened');
+    const a = await passkey.confirm();
+    const signers = signersOf(cfg, without(passkey.rule, contracts.mlDsaVerifier));
+    expect(signers).toEqual({ passkey: passkey.rule.rule.signers[0], hardening: null });
+    expect(signersOf(cfg, without(passkey.rule, contracts.p256Verifier))).toEqual({ passkey: null, hardening: passkey.rule.rule.signers[1] });
+    expect(signaturesFor({ passkey: signers.passkey!, hardening: null }, a, { passkeyKey: undefined, contractId, digest })).toHaveLength(1);
+  });
+
+  it('refuses another PRF output than the hardening key came from, and wipes the key it gave', async () => {
+    const passkey = await passkeyOf('p256-hardened');
+    const a = { ...(await passkey.confirm()), prf: new Uint8Array(32).fill(9) };
+    const [own, hardening] = passkey.rule.rule.signers;
+    const keys = watchKeys();
+    expect(() => signaturesFor({ passkey: own!, hardening: hardening! }, a, { passkeyKey: undefined, contractId, digest })).toThrow(chain.SignerMismatchError);
+    expect(keys.hardening().map(wiped)).toEqual([true]);
+  });
+
+  it('refuses an ML-DSA passkey without its key, or with another one', async () => {
+    const passkey = await passkeyOf('ml-dsa-passkey');
+    const a = await passkey.confirm();
+    const signers = { passkey: passkey.rule.rule.signers[0]!, hardening: null };
+    for (const passkeyKey of [undefined, (await passkeyOf('ml-dsa-passkey', 5)).publicKey]) {
+      expect(() => signaturesFor(signers, a, { passkeyKey, contractId, digest })).toThrow(chain.SignerMismatchError);
+    }
+  });
+
+  it('wipes the PRF output of an assertion nobody waits for any more', async () => {
+    const a = await (await passkeyOf('p256')).confirm();
+    lateAssertion({ ok: true, value: a });
+    expect(wiped(a.prf)).toBe(true);
+    expect(() => lateAssertion({ ok: false, reason: 'cancelled' })).not.toThrow();
+  });
+});
 
 describe.each(KINDS)('a confirmation with a rule of kind %s', (kind) => {
   let passkey: Passkey;

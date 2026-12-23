@@ -31,11 +31,9 @@ import {
   expectedFee,
   forbiddenContracts,
   innerInvocations,
-  mlDsaSignature,
   openCallToSign,
   operationsHandOver,
   passkeyKeyOf,
-  passkeySignature,
   readClassicAccount,
   readContractFunctions,
   readMinTemporaryTtl,
@@ -59,7 +57,6 @@ import {
   type AuthorizedInvocation,
   type PasskeyPublicKey,
   type PasskeyRule,
-  type Signer,
   type SignerSignature,
   authDigest,
   authPayload,
@@ -69,7 +66,6 @@ import {
   parseUserId,
   decodeContractAddress,
   deriveFeeSeed,
-  deriveHardeningKeyPair,
   ed25519KeyPairFromSeed,
   equalBytes,
   rulesForCredential,
@@ -84,9 +80,10 @@ import { XLM_ASSET } from '../../lib/assets';
 import { fromBase64Url, toBase64Url } from '../../lib/base64url';
 import { NetworkUnavailable } from '../../wallet/errors';
 import { CeremonyPrompt, type CeremonyStart } from '../../wallet/real/CeremonyPrompt';
-import { chainConfigFor, isNetworkFailure } from '../../wallet/real/chainConfig';
+import { chainConfigFor, isNetworkFailure, reading } from '../../wallet/real/chainConfig';
 import { type FeeKey, holdFeeKey } from '../../wallet/real/feeKey';
-import type { CeremonyResult, PasskeyAssertion, PasskeyProvider } from '../../wallet/real/passkeys/PasskeyProvider';
+import type { PasskeyAssertion, PasskeyProvider } from '../../wallet/real/passkeys/PasskeyProvider';
+import { lateAssertion, signaturesFor, signersOf } from '../../wallet/real/signatures';
 import type { DeviceStore } from '../../wallet/real/storage/DeviceStore';
 import { topUpQuote } from '../../wallet/topUp';
 import type { TopUpQuote } from '../../wallet/types';
@@ -202,7 +199,7 @@ export class RealConnectService implements ConnectService {
   signIn(): Promise<SignInResult> {
     const cfg = this.cfg;
     if (!cfg) return Promise.resolve({ ok: false, reason: 'not-ready' });
-    const run = this.passkeyPrompt.run('now', (signal) => this.passkeys.get({ challenge: secureRandomBytes(32), credentialIds: [], signal, purpose: 'connect sign-in', start: 'now' }), late);
+    const run = this.passkeyPrompt.run('now', (signal) => this.passkeys.get({ challenge: secureRandomBytes(32), credentialIds: [], signal, purpose: 'connect sign-in', start: 'now' }), lateAssertion);
     return (async (): Promise<SignInResult> => {
       const result = await run;
       if (result === 'cancelled') return { ok: false, reason: 'cancelled' };
@@ -592,7 +589,7 @@ export class RealConnectService implements ConnectService {
       let signatures: SignerSignature[] = [];
       if (digest !== null) {
         if (s.rule.kind === 'ml-dsa-passkey' && s.passkeyKey === null) s.passkeyKey = await reading(() => this.keyOf(cfg, s));
-        signatures = signaturesFor(cfg, s, a, contractId, digest);
+        signatures = signAs(cfg, s, a, contractId, digest);
       }
       return { ok: true, signatures, feeSeed };
     } catch (error) {
@@ -696,7 +693,7 @@ export class RealConnectService implements ConnectService {
   }
 
   private ceremony(how: CeremonyStart, challenge: Uint8Array, credentialIds: readonly Uint8Array[], purpose: string): Promise<PasskeyAssertion | null> {
-    const run = this.passkeyPrompt.run(how, (signal) => this.passkeys.get({ challenge, credentialIds, signal, purpose, start: how }), late);
+    const run = this.passkeyPrompt.run(how, (signal) => this.passkeys.get({ challenge, credentialIds, signal, purpose, start: how }), lateAssertion);
     return run.then((result) => (result === 'cancelled' || !result.ok ? null : result.value));
   }
 
@@ -732,11 +729,6 @@ function topUpFailed(error: unknown, reason: TopUpFailure = 'failed'): TopUpResu
   return { ok: false, reason };
 }
 
-/** A ceremony that ended after it was given up: its PRF output goes. */
-function late(result: CeremonyResult<PasskeyAssertion>): void {
-  if (result.ok) wipe(result.value.prf);
-}
-
 /** The wallet a passkey belongs to, from its user.id. */
 function accountOf(a: PasskeyAssertion): string | null {
   if (!a.userHandle) return null;
@@ -747,33 +739,12 @@ function accountOf(a: PasskeyAssertion): string | null {
   }
 }
 
-/** The passkey's signature, and with a hardened rule the ML-DSA key's from the same PRF output. */
-function signaturesFor(cfg: ChainConfig, s: Signing, a: PasskeyAssertion, contractId: Uint8Array, digest: Uint8Array): SignerSignature[] {
-  const external = s.rule.rule.signers.filter((x): x is Extract<Signer, { type: 'External' }> => x.type === 'External');
-  const verifier = s.rule.kind === 'ml-dsa-passkey' ? cfg.contracts.mlDsaPasskeyVerifier : cfg.contracts.p256Verifier;
-  const passkey = external.find((x) => x.verifier === verifier);
+/** What the passkey signs with its rule: only with every signer and key the rule should have. */
+function signAs(cfg: ChainConfig, s: Signing, a: PasskeyAssertion, contractId: Uint8Array, digest: Uint8Array): SignerSignature[] {
+  const { passkey, hardening } = signersOf(cfg, s.rule);
   if (!passkey) throw new SignerMismatchError('a passkey rule without a passkey signer');
   if (s.rule.kind === 'ml-dsa-passkey' && !s.passkeyKey) throw new SignerMismatchError('the passkey’s key is not available');
-  const out: SignerSignature[] = [passkeySignature(passkey, a, s.rule.kind === 'ml-dsa-passkey' ? (s.passkeyKey ?? undefined) : undefined)];
-  if (s.rule.kind === 'p256-hardened') {
-    const hardening = external.find((x) => x.verifier === cfg.contracts.mlDsaVerifier);
-    if (!hardening) throw new SignerMismatchError('a hardened rule without its ML-DSA signer');
-    const pair = deriveHardeningKeyPair(a.prf, contractId);
-    try {
-      out.push(mlDsaSignature(hardening, pair, digest));
-    } finally {
-      wipe(pair.secretKey);
-    }
-  }
-  return out;
-}
-
-/** Runs a read; a network failure becomes NetworkUnavailable. */
-async function reading<T>(work: () => Promise<T>): Promise<T> {
-  try {
-    return await work();
-  } catch (error) {
-    if (isNetworkFailure(error)) throw new NetworkUnavailable();
-    throw error;
-  }
+  const signatures = signaturesFor({ passkey, hardening }, a, { passkeyKey: s.rule.kind === 'ml-dsa-passkey' ? (s.passkeyKey ?? undefined) : undefined, contractId, digest });
+  if (s.rule.kind === 'p256-hardened' && !hardening) throw new SignerMismatchError('a hardened rule without its ML-DSA signer');
+  return signatures;
 }
