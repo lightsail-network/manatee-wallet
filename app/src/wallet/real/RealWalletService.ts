@@ -2829,7 +2829,7 @@ export class RealWalletService implements WalletService {
    */
   private async abandonOperation(op: Exclude<StoredOperation, { kind: 'protection' }>): Promise<void> {
     await this.dropOperation(op.id);
-    this.operations.delete(op.id);
+    await this.finishOperation(op);
     const s = this.session;
     const cfg = this.chainConfig;
     if (!s || !cfg) return;
@@ -2895,7 +2895,7 @@ export class RealWalletService implements WalletService {
   }
 
   private async finishOperation(op: StoredOperation): Promise<void> {
-    // The words were needed until the new code's rule was on the account and checked; now they go.
+    // The words were needed until the new code's rule was on the account and checked, or can no longer get there; now they go.
     if (op.kind === 'replace-recovery-code') this.replacement = null;
     this.operations.delete(op.id);
   }

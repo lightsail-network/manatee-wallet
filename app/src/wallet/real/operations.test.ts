@@ -389,8 +389,7 @@ describe('a step refused for good', () => {
     expect(network.hasBackup(WALLET_ADDRESS, OLD_BACKUP)).toBe(true);
   });
 
-  // Wrong today: the words still count as approved, so leaving keeps them, and the next replacement shows them again.
-  it.fails('lets the new recovery words go once the screen is left', async () => {
+  it('lets the new recovery words go once the screen is left', async () => {
     const wallet = await opened();
     const { network, service } = wallet;
     const { operation, words } = await replacing(wallet);
