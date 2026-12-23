@@ -41,6 +41,20 @@ describe('adding another device', () => {
     expect(screen.queryByRole('button', { name: 'Confirm with passkey' })).toBeNull();
   });
 
+  it('says so when the passkey is already in the wallet', async () => {
+    renderApp('/settings/add-device', { ...SIGNED_IN, flags: { addRequestAlreadyAdded: true } });
+    await heading('Show this to your new device');
+    await screen.findByRole('img', { name: 'QR code' });
+    await click('Scan the request');
+    await heading("Scan the new device's request");
+    await click('Point the camera at the request on the new device');
+    await heading('This request cannot be added');
+    expect(screen.getByText('This passkey is already in this wallet.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Confirm with passkey' })).toBeNull();
+    await click('Back to settings', 'link');
+    await heading('Settings');
+  });
+
   it('shows a pairing code of spec section 14 and checks a pasted add request with core', async () => {
     const { service } = renderApp('/settings/add-device', SIGNED_IN);
     await heading('Show this to your new device');

@@ -14,12 +14,17 @@ const goTo = (path: string) => act(() => void history.navigate?.(path));
 const SIGN = {
   async send(service: MockWalletService) {
     const prepared = await service.prepareSend({ to: SAMPLE_ACCOUNT, amount: '40' });
-    if (prepared.ok) await service.confirmSend(prepared.review);
+    if (!prepared.ok) return;
+    service.prepare({ kind: 'send', review: prepared.review });
+    await service.confirmSend(prepared.review);
   },
   async swap(service: MockWalletService) {
     const usdc = service.listedAssets().find((a) => a.code === 'USDC');
     const quote = await service.quoteSwap({ from: NATIVE, to: usdc?.id ?? '', amountIn: xlm(500) });
-    if (quote.ok) await service.confirmSwap({ ...quote.offer, minOut: 1n });
+    if (!quote.ok) return;
+    const order = { ...quote.offer, minOut: 1n };
+    service.prepare({ kind: 'swap', order });
+    await service.confirmSwap(order);
   },
 };
 

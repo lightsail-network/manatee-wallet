@@ -383,6 +383,7 @@ export const DEV_GROUPS: { title: string; screens: DevScreen[] }[] = [
           { label: 'Did not finish', setup: { ...SIGNED_IN, flags: { operationStopsOnce: true } }, path: at(PATHS.addDevice, 'confirm'), autoConfirm: 1, speed: 0 },
           { label: 'Done', setup: SIGNED_IN, path: at(PATHS.addDevice, 'confirm'), autoConfirm: 1, speed: 0 },
           { label: 'Failed checks', setup: { ...SIGNED_IN, flags: { addRequestOrigin: 'testnet.manateewallet.com' } }, path: at(PATHS.addDevice, 'check') },
+          { label: 'Already added', setup: { ...SIGNED_IN, flags: { addRequestAlreadyAdded: true } }, path: at(PATHS.addDevice, 'check') },
         ],
       },
       {

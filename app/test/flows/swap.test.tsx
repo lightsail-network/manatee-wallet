@@ -425,7 +425,11 @@ describe('swapping', () => {
   it('keeps the passkey panel when the network stops taking the swap while the passkey is asked for', async () => {
     const { service } = renderApp('/swap', HOLDING);
     const { handle, set } = fakePreparation('ready');
-    vi.spyOn(service, 'prepare').mockReturnValue(handle);
+    const prepare = service.prepare.bind(service);
+    vi.spyOn(service, 'prepare').mockImplementation((action) => {
+      prepare(action);
+      return handle;
+    });
     await toReview();
     await click('Confirm with passkey');
     await screen.findByRole('button', { name: /Confirm with your passkey/ });

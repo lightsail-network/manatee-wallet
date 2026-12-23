@@ -151,9 +151,11 @@ describe('balances in a wallet session', () => {
     const service = new MockWalletService({ speed: 0, setup: { signedIn: true, flags: { operationStopsOnce: true } } });
     service.passkeyPrompt.autoConfirm(2);
     await service.getBalances();
+    service.prepare({ kind: 'rename', passkeyId: 'pk-2', name: 'phone' });
     expect((await service.renamePasskey('pk-2', 'phone')).ok).toBe(true);
     expect(service.lastBalances()).toBeNull();
     await service.getBalances();
+    service.prepare({ kind: 'remove', passkeyId: 'pk-2' });
     const removal = await service.removePasskey('pk-2');
     if (!removal.ok) throw new Error('expected a pending removal');
     expect(await removal.value.run(() => undefined)).toEqual({ ok: false, stoppedAt: 'fee-account' });

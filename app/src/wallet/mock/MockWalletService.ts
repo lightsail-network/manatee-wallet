@@ -7,6 +7,7 @@
 // local storage (creation, submissions, unfinished operations) survives.
 
 import { checkDestination, isAccountAddress } from '../../lib/address';
+import { toBase64Url } from '../../lib/base64url';
 import { xlm, type Stroops } from '../../lib/amount';
 import { NATIVE, XLM_ASSET, assetInfo, heldAssets, type AssetInfo } from '../../lib/assets';
 import { MAINNET_ASSETS, BASE_RESERVE, byOrder, priceImpact } from '@manatee/chain';
@@ -27,13 +28,14 @@ import {
   makePairingCode,
   mlDsaPublicKeyHash,
   type NewPasskey,
+  PAIRING,
   parseAddRequest,
   parsePairingCode,
   type PairingCode,
   PASSKEY_ALGORITHMS_OFFERED,
 } from '@manatee/core';
 import { BalanceCache } from '../BalanceCache';
-import { checkRecoveryInput, firstTicket, prepareSendDraft, readPairingText, sortAddRequestCheck } from '../common';
+import { actionKey, checkRecoveryInput, firstTicket, prepareSendDraft, readPairingText, sortAddRequestCheck } from '../common';
 import { topUpQuote } from '../topUp';
 import { MAINNET, type NetworkConfig } from '../../config/networks';
 import { SoftPasskeyProvider } from '../real/passkeys/SoftPasskeyProvider';
@@ -122,7 +124,7 @@ import {
   WALLET_ADDRESS,
 } from './fixtures';
 import { mockAmountOut, partOf } from './swaps';
-import { TapPrompt } from './TapPrompt';
+import { TapPrompt, type TapResult } from './TapPrompt';
 
 // Stellar's own reserves: 1 XLM for an account, 0.5 XLM per extra signer.
 const ACCOUNT_RESERVE = xlm(1);
@@ -171,6 +173,8 @@ export interface MockFlags {
   newPasskeyUnsupportedOnce: boolean;
   /** The site the scanned add request's passkey was made on; null for this network's own site. */
   addRequestOrigin: string | null;
+  /** The scanned add request is from the wallet's second passkey. */
+  addRequestAlreadyAdded: boolean;
   /** Every read rejects with NetworkUnavailable while this is on. */
   networkDown: boolean;
   /** The next account change (rename, a protection step) gets no answer; resubmitting lands it. */
@@ -231,6 +235,7 @@ const DEFAULT_FLAGS: MockFlags = {
   protectionMismatchOnce: false,
   newPasskeyUnsupportedOnce: false,
   addRequestOrigin: null,
+  addRequestAlreadyAdded: false,
   networkDown: false,
   accountChangeNoAnswerOnce: false,
   accountChangeExpiresOnce: false,
@@ -364,7 +369,10 @@ export class MockWalletService implements WalletService {
   /** Swaps quoted so far, for the price to fall the second time (swapPriceFalls). */
   private quoted = new Set<string>();
   private unfinished: UnfinishedOperation | null = null;
-  private pairing: PairingCode | null = null;
+  /** The pairing code shown, and the add requests that passed their checks against it. Gone once one is approved. */
+  private pairing: { code: PairingCode; madeAt: number; checked: Set<string> } | null = null;
+  /** The preparations the screens hold: only what is prepared can be confirmed. */
+  private readonly preparations = new Set<{ key: string; state: () => PreparationState }>();
   /** This device's password manager, for the passkey it makes to join a wallet. */
   private readonly thisDevice: SoftPasskeyProvider;
   private additionalName: string | null = null;
@@ -470,10 +478,12 @@ export class MockWalletService implements WalletService {
       case 'pairing-code':
         return makePairingCode({ networkPassphrase: this.config.networkPassphrase, contractId: decodeContractAddress(WALLET_ADDRESS), nonce: this.nonce() }).text;
       case 'add-request': {
-        const pairing = this.pairing ?? makePairingCode({ networkPassphrase: this.config.networkPassphrase, contractId: decodeContractAddress(this.wallet.address), nonce: this.nonce() });
+        const pairing = this.pairing?.code ?? makePairingCode({ networkPassphrase: this.config.networkPassphrase, contractId: decodeContractAddress(this.wallet.address), nonce: this.nonce() });
         const site = this.flags.addRequestOrigin;
         const relyingParty = site === null ? this.relyingParty() : { id: site, name: 'Manatee Wallet', origin: `https://${site}` };
         const request = await addRequestFrom(new SoftPasskeyProvider({ relyingParty, seed: ascii(`new device ${this.nextId('d')}`) }), pairing);
+        const second = this.wallet.passkeys[1];
+        if (this.flags.addRequestAlreadyAdded && request && second) second.id = requestPasskeyId(request);
         return request ?? '';
       }
     }
@@ -749,7 +759,7 @@ export class MockWalletService implements WalletService {
       fee: w.fee,
       feeLocked: this.feeLocked(w),
       feeTarget: this.feeTarget(),
-      feeState: w.fee < NETWORK_FEE ? 'empty' : w.fee < AMOUNTS.feeRemindBelow ? 'low' : 'ok',
+      feeState: w.fee < AMOUNTS.feeEmptyBelow ? 'empty' : w.fee < AMOUNTS.feeRemindBelow ? 'low' : 'ok',
       incoming: w.incoming?.amount ?? null,
     };
   }
@@ -824,7 +834,7 @@ export class MockWalletService implements WalletService {
   }
 
   async confirmSend(review: SendReview): Promise<PasskeyResult<SubmissionTicket>> {
-    if ((await this.passkeyPrompt.wait()) === 'cancelled') return { ok: false, reason: 'cancelled' };
+    if ((await this.confirmPrepared({ kind: 'send', review })) === 'cancelled') return { ok: false, reason: 'cancelled' };
     if (this.takeFlag('actionNetworkOnce')) return { ok: false, reason: 'network' };
     const ticket = this.store(
       {
@@ -887,7 +897,7 @@ export class MockWalletService implements WalletService {
   earlierSwapSeen(): void {}
 
   async confirmSwap(order: SwapOrder): Promise<SwapConfirmation> {
-    if ((await this.passkeyPrompt.wait()) === 'cancelled') return { ok: false, reason: 'cancelled' };
+    if ((await this.confirmPrepared({ kind: 'swap', order })) === 'cancelled') return { ok: false, reason: 'cancelled' };
     if (this.takeFlag('actionNetworkOnce')) return { ok: false, reason: 'network' };
     if (this.takeFlag('swapPasskeyTooLateOnce')) return { ok: false, reason: 'too-late' };
     const { from, to, amountIn, minOut, path } = order;
@@ -930,7 +940,7 @@ export class MockWalletService implements WalletService {
   }
 
   async confirmTopUp(quote: TopUpQuote): Promise<PasskeyResult<SubmissionTicket>> {
-    if ((await this.passkeyPrompt.wait()) === 'cancelled') return { ok: false, reason: 'cancelled' };
+    if ((await this.confirmPrepared({ kind: 'top-up', quote })) === 'cancelled') return { ok: false, reason: 'cancelled' };
     if (this.takeFlag('actionNetworkOnce')) return { ok: false, reason: 'network' };
     const ticket = this.store({ kind: 'top-up', hash: this.hash(), authExpiresAtLedger: this.ledger + AUTH_LEDGERS, amount: quote.move.toString() }, 0n, () => {
       this.wallet.balance -= quote.move;
@@ -943,6 +953,11 @@ export class MockWalletService implements WalletService {
     const stored = this.submissions.get(ticket.hash);
     if (!stored) return { status: 'expired' };
     if (stored.settled) return stored.settled;
+    // Past its authorisation, the same transaction can no longer land, and a new signature is the person's call.
+    if (this.ledger > ticket.authExpiresAtLedger) {
+      await this.wait('quick');
+      return this.settle(stored, 'expired');
+    }
     const relay = ticket.kind === 'send' && ticket.relay;
     if (relay && ticket.addAsset && ticket.asset && !this.wallet.feeAssets.has(ticket.asset.id)) {
       progress?.('add');
@@ -980,14 +995,6 @@ export class MockWalletService implements WalletService {
   }
 
   async resubmit(ticket: SubmissionTicket, progress?: RelayProgress): Promise<SubmissionOutcome> {
-    const stored = this.submissions.get(ticket.hash);
-    if (!stored) return { status: 'expired' };
-    if (stored.settled) return stored.settled;
-    // Past its authorisation, the same transaction can no longer land, and a new signature is the person's call.
-    if (this.ledger > ticket.authExpiresAtLedger) {
-      await this.wait('quick');
-      return this.settle(stored, 'expired');
-    }
     return this.waitForSubmission(ticket, progress);
   }
 
@@ -1004,7 +1011,7 @@ export class MockWalletService implements WalletService {
   }
 
   async renamePasskey(id: string, name: string): Promise<PasskeyResult<void> | NoAnswer | Refused> {
-    if ((await this.passkeyPrompt.wait()) === 'cancelled') return { ok: false, reason: 'cancelled' };
+    if ((await this.confirmPrepared({ kind: 'rename', passkeyId: id, name })) === 'cancelled') return { ok: false, reason: 'cancelled' };
     if (this.takeFlag('actionNetworkOnce')) return { ok: false, reason: 'network' };
     await this.wait('network');
     const noAnswer = this.submitChange('rename', () => {
@@ -1017,7 +1024,7 @@ export class MockWalletService implements WalletService {
 
   async removePasskey(id: string): Promise<PasskeyResult<PendingOperation<RemoveStep>> | RemoveRefusal> {
     if (id === this.sessionPasskeyId) return { ok: false, reason: 'in-use' };
-    if ((await this.passkeyPrompt.wait()) === 'cancelled') return { ok: false, reason: 'cancelled' };
+    if ((await this.confirmPrepared({ kind: 'remove', passkeyId: id })) === 'cancelled') return { ok: false, reason: 'cancelled' };
     if (this.takeFlag('actionNetworkOnce')) return { ok: false, reason: 'network' };
     const name = this.wallet.passkeys.find((p) => p.id === id)?.name ?? '';
     const operation = this.operation<RemoveStep>(['remove', 'fee-account'], (step) => {
@@ -1043,7 +1050,7 @@ export class MockWalletService implements WalletService {
   }
 
   async approveAdditionalPasskey(): Promise<PasskeyResult<PendingOperation<AddStep>>> {
-    if ((await this.passkeyPrompt.wait()) === 'cancelled') return { ok: false, reason: 'cancelled' };
+    if ((await this.confirmPrepared({ kind: 'approve-passkey' })) === 'cancelled') return { ok: false, reason: 'cancelled' };
     if (this.takeFlag('actionNetworkOnce')) return { ok: false, reason: 'network' };
     const name = this.additionalName ?? nextPasskeyName(this.wallet.passkeys.map((p) => p.name));
     return { ok: true, value: this.addOperation(name, this.additionalMlDsa ? 'ml-dsa-87' : 'p256-hardened') };
@@ -1053,18 +1060,31 @@ export class MockWalletService implements WalletService {
 
   async createPairingCode(): Promise<string> {
     await this.wait('quick');
-    this.pairing = makePairingCode({ networkPassphrase: this.config.networkPassphrase, contractId: decodeContractAddress(this.wallet.address), nonce: this.nonce() });
-    return this.pairing.text;
+    const code = makePairingCode({ networkPassphrase: this.config.networkPassphrase, contractId: decodeContractAddress(this.wallet.address), nonce: this.nonce() });
+    this.pairing = { code, madeAt: Date.now(), checked: new Set() };
+    return code.text;
   }
 
   forgetPairingCode(): void {
     this.pairing = null;
   }
 
+  /** The pairing code shown now, while it is under 10 minutes old. */
+  private validPairing() {
+    return this.pairing && Date.now() - this.pairing.madeAt <= PAIRING.lifetimeMs ? this.pairing : null;
+  }
+
   async checkAddRequest(pairingCode: string, request: string): Promise<AddRequestCheck> {
     await this.read('network');
-    const sorted = sortAddRequestCheck(pairingCode, request, { origin: this.config.origin, rpId: this.config.rpId });
+    const sorted = sortAddRequestCheck(pairingCode, request, { origin: this.config.origin, rpId: this.config.rpId, mlDsaPasskeys: this.mlDsaPasskeysAvailable() });
     if (!sorted.ok) return sorted;
+    const pairing = this.validPairing();
+    if (pairing?.code.text !== pairingCode) {
+      return { ok: false, reason: 'failed-checks', checks: sorted.checks.map((c) => (c.id === 'pairing' ? { id: 'pairing', ok: false } : c)) };
+    }
+    const id = requestPasskeyId(request);
+    if (this.wallet.passkeys.some((p) => p.id === id)) return { ok: false, reason: 'already-added' };
+    pairing.checked.add(request.trim());
     return {
       ok: true,
       checks: sorted.checks,
@@ -1076,23 +1096,22 @@ export class MockWalletService implements WalletService {
   }
 
   async approveAddRequest(request: string, name: string): Promise<PasskeyResult<PendingOperation<AddStep>>> {
-    if ((await this.passkeyPrompt.wait()) === 'cancelled') return { ok: false, reason: 'cancelled' };
+    // Only a request that passed its checks, against the code still shown.
+    if (!this.validPairing()?.checked.has(request.trim())) return { ok: false, reason: 'cancelled' };
+    if ((await this.confirmPrepared({ kind: 'approve-request', request, name })) === 'cancelled') return { ok: false, reason: 'cancelled' };
     if (this.takeFlag('actionNetworkOnce')) return { ok: false, reason: 'network' };
+    // The code has had its one request.
+    this.pairing = null;
     const check = checkPasskeyName(name);
     // As the real wallet: a P-256 passkey hardened, with the hash its request carries.
-    let mlDsa = false;
-    try {
-      mlDsa = parseAddRequest(request.trim()).publicKey.algorithm !== 'P-256';
-    } catch {
-      return { ok: false, reason: 'cancelled' };
-    }
-    return { ok: true, value: this.addOperation(check.ok ? check.name : nextPasskeyName(this.wallet.passkeys.map((p) => p.name)), mlDsa ? 'ml-dsa-87' : 'p256-hardened') };
+    const mlDsa = parseAddRequest(request.trim()).publicKey.algorithm !== 'P-256';
+    return { ok: true, value: this.addOperation(check.ok ? check.name : nextPasskeyName(this.wallet.passkeys.map((p) => p.name)), mlDsa ? 'ml-dsa-87' : 'p256-hardened', requestPasskeyId(request)) };
   }
 
   // ---------- Post-quantum protection ----------
 
   async protectionStep1(passkeyId: string, change: ProtectionChange): Promise<ProtectionStepOutcome> {
-    if ((await this.passkeyPrompt.wait()) === 'cancelled') return { ok: false, reason: 'cancelled' };
+    if ((await this.confirmPrepared({ kind: 'protection', step: 'step1', passkeyId, change })) === 'cancelled') return { ok: false, reason: 'cancelled' };
     if (this.takeFlag('actionNetworkOnce')) return { ok: false, reason: 'network' };
     await this.wait('network');
     if (change === 'on' && this.takeFlag('protectionMismatchOnce')) return { ok: false, reason: 'mismatch' };
@@ -1106,7 +1125,7 @@ export class MockWalletService implements WalletService {
   }
 
   async protectionStep2(passkeyId: string, change: ProtectionChange): Promise<ProtectionStepOutcome> {
-    if ((await this.passkeyPrompt.wait()) === 'cancelled') return { ok: false, reason: 'cancelled' };
+    if ((await this.confirmPrepared({ kind: 'protection', step: 'step2', passkeyId, change })) === 'cancelled') return { ok: false, reason: 'cancelled' };
     if (this.takeFlag('actionNetworkOnce')) return { ok: false, reason: 'network' };
     await this.wait('network');
     const noAnswer = this.submitChange('protection-step-2', () => {
@@ -1117,7 +1136,7 @@ export class MockWalletService implements WalletService {
   }
 
   async protectionUndo(passkeyId: string, change: ProtectionChange): Promise<ProtectionStepOutcome> {
-    if ((await this.passkeyPrompt.wait()) === 'cancelled') return { ok: false, reason: 'cancelled' };
+    if ((await this.confirmPrepared({ kind: 'protection', step: 'undo', passkeyId, change })) === 'cancelled') return { ok: false, reason: 'cancelled' };
     if (this.takeFlag('actionNetworkOnce')) return { ok: false, reason: 'network' };
     await this.wait('network');
     const noAnswer = this.submitChange('protection-undo', () => {
@@ -1147,7 +1166,7 @@ export class MockWalletService implements WalletService {
   }
 
   async approveNewRecoveryCode(): Promise<PasskeyResult<PendingOperation<ReplaceStep>>> {
-    if ((await this.passkeyPrompt.wait()) === 'cancelled') return { ok: false, reason: 'cancelled' };
+    if ((await this.confirmPrepared({ kind: 'replace-recovery-code' })) === 'cancelled') return { ok: false, reason: 'cancelled' };
     if (this.takeFlag('actionNetworkOnce')) return { ok: false, reason: 'network' };
     const operation = this.operation<ReplaceStep>(['old-backup', 'replace', 'fee-account'], (step) => {
       if (step === 'replace' && this.replacementPending) {
@@ -1171,10 +1190,14 @@ export class MockWalletService implements WalletService {
     const prepared: PreparationState = cost.fee + cost.locks > cost.feeBalance ? 'fee-short' : 'ready';
     let state: PreparationState = this.takeFlag('preparationUnavailableOnce') ? 'unavailable' : this.takeFlag('preparationRefusedOnce') ? 'refused' : prepared;
     const listeners = new Set<() => void>();
+    const held = { key: actionKey(action), state: () => state };
+    this.preparations.add(held);
     return {
-      state: () => state,
+      state: held.state,
       cost: () => (state === prepared ? cost : null),
       subscribe: (listener) => {
+        // Released, then watched again (React may do this).
+        this.preparations.add(held);
         listeners.add(listener);
         return () => listeners.delete(listener);
       },
@@ -1183,8 +1206,18 @@ export class MockWalletService implements WalletService {
         for (const listener of listeners) listener();
       },
       refresh: () => undefined,
-      release: () => listeners.clear(),
+      release: () => {
+        listeners.clear();
+        this.preparations.delete(held);
+      },
     };
+  }
+
+  /** The tap: asks for the passkey only when this very action is prepared and ready. Else nothing starts ("cancelled"). */
+  private confirmPrepared(action: PasskeyAction): Promise<TapResult> {
+    const key = actionKey(action);
+    const ready = [...this.preparations].some((held) => held.key === key && held.state() === 'ready');
+    return ready ? this.passkeyPrompt.wait() : Promise.resolve('cancelled');
   }
 
   /** The Relay account does not hold the asset yet: it is added first. */
@@ -1298,8 +1331,7 @@ export class MockWalletService implements WalletService {
   }
 
   /** `key` p256-hardened: a P-256 passkey, added with protection on, whether made here or on another device. */
-  private addOperation(name: string, key: 'ml-dsa-87' | 'p256-hardened'): PendingOperation<AddStep> {
-    const id = this.nextId('pk');
+  private addOperation(name: string, key: 'ml-dsa-87' | 'p256-hardened', id = this.nextId('pk')): PendingOperation<AddStep> {
     const operation = this.operation<AddStep>(['fee-account', 'add'], (step) => {
       if (step !== 'add') return;
       this.wallet.passkeys.push(key === 'ml-dsa-87' ? { id, name, protection: 'post-quantum', key } : { id, name, protection: 'post-quantum' });
@@ -1505,6 +1537,11 @@ async function addRequestFrom(device: PasskeyProvider, pairing: PairingCode): Pr
     key.algorithm === 'P-256' ? { ...base, publicKey: key, hardeningKeyHash: mlDsaPublicKeyHash(deriveHardeningKeyPair(prf, pairing.contractId).publicKey) } : { ...base, publicKey: key };
   const signed = await device.get({ challenge: addRequestChallenge(pairing, passkey), credentialIds: [created.value.credentialId] });
   return signed.ok ? buildAddRequest(passkey, signed.value) : null;
+}
+
+/** The id the wallet lists the request's passkey by once it is added. */
+function requestPasskeyId(request: string): string {
+  return toBase64Url(parseAddRequest(request.trim()).credentialId);
 }
 
 /** The mock's wait between creating a passkey and confirming it. */
