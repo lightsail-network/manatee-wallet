@@ -3,7 +3,7 @@ import { FeeShort } from '../../../app/FeeShort';
 import { Checklist, ConfirmButton, PasskeyPanel, Sheet, stepStates } from '../../../design/components';
 import { useDevConfirm } from '../../../app/useDevConfirm';
 import { usePrepared } from '../../../app/usePrepared';
-import { useRetryPreparation } from '../useOperation';
+import { nextStep, useRetryPreparation } from '../useOperation';
 import { StoppedActions } from '../StoppedActions';
 import { useMessages } from '../../../i18n';
 import { useWalletService } from '../../../wallet/context';
@@ -12,9 +12,9 @@ import { REMOVE_STEPS, type PasskeyInfo, type PendingOperation, type RemoveStep 
 
 type Pane = { kind: 'form' } | { kind: 'wait' } | { kind: 'offline' } | { kind: 'progress'; step: RemoveStep } | { kind: 'stopped'; step: RemoveStep; gone?: boolean };
 
+/** With every step done and the removal still on record, its last one: trying again then finishes it. */
 function firstRemaining(op: PendingOperation<RemoveStep>): RemoveStep {
-  const done = op.doneSteps();
-  return op.steps.find((s) => !done.includes(s)) ?? 'fee-account';
+  return nextStep(op) ?? 'fee-account';
 }
 
 /** Remove another passkey: confirm, then the account and the fee account change. */

@@ -9,6 +9,12 @@ export type OperationState<S extends string> =
   | { kind: 'stopped'; step: S; gone?: boolean }
   | { kind: 'done' };
 
+/** The step an operation goes on from; undefined when every one is done. */
+export function nextStep<S extends string>(op: PendingOperation<S>): S | undefined {
+  const done = op.doneSteps();
+  return op.steps.find((step) => !done.includes(step));
+}
+
 /** Runs a PendingOperation and remembers it, so "Try again" picks up where it stopped. */
 export function useOperation<S extends string>() {
   const [operation, setOperation] = useState<PendingOperation<S> | null>(null);
@@ -18,8 +24,7 @@ export function useOperation<S extends string>() {
   async function run(op: PendingOperation<S> | null = operation): Promise<StepOutcome<S> | null> {
     if (!op) return null;
     // The first remaining step shows first; the steps run then report themselves.
-    const done = op.doneSteps();
-    const first = op.steps.find((step) => !done.includes(step));
+    const first = nextStep(op);
     if (first !== undefined) setState({ kind: 'running', step: first });
     const running = op.run((step) => setState({ kind: 'running', step }));
     setOperation(op);
@@ -31,8 +36,7 @@ export function useOperation<S extends string>() {
   /** An operation that did not finish (found on load): shown stopped at its next step. */
   function resume(op: PendingOperation<S>): void {
     setOperation(op);
-    const done = op.doneSteps();
-    const next = op.steps.find((step) => !done.includes(step));
+    const next = nextStep(op);
     setState(next === undefined ? { kind: 'done' } : { kind: 'stopped', step: next });
   }
 
