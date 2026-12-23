@@ -1,8 +1,9 @@
 import { Link } from 'react-router';
+import { ConfirmButton } from '../../design/components';
 import { useMessages } from '../../i18n';
 import { FeeShort } from '../../app/FeeShort';
 import { PATHS } from '../../app/paths';
-import { PreparationProblem } from '../../app/PreparationProblem';
+import { ConfirmationProblem } from '../../app/PreparationProblem';
 import type { Preparation } from '../../app/usePrepared';
 
 /**
@@ -27,13 +28,13 @@ export function StoppedActions({ retry, gone, onTryAgain }: { retry: Preparation
       </div>
     );
   }
-  if (retry.state === 'unavailable' || retry.state === 'refused') return <PreparationProblem problem={retry.problem} refused={retry.state === 'refused'} onRetry={retry.retry} />;
+  if (retry.failed) return <ConfirmationProblem prepared={retry} />;
   if (retry.state === 'fee-short') return <FeeShort cost={retry.cost} />;
   return (
     <div className="stack">
-      <button className="btn" type="button" aria-busy={!retry.ready || undefined} aria-disabled={!retry.ready || undefined} onClick={() => retry.ready && onTryAgain()}>
+      <ConfirmButton busy={!retry.ready} onTap={() => retry.ready && onTryAgain()}>
         {m.common.tryAgain}
-      </button>
+      </ConfirmButton>
     </div>
   );
 }
