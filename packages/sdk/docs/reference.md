@@ -133,9 +133,9 @@ What Manatee accepts:
 - Preconditions: a time range and a ledger range only. The wallet may narrow them, never widen them.
 - Authorization entries may be left out: the wallet records and signs the ones for `address` itself. An entry already signed by any address answers `-5`, `reason: "unsupported-option"`; an entry with source-account credentials, `-3`, `reason: "invalid-transaction"`.
 
-The wallet's own account pays the fee. Manatee sets the sequence number, the fee (from its own simulation, up to 1 XLM) and the resources, and signs the authorization entries for `address` with its own nonce, valid for 60 ledgers at most and never past your ledger range. So you don't need to load an account or simulate first.
+The wallet's own account pays the fee. Manatee sets the sequence number, the fee (from its own simulation) and the resources, and signs the authorization entries for `address` with its own nonce, valid for 60 ledgers at most and never past your ledger range. So you don't need to load an account or simulate first.
 
-The person sees the call and the fee in the window. If the wallet cannot reach your page before sending (no acknowledgement within 15 seconds, or your page could not store the hand-over) it sends nothing and answers `-1`, `reason: "site-unreachable"`.
+The person sees the call and the fee in the window. Whatever the fee is, they can go ahead with it: when the account that pays has too little XLM, they top it up in the window first, and if they can't, the answer is `-1`, `reason: "insufficient-fee-balance"`. If the wallet cannot reach your page before sending (no acknowledgement within 15 seconds, or your page could not store the hand-over) it sends nothing and answers `-1`, `reason: "site-unreachable"`.
 
 ### `getOperationsStatus(requestId, opts?)`
 
@@ -258,7 +258,7 @@ if (error) {
 | `forbidden-invocation` | -3 | The call reaches the wallet's own account or the contracts it depends on | Only the wallet can do that |
 | `expiry-too-long` | -3 | The expiration is past the wallet's limit (Manatee: 720 ledgers) | Shorten it |
 | `expired` | -3 | The time range or the expiration has passed | Build it again |
-| `fee-limit` | -3 | The fee is over the wallet's limit | Tell the person |
+| `fee-limit` | -3 | The fee is over the wallet's limit (Manatee: 1 XLM over the fee it showed) | Tell the person |
 | `simulation-failed` | -3 | The call would fail; `ext` has the details | Treat it as a contract error |
 | `busy` | -3 | Another request is still open | Wait for it |
 | `duplicate-request-id` | -3 | `submitOperations`: the `requestId` was already used on this site | Ask its status instead |
