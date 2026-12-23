@@ -53,7 +53,7 @@ export const zhHant: Messages = {
     networkProblem: '無法連線到網路。',
     otherRpc: '換一個 RPC 伺服器',
     refused: '網路拒絕了這筆交易。',
-    feeTooHigh: (fee: string, limit: string) => `預估網路手續費為 ${fee} XLM，超過 ${limit} XLM 的上限，交易未送出。`,
+    feeTooHigh: (fee: string) => `網路手續費實際為 ${fee} XLM，高於先前顯示的數，交易未送出。`,
     walletUnavailable: 'Manatee Wallet 在這個網路上暫時無法使用。',
     signedNotSent: '交易未送出，請在授權失效後重試（約 10 分鐘）。',
     cannotFinish: '這項變更無法完成，請在設定中重新開始。',

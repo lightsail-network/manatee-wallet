@@ -40,7 +40,7 @@ describe('sending XLM', () => {
     const { service } = renderApp('/send', SIGNED_IN);
     await fillSend(SAMPLE_ACCOUNT, '40');
     expect(document.querySelector('.to .addr-text')?.textContent).toBe(SAMPLE_ACCOUNT);
-    expect(screen.getByText('about 0.01 XLM')).toBeTruthy();
+    expect(await screen.findByText('about 0.01 XLM')).toBeTruthy();
     expect(screen.getByText('1,244.50 XLM')).toBeTruthy();
     const read = vi.spyOn(service, 'getBalances');
     await click('Confirm with passkey');
@@ -260,9 +260,13 @@ describe('sends the chain would refuse', () => {
     expect((await screen.findByRole('alert')).textContent).toBe('Not sent. Try again in about 10 minutes, after your approval expires.');
   });
 
-  it('says what the network fee would be when it is over the limit', async () => {
-    renderApp('/send', { ...SIGNED_IN, flags: { preparationFeeTooHighOnce: true } });
+  it('says what the network fee came to when that was far over the one shown', async () => {
+    const { service } = renderApp('/send', SIGNED_IN);
+    const refused = fakePreparation('refused', { kind: 'fee-too-high', fee: 12_500_000n }).handle;
+    vi.spyOn(service, 'prepare').mockReturnValue(refused);
     await fillSend(SAMPLE_ACCOUNT, '40');
-    expect((await screen.findByRole('alert')).textContent).toBe('The network fee would be 1.25 XLM, over the 1 XLM limit. Nothing was sent.');
+    expect((await screen.findByRole('alert')).textContent).toBe('The network fee came to 1.25 XLM, more than shown. Nothing was sent.');
+    await click('Try again');
+    expect(refused.retry).toHaveBeenCalled();
   });
 });

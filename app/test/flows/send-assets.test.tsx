@@ -82,7 +82,7 @@ describe('sending another asset', () => {
     await heading('You are sending');
     expect(document.querySelector('.review-amount')?.textContent).toBe('100.00USDC');
     expect(document.querySelector('.review-asset')?.textContent).toBe('USDC · circle.com');
-    expect(screen.getByText('about 0.01 XLM')).toBeTruthy();
+    expect(await screen.findByText('about 0.01 XLM')).toBeTruthy();
     expect(screen.getByText('150.00 USDC')).toBeTruthy();
     await click('Confirm with passkey');
     await tapPasskey();

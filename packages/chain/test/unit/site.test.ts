@@ -29,6 +29,7 @@ import {
   AuthorizationMismatchError,
   ContractCallError,
   FeeTooHighError,
+  confirmedFeeLimit,
   ForeignAuthorizationError,
   SITE_ENTRY_MAX_LEDGERS,
   SITE_OPERATIONS_LIMIT,
@@ -467,10 +468,18 @@ describe('recordOpenCall', () => {
     await expect(recordOpenCall(s.chain.cfg, { source: FEE, call: CALL, account: ACCOUNT })).rejects.toBeInstanceOf(AuthorizationMismatchError);
   });
 
-  it('refuses a fee over the limit, and a call the simulation says fails', async () => {
+  it('leaves the fee to the person, and limits what is signed by what they were shown', async () => {
     const s = chainSetup();
-    s.chain.simulate = () => simResult({ resourceFee: 20_000_000n });
-    await expect(recordOpenCall(s.chain.cfg, { source: FEE, call: CALL, account: ACCOUNT })).rejects.toBeInstanceOf(FeeTooHighError);
+    s.chain.simulate = () => simResult({ resourceFee: 60_000_000n });
+    const open = await recordOpenCall(s.chain.cfg, { source: FEE, call: CALL, account: ACCOUNT });
+    expect(open.resourceFee).toBe(60_000_000n);
+    const sign = (options: { maxFee?: bigint }) => completeFeeOnlyCall(s.chain.cfg, open, { feePayer: s.feePayer, label: 'site', ...options });
+    expect((await sign({ maxFee: confirmedFeeLimit(s.chain.cfg, 60_000_000n) })).record.maxFee).toBe('70000000');
+    await expect(sign({})).rejects.toBeInstanceOf(FeeTooHighError);
+  });
+
+  it('refuses a call the simulation says fails', async () => {
+    const s = chainSetup();
     s.chain.simulate = () => ({ latestLedger: 1000, error: 'HostError: Error(Contract, #10)', events: [] });
     await expect(recordOpenCall(s.chain.cfg, { source: FEE, call: CALL, account: ACCOUNT })).rejects.toBeInstanceOf(ContractCallError);
   });

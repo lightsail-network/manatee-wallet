@@ -1,8 +1,9 @@
 /**
  * What a transaction may cost, whatever the RPC says: a hard limit on the
- * total fee (1 XLM for a call, 2 XLM for creation), no contract code
- * restored, no separate restore, the inclusion fee from recent fees within
- * 100 stroops and 0.1 XLM, and a fee too low raised within the same limits.
+ * total fee (1 XLM for a call unless a person confirmed a higher one, 2 XLM
+ * for creation), no contract code restored, no separate restore, the
+ * inclusion fee from recent fees within 100 stroops and 0.1 XLM, and a fee
+ * too low raised within the same limits.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Address, xdr } from '@stellar/stellar-sdk/base';
@@ -11,6 +12,8 @@ import {
   type CreationPlan,
   FeeTooHighError,
   SharedCodeArchivedError,
+  confirmedFeeLimit,
+  expectedFee,
   inclusionFee,
   prepareContractCall,
   prepareDeployment,
@@ -46,6 +49,16 @@ describe('fee limits', () => {
     chain.simulate = () => simResult({ resourceFee: 5n * XLM });
     const prepared = await prepareContractCall(chain.cfg, { feePayer, call, label: 't', maxFee: 6n * XLM });
     expect(prepared.record.maxFee).toBe(String(6n * XLM));
+  });
+
+  it('expects a quarter more than the first simulation, and the inclusion fee', async () => {
+    expect(await expectedFee(setup().chain.cfg, 4000n)).toBe(5100n);
+  });
+
+  it('allows 1 XLM over what a person was shown', () => {
+    const { cfg } = setup().chain;
+    expect([0n, 6n * XLM].map((shown) => confirmedFeeLimit(cfg, shown))).toEqual([XLM, 7n * XLM]);
+    expect(confirmedFeeLimit({ ...cfg, feeLimits: { call: 5n * XLM } }, XLM)).toBe(6n * XLM);
   });
 
   it('follows the configured limits', async () => {

@@ -42,6 +42,7 @@ import { NetworkUnavailable } from '../errors';
 import type { WalletService } from '../WalletService';
 import type {
   AccountChange,
+  ActionCost,
   PasskeyKey,
   AccountRule,
   ActivationStatus,
@@ -149,9 +150,6 @@ export interface MockFlags {
   testXlmFailsOnce: boolean;
   /** No XLM arrives at the fee account by itself. */
   noDeposit: boolean;
-  /** A C or W destination has no contract behind it. */
-  /** The next preparation is refused: the network fee would be over the limit. */
-  preparationFeeTooHighOnce: boolean;
   /** Setup loses the network once, after its last step. */
   setupNetworkDownOnce: boolean;
   /** The passkey's pre-signed check expired: setup asks for one more confirmation, after "Set up wallet". */
@@ -187,6 +185,8 @@ export interface MockFlags {
   actionNetworkOnce: boolean;
   /** The next preparation of a passkey action finds no network, until "Try again". */
   preparationUnavailableOnce: boolean;
+  /** What every transaction but a top-up costs, when it is not the usual. */
+  networkFee: Stroops | null;
   /** The next preparation finds the fee account too low to pay for it (an idle wallet's first transaction). */
   preparationFeeShortOnce: boolean;
   /** The fee account needs more than the wallet can top it up with: XLM has to come from outside. */
@@ -220,7 +220,6 @@ const DEFAULT_FLAGS: MockFlags = {
   setupStopsOnce: false,
   testXlmFailsOnce: false,
   noDeposit: false,
-  preparationFeeTooHighOnce: false,
   setupNetworkDownOnce: false,
   setupNeedsPasskey: false,
   signIn: 'wallet',
@@ -240,6 +239,7 @@ const DEFAULT_FLAGS: MockFlags = {
   newPasskeyExistsOnce: false,
   actionNetworkOnce: false,
   preparationUnavailableOnce: false,
+  networkFee: null,
   preparationFeeShortOnce: false,
   feeNeedsOutsideXlm: false,
   noTrustline: false,
@@ -799,7 +799,7 @@ export class MockWalletService implements WalletService {
     const asset = listed === null ? XLM_ASSET : assetInfo(listed);
     const balance = this.balanceOf(asset.id);
     const prepared = prepareSendDraft(draft, {
-      network: this.config.id, own: { wallet: this.wallet.address, feeAccount: this.wallet.feeAccount }, asset, balance, feeEstimate: NETWORK_FEE,
+      network: this.config.id, own: { wallet: this.wallet.address, feeAccount: this.wallet.feeAccount }, asset, balance,
     });
     if (prepared.ok && this.cannotReceive(prepared.review)) {
       await this.read('quick');
@@ -834,14 +834,14 @@ export class MockWalletService implements WalletService {
         authExpiresAtLedger: this.ledger + AUTH_LEDGERS,
         to: review.to,
         ...(review.relay ? { relay: review.relay } : {}),
-        ...(review.relay && review.asset.id !== NATIVE && !this.wallet.feeAssets.has(review.asset.id) ? { addAsset: true } : {}),
+        ...(this.addsAsset(review) ? { addAsset: true } : {}),
         amount: review.amount.toString(),
         ...(review.asset.id === NATIVE ? {} : { asset: { id: review.asset.id, code: review.asset.code } }),
       },
-      NETWORK_FEE,
+      this.networkFee('send'),
       () => {
         this.addBalance(review.asset.id, -review.amount);
-        this.wallet.fee -= NETWORK_FEE;
+        this.wallet.fee -= this.networkFee('send');
       },
     );
     return { ok: true, value: ticket };
@@ -874,7 +874,7 @@ export class MockWalletService implements WalletService {
     // So little that less any margin nothing would be left to insist on.
     if (amountOut <= 1n) return { ok: false, reason: 'cannot-swap' };
     const path = { venue: 'aquarius', route: { tokenIn: from, tokenOut: to, swapsChain: { type: 'void' }, swapsChainXdr: '' } } as const;
-    return { ok: true, offer: { from, to, amountIn, amountOut, feeEstimate: SWAP_FEE, path } };
+    return { ok: true, offer: { from, to, amountIn, amountOut, feeEstimate: this.networkFee('swap'), path } };
   }
 
   async getPriceImpact(offer: SwapOffer): Promise<number | null> {
@@ -898,11 +898,11 @@ export class MockWalletService implements WalletService {
     const side = (id: string): TicketAsset => (id === NATIVE ? { code: XLM_ASSET.code } : { id, code: this.assetCode(id) });
     const ticket = this.store(
       { kind: 'swap', venue: path.venue, hash: this.hash(), authExpiresAtLedger: this.ledger + SWAP_AUTH_LEDGERS, from: side(from), to: side(to), amountIn: amountIn.toString() },
-      SWAP_FEE,
+      this.networkFee('swap'),
       () => {
         this.addBalance(from, -amountIn);
         this.addBalance(to, received);
-        this.wallet.fee -= SWAP_FEE;
+        this.wallet.fee -= this.networkFee('swap');
       },
       { received, late: this.takeFlag('swapExpiresOnce'), problem: this.takeFlag('swapPriceMovedOnce') ? 'price-moved' : this.takeFlag('swapEarlierWentThroughOnce') ? 'earlier-swap' : undefined },
     );
@@ -1168,25 +1168,39 @@ export class MockWalletService implements WalletService {
   // ---------- Before the tap ----------
 
   /** Ready at once, as the mock has no network to prepare against; unless the switch says otherwise. */
-  prepare(_action: PasskeyAction): PreparedAction {
-    const needsAsset = _action.kind === 'send' && _action.review.relay && _action.review.asset.id !== NATIVE && !this.wallet.feeAssets.has(_action.review.asset.id);
-    const feeTooHigh = this.takeFlag('preparationFeeTooHighOnce');
-    let state: PreparationState = feeTooHigh ? 'refused' : this.takeFlag('preparationUnavailableOnce') ? 'unavailable' : (needsAsset && this.wallet.fee <= BASE_RESERVE + NETWORK_FEE) || this.takeFlag('preparationFeeShortOnce') ? 'fee-short' : 'ready';
+  prepare(action: PasskeyAction): PreparedAction {
+    const cost: ActionCost = {
+      fee: action.kind === 'top-up' ? NETWORK_FEE : this.networkFee(action.kind),
+      locks: action.kind === 'send' && this.addsAsset(action.review) ? BASE_RESERVE : 0n,
+      feeBalance: this.wallet.fee,
+    };
+    const prepared: PreparationState = cost.fee + cost.locks > cost.feeBalance ? 'fee-short' : 'ready';
+    let state: PreparationState = this.takeFlag('preparationUnavailableOnce') ? 'unavailable' : this.takeFlag('preparationFeeShortOnce') ? 'fee-short' : prepared;
     const listeners = new Set<() => void>();
     return {
       state: () => state,
-      problem: () => (state === 'refused' && feeTooHigh ? { kind: 'fee-too-high', fee: xlm(1, 2_500_000), limit: xlm(1) } : null),
+      cost: () => (state === 'unavailable' ? null : cost),
       subscribe: (listener) => {
         listeners.add(listener);
         return () => listeners.delete(listener);
       },
       retry: () => {
-        state = 'ready';
+        state = prepared;
         for (const listener of listeners) listener();
       },
       refresh: () => undefined,
       release: () => listeners.clear(),
     };
+  }
+
+  /** The Relay account does not hold the asset yet: it is added first. */
+  private addsAsset({ relay, asset }: SendReview): boolean {
+    return relay !== undefined && asset.id !== NATIVE && !this.wallet.feeAssets.has(asset.id);
+  }
+
+  /** What a transaction costs here: a swap more than a transfer, unless every one costs the same. */
+  private networkFee(kind: PasskeyAction['kind']): Stroops {
+    return this.flags.networkFee ?? (kind === 'swap' ? SWAP_FEE : NETWORK_FEE);
   }
 
   // ---------- Contacts ----------
@@ -1390,7 +1404,6 @@ export class MockWalletService implements WalletService {
       | 'createPasskeyCancelledOnce'
       | 'setupStopsOnce'
       | 'testXlmFailsOnce'
-      | 'preparationFeeTooHighOnce'
       | 'setupNetworkDownOnce'
       | 'sendNoAnswerOnce'
       | 'submissionExpiresOnce'

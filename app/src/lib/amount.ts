@@ -70,6 +70,12 @@ export function formatUnits(units: bigint, decimals: number, options: FormatOpti
   return (negative ? '-' : '') + grouped + (fraction ? decimal + fraction : '');
 }
 
+/** A fee as it is shown: to the next hundredth of an XLM, so never less than it is. */
+export function feeToShow(fee: Stroops): Stroops {
+  const hundredth = 100_000n;
+  return ((fee + hundredth - 1n) / hundredth) * hundredth;
+}
+
 /** Digits a quote shows, a zero before the point included. */
 const QUOTE_DIGITS = 6;
 

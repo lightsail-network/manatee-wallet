@@ -1,7 +1,7 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import * as chain from '@manatee/chain';
 import { scvVoid } from '@manatee/core';
-import { PASSKEY_RULE, deferred, signedInWallet } from '../../../test/realWallet';
+import { PASSKEY_RULE, deferred, passkeySigns, signedInWallet, unwatch, watch } from '../../../test/realWallet';
 import { localNetwork, MAINNET, TESTNET } from '../../config/networks';
 import { NATIVE } from '../../lib/assets';
 import { SWAP_MARGINS } from '../../lib/swapMargin';
@@ -9,7 +9,7 @@ import { newPasskeys } from '../createReal';
 import { NetworkUnavailable } from '../errors';
 import { SAMPLE_CONTRACT, WALLET_ADDRESS } from '../mock/fixtures';
 import { MockWalletService } from '../mock/MockWalletService';
-import type { PreparedAction, SwapOrder } from '../types';
+import type { SwapOrder } from '../types';
 import { RealWalletService } from './RealWalletService';
 import { createDeviceStore, memoryBackend } from './storage/DeviceStore';
 import { SAMPLE_SUBMISSIONS } from './storage/samples';
@@ -29,36 +29,21 @@ const wallet = (backend = memoryBackend(), account = WALLET_ADDRESS) => signedIn
 /** The network's side of preparing a swap, all well unless a test says otherwise. */
 function network() {
   vi.spyOn(chain.RpcClient.prototype, 'getLatestLedger').mockResolvedValue({ sequence: 1000 } as never);
-  vi.spyOn(chain, 'inclusionFee').mockResolvedValue(100n);
+  vi.spyOn(chain, 'expectedFee').mockImplementation(async (_, resourceFee) => resourceFee);
   const status = vi.spyOn(chain, 'feeAccountStatus').mockReturnValue({ spendable: 20_000_000n } as chain.FeeAccountStatus);
   // As chain records it: a nonce of its own, or the one it takes over, and then no earlier expiry.
   let nonces = 100n;
   const record = vi.spyOn(chain, 'recordAquariusSwap').mockImplementation(async (cfg, { account, replaces, validForLedgers = 120 }) => {
     const { sequence } = await cfg.rpc.getLatestLedger();
     const nonce = replaces?.nonce ?? (nonces += 1n);
-    return { account, digest: new Uint8Array(32), recordedAt: sequence, nonce, expiresAt: Math.max(sequence + validForLedgers, replaces?.expirationLedger ?? 0), resourceFee: 150_000n, feeAccount: {} } as chain.UnsignedCall;
+    return { account, digest: new Uint8Array(32), recordedAt: sequence, nonce, expiresAt: Math.max(sequence + validForLedgers, replaces?.expirationLedger ?? 0), resourceFee: 150_000n, feeAccount: {} } as unknown as chain.RecordedCall;
   });
   const nonce = vi.spyOn(chain, 'nonceState').mockImplementation(async (cfg, { expirationLedger }) => ((await cfg.rpc.getLatestLedger()).sequence > expirationLedger ? 'expired' : 'unused'));
   vi.spyOn(chain, 'recordAuthorizations').mockReturnValue([]);
   return { status, record, nonce };
 }
 
-const watched: (() => void)[] = [];
-afterEach(() => watched.splice(0).forEach((stop) => stop()));
-
-async function prepared(service: RealWalletService, order = ORDER): Promise<PreparedAction> {
-  const handle = service.prepare({ kind: 'swap', order });
-  watched.push(handle.subscribe(() => undefined));
-  await vi.waitFor(() => expect(handle.state()).not.toBe('preparing'));
-  return handle;
-}
-
-/** The passkey signs; what comes after is the test's. */
-function passkeySigns(service: RealWalletService) {
-  const inner = service as unknown as { startAssertion(): Promise<unknown>; verifiedSignatures(): Promise<unknown> };
-  vi.spyOn(inner, 'startAssertion').mockResolvedValue({ ok: true, value: null });
-  vi.spyOn(inner, 'verifiedSignatures').mockResolvedValue({ ok: true, signatures: [] });
-}
+const prepared = (service: RealWalletService, order = ORDER) => watch(service.prepare({ kind: 'swap', order }));
 
 describe('where swaps are available', () => {
   it('follows the network', () => {
@@ -74,7 +59,7 @@ describe('quoting a swap', () => {
 
   it('asks for the tokens’ contracts, and gives the fee to the next hundredth of an XLM', async () => {
     const { service } = await wallet();
-    vi.spyOn(chain, 'inclusionFee').mockResolvedValue(100n);
+    vi.spyOn(chain, 'expectedFee').mockImplementation(async (_, resourceFee) => resourceFee + 200_001n);
     const ask = vi.spyOn(chain, 'quoteAquariusSwap').mockResolvedValue(quote(574_313_000n));
     expect(await service.quoteSwap(REQUEST)).toEqual({ ok: true, offer: { ...REQUEST, amountOut: 574_313_000n, feeEstimate: 1_300_000n, path: ORDER.path } });
     expect(ask.mock.calls[0]?.[1]).toEqual({ account: WALLET_ADDRESS, tokenIn: XLM, tokenOut: USDC, amountIn: REQUEST.amountIn });
@@ -84,7 +69,7 @@ describe('quoting a swap', () => {
 
   it('says a swap cannot be done, and leaves network trouble to the caller', async () => {
     const { service } = await wallet();
-    vi.spyOn(chain, 'inclusionFee').mockResolvedValue(100n);
+    vi.spyOn(chain, 'expectedFee').mockResolvedValue(100n);
     const ask = vi.spyOn(chain, 'quoteAquariusSwap').mockResolvedValueOnce({ ok: false, reason: 'insufficient-balance' });
     expect(await service.quoteSwap(REQUEST)).toEqual({ ok: false, reason: 'over-balance' });
     // One stroop: less any margin it would be nothing at all.
@@ -102,7 +87,7 @@ describe('quoting a swap', () => {
 
   it('can be abandoned, which is not network trouble', async () => {
     const { service } = await wallet();
-    const fee = vi.spyOn(chain, 'inclusionFee');
+    const fee = vi.spyOn(chain, 'expectedFee');
     const ask = vi.spyOn(chain, 'quoteAquariusSwap').mockImplementation(async (_, { signal }) => {
       abandoned.abort();
       signal?.throwIfAborted();
@@ -230,15 +215,30 @@ describe('preparing a swap for the passkey', () => {
     }
   });
 
-  it('treats a fee over the limit, a network that is down and a low fee balance as a send does', async () => {
+  it('treats a network that is down and a low fee balance as a send does', async () => {
     const { service } = await wallet();
     const { record, status } = network();
-    record.mockRejectedValueOnce(new chain.FeeTooHighError(3n, 2n));
-    expect((await prepared(service)).problem?.()).toEqual({ kind: 'fee-too-high', fee: 3n, limit: 2n });
     record.mockRejectedValueOnce(new chain.NetworkError('offline'));
     expect((await prepared(service, { ...ORDER, minOut: 994n })).state()).toBe('unavailable');
     status.mockReturnValue({ spendable: 1n } as chain.FeeAccountStatus);
-    expect((await prepared(service, { ...ORDER, minOut: 993n })).state()).toBe('fee-short');
+    const short = await prepared(service, { ...ORDER, minOut: 993n });
+    expect(short.state()).toBe('fee-short');
+    expect(short.cost?.()).toEqual({ fee: 200_000n, locks: 0n, feeBalance: 1n });
+  });
+
+  it('goes ahead whatever it costs while the fee balance covers it, and gives the fee for its review', async () => {
+    const { service } = await wallet();
+    const { record, status } = network();
+    record.mockResolvedValue({ digest: new Uint8Array(32), recordedAt: 1000, nonce: 1n, expiresAt: 1024, resourceFee: 60_712_345n, feeAccount: {} } as unknown as chain.RecordedCall);
+    status.mockReturnValue({ spendable: 70_000_000n } as chain.FeeAccountStatus);
+    const handle = await prepared(service);
+    expect(handle.state()).toBe('ready');
+    expect(handle.cost?.()).toEqual({ fee: 60_800_000n, locks: 0n, feeBalance: 70_000_000n });
+    passkeySigns(service);
+    const complete = vi.spyOn(chain, 'completeContractCall').mockResolvedValue({ record: RECORD } as chain.PreparedCall);
+    expect((await service.confirmSwap(ORDER)).ok).toBe(true);
+    // 1 XLM over what was shown, and no more.
+    expect(complete.mock.calls[0]?.[3]?.maxFee).toBe(70_800_000n);
   });
 
   it('refuses a route for other assets than the ones shown', async () => {
@@ -292,6 +292,20 @@ describe('after the passkey', () => {
       expect((await prepared(service)).state()).toBe('ready');
       vi.restoreAllMocks();
     }
+  });
+
+  it('is not sent for far over the fee shown: refused with that fee, and prepared again in its place', async () => {
+    const { service, store } = await wallet();
+    const { record } = network();
+    passkeySigns(service);
+    vi.spyOn(chain, 'completeContractCall').mockRejectedValue(new chain.FeeTooHighError(12_500_000n, 10_200_000n));
+    const handle = await prepared(service);
+    expect(await service.confirmSwap(ORDER)).toEqual({ ok: false, reason: 'cancelled' });
+    expect(handle.problem?.()).toEqual({ kind: 'fee-too-high', fee: 12_500_000n });
+    expect(await store.read('submissions')).toBeNull();
+    handle.retry();
+    await vi.waitFor(() => expect(handle.state()).toBe('ready'));
+    expect(record.mock.lastCall?.[1].replaces).toEqual({ nonce: 101n, expirationLedger: 1024 });
   });
 
   it('is not taken for that while there is time left', async () => {
@@ -372,6 +386,8 @@ describe('after the passkey', () => {
   });
 });
 
+const ledger = (sequence: number) => vi.mocked(chain.RpcClient.prototype.getLatestLedger).mockResolvedValue({ sequence } as never);
+
 describe('a swap in the place of the last one signed', () => {
   const KEY = 'manatee-wallet:testnet:signedSwaps';
   const submission = { ...SAMPLE_SUBMISSIONS.find((x) => x.ticket.kind === 'swap')!, walletAddress: WALLET_ADDRESS };
@@ -393,7 +409,7 @@ describe('a swap in the place of the last one signed', () => {
       submits.mockResolvedValue({ record: RECORDED, outcome });
       return made.service.waitForSubmission(ticket);
     };
-    watched.splice(0).forEach((stop) => stop());
+    unwatch();
     return { ...made, ...net, ends, backend };
   }
 
@@ -486,7 +502,7 @@ describe('a swap in the place of the last one signed', () => {
     // It moved money after all.
     expect(service.lastBalances()).toBeNull();
 
-    watched.splice(0).forEach((stop) => stop());
+    unwatch();
     service.earlierSwapSeen();
     expect(await store.read('signedSwaps')).toBeNull();
     expect((await prepared(service)).state()).toBe('ready');
@@ -531,7 +547,7 @@ describe('a swap in the place of the last one signed', () => {
     const { service, record, nonce } = await signed();
     const handle = await prepared(service, { ...ORDER, minOut: 900n });
     const problems: unknown[] = [];
-    watched.push(handle.subscribe(() => problems.push(handle.problem?.())));
+    onTestFinished(handle.subscribe(() => problems.push(handle.problem?.())));
     record.mockClear();
     // Only the first to ask is answered at once.
     nonce.mockImplementation(() => new Promise((resolve) => setTimeout(() => resolve('used'), 5))).mockResolvedValueOnce('used');
@@ -560,32 +576,5 @@ describe('a swap in the place of the last one signed', () => {
     expect((service as unknown as { startAssertion: unknown }).startAssertion).not.toHaveBeenCalled();
     await vi.waitFor(() => expect(handle.state()).toBe('ready'));
     expect(replacesOf(record)).toEqual([undefined, { nonce: 7n, expirationLedger: 1020 }]);
-  });
-});
-
-const ledger = (sequence: number) => vi.mocked(chain.RpcClient.prototype.getLatestLedger).mockResolvedValue({ sequence } as never);
-
-describe('any other action signed and not sent', () => {
-  it('is held back until its authorisation has expired', async () => {
-    const { service } = await wallet();
-    network();
-    passkeySigns(service);
-    vi.spyOn(chain, 'recordContractCall').mockResolvedValue({ digest: new Uint8Array(32), recordedAt: 1000, nonce: 1n, expiresAt: 1120, resourceFee: 1n, feeAccount: {} } as chain.UnsignedCall);
-    vi.spyOn(chain, 'completeContractCall').mockRejectedValue(new chain.NetworkError('offline'));
-    const quote = { move: 5n, sendToFeeAccount: null, feeNow: 0n, feeAfter: 5n, walletNow: 9n, walletAfter: 4n };
-    const top = async () => {
-      const handle = service.prepare({ kind: 'top-up', quote });
-      watched.push(handle.subscribe(() => undefined));
-      await vi.waitFor(() => expect(handle.state()).not.toBe('preparing'));
-      return handle;
-    };
-    await top();
-    expect(await service.confirmTopUp(quote)).toEqual({ ok: false, reason: 'network' });
-    const held = await top();
-    expect(held.problem?.()).toEqual({ kind: 'signed-not-sent' });
-    ledger(1121);
-    held.retry();
-    await vi.waitFor(() => expect(held.state()).toBe('ready'));
-    expect(service['store'].readNow('signedSwaps')).toBeNull();
   });
 });

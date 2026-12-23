@@ -52,7 +52,7 @@ describe.skipIf(!onTestnet)('a new wallet at testnet’s prices', () => {
     const signed = await device.confirm({ kind: 'send', review: prepared.review }, (s) => s.confirmSend(prepared.review));
     if (!signed.ok) throw new Error(`the send was not signed: ${signed.reason}`);
     const outcome = await service.waitForSubmission(signed.value);
-    console.log('sent:', outcome, `(shown as about ${prepared.review.feeEstimate})`);
+    console.log('sent:', outcome);
     expect(outcome.status).toBe('confirmed');
     expect(await readTokenBalance(cfg, cfg.nativeToken, to)).toBe(5n * XLM);
   });

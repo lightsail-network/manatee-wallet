@@ -12,7 +12,7 @@
 import { type Destination, classifyDestination, prepareAuthEntry, scAddressFromStrKey } from '@manatee/core';
 import { type ClassicAsset, canReceiveAsset, stellarAssetContract } from '../assets.ts';
 import type { ChainConfig } from '../config.ts';
-import { type AccountAuthorization, type PreparedCall, type UnsignedCall, prepareContractCall, recordContractCall } from '../invoke.ts';
+import { type AccountAuthorization, type PreparedCall, type RecordedCall, prepareContractCall, recordContractCall } from '../invoke.ts';
 import { readClassicAccount, readContract, readTokenBalance } from '../read.ts';
 import type { FeePayer } from '../tx.ts';
 import { transferCall } from './money.ts';
@@ -156,7 +156,7 @@ function tokenOf(cfg: ChainConfig, params: { readonly token?: string; readonly a
  */
 export async function recordFirstRelayTransfer(cfg: ChainConfig, params: {
   account: string; source: string; ruleId: number; asset: ClassicAsset; to: string; amount: bigint;
-}): Promise<UnsignedCall> {
+}): Promise<RecordedCall> {
   const { account, source, ruleId, asset, to, amount } = params;
   const token = stellarAssetContract(asset, cfg.networkPassphrase);
   const trial = await recordContractCall(cfg, { account, source, ruleId, call: transferCall(token, account, to, amount) });

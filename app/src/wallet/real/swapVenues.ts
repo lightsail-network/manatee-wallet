@@ -10,7 +10,7 @@ import {
   ContractCallError,
   ForeignAuthorizationError,
   type Outcome,
-  type UnsignedCall,
+  type RecordedCall,
   aquariusPriceMoved,
   aquariusReceived,
   quoteAquariusRoute,
@@ -94,7 +94,7 @@ export async function recordAt(
     /** The swap in whose place it is. */
     replaces?: SwapNonce;
   },
-): Promise<UnsignedCall> {
+): Promise<RecordedCall> {
   switch (path.venue) {
     case 'aquarius': {
       const { route } = path;

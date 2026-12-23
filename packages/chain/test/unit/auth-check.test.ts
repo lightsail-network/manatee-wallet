@@ -19,6 +19,7 @@ import { xdr } from '@stellar/stellar-sdk/base';
 import {
   AuthorizationMismatchError,
   FeeTooHighError,
+  confirmedFeeLimit,
   SharedCodeArchivedError,
   signedAuthorizationOf,
   type AccountAuthorization,
@@ -151,7 +152,26 @@ describe('before the tap, and after a failure', () => {
     s.chain.simulate = (req) => (req.auth.length === 0 ? simResult({ auth: [accountEntry(invocation(s.call))], resourceFee: 2n * 10_000_000n }) : simResult({}));
     await expect(prepareContractCall(s.chain.cfg, { feePayer: s.feePayer, call: s.call, authorization: s.authorization, label: 't' })).rejects.toBeInstanceOf(FeeTooHighError);
     expect(s.signed()).toBe(0);
-    await expect(recordContractCall(s.chain.cfg, { source: s.feePayer.address, call: s.call, account: ACCOUNT, ruleId: 0 })).rejects.toBeInstanceOf(FeeTooHighError);
+  });
+
+  it('records a call for a person to confirm at any fee, and limits the final one by what they were shown', async () => {
+    const s = setup();
+    const costs = (first: bigint, final: bigint) => {
+      s.chain.simulate = (req) => (req.auth.length === 0 ? simResult({ auth: [accountEntry(invocation(s.call))], resourceFee: first }) : simResult({ resourceFee: final }));
+    };
+    const complete = async (maxFee?: bigint) => {
+      const unsigned = await recordContractCall(s.chain.cfg, { source: s.feePayer.address, call: s.call, account: ACCOUNT, ruleId: 0 });
+      return completeContractCall(s.chain.cfg, unsigned, SIGNATURES, { feePayer: s.feePayer, label: 't', ...(maxFee === undefined ? {} : { maxFee }) });
+    };
+    const shown = 60_000_000n;
+    const limit = confirmedFeeLimit(s.chain.cfg, shown);
+    costs(50_000_000n, limit - 100n);
+    expect((await complete(limit)).record.maxFee).toBe(String(limit));
+    costs(50_000_000n, limit - 99n);
+    await expect(complete(limit)).rejects.toMatchObject({ name: 'FeeTooHighError', fee: limit + 1n, limit });
+    // Nobody said what was shown: the hard limit.
+    costs(50_000_000n, 50_000_000n);
+    await expect(complete()).rejects.toBeInstanceOf(FeeTooHighError);
   });
 
   it('stops a call that would restore shared code at the first simulation', async () => {

@@ -31,7 +31,7 @@ export function checkRecoveryInput(code: readonly string[], asked: readonly numb
 /** Validates a send and works out the review. */
 export function prepareSendDraft(
   draft: SendDraft,
-  context: { network: NetworkId; own: OwnAddresses; asset: AssetInfo; balance: Stroops; feeEstimate: Stroops },
+  context: { network: NetworkId; own: OwnAddresses; asset: AssetInfo; balance: Stroops },
 ): SendPreparation {
   const errors: SendFieldError[] = [];
   const destination = checkDestination(draft.to, context.own);
@@ -59,7 +59,6 @@ export function prepareSendDraft(
       ...(draft.relay ? { relay: { memo: draft.relay.memo } } : {}),
       asset: context.asset,
       amount: amount.stroops,
-      feeEstimate: context.feeEstimate,
       walletAfter: context.balance - amount.stroops,
     },
   };
@@ -149,7 +148,12 @@ export interface OperationStep {
   step: string;
 }
 
-/** A stable key for a passkey action: the same content gives the same key, whatever the order of fields. A swap's path is in it by its own key. */
+/**
+ * A stable key for a passkey action: the same content gives the same key,
+ * whatever the order of fields. A swap's path is in it by its own key. What a
+ * send leaves in the wallet is not in it: one signed and not sent is held back
+ * whatever the wallet has received since.
+ */
 export function actionKey(action: PasskeyAction | OperationStep): string {
   const canonical = (v: unknown): unknown => {
     if (typeof v === 'bigint') return `${v.toString()}n`;
@@ -157,7 +161,9 @@ export function actionKey(action: PasskeyAction | OperationStep): string {
     if (v !== null && typeof v === 'object') return Object.fromEntries(Object.keys(v).sort().map((k) => [k, canonical((v as Record<string, unknown>)[k])]));
     return v;
   };
-  return JSON.stringify(canonical(action.kind === 'swap' ? { ...action, order: { ...action.order, path: pathKey(action.order.path) } } : action));
+  if (action.kind === 'swap') return JSON.stringify(canonical({ ...action, order: { ...action.order, path: pathKey(action.order.path) } }));
+  if (action.kind === 'send') return JSON.stringify(canonical({ ...action, review: { ...action.review, walletAfter: null } }));
+  return JSON.stringify(canonical(action));
 }
 
 /** The first ticket of `kind`, or of any kind a screen follows by its ticket. */

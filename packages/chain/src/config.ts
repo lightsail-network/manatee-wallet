@@ -33,7 +33,7 @@ export interface ChainConfig {
 }
 
 export interface FeeLimits {
-  /** Any transaction's total fee (inclusion and resources). */
+  /** Any transaction's total fee (inclusion and resources); over the fee a person confirmed, if one did (`confirmedFeeLimit`). */
   readonly call: bigint;
   /** The wallet's creation: what the activation minimum leaves once the fee account keeps its share. */
   readonly creation: bigint;
@@ -44,9 +44,10 @@ export interface FeeLimits {
 const XLM = 10_000_000n;
 
 /**
- * - `call`: 1 XLM. Ordinary calls cost a few hundredths of an XLM, restoring
- *   a wallet's own archived entries a few more; anything near 1 XLM is a
- *   network (or an RPC) that should not be trusted with the fee account.
+ * - `call`: 1 XLM. The hard limit of a transaction nobody looks at (moving
+ *   the fee account's excess): ordinary ones cost a few hundredths of an XLM.
+ *   One a person confirms may cost more, since rent sometimes does: they are
+ *   shown its fee, and it may go over that by this much (`confirmedFeeLimit`).
  * - `creation`: 2 XLM. With the activation minimum (5 XLM) less the 1.5 XLM
  *   locked for the account and the backup signer, even a creation at this
  *   limit leaves 1.5 XLM spendable, above the 1 XLM reminder.

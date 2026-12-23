@@ -57,7 +57,7 @@ export const fr: Messages = {
     networkProblem: 'Impossible de joindre le réseau.',
     otherRpc: 'Utiliser un autre serveur RPC',
     refused: 'Le réseau a refusé la transaction.',
-    feeTooHigh: (fee: string, limit: string) => `Les frais de réseau seraient de ${fee} XLM, au-delà de la limite de ${limit} XLM. Rien n’a été envoyé.`,
+    feeTooHigh: (fee: string) => `Les frais de réseau s’élèvent à ${fee} XLM, plus qu’indiqué. Rien n’a été envoyé.`,
     walletUnavailable: 'Manatee Wallet est temporairement indisponible sur ce réseau.',
     signedNotSent: 'Non envoyé. Réessayez dans environ 10 minutes, une fois votre autorisation expirée.',
     cannotFinish: 'Cette modification ne peut pas aboutir. Recommencez-la depuis les paramètres.',

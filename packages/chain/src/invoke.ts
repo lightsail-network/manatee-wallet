@@ -19,7 +19,9 @@
  *
  * What the RPC answers is checked before anything is signed: the
  * authorisation entries against the call (`checkAuthorizationEntries`), the
- * total fee against its limit (`FeeTooHighError`, see fees.ts).
+ * total fee against its limit (`FeeTooHighError`, see fees.ts). A call
+ * recorded for a person to confirm has none before they do: its fee is theirs
+ * to see, and is limited when the fee payer signs.
  */
 import {
   type AuthEntry,
@@ -394,12 +396,12 @@ function withNonce(entry: AuthEntry, nonce: bigint): AuthEntry {
 
 /**
  * Checked on the first simulation, before anyone signs: archived shared code
- * and a fee over the limit stop the call here, so that no signed
- * authorisation exists for a call that cannot go ahead. The first simulation
- * does not run the verifiers, so the final fee is somewhat higher; it is
- * checked again before the fee payer signs.
+ * and a fee over `maxFee`, when there is one, stop the call here, so that no
+ * signed authorisation exists for a call that cannot go ahead. The first
+ * simulation does not run the verifiers, so the final fee is somewhat higher;
+ * it is checked before the fee payer signs.
  */
-async function firstLook(cfg: ChainConfig, sim: SimulateResult, maxFee: bigint): Promise<FirstLook> {
+async function firstLook(cfg: ChainConfig, sim: SimulateResult, maxFee?: bigint): Promise<FirstLook> {
   const archivedEntries = archivedEntriesOf(sim.transactionData);
   const code = archivedEntries.filter(isContractCodeKey);
   if (code.length > 0) throw new SharedCodeArchivedError(code);
@@ -408,8 +410,10 @@ async function firstLook(cfg: ChainConfig, sim: SimulateResult, maxFee: bigint):
   else if (/^\d{1,19}$/.test(sim.minResourceFee ?? '')) resourceFee = BigInt(sim.minResourceFee as string);
   // Nothing to judge the fee by: not a reason to ask anyone to sign.
   else throw new ContractCallError('simulation', 'the simulation gave no resource fee', sim.events ?? []);
-  const fee = resourceFee + (await inclusionFee(cfg, { soroban: true, operations: 1 }));
-  if (fee > maxFee) throw new FeeTooHighError(fee, maxFee);
+  if (maxFee !== undefined) {
+    const fee = resourceFee + (await inclusionFee(cfg, { soroban: true, operations: 1 }));
+    if (fee > maxFee) throw new FeeTooHighError(fee, maxFee);
+  }
   return { resourceFee, archivedEntries };
 }
 
@@ -555,8 +559,6 @@ export interface UnsignedCall {
   readonly call: ContractCall;
   /** The fee account the simulation ran from. */
   readonly source: string;
-  /** The same, as read for that simulation: tells whether it can pay. */
-  readonly feeAccount?: ClassicAccount;
   readonly account: string;
   readonly ruleId: number;
   /** The latest ledger when it was simulated. */
@@ -571,18 +573,22 @@ export interface UnsignedCall {
   readonly entries: readonly (AuthEntry | PreparedAuthEntry)[];
   /** The sub-invocations the account's entry was checked to carry. */
   readonly expectedSubInvocations?: readonly AuthorizedInvocation[];
-  /**
-   * The first simulation's resource fee, stroops: an estimate before the tap.
-   * The final one is somewhat higher (it runs the verifiers too).
-   */
-  readonly resourceFee?: bigint;
+  /** The first simulation's resource fee, stroops: for `expectedFee`, before the tap. */
+  readonly resourceFee: bigint;
   /** Base64 `LedgerKey`s of the archived entries the call will restore (and pay for). */
   readonly archivedEntries?: readonly string[];
-  /** The fee limit the call was checked against, and is completed under. */
-  readonly maxFee?: bigint;
 }
 
-/** Simulates a call and prepares the account's one authorisation entry. No signer is asked. */
+export interface RecordedCall extends UnsignedCall {
+  /** The fee account as read for the simulation: tells whether it can pay. */
+  readonly feeAccount: ClassicAccount;
+}
+
+/**
+ * Simulates a call and prepares the account's one authorisation entry, for a
+ * person to confirm. No signer is asked, and no fee refused: show it, and
+ * limit the final one by what was shown (`completeContractCall`).
+ */
 export async function recordContractCall(
   cfg: ChainConfig,
   params: {
@@ -595,8 +601,6 @@ export async function recordContractCall(
     readonly validForLedgers?: number;
     /** Sub-invocations the account's entry must carry, exactly. Default none. */
     readonly expectedSubInvocations?: readonly AuthorizedInvocation[];
-    /** The most the call may cost, stroops. Default `feeLimits(cfg).call`. Checked here already, before any signer. */
-    readonly maxFee?: bigint;
     /**
      * An authorisation the account signed before and that can still be used:
      * this one takes over its nonce, so that at most one of the two is ever
@@ -607,7 +611,7 @@ export async function recordContractCall(
      */
     readonly replaces?: Pick<SignedAuthorization, 'nonce' | 'expirationLedger'>;
   },
-): Promise<UnsignedCall> {
+): Promise<RecordedCall> {
   if (params.replaces !== undefined) {
     const { nonce, expirationLedger } = params.replaces;
     if (nonce < 0n || nonce > MAX_NONCE) throw new Error('the nonce to take over is not between 0 and 2^63 - 1');
@@ -627,8 +631,7 @@ export async function recordContractCall(
   }
   const recorded = (sim.results?.[0]?.auth ?? []).map((a) => decodeAuthEntry(base64Decode(a)));
   checkAuthorizationEntries(recorded, { call: params.call, subInvocations: params.expectedSubInvocations ?? [] }, params.account);
-  const maxFee = params.maxFee ?? feeLimits(cfg).call;
-  const look = await firstLook(cfg, sim, maxFee);
+  const look = await firstLook(cfg, sim);
   let digest: Uint8Array | null = null;
   const entries = recorded.map((entry): AuthEntry | PreparedAuthEntry => {
     if (entry.credentials.type === 'sourceAccount') return entry;
@@ -657,7 +660,6 @@ export async function recordContractCall(
     expectedSubInvocations: params.expectedSubInvocations ?? [],
     resourceFee: look.resourceFee,
     archivedEntries: look.archivedEntries,
-    ...(params.maxFee === undefined ? {} : { maxFee }),
   };
 }
 
@@ -673,6 +675,7 @@ export function completeContractCall(
   options: {
     readonly feePayer: FeePayer;
     readonly label: string;
+    /** The most the transaction may cost, stroops. Default `feeLimits(cfg).call`; `confirmedFeeLimit` of the fee the person was shown. */
     readonly maxFee?: bigint;
     readonly timeBounds?: PrepareCallOptions['timeBounds'];
     readonly ledgerBounds?: PrepareCallOptions['ledgerBounds'];
@@ -688,7 +691,7 @@ export function completeContractCall(
     label: options.label,
     ...(options.timeBounds === undefined ? {} : { timeBounds: options.timeBounds }),
     ...(options.ledgerBounds === undefined ? {} : { ledgerBounds: options.ledgerBounds }),
-    ...(options.maxFee !== undefined ? { maxFee: options.maxFee } : unsigned.maxFee !== undefined ? { maxFee: unsigned.maxFee } : {}),
+    ...(options.maxFee === undefined ? {} : { maxFee: options.maxFee }),
   });
 }
 
@@ -752,8 +755,6 @@ export interface OpenCall {
   readonly resourceFee: bigint;
   /** Base64 `LedgerKey`s of archived entries the call restores (and pays for). */
   readonly archivedEntries: readonly string[];
-  /** The fee limit the call was checked against, and is completed under. */
-  readonly maxFee: bigint;
   /** The recording simulation's base64 `DiagnosticEvent`s, for `readTrace`. */
   readonly events: readonly string[];
 }
@@ -764,13 +765,14 @@ export interface OpenCall {
  * would authorise it: `ForeignAuthorizationError` with the source), an entry
  * for any address but `account` (`ForeignAuthorizationError`), more than one
  * entry for the account or one whose root is not the call
- * (`AuthorizationMismatchError`), a fee over the limit, archived shared code.
- * Recording runs in the default mode: authorisation that is not at the root
- * of the call fails the simulation (`ContractCallError`).
+ * (`AuthorizationMismatchError`), archived shared code. The fee is for the
+ * person to see (as for `recordContractCall`). Recording runs in the default
+ * mode: authorisation that is not at the root of the call fails the
+ * simulation (`ContractCallError`).
  */
 export async function recordOpenCall(
   cfg: ChainConfig,
-  params: { readonly source: string; readonly call: ContractCall; readonly account: string; readonly maxFee?: bigint },
+  params: { readonly source: string; readonly call: ContractCall; readonly account: string },
 ): Promise<OpenCall> {
   const sequence = await nextSequence(cfg, params.source);
   const sim = await simulate(cfg, params.source, sequence, invokeOp(params.call, []), params.call.fn);
@@ -786,9 +788,8 @@ export async function recordOpenCall(
     if (!equalBytes(encodeInvocation({ function: e.rootInvocation.function, subInvocations: [] }), root)) throw new AuthorizationMismatchError('root');
     entry = withNonce(e, randomNonce());
   }
-  const maxFee = params.maxFee ?? feeLimits(cfg).call;
-  const look = await firstLook(cfg, sim, maxFee);
-  return { call: params.call, source: params.source, account: params.account, entry, recordedAt: sim.latestLedger, resourceFee: look.resourceFee, archivedEntries: look.archivedEntries, maxFee, events: sim.events ?? [] };
+  const look = await firstLook(cfg, sim);
+  return { call: params.call, source: params.source, account: params.account, entry, recordedAt: sim.latestLedger, resourceFee: look.resourceFee, archivedEntries: look.archivedEntries, events: sim.events ?? [] };
 }
 
 /** The decimals a token contract gives for itself, `source` the account simulated from; null for an answer that is not a u32 of at most 38 (an i128 holds no more digits). */
@@ -826,7 +827,6 @@ export function openCallToSign(cfg: ChainConfig, open: OpenCall, ruleId: number,
     expectedSubInvocations: open.entry.rootInvocation.subInvocations,
     resourceFee: open.resourceFee,
     archivedEntries: open.archivedEntries,
-    maxFee: open.maxFee,
   };
 }
 
@@ -842,6 +842,8 @@ export function completeFeeOnlyCall(
     readonly feePayer: FeePayer;
     readonly label: string;
     readonly validForLedgers?: number;
+    /** As for `completeContractCall`. */
+    readonly maxFee?: bigint;
     readonly timeBounds?: PrepareCallOptions['timeBounds'];
     readonly ledgerBounds?: PrepareCallOptions['ledgerBounds'];
   },
@@ -853,7 +855,7 @@ export function completeFeeOnlyCall(
     presignedEntries: [],
     validForLedgers: options.validForLedgers ?? 60,
     label: options.label,
-    maxFee: open.maxFee,
+    ...(options.maxFee === undefined ? {} : { maxFee: options.maxFee }),
     ...(options.timeBounds === undefined ? {} : { timeBounds: options.timeBounds }),
     ...(options.ledgerBounds === undefined ? {} : { ledgerBounds: options.ledgerBounds }),
   });

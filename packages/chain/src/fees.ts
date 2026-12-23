@@ -5,9 +5,10 @@
  *   inclusion fees (`getFeeStats`, asked at most every 15 seconds), at least
  *   `baseFee` (100 stroops), and all operations together at most
  *   `feeLimits.inclusion` (0.1 XLM).
- * - Every transaction's total fee has a hard limit (`feeLimits`), checked
- *   when it is signed: a simulation (that is, an RPC) cannot make the fee
- *   account pay more than that.
+ * - Every transaction's total fee has a limit, checked when it is signed: a
+ *   simulation (that is, an RPC) cannot make the fee account pay more than
+ *   that. It is `feeLimits`, on top of the fee a person was shown and
+ *   confirmed, if one was (`confirmedFeeLimit`).
  */
 import { type ChainConfig, feeLimits } from './config.ts';
 import type { FeeStats, RpcClient } from './rpc.ts';
@@ -24,6 +25,25 @@ export class FeeTooHighError extends Error {
     this.fee = fee;
     this.limit = limit;
   }
+}
+
+/**
+ * What a recorded call will cost, from its first simulation, restores
+ * included: a quarter more for the verifiers the final simulation also runs,
+ * and the network's inclusion fee. This is the fee to show.
+ */
+export async function expectedFee(cfg: ChainConfig, resourceFee: bigint): Promise<bigint> {
+  return resourceFee + resourceFee / 4n + (await inclusionFee(cfg, { soroban: true, operations: 1 }));
+}
+
+/**
+ * The most a transaction may cost that a person confirmed after they were
+ * shown `shown`: `feeLimits.call` more. The fee is known for certain only once
+ * the call is signed, and is a little higher; far more is an RPC, or a
+ * network, not to be trusted with the fee account.
+ */
+export function confirmedFeeLimit(cfg: ChainConfig, shown: bigint): bigint {
+  return shown + feeLimits(cfg).call;
 }
 
 /** The lowest inclusion fee per operation, stroops. */

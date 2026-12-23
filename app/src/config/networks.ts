@@ -64,7 +64,7 @@ export interface NetworkConfig {
   assets: readonly ListedAsset[];
   /** Where assets can be swapped. None: the wallet shows no swaps on this network. */
   swapVenues: readonly SwapVenueConfig[];
-  /** The most a transaction may cost, by kind. */
+  /** The most a transaction may cost, by kind; `call`: over the fee a person confirmed, if one did. */
   feeLimits: FeeLimits;
   /** What the fee account keeps, moves and is topped up with. */
   feeRules: FeeAccountRules;
@@ -77,8 +77,6 @@ export interface NetworkConfig {
     feeRemindBelow: Stroops;
     /** Below this spendable balance the fee account cannot pay for a transaction. */
     feeEmptyBelow: Stroops;
-    /** What the review shows as a send's network fee: more than a transfer costs on most days. */
-    sendFeeEstimate: Stroops;
     /** What a top-up brings above what a pending transaction needs, so the next ones are covered too. */
     topUpMargin: Stroops;
   };
@@ -96,7 +94,6 @@ const MONEY: Pick<NetworkConfig, 'feeRules' | 'feeLimits' | 'amounts'> = {
     feeAccountKeeps: DEFAULT_FEE_RULES.keepSpendable + LOCKED,
     feeRemindBelow: DEFAULT_FEE_RULES.lowSpendable,
     feeEmptyBelow: xlm(0, 100_000),
-    sendFeeEstimate: xlm(0, 100_000),
     topUpMargin: xlm(0, 1_000_000),
   },
 };

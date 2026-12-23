@@ -148,22 +148,38 @@ export type PreparationState = 'preparing' | 'ready' | 'unavailable' | 'refused'
 
 /**
  * Why a preparation was refused, when the screen can say more than "refused":
- * a network fee over the wallet's limit; the wallet's shared code archived
- * on this network; or the same action signed a moment ago and not sent,
- * whose signature is still valid (trying again now could pay twice). A swap:
- * see SwapProblem.
+ * a network fee that came out, once signed, far over the one shown; the
+ * wallet's shared code archived on this network; or the same action signed a
+ * moment ago and not sent, whose signature is still valid (trying again now
+ * could pay twice). A swap: see SwapProblem.
  */
 export type PreparationProblem =
-  | { kind: 'fee-too-high'; fee: Stroops; limit: Stroops }
+  | { kind: 'fee-too-high'; fee: Stroops }
   | { kind: 'shared-code-archived' }
   | { kind: 'signed-not-sent' }
   | { kind: Exclude<SwapProblem, 'too-late'> };
+
+/** What a transaction takes from the fee account. */
+export interface FeeNeed {
+  /** Its network fee, estimated from trying it out. */
+  fee: Stroops;
+  /** What it locks there besides, for an asset the account does not hold yet. */
+  locks: Stroops;
+}
+
+/** What an action costs, and what there is to pay it with. */
+export interface ActionCost extends FeeNeed {
+  /** The fee balance then. */
+  feeBalance: Stroops;
+}
 
 /** A prepared action, kept fresh by the service until released. The confirm button waits for "ready". */
 export interface PreparedAction {
   state(): PreparationState;
   /** With 'refused': why, when known. */
   problem?(): PreparationProblem | null;
+  /** As it was last prepared; null until then. */
+  cost?(): ActionCost | null;
   subscribe(listener: () => void): () => void;
   /** After "unavailable": prepare again. */
   retry(): void;
@@ -334,7 +350,6 @@ export interface SendReview {
   type: DestinationType;
   asset: AssetInfo;
   amount: Stroops;
-  feeEstimate: Stroops;
   /** Of the asset sent. */
   walletAfter: Stroops;
 }

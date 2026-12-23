@@ -43,10 +43,12 @@ import {
   recordAuthorizations,
   type SignedAuthorization,
   signedAuthorizationOf,
+  type RecordedCall,
   type UnsignedCall,
+  confirmedFeeLimit,
+  expectedFee,
   RpcClient,
   SignerMismatchError,
-  estimateRestoreFee,
   batchCall,
   completeContractCall,
   recordContractCall,
@@ -150,7 +152,7 @@ import {
   type PasskeyPublicKey,
 } from '@manatee/core';
 import { checkDestination, isAccountAddress, normalizeAddress, shortAddress } from '../../lib/address';
-import type { Stroops } from '../../lib/amount';
+import { type Stroops, feeToShow } from '../../lib/amount';
 import { NATIVE, XLM_ASSET, assetInfo, heldAssets, type AssetInfo } from '../../lib/assets';
 import { fromBase64Url, toBase64Url } from '../../lib/base64url';
 import { checkPasskeyName, nextPasskeyName } from '../../lib/names';
@@ -165,6 +167,7 @@ import type { WalletService } from '../WalletService';
 import type {
   AccountChange,
   AccountRule,
+  ActionCost,
   ActivationStatus,
   AddRequestCheck,
   AddStep,
@@ -240,8 +243,6 @@ import type { Contact } from '../../lib/contacts';
 import { SignedSwaps, type SwapNonce } from './storage/SignedSwaps';
 import type { StoredOperation, StoredStep, StoredSubmission, UnfinishedCreation } from './storage/records';
 
-/** A hundredth of an XLM: swap fee estimates are rounded up to it. */
-const XLM_HUNDREDTH = 100_000n;
 /**
  * How long a swap's authorisation is valid, about two minutes. Short: a swap
  * that fails on the ledger leaves it unused, and it could still be applied
@@ -355,8 +356,6 @@ interface Session {
   hardening: Map<string, Uint8Array>;
   unknownCode: boolean;
   view: AccountView;
-  /** The account's archived entries, as last read: the next transaction restores them, at the fee account's cost. */
-  archived: readonly string[];
 }
 
 /** A creation up to its recovery code, before the request is signed, in memory only. */
@@ -442,6 +441,8 @@ export class RealWalletService implements WalletService {
     ticket: SubmissionTicket;
     asset: ListedAsset;
     unsigned: UnsignedCall;
+    /** By the fee the review showed. */
+    maxFee: bigint;
     signatures: SignerSignature[];
   } | null = null;
   /** The creation transaction's fee, estimated once the XLM has arrived. */
@@ -1150,7 +1151,7 @@ export class RealWalletService implements WalletService {
     const balance = read.tokens.get(token)?.amount ?? 0n;
     const asset = listed === null ? XLM_ASSET : assetInfo(listed);
     const prepared = prepareSendDraft(draft, {
-      network: this.network.id, own: { wallet: s.account, feeAccount: s.feeAccount }, asset, balance, feeEstimate: this.network.amounts.sendFeeEstimate,
+      network: this.network.id, own: { wallet: s.account, feeAccount: s.feeAccount }, asset, balance,
     });
     // Another asset to a G or M address: the account must be able to hold it, or nothing is sent.
     if (prepared.ok && listed !== null && (prepared.review.type === 'G' || prepared.review.type === 'M')) {
@@ -1195,7 +1196,7 @@ export class RealWalletService implements WalletService {
         to: review.to, amount: review.amount.toString(), asset: { id: asset.contract, code: asset.code },
         relay: review.relay, addAsset: true,
       };
-      this.firstRelay = { ticket, asset, unsigned: built.unsigned, signatures: result.signatures };
+      this.firstRelay = { ticket, asset, unsigned: built.unsigned, maxFee: confirmedFeeLimit(this.requireChain(), built.cost.fee), signatures: result.signatures };
       this.relayApprovals.set(ticket.hash, structuredClone(review));
       return { ok: true, value: ticket };
     }
@@ -1238,13 +1239,13 @@ export class RealWalletService implements WalletService {
     // So little that less any margin nothing would be left to insist on.
     if (quote.amountOut <= 1n) return { ok: false, reason: 'cannot-swap' };
     const { from, to, amountIn } = request;
-    const fee = quote.resourceFee === null ? null : await this.expectedFee(cfg, quote.resourceFee);
+    const fee = quote.resourceFee === null ? null : await expectedFee(cfg, quote.resourceFee);
     signal?.throwIfAborted();
     return {
       ok: true,
       offer: {
         from, to, amountIn, amountOut: quote.amountOut, path: quote.path,
-        feeEstimate: fee === null ? null : ((fee + XLM_HUNDREDTH - 1n) / XLM_HUNDREDTH) * XLM_HUNDREDTH,
+        feeEstimate: fee === null ? null : feeToShow(fee),
       },
     };
   }
@@ -1438,7 +1439,7 @@ export class RealWalletService implements WalletService {
         const cost = await addAsset(relay, addition.asset);
         if (typeof cost !== 'bigint' || this.session !== s) return this.settleSubmission(ticket, { status: 'failed' });
         progress?.('wallet');
-        const { record } = await completeContractCall(cfg, addition.unsigned, addition.signatures, { feePayer: relay.feePayer, label: 'send' });
+        const { record } = await completeContractCall(cfg, addition.unsigned, addition.signatures, { feePayer: relay.feePayer, label: 'send', maxFee: addition.maxFee });
         await this.saveSubmission({ ticket: addition.ticket, record, addFee: cost.toString(), submittedAt: Date.now(), walletAddress: s.account });
         this.firstRelay = null;
       } catch (error) {
@@ -2041,7 +2042,6 @@ export class RealWalletService implements WalletService {
         userHandle: a.userHandle ?? null,
         view: data.wallet.view,
         unknownCode: !data.knownCode,
-        archived: data.wallet.archivedEntries,
       });
       await this.rememberAccount({ walletAddress: account, credentialId: toBase64Url(a.credentialId), usedAt: Date.now() });
 
@@ -2091,7 +2091,6 @@ export class RealWalletService implements WalletService {
     userHandle: Uint8Array | null;
     view: AccountView;
     unknownCode: boolean;
-    archived?: readonly string[];
   }): Session {
     if (this.session && this.session.feeKey !== p.feeKey) this.session.feeKey.forget();
     // Nothing of an earlier session carries over: its operations, outcomes, preparations and
@@ -2118,7 +2117,6 @@ export class RealWalletService implements WalletService {
       hardening: new Map([[toBase64Url(p.credentialId), p.hardeningKeyHash]]),
       unknownCode: p.unknownCode,
       view: p.view,
-      archived: p.archived ?? [],
     };
     this.balanceSource.reset();
     return this.session;
@@ -2388,12 +2386,15 @@ export class RealWalletService implements WalletService {
       return rule;
     };
     const record = async (rule: PasskeyRule, call: ContractCall, label: string, checkPrf?: (prf: Uint8Array) => void): Promise<Built> => {
-      const unsigned = await this.recordCall(cfg, s, call, rule);
-      // Before asking for the passkey: can the fee account pay for it? An idle wallet's first
-      // transaction also restores what is archived. A top-up is never held back by this.
+      // Archived entries of the wallet's own are restored within the transaction. An RPC that prescribes a
+      // separate restore is refused by @manatee/chain (ArchivedEntriesError): the screen offers another.
+      const unsigned = await recordContractCall(cfg, { source: s.feeAccount, call, account: s.account, ruleId: rule.rule.id });
       const paymentFee = action.kind === 'send' && action.review.relay ? await inclusionFee(cfg, { soroban: false, operations: 1 }) : 0n;
-      if (action.kind !== 'top-up' && !(await this.feeAccountCovers(cfg, s, unsigned, paymentFee))) return { kind: 'fee-short' };
-      return { kind: 'call', unsigned, rule, label, ...(checkPrf ? { checkPrf } : {}) };
+      const pending = this.feeNeed;
+      const { cost, covered } = await this.costOf(cfg, unsigned, { fees: paymentFee });
+      // A top-up is never held back by this, and is sized for what was pending before it.
+      if (action.kind === 'top-up') this.feeNeed = pending;
+      return covered || action.kind === 'top-up' ? { kind: 'call', unsigned, cost, rule, label, ...(checkPrf ? { checkPrf } : {}) } : { kind: 'fee-short', cost };
     };
     const batch = (rule: PasskeyRule, ops: Op[], label: string, checkPrf?: (prf: Uint8Array) => void) => record(rule, batchCall(s.account, ops, rule.rule.id), label, checkPrf);
     switch (action.kind) {
@@ -2412,8 +2413,8 @@ export class RealWalletService implements WalletService {
               source: s.feeAccount, account: s.account, ruleId: rule.rule.id, asset: listed, to: review.to, amount: review.amount,
             });
             const classic = await inclusionFee(cfg, { soroban: false, operations: 1 });
-            if (!(await this.feeAccountCovers(cfg, s, unsigned, BASE_RESERVE + 2n * classic))) return { kind: 'fee-short' };
-            return { kind: 'call', label: 'send', rule, unsigned, addAsset: true };
+            const { cost, covered } = await this.costOf(cfg, unsigned, { fees: 2n * classic, locks: BASE_RESERVE });
+            return covered ? { kind: 'call', label: 'send', rule, unsigned, cost, addAsset: true } : { kind: 'fee-short', cost };
           }
           if (!line.authorized || line.room < review.amount) throw new Error('cannot receive the asset');
         }
@@ -2495,8 +2496,9 @@ export class RealWalletService implements WalletService {
     });
     // It expired just now, and this one got a nonce of its own.
     if (replaces !== null && unsigned.nonce !== replaces.nonce) this.signedSwaps.forget(s.account, replaces.nonce);
-    if (!(await this.feeAccountCovers(cfg, s, unsigned))) return { kind: 'fee-short' };
-    return { kind: 'call', label: 'swap', rule, unsigned, validFor: SWAP_LEDGERS, replaceable: true, once: true };
+    const { cost, covered } = await this.costOf(cfg, unsigned);
+    if (!covered) return { kind: 'fee-short', cost };
+    return { kind: 'call', label: 'swap', rule, unsigned, cost, validFor: SWAP_LEDGERS, replaceable: true, once: true };
   }
 
   private async buildProtection(
@@ -2537,46 +2539,17 @@ export class RealWalletService implements WalletService {
   }
 
   /**
-   * Records a call before the tap. Archived entries of the wallet's own are
-   * restored within the transaction. An RPC that prescribes a separate restore
-   * instead is refused by @manatee/chain (ArchivedEntriesError): the screen
-   * offers another RPC server.
+   * What a recorded call costs, restores included, and whether the fee
+   * account's spendable balance pays for it. `fees`: other transactions' that
+   * go with it; `locks`: what it also locks there.
    */
-  private recordCall(cfg: ChainConfig, s: Session, call: ContractCall, rule: PasskeyRule) {
-    return recordContractCall(cfg, { source: s.feeAccount, call, account: s.account, ruleId: rule.rule.id });
-  }
-
-  /**
-   * What a call will cost, from its first simulation, restores included: a
-   * quarter more for the verifiers the final simulation also runs, and the
-   * network's inclusion fee.
-   */
-  private async expectedFee(cfg: ChainConfig, resourceFee: bigint): Promise<bigint> {
-    return resourceFee + resourceFee / 4n + (await inclusionFee(cfg, { soroban: true, operations: 1 }));
-  }
-
-  /** Whether the fee account's spendable balance pays for a transaction, with what it restores. */
-  private async feeAccountCovers(cfg: ChainConfig, s: Session, unsigned?: UnsignedCall, extra = 0n): Promise<boolean> {
-    // As it was read to record the call.
-    let fee = unsigned?.feeAccount;
-    if (!fee) {
-      const read = await readClassicAccount(cfg, s.feeAccount);
-      if (read.state !== 'live') return false;
-      fee = read.value;
-    }
-    // The call's own first simulation, when it gave one.
-    let need: bigint;
-    if (unsigned?.resourceFee !== undefined) {
-      need = await this.expectedFee(cfg, unsigned.resourceFee);
-    } else {
-      const restore = s.archived.length > 0 ? ((await estimateRestoreFee(cfg, s.feeAccount, s.archived)) ?? 0n) : 0n;
-      need = this.network.amounts.sendFeeEstimate + restore;
-    }
-    need += extra;
-    const covers = feeAccountStatus(cfg, fee).spendable >= need;
+  private async costOf(cfg: ChainConfig, unsigned: RecordedCall, { fees = 0n, locks = 0n } = {}): Promise<{ cost: ActionCost; covered: boolean }> {
+    const fee = (await expectedFee(cfg, unsigned.resourceFee)) + fees;
+    const cost = { fee: feeToShow(fee), locks, feeBalance: feeAccountStatus(cfg, unsigned.feeAccount).spendable };
+    const covered = fee + locks <= cost.feeBalance;
     // Remembered for the top-up the screen offers next: it brings at least this much.
-    this.feeNeed = covers ? null : need;
-    return covers;
+    this.feeNeed = covered ? null : fee + locks;
+    return { cost, covered };
   }
 
   /** A step of an operation signed again after its authorisation expired. */
@@ -2659,16 +2632,24 @@ export class RealWalletService implements WalletService {
     if (!signed.ok) return signed;
     if (built.replaceable) await this.signedSwaps.remember(s.account, { nonce: built.unsigned.nonce, expirationLedger: built.unsigned.expiresAt });
     try {
-      const prepared = await completeContractCall(cfg, built.unsigned, signed.signatures, { feePayer: this.payer(s), label: built.label });
+      const prepared = await completeContractCall(cfg, built.unsigned, signed.signatures, { feePayer: this.payer(s), label: built.label, maxFee: confirmedFeeLimit(cfg, built.cost.fee) });
       this.preparations.spent(key);
       return { ok: true, prepared };
     } catch (error) {
       if (!stoppableChainError(error)) throw error;
-      if (built.replaceable) return { ok: false, reason: 'network', unsent: { unsigned: built.unsigned, error } };
-      // Not sent, but signed: the authorisation stays valid until its ledger. The same action is held back until then.
-      const left = signedAuthorizationOf(error);
-      // Per wallet: another wallet on this page may do the same action.
-      this.held.set(`${s.account} ${key}`, { account: s.account, nonce: left?.nonce ?? null, expirationLedger: left?.expirationLedger ?? built.unsigned.expiresAt });
+      const feeTooHigh = error instanceof FeeTooHighError;
+      if (built.replaceable && !feeTooHigh) return { ok: false, reason: 'network', unsent: { unsigned: built.unsigned, error } };
+      if (!built.replaceable) {
+        // Not sent, but signed: the authorisation stays valid until its ledger. The same action is held back until then.
+        const left = signedAuthorizationOf(error);
+        // Per wallet: another wallet on this page may do the same action.
+        this.held.set(`${s.account} ${key}`, { account: s.account, nonce: left?.nonce ?? null, expirationLedger: left?.expirationLedger ?? built.unsigned.expiresAt });
+      }
+      if (feeTooHigh) {
+        this.preparations.refuse(key, { kind: 'fee-too-high', fee: error.fee });
+        // The screen is back where it was, and its preparation says why.
+        return { ok: false, reason: 'cancelled' };
+      }
       this.preparations.spent(key);
       return { ok: false, reason: 'network' };
     }
@@ -2959,7 +2940,6 @@ export class RealWalletService implements WalletService {
     if (account.state !== 'missing') {
       s.view = account.value.view;
       s.unknownCode = !account.value.knownCode;
-      s.archived = account.value.archivedEntries;
     }
     return s;
   }

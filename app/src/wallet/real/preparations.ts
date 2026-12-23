@@ -6,8 +6,8 @@
 
 import type { UnsignedCall } from '@manatee/chain';
 import type { PasskeyRule } from '@manatee/core';
-import { ArchivedEntriesError, AuthorizationMismatchError, FeeTooHighError, SharedCodeArchivedError } from '@manatee/chain';
-import type { PreparationProblem, PreparationState, PreparedAction } from '../types';
+import { ArchivedEntriesError, AuthorizationMismatchError, SharedCodeArchivedError } from '@manatee/chain';
+import type { ActionCost, PreparationProblem, PreparationState, PreparedAction } from '../types';
 import { NetworkUnavailable } from '../errors';
 import { isNetworkFailure } from './chainConfig';
 
@@ -27,7 +27,6 @@ function failureOf(error: unknown): { state: PreparationState; problem: Preparat
   if (error instanceof NetworkUnavailable || isNetworkFailure(error) || error instanceof AuthorizationMismatchError || error instanceof ArchivedEntriesError) {
     return { state: 'unavailable', problem: null };
   }
-  if (error instanceof FeeTooHighError) return { state: 'refused', problem: { kind: 'fee-too-high', fee: error.fee, limit: error.limit } };
   if (error instanceof SharedCodeArchivedError) return { state: 'refused', problem: { kind: 'shared-code-archived' } };
   if (error instanceof PreparationRefused) return { state: 'refused', problem: error.problem };
   return { state: 'refused', problem: null };
@@ -38,6 +37,8 @@ export type Built =
   | {
       kind: 'call';
       unsigned: UnsignedCall;
+      /** As the screen shows it; the final fee is limited by it. */
+      cost: ActionCost;
       /** For how many ledgers it was recorded. Default VALID_FOR. */
       validFor?: number;
       /** The next of its kind takes over its nonce: signed and not sent, it does not hold the action back. */
@@ -54,7 +55,7 @@ export type Built =
   /** The call needs a key only this passkey's PRF output gives: one confirmation for it, then the call. */
   | { kind: 'key-first'; rule: PasskeyRule }
   /** The fee account cannot pay for it: top up first. */
-  | { kind: 'fee-short' };
+  | { kind: 'fee-short'; cost: ActionCost };
 
 /** How many ledgers a recorded call is valid for, unless it says otherwise. */
 const VALID_FOR = 120;
@@ -102,6 +103,8 @@ interface Entry {
   /** Bumped when what was built no longer counts (spent, a new session or endpoint): a build started before is thrown away. */
   generation: number;
   problem: PreparationProblem | null;
+  /** Kept while it is prepared again. */
+  cost: ActionCost | null;
 }
 
 /** What is prepared is a call good for a short time only. */
@@ -122,7 +125,7 @@ export class Preparations {
   handle(key: string, build: () => Promise<Built>): PreparedAction {
     let entry = this.entries.get(key);
     if (!entry) {
-      entry = { key, build, state: 'preparing', built: null, building: false, asking: false, listeners: new Set(), dropTimer: undefined, generation: 0, problem: null };
+      entry = { key, build, state: 'preparing', built: null, building: false, asking: false, listeners: new Set(), dropTimer: undefined, generation: 0, problem: null, cost: null };
       this.entries.set(key, entry);
       void this.rebuild(entry);
       this.ensureTimer();
@@ -135,6 +138,7 @@ export class Preparations {
     return {
       state: () => this.stateOf(e),
       problem: () => (e.state === 'refused' ? e.problem : null),
+      cost: () => e.cost,
       subscribe: (listener) => {
         mine.add(listener);
         e.listeners.add(listener);
@@ -173,6 +177,7 @@ export class Preparations {
     for (const entry of [...this.entries.values()]) {
       entry.generation += 1;
       entry.built = null;
+      entry.cost = null;
       if (entry.listeners.size > 0) {
         this.set(entry, 'preparing');
         void this.rebuild(entry);
@@ -226,6 +231,16 @@ export class Preparations {
     if (!once && entry.listeners.size > 0) void this.rebuild(entry);
   }
 
+  /** What was prepared cannot be used after all: the screen says why, and Try again prepares it anew. */
+  refuse(key: string, problem: PreparationProblem): void {
+    const entry = this.entries.get(key);
+    if (!entry) return;
+    entry.generation += 1;
+    entry.built = null;
+    entry.problem = problem;
+    this.set(entry, 'refused');
+  }
+
   private async rebuild(entry: Entry): Promise<void> {
     if (entry.building) return;
     entry.building = true;
@@ -237,6 +252,7 @@ export class Preparations {
       stale = entry.generation !== generation;
       if (!stale) {
         entry.built = built;
+        if (built.kind !== 'key-first') entry.cost = built.cost;
         if (built.kind === 'call') this.latest = Math.max(this.latest ?? 0, built.unsigned.recordedAt);
         this.set(entry, built.kind === 'fee-short' ? 'fee-short' : 'ready');
       }

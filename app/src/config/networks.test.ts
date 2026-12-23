@@ -56,7 +56,6 @@ describe('network configuration', () => {
         feeAccountKeeps: 35_000_000n,
         feeRemindBelow: 10_000_000n,
         feeEmptyBelow: 100_000n,
-        sendFeeEstimate: 100_000n,
         topUpMargin: 1_000_000n,
       },
       feeLimits: { call: 10_000_000n, creation: 20_000_000n, inclusion: 1_000_000n },

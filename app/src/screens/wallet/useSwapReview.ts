@@ -1,10 +1,11 @@
 import { minimumReceived } from '@manatee/chain';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
+import type { Stroops } from '../../lib/amount';
 import type { SwapMargin } from '../../lib/swapMargin';
 import { pathKey } from '../../wallet/common';
 import { useWalletService } from '../../wallet/context';
-import type { PreparationProblem, SwapOffer, SwapOrder } from '../../wallet/types';
+import type { ActionCost, PreparationProblem, SwapOffer, SwapOrder } from '../../wallet/types';
 import { PATHS } from '../../app/paths';
 import { useDevConfirm } from '../../app/useDevConfirm';
 import { useDevState } from '../../app/devState';
@@ -38,6 +39,10 @@ export interface SwapReviewing {
   status: SwapReviewStatus;
   /** It can be confirmed now. */
   ready: boolean;
+  /** The network fee: the quote's until the swap is prepared; null when neither is known. */
+  fee: Stroops | null;
+  /** What it costs as it was last prepared. */
+  cost: ActionCost | null;
   /** With `not-prepared`: why, when known. */
   problem: PreparationProblem | null;
   confirm(): void;
@@ -80,6 +85,9 @@ export function useSwapReview({ from, to, offer: first }: SwapReviewed, askedFro
   const minOut = minimumReceived(offer.amountOut, margin);
   const order: SwapOrder = { from: from.id, to: to.id, amountIn: offer.amountIn, minOut, path };
   const prepared = usePrepared(phase === 'refused' ? null : { kind: 'swap', order });
+  // Known once prepared, and kept while it is prepared again by another path.
+  const [cost, setCost] = useState<ActionCost | null>(null);
+  if (prepared.cost && prepared.cost !== cost) setCost(prepared.cost);
   const impact = usePriceImpact(offer);
   const farBelow = !agreed && impact.value !== null && impact.known && impact.value >= askedFrom;
   const ready = prepared.ready && impact.known && !farBelow;
@@ -172,6 +180,8 @@ export function useSwapReview({ from, to, offer: first }: SwapReviewed, askedFro
     impact: impact.value,
     status: status(),
     ready,
+    fee: cost?.fee ?? offer.feeEstimate,
+    cost,
     problem: prepared.problem ?? null,
     confirm,
     // The swap is prepared again for another minimum, and new quotes are held to it.

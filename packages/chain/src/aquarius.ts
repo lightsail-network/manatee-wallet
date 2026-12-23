@@ -34,7 +34,7 @@ import {
   scvU32,
 } from '@manatee/core';
 import type { ChainConfig } from './config.ts';
-import { type ContractCall, type SignedAuthorization, type UnsignedCall, invocationOf, recordContractCall } from './invoke.ts';
+import { type ContractCall, type RecordedCall, type SignedAuthorization, invocationOf, recordContractCall } from './invoke.ts';
 import { ContractCallError, type ReadResult, contractErrorCodeOf, readTokenBalance, simulateReadDetailed } from './read.ts';
 import { type FetchLike, NetworkError, postJson } from './rpc.ts';
 import { transferCall } from './wallet/money.ts';
@@ -338,11 +338,10 @@ export async function recordAquariusSwap(
     readonly minOut: bigint;
     /** Default 120 ledgers (about ten minutes). */
     readonly validForLedgers?: number;
-    readonly maxFee?: bigint;
     /** The earlier swap's authorisation, as for `recordContractCall`: at most one of the two is ever applied. */
     readonly replaces?: Pick<SignedAuthorization, 'nonce' | 'expirationLedger'>;
   },
-): Promise<UnsignedCall> {
+): Promise<RecordedCall> {
   const { route, amountIn, minOut, ...options } = params;
   if (minOut <= 0n) throw new Error('a swap needs a minimum above zero');
   return recordContractCall(cfg, { ...options, ...aquariusSwapCall(cfg, { account: options.account, route, amountIn, minOut }) });

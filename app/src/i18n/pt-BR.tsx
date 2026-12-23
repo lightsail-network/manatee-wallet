@@ -56,7 +56,7 @@ export const ptBR: Messages = {
     networkProblem: 'Não foi possível conectar à rede.',
     otherRpc: 'Usar outro servidor RPC',
     refused: 'A rede recusou a transação.',
-    feeTooHigh: (fee: string, limit: string) => `A taxa de rede seria de ${fee} XLM, acima do limite de ${limit} XLM. Nada foi enviado.`,
+    feeTooHigh: (fee: string) => `A taxa de rede ficou em ${fee} XLM, acima do que foi mostrado. Nada foi enviado.`,
     walletUnavailable: 'O Manatee Wallet está temporariamente indisponível nesta rede.',
     signedNotSent: 'Não enviado. Tente de novo em cerca de 10 minutos, quando sua autorização expirar.',
     cannotFinish: 'Não é possível concluir esta alteração. Comece de novo em Configurações.',

@@ -57,7 +57,7 @@ export const en = {
     networkProblem: 'Could not reach the network.',
     otherRpc: 'Use another RPC server',
     refused: 'The network refused it.',
-    feeTooHigh: (fee: string, limit: string) => `The network fee would be ${fee} XLM, over the ${limit} XLM limit. Nothing was sent.`,
+    feeTooHigh: (fee: string) => `The network fee came to ${fee} XLM, more than shown. Nothing was sent.`,
     walletUnavailable: 'Manatee Wallet is temporarily unavailable on this network.',
     signedNotSent: 'Not sent. Try again in about 10 minutes, after your approval expires.',
     cannotFinish: 'This change cannot finish. Start it again from settings.',

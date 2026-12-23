@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { freshness, Preparations, type Built } from './preparations';
 import { NetworkUnavailable } from '../errors';
 
-const FEE_SHORT: Built = { kind: 'fee-short' };
+const COST = { fee: 60_800_000n, locks: 0n, feeBalance: 20_000_000n };
+const FEE_SHORT: Built = { kind: 'fee-short', cost: COST };
 
 afterEach(() => vi.useRealTimers());
 
@@ -35,10 +36,11 @@ describe('preparations', () => {
     const stop = handle.subscribe(() => undefined);
     // The build under way no longer counts: a new session (or endpoint) began.
     preparations.reset();
-    finishFirst({ kind: 'fee-short' });
+    finishFirst(FEE_SHORT);
     await settle();
     expect(calls).toBe(2);
     expect(handle.state()).toBe('fee-short');
+    expect(handle.cost?.()).toEqual(COST);
     stop();
     preparations.reset();
   });
@@ -49,7 +51,7 @@ describe('preparations', () => {
     const build = async (): Promise<Built> => {
       count.builds += 1;
       if (count.fail) throw count.fail;
-      return { kind: 'call', unsigned: { recordedAt: now(), expiresAt: now() + (validFor ?? 120) } as UnsignedCall, rule: {} as never, label: 'x', ...(validFor === undefined ? {} : { validFor }) };
+      return { kind: 'call', unsigned: { recordedAt: now(), expiresAt: now() + (validFor ?? 120) } as UnsignedCall, cost: COST, rule: {} as never, label: 'x', ...(validFor === undefined ? {} : { validFor }) };
     };
     return { count, build };
   }
@@ -94,7 +96,7 @@ describe('preparations', () => {
     // The first replaces a call that expires later than it would by itself.
     const stops = [1100, 1024].map((expiresAt) =>
       preparations
-        .handle(`until ${expiresAt}`, async () => ({ kind: 'call', unsigned: { recordedAt: 1000, expiresAt } as UnsignedCall, rule: {} as never, label: 'x', validFor: 24 }))
+        .handle(`until ${expiresAt}`, async () => ({ kind: 'call', unsigned: { recordedAt: 1000, expiresAt } as UnsignedCall, cost: COST, rule: {} as never, label: 'x', validFor: 24 }))
         .subscribe(() => undefined),
     );
     await vi.advanceTimersByTimeAsync(0);

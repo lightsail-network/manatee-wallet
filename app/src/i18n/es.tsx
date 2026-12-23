@@ -55,7 +55,7 @@ export const es: Messages = {
     networkProblem: 'No se pudo conectar con la red.',
     otherRpc: 'Usar otro servidor RPC',
     refused: 'La red rechazó la transacción.',
-    feeTooHigh: (fee: string, limit: string) => `La comisión de red sería de ${fee} XLM, por encima del límite de ${limit} XLM. No se envió nada.`,
+    feeTooHigh: (fee: string) => `La comisión de red resultó ser de ${fee} XLM, más de lo indicado. No se envió nada.`,
     walletUnavailable: 'Manatee Wallet no está disponible por el momento en esta red.',
     signedNotSent: 'No se envió. Vuelve a intentarlo en unos 10 minutos, cuando venza tu autorización.',
     cannotFinish: 'Este cambio no puede completarse. Empieza de nuevo desde Configuración.',

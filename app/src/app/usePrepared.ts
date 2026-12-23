@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { actionKey } from '../wallet/common';
 import { useWalletService } from '../wallet/context';
-import type { PasskeyAction, PreparationProblem, PreparationState, PreparedAction } from '../wallet/types';
+import type { ActionCost, PasskeyAction, PreparationProblem, PreparationState, PreparedAction } from '../wallet/types';
 
 export interface Preparation {
   /** null: nothing to prepare (yet). */
@@ -9,6 +9,8 @@ export interface Preparation {
   ready: boolean;
   /** With 'refused': why, when known. */
   problem?: PreparationProblem | null;
+  /** See PreparedAction.cost. */
+  cost?: ActionCost | null;
   retry(): void;
   /** See PreparedAction.refresh. */
   refresh(): void;
@@ -22,16 +24,21 @@ function keyOf(action: PasskeyAction | null): string | null {
 /** Watches a preparation handle the screen got elsewhere (an operation's retry). */
 export function usePreparedHandle(handle: PreparedAction | null): Preparation {
   const [state, setState] = useState<PreparationState | null>(handle?.state() ?? null);
+  const [cost, setCost] = useState<ActionCost | null>(handle?.cost?.() ?? null);
   useEffect(() => {
-    setState(handle?.state() ?? null);
+    const read = () => {
+      setState(handle?.state() ?? null);
+      setCost(handle?.cost?.() ?? null);
+    };
+    read();
     if (!handle) return;
-    const unsubscribe = handle.subscribe(() => setState(handle.state()));
+    const unsubscribe = handle.subscribe(read);
     return () => {
       unsubscribe();
       handle.release();
     };
   }, [handle]);
-  return { state, ready: state === 'ready', problem: state === 'refused' ? (handle?.problem?.() ?? null) : null, retry: () => handle?.retry(), refresh: () => handle?.refresh() };
+  return { state, ready: state === 'ready', problem: state === 'refused' ? (handle?.problem?.() ?? null) : null, cost, retry: () => handle?.retry(), refresh: () => handle?.refresh() };
 }
 
 /**

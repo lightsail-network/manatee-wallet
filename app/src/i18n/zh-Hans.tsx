@@ -53,7 +53,7 @@ export const zhHans: Messages = {
     networkProblem: '无法连接网络。',
     otherRpc: '换一个 RPC 服务器',
     refused: '网络拒绝了这笔交易。',
-    feeTooHigh: (fee: string, limit: string) => `预计网络手续费为 ${fee} XLM，超过 ${limit} XLM 的上限，交易未发送。`,
+    feeTooHigh: (fee: string) => `网络手续费实际为 ${fee} XLM，高于之前显示的数，交易未发送。`,
     walletUnavailable: 'Manatee Wallet 在这个网络上暂时不可用。',
     signedNotSent: '交易未发送，请在授权失效后重试（约 10 分钟）。',
     cannotFinish: '这项更改无法完成，请在设置里重新开始。',

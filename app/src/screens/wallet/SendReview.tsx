@@ -126,8 +126,12 @@ export function SendReview() {
               <dd className="memo">{review.relay.memo}</dd>
             </>
           )}
-          <dt>{m.review.networkFee}</dt>
-          <dd>{m.review.about(fmt(review.feeEstimate))}</dd>
+          {prepared.cost && (
+            <>
+              <dt>{m.review.networkFee}</dt>
+              <dd>{m.review.about(fmt(prepared.cost.fee))}</dd>
+            </>
+          )}
           <dt>{m.review.walletAfter}</dt>
           <dd>{m.common.amountOf(fmt(review.walletAfter), review.asset.code)}</dd>
         </dl>

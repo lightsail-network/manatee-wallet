@@ -49,7 +49,7 @@ describe('at Aquarius', () => {
   });
 
   it('a swap is recorded only for the assets shown, and refused with why', async () => {
-    const record = vi.spyOn(chain, 'recordAquariusSwap').mockResolvedValue({ nonce: 1n } as chain.UnsignedCall);
+    const record = vi.spyOn(chain, 'recordAquariusSwap').mockResolvedValue({ nonce: 1n } as chain.RecordedCall);
     const params = { source: 'G', account: 'C', ruleId: 7, amountIn: 5n, minOut: 4n, validForLedgers: 24 };
     const at = (tokenOut = TOKEN_OUT) => recordAt(CFG, PATH, { ...params, tokenIn: TOKEN_IN, tokenOut });
     expect(await at()).toEqual({ nonce: 1n });

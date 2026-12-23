@@ -31,7 +31,7 @@ function Review({ reviewed }: { reviewed: SwapReviewed }) {
   const fmtQuote = useFormatQuote();
   const { from, to } = reviewed;
   const review = useSwapReview(reviewed, BELOW_MARKET_ASKED);
-  const { offer, order, margin, impact } = review;
+  const { offer, order, margin, impact, fee } = review;
   const waiting = review.status === 'waiting';
   usePage(m.swap.reviewTitle, waiting ? 'waiting' : 'review');
   // Development: ?state=margin opens the choice of the minimum.
@@ -75,10 +75,10 @@ function Review({ reviewed }: { reviewed: SwapReviewed }) {
           )}
           <dt>{m.swap.walletFee}</dt>
           <dd>{m.swap.free}</dd>
-          {offer.feeEstimate !== null && (
+          {fee !== null && (
             <>
               <dt>{m.review.networkFee}</dt>
-              <dd>{m.review.about(fmt(offer.feeEstimate))}</dd>
+              <dd>{m.review.about(fmt(fee))}</dd>
             </>
           )}
           <dt>{m.swap.through}</dt>

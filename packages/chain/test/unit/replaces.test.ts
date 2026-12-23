@@ -81,7 +81,7 @@ describe('a call that replaces an authorisation', () => {
     });
     expect(unsigned.digest).toEqual(expected.digest);
     expect(unsigned).toMatchObject({ nonce: NONCE, recordedAt: 1000 });
-    expect(s.chain.calls).toEqual(['getLedgerEntries', 'simulateTransaction', 'getFeeStats']);
+    expect(s.chain.calls).toEqual(['getLedgerEntries', 'simulateTransaction']);
 
     const prepared = await s.complete(unsigned);
     const sent = decodeAuthEntry(base64Decode(prepared.signedEntries[0]!));
