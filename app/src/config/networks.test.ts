@@ -1,43 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { feeLimits as limitsOf, feeRules as rulesOf, MAINNET_ASSETS, MAINNET_AQUARIUS, stellarAssetContract, TESTNET_AQUARIUS } from '@manatee/chain';
+import { DEPLOYMENTS, feeLimits as limitsOf, feeRules as rulesOf, MAINNET_ASSETS, MAINNET_AQUARIUS, stellarAssetContract, TESTNET_AQUARIUS } from '@manatee/chain';
 import { xlm } from '../lib/amount';
-import { isContractAddress } from '../lib/address';
 import { chainConfigFor } from '../wallet/real/chainConfig';
 import { localNetwork, MAINNET, networkConfig, selectedNetwork, TESTNET, onDevelopmentHost } from './networks';
 import { parseLocalNetwork } from './localNetwork';
-import testnetDeployment from '../../../contracts/deployments/testnet.json';
 
 describe('network configuration', () => {
-  it('carries the P-256 passkey verifier from spec/formats.md on both networks', () => {
-    expect(MAINNET.contracts.p256Verifier).toBe('CB7HENHJ7NF34I5FFXQK7D5I3WWQRGB5O5XO77D3NXMT7LM7LOKRQ5YR');
-    expect(TESTNET.contracts.p256Verifier).toBe('CCEZKI36QYEIMICPD25KOMEEUSSBAKKGOWBMIFPJR5T7N2SEMKJWVSP6');
-  });
-
-  it('carries the mainnet deployment (generation 1), with the deployed account code as the only known one', () => {
-    expect(MAINNET.contracts).toEqual({
-      nativeToken: 'CAS3J7GYLGXMF6TDJBBYYSE3HQ6BBSMLNUQ34T6TZMYMW2EVH34XOWMA',
-      deployer: 'CDRZZ3Y5QBMIQ73FBYW6KDWDNDR2LHBGFHTGSEVH5LT4GG4EG4GFMRHS',
-      recoveryIndex: 'CCX4GI3XCJK6MR75N7HD457WFAOYGQMCJRMB7UAAJAB4J43GEQ7DUMXV',
-      mlDsaVerifier: 'CA53SESKTNBJ67RVSGGSJNMOBY6NEC76UNGY24QTVDNTBBFCEN6ANNGW',
-      p256Verifier: 'CB7HENHJ7NF34I5FFXQK7D5I3WWQRGB5O5XO77D3NXMT7LM7LOKRQ5YR',
-      mlDsaPasskeyVerifier: 'CCO6JMCVONWS75KUR7YMPXR6E2FTJ6U3K6ZPYHSFTKO3YXWLNQTCEAHO',
-      keyRegistry: 'CAHBONSOCIRHQQIUNXOSBUEKDSF555ZJKYUHBVDA65XOBSJHXXSYACH7',
-      accountWasmHash: '6281ecdb2805f07891e261190609dc3768660a9eda4c6d7cf5518d4545ef7646',
-      knownAccountWasmHashes: ['6281ecdb2805f07891e261190609dc3768660a9eda4c6d7cf5518d4545ef7646'],
-    });
-    for (const address of Object.values(MAINNET.contracts).filter((v) => typeof v === 'string' && v.startsWith('C'))) {
-      expect(isContractAddress(address as string)).toBe(true);
-    }
-  });
-
-  it('carries the testnet deployment, with the deployed account code as the only known one', () => {
-    const { deployer, recoveryIndex, mlDsaVerifier, p256Verifier, nativeToken, accountWasmHash, knownAccountWasmHashes } =
-      TESTNET.contracts;
-    for (const address of [deployer, recoveryIndex, mlDsaVerifier, p256Verifier, nativeToken]) {
-      expect(isContractAddress(address ?? '')).toBe(true);
-    }
-    expect(accountWasmHash).toMatch(/^[0-9a-f]{64}$/);
-    expect(knownAccountWasmHashes).toEqual([accountWasmHash]);
+  it.each([MAINNET, TESTNET] as const)('$id: runs on the deployment of its own network', ({ id, networkPassphrase, rpcUrl, contracts }) => {
+    const { nativeToken: _, ...deployed } = contracts;
+    expect({ networkPassphrase, rpcUrl, contracts: deployed }).toEqual(DEPLOYMENTS[id as 'mainnet' | 'testnet']);
   });
 
   it('has swaps on mainnet and testnet, each through its own router, and none on a local network', () => {
@@ -209,23 +180,5 @@ describe('passkey algorithms at creation', () => {
       expect(offered).toEqual([[-7]]);
     }
     expect(parseLocalNetwork({ ...file, contracts: { ...file.contracts, keyRegistry: 7 } })).toBeNull();
-  });
-});
-
-describe('the testnet deployment', () => {
-  it('is the one in contracts/deployments/testnet.json', () => {
-    const deployed = testnetDeployment as { contracts: Record<string, { address: string }>; accountWasmHash?: string };
-    const c = deployed.contracts;
-    expect(TESTNET.contracts).toMatchObject({
-      deployer: c['deployer']?.address,
-      recoveryIndex: c['recoveryIndex']?.address,
-      mlDsaVerifier: c['mlDsaVerifier']?.address,
-      p256Verifier: c['p256Verifier']?.address,
-      mlDsaPasskeyVerifier: c['mlDsaPasskeyVerifier']?.address,
-      keyRegistry: c['keyRegistry']?.address,
-    });
-    expect(TESTNET.contracts.accountWasmHash).toBe(deployed.accountWasmHash);
-    // Old testnet wallets are gone: only the account code deployed now is known.
-    expect(TESTNET.contracts.knownAccountWasmHashes).toEqual([TESTNET.contracts.accountWasmHash]);
   });
 });

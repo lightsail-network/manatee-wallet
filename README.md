@@ -125,7 +125,7 @@ It builds the contracts and shows where each one will be and whether it is alrea
 
 On testnet it takes a few minutes and costs only test XLM. On mainnet it costs about 150 XLM at the rent of December 2026.
 
-**3. Point the wallet at the new addresses**, if they changed: the network settings in `app/src/config/networks.ts` and `recovery/src/networks.ts`, and section 12 of `spec/formats.md`. A test in the app compares its testnet settings with `contracts/deployments/testnet.json`.
+**3. Point the wallet at the new addresses**, if they changed: the table in `packages/chain/src/networks.ts`, which both the app and the recovery tool read, and section 12 of `spec/formats.md`. The table takes the P-256 passkey verifier from `P256_VERIFIER` in `packages/core/src/constants.ts`. A test in `packages/chain` compares both networks with `contracts/deployments/`.
 
 **After a testnet reset**, run step 2 again with the same account. The addresses depend only on the account and a fixed salt per contract, so everything comes back at the same addresses and step 3 is not needed. **To deploy new contract code**, add `--generation 2` (then 3, and so on): new code gets new addresses, and step 3 is needed.
 

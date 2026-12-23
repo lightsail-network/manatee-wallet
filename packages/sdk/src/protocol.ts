@@ -17,7 +17,7 @@ export const WALLET_ORIGINS: Readonly<Record<NetworkName, string>> = {
 
 /**
  * The RPC `getOperationsStatus` asks: the one each wallet site uses itself
- * (app/src/config/networks.ts).
+ * (packages/chain/src/networks.ts).
  */
 export const RPC_URLS: Readonly<Record<NetworkName, string>> = {
   mainnet: 'https://rpc.lightsail.network',

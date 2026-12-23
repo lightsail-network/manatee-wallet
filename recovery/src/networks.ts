@@ -1,13 +1,13 @@
 /**
  * Networks the tool knows, and the settings a network file can load.
  *
- * The table holds every address the tool needs per network. Entries that are
- * null are not deployed yet: the tool then says the network is not available
- * instead of failing. Nothing here is fetched; the tool must work after our
- * site is gone.
+ * The built-in networks' addresses are the wallet's own, from @manatee/chain's
+ * table. A network file may lack some: the tool then says the network is not
+ * available instead of failing. Nothing here is fetched; the tool must work
+ * after our site is gone.
  */
-import { type ChainConfig, DEFAULT_FEE_LIMITS, DEFAULT_FEE_RULES, type FeeAccountRules, type FeeLimits, type ListedAsset, MAINNET_ASSETS, RpcClient, TESTNET_ASSETS, listedAssetsFromJson, nativeTokenAddress } from '@manatee/chain';
-import { NETWORK_PASSPHRASE, P256_VERIFIER, WALLET_SITE, decodeContractAddress, hexToBytes } from '@manatee/core';
+import { type ChainConfig, DEFAULT_FEE_LIMITS, DEFAULT_FEE_RULES, DEPLOYMENTS, type FeeAccountRules, type FeeLimits, type ListedAsset, MAINNET_ASSETS, RpcClient, TESTNET_ASSETS, listedAssetsFromJson, nativeTokenAddress } from '@manatee/chain';
+import { WALLET_SITE, decodeContractAddress, hexToBytes } from '@manatee/core';
 
 export type NetworkChoice = 'mainnet' | 'testnet' | 'custom';
 
@@ -39,41 +39,33 @@ const MONEY = { feeLimits: DEFAULT_FEE_LIMITS, feeRules: DEFAULT_FEE_RULES, feeE
 
 type Known = Omit<NetworkSettings, 'rpcUrl'>;
 
+/** A network of the wallet's, as the tool needs it (the deployer is not needed here). */
+function known(network: 'mainnet' | 'testnet', assets: readonly ListedAsset[]): Known {
+  const { networkPassphrase, contracts } = DEPLOYMENTS[network];
+  return {
+    passphrase: networkPassphrase,
+    recoveryIndex: contracts.recoveryIndex,
+    mlDsaVerifier: contracts.mlDsaVerifier,
+    p256Verifier: contracts.p256Verifier,
+    mlDsaPasskeyVerifier: contracts.mlDsaPasskeyVerifier,
+    keyRegistry: contracts.keyRegistry,
+    accountWasmHashes: contracts.knownAccountWasmHashes,
+    rpId: WALLET_SITE[network].rpId,
+    origin: WALLET_SITE[network].origin,
+    assets,
+    ...MONEY,
+  };
+}
+
 export const KNOWN_NETWORKS: Readonly<Record<'mainnet' | 'testnet', Known>> = {
-  // contracts/deployments/mainnet.json: generation 1, at fixed addresses (the deployer is not needed here).
-  mainnet: {
-    passphrase: NETWORK_PASSPHRASE.mainnet,
-    recoveryIndex: 'CCX4GI3XCJK6MR75N7HD457WFAOYGQMCJRMB7UAAJAB4J43GEQ7DUMXV',
-    mlDsaVerifier: 'CA53SESKTNBJ67RVSGGSJNMOBY6NEC76UNGY24QTVDNTBBFCEN6ANNGW',
-    p256Verifier: P256_VERIFIER.mainnet,
-    mlDsaPasskeyVerifier: 'CCO6JMCVONWS75KUR7YMPXR6E2FTJ6U3K6ZPYHSFTKO3YXWLNQTCEAHO',
-    keyRegistry: 'CAHBONSOCIRHQQIUNXOSBUEKDSF555ZJKYUHBVDA65XOBSJHXXSYACH7',
-    accountWasmHashes: ['6281ecdb2805f07891e261190609dc3768660a9eda4c6d7cf5518d4545ef7646'],
-    rpId: WALLET_SITE.mainnet.rpId,
-    origin: WALLET_SITE.mainnet.origin,
-    assets: MAINNET_ASSETS,
-    ...MONEY,
-  },
-  // contracts/deployments/testnet.json: generation 1 of 2026-12-07, at fixed addresses (the deployer is not needed here).
-  testnet: {
-    passphrase: NETWORK_PASSPHRASE.testnet,
-    recoveryIndex: 'CDCA74NISUZGOOJVJFCCPZKHYIJIBLEPCPR47L65TCVY7FP3IWPSPHTV',
-    mlDsaVerifier: 'CANJ3PIMAOBUEIJRQN7FZ2MHUISKQH7PDXHU4L5HLRMK6HSUSFTB6J43',
-    p256Verifier: P256_VERIFIER.testnet,
-    mlDsaPasskeyVerifier: 'CAP46I65PW7MTSFCKQ2XEJ6OICNLNENVUT4MVYBK7PXAW3S7FYHVIKL5',
-    keyRegistry: 'CC4FRXNJVANG545E5PH7SACIT6R2EPLGH645GBBDC6X72YVEBLZ3UPIZ',
-    accountWasmHashes: ['6281ecdb2805f07891e261190609dc3768660a9eda4c6d7cf5518d4545ef7646'],
-    rpId: WALLET_SITE.testnet.rpId,
-    origin: WALLET_SITE.testnet.origin,
-    assets: TESTNET_ASSETS,
-    ...MONEY,
-  },
+  mainnet: known('mainnet', MAINNET_ASSETS),
+  testnet: known('testnet', TESTNET_ASSETS),
 };
 
 /** The RPC the field starts with for each known network: the same ones the wallet uses. Anyone can type another. */
 export const DEFAULT_RPC_URL: Readonly<Record<'mainnet' | 'testnet', string>> = {
-  mainnet: 'https://rpc.lightsail.network',
-  testnet: 'https://soroban-testnet.stellar.org',
+  mainnet: DEPLOYMENTS.mainnet.rpcUrl,
+  testnet: DEPLOYMENTS.testnet.rpcUrl,
 };
 
 export function knownSettings(network: 'mainnet' | 'testnet', rpcUrl: string): NetworkSettings {

@@ -272,8 +272,8 @@ test('the landing page links here from its top bar, in every language', () => {
 });
 
 test('the testnet RPC is the one the testnet wallet uses', () => {
-  const networks = readFileSync(new URL('../../app/src/config/networks.ts', import.meta.url), 'utf8');
-  const testnet = networks.slice(networks.indexOf('export const TESTNET'));
+  const networks = readFileSync(new URL('../../packages/chain/src/networks.ts', import.meta.url), 'utf8');
+  const testnet = networks.slice(networks.indexOf('  testnet: {'));
   assert.equal(/rpcUrl: '([^']+)'/.exec(testnet)?.[1], TESTNET_RPC);
 });
 

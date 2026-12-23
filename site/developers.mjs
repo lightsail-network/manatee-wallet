@@ -17,7 +17,7 @@ const SDK_SOURCE = join(ROOT, '..', 'packages', 'sdk', 'src', 'index.ts');
 
 export const PATH = '/developers';
 export const PACKAGE = '@lightsail-network/manatee-wallet-sdk';
-/** The RPC the testnet wallet uses (app/src/config/networks.ts): the page's only connection. */
+/** The RPC the testnet wallet uses (packages/chain/src/networks.ts): the page's only connection. */
 export const TESTNET_RPC = 'https://soroban-testnet.stellar.org';
 
 export const DEVELOPERS_CSP = [

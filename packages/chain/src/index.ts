@@ -5,6 +5,7 @@
  */
 export * from './rpc.ts';
 export * from './config.ts';
+export * from './networks.ts';
 export * from './fees.ts';
 export * from './sdk.ts';
 export * from './read.ts';

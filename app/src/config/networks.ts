@@ -1,12 +1,14 @@
-// The networks the wallet can run on. This module is the only place network
-// values live: passphrases, RPC endpoints, contract addresses and hashes,
-// the passkey RP ID and origin, and the wallet's money rules. Which network
-// a build uses is chosen at build time with VITE_NETWORK (see selected()).
+// The networks the wallet can run on. The deployed contracts, passphrases and
+// default RPC endpoints come from @manatee/chain (DEPLOYMENTS), shared with
+// the recovery tool; what only the app needs is here: the passkey RP ID and
+// origin, assets, swaps and the wallet's money rules. Which network a build
+// uses is chosen at build time with VITE_NETWORK (see selectedNetwork()).
 
 import {
   type AquariusConfig,
   DEFAULT_FEE_LIMITS,
   DEFAULT_FEE_RULES,
+  DEPLOYMENTS,
   type FeeAccountRules,
   type FeeLimits,
   type ListedAsset,
@@ -40,7 +42,7 @@ export interface NetworkContracts {
   /** The account code new wallets are created with, hex. */
   accountWasmHash: string | null;
   /** Account code the wallet recognises; anything else gets a warning. */
-  knownAccountWasmHashes: string[];
+  knownAccountWasmHashes: readonly string[];
 }
 
 /** A venue a network has, with what it needs there. */
@@ -95,25 +97,12 @@ const MONEY: Pick<NetworkConfig, 'feeRules' | 'feeLimits' | 'amounts'> = {
   },
 };
 
-/** spec/formats.md section 12. */
 export const MAINNET: NetworkConfig = {
   id: 'mainnet',
   name: 'Mainnet',
-  networkPassphrase: 'Public Global Stellar Network ; September 2015',
-  rpcUrl: 'https://rpc.lightsail.network',
-  // contracts/deployments/mainnet.json: generation 1, at fixed addresses (spec/formats.md section 12).
-  // The P-256 passkey verifier is OpenZeppelin's instance.
-  contracts: {
-    nativeToken: 'CAS3J7GYLGXMF6TDJBBYYSE3HQ6BBSMLNUQ34T6TZMYMW2EVH34XOWMA',
-    deployer: 'CDRZZ3Y5QBMIQ73FBYW6KDWDNDR2LHBGFHTGSEVH5LT4GG4EG4GFMRHS',
-    recoveryIndex: 'CCX4GI3XCJK6MR75N7HD457WFAOYGQMCJRMB7UAAJAB4J43GEQ7DUMXV',
-    mlDsaVerifier: 'CA53SESKTNBJ67RVSGGSJNMOBY6NEC76UNGY24QTVDNTBBFCEN6ANNGW',
-    p256Verifier: 'CB7HENHJ7NF34I5FFXQK7D5I3WWQRGB5O5XO77D3NXMT7LM7LOKRQ5YR',
-    mlDsaPasskeyVerifier: 'CCO6JMCVONWS75KUR7YMPXR6E2FTJ6U3K6ZPYHSFTKO3YXWLNQTCEAHO',
-    keyRegistry: 'CAHBONSOCIRHQQIUNXOSBUEKDSF555ZJKYUHBVDA65XOBSJHXXSYACH7',
-    accountWasmHash: '6281ecdb2805f07891e261190609dc3768660a9eda4c6d7cf5518d4545ef7646',
-    knownAccountWasmHashes: ['6281ecdb2805f07891e261190609dc3768660a9eda4c6d7cf5518d4545ef7646'],
-  },
+  networkPassphrase: DEPLOYMENTS.mainnet.networkPassphrase,
+  rpcUrl: DEPLOYMENTS.mainnet.rpcUrl,
+  contracts: { nativeToken: 'CAS3J7GYLGXMF6TDJBBYYSE3HQ6BBSMLNUQ34T6TZMYMW2EVH34XOWMA', ...DEPLOYMENTS.mainnet.contracts },
   rpId: 'app.manateewallet.com',
   origin: 'https://app.manateewallet.com',
   friendbotUrl: null,
@@ -126,21 +115,9 @@ export const MAINNET: NetworkConfig = {
 export const TESTNET: NetworkConfig = {
   id: 'testnet',
   name: 'Testnet',
-  networkPassphrase: 'Test SDF Network ; September 2015',
-  rpcUrl: 'https://soroban-testnet.stellar.org',
-  // contracts/deployments/testnet.json: generation 1 of 2026-12-07, at fixed addresses (spec/formats.md section 12).
-  // The P-256 passkey verifier here is our own copy of OpenZeppelin's code.
-  contracts: {
-    nativeToken: 'CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC',
-    deployer: 'CBHLYH5P7KHG5JON6ZH7GBYKAZADYYNXMRJTO4REZG52B2KQVFWQVH7F',
-    recoveryIndex: 'CDCA74NISUZGOOJVJFCCPZKHYIJIBLEPCPR47L65TCVY7FP3IWPSPHTV',
-    mlDsaVerifier: 'CANJ3PIMAOBUEIJRQN7FZ2MHUISKQH7PDXHU4L5HLRMK6HSUSFTB6J43',
-    p256Verifier: 'CCEZKI36QYEIMICPD25KOMEEUSSBAKKGOWBMIFPJR5T7N2SEMKJWVSP6',
-    mlDsaPasskeyVerifier: 'CAP46I65PW7MTSFCKQ2XEJ6OICNLNENVUT4MVYBK7PXAW3S7FYHVIKL5',
-    keyRegistry: 'CC4FRXNJVANG545E5PH7SACIT6R2EPLGH645GBBDC6X72YVEBLZ3UPIZ',
-    accountWasmHash: '6281ecdb2805f07891e261190609dc3768660a9eda4c6d7cf5518d4545ef7646',
-    knownAccountWasmHashes: ['6281ecdb2805f07891e261190609dc3768660a9eda4c6d7cf5518d4545ef7646'],
-  },
+  networkPassphrase: DEPLOYMENTS.testnet.networkPassphrase,
+  rpcUrl: DEPLOYMENTS.testnet.rpcUrl,
+  contracts: { nativeToken: 'CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC', ...DEPLOYMENTS.testnet.contracts },
   rpId: 'testnet.manateewallet.com',
   origin: 'https://testnet.manateewallet.com',
   friendbotUrl: 'https://friendbot.stellar.org',

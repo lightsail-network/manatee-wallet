@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_FEE_LIMITS, DEFAULT_FEE_RULES } from '@manatee/chain';
-import { NETWORK_PASSPHRASE, generateRecoveryCode, P256_VERIFIER } from '@manatee/core';
+import { DEFAULT_FEE_LIMITS, DEFAULT_FEE_RULES, DEPLOYMENTS } from '@manatee/chain';
+import { NETWORK_PASSPHRASE, generateRecoveryCode } from '@manatee/core';
 import { amountDigits, explorerLink, formatAmount, isKnownWord, nextPasskeyName, parseAmount, plainAmount, shorten, showAmount, showBalance, spreadWords, tokenName } from '../src/logic.ts';
 import { DEFAULT_RPC_URL, KNOWN_NETWORKS, isAllowedRpcUrl, knownSettings, missingContracts, settingsFromNetworkFile, toChainConfig } from '../src/networks.ts';
 import { T, list } from '../src/text.ts';
@@ -112,22 +112,11 @@ describe('networks', () => {
   it('knows testnet and mainnet', () => {
     expect(missingContracts(knownSettings('mainnet', 'https://rpc.example'))).toEqual([]);
     expect(missingContracts(knownSettings('testnet', 'https://rpc.example'))).toEqual([]);
-    expect(KNOWN_NETWORKS.testnet.p256Verifier).toBe(P256_VERIFIER.testnet);
-    expect(KNOWN_NETWORKS.testnet.p256Verifier).toBe('CCEZKI36QYEIMICPD25KOMEEUSSBAKKGOWBMIFPJR5T7N2SEMKJWVSP6');
-    expect(KNOWN_NETWORKS.testnet.recoveryIndex).toBe('CDCA74NISUZGOOJVJFCCPZKHYIJIBLEPCPR47L65TCVY7FP3IWPSPHTV');
-    expect(KNOWN_NETWORKS.testnet.mlDsaVerifier).toBe('CANJ3PIMAOBUEIJRQN7FZ2MHUISKQH7PDXHU4L5HLRMK6HSUSFTB6J43');
-    expect(KNOWN_NETWORKS.testnet.mlDsaPasskeyVerifier).toBe('CAP46I65PW7MTSFCKQ2XEJ6OICNLNENVUT4MVYBK7PXAW3S7FYHVIKL5');
-    expect(KNOWN_NETWORKS.testnet.keyRegistry).toBe('CC4FRXNJVANG545E5PH7SACIT6R2EPLGH645GBBDC6X72YVEBLZ3UPIZ');
-    expect(KNOWN_NETWORKS.testnet.accountWasmHashes).toEqual(['6281ecdb2805f07891e261190609dc3768660a9eda4c6d7cf5518d4545ef7646']);
-    // contracts/deployments/mainnet.json, generation 1.
-    expect(KNOWN_NETWORKS.mainnet).toMatchObject({
-      p256Verifier: P256_VERIFIER.mainnet,
-      recoveryIndex: 'CCX4GI3XCJK6MR75N7HD457WFAOYGQMCJRMB7UAAJAB4J43GEQ7DUMXV',
-      mlDsaVerifier: 'CA53SESKTNBJ67RVSGGSJNMOBY6NEC76UNGY24QTVDNTBBFCEN6ANNGW',
-      mlDsaPasskeyVerifier: 'CCO6JMCVONWS75KUR7YMPXR6E2FTJ6U3K6ZPYHSFTKO3YXWLNQTCEAHO',
-      keyRegistry: 'CAHBONSOCIRHQQIUNXOSBUEKDSF555ZJKYUHBVDA65XOBSJHXXSYACH7',
-      accountWasmHashes: ['6281ecdb2805f07891e261190609dc3768660a9eda4c6d7cf5518d4545ef7646'],
-    });
+    for (const network of ['mainnet', 'testnet'] as const) {
+      const { networkPassphrase: passphrase, contracts } = DEPLOYMENTS[network];
+      const { recoveryIndex, mlDsaVerifier, p256Verifier, mlDsaPasskeyVerifier, keyRegistry, knownAccountWasmHashes: accountWasmHashes } = contracts;
+      expect(KNOWN_NETWORKS[network]).toMatchObject({ passphrase, recoveryIndex, mlDsaVerifier, p256Verifier, mlDsaPasskeyVerifier, keyRegistry, accountWasmHashes });
+    }
   });
 
   it('starts each known network with an allowed default RPC, the same ones the wallet uses', () => {

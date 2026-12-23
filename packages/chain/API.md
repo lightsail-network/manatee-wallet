@@ -9,6 +9,8 @@ Every export of `src/index.ts`, grouped by task. `test/unit/api.test.ts` fails i
 - `postJson(url, body, { what; timeoutMs?; fetch?; signal? }): Promise<{ ok; status; text }>` — one POST of JSON, given up after 15 s by default: the answer whole, whatever its status; `NetworkError` when none comes, the signal's own reason once `signal` is aborted.
 - `RpcError` — the server answered with an error `{ code, data }`.
 - `ChainConfig` — `{ rpc, networkPassphrase, nativeToken, contracts, accountWasmHash, knownAccountWasmHashes, baseFee?, feeLimits?, feeRules?, aquarius? }`. `baseFee` is now the lowest inclusion fee, not the fee used. `contracts` has optional `mlDsaPasskeyVerifier` and `keyRegistry` (new). `aquarius` (new): see Swapping at Aquarius; without it the network has no swaps there.
+- `DEPLOYMENTS` — the wallet's contracts on `mainnet` and `testnet`, each a `Deployment`: the one table the app and the recovery tool read. `test/unit/networks.test.ts` compares it with `contracts/deployments/`.
+- `Deployment` — `{ networkPassphrase; rpcUrl; contracts }`: the contracts' addresses, the hash of the account code new wallets get and those of the codes recognised, hex.
 - `configFromNetworkFile(file: NetworkFile, rpc?: Partial<RpcOptions>): ChainConfig` — from `app/local-network.json`; carries the two new contracts when the file has them.
 - `supportsMlDsaPasskeys(cfg): boolean` — the network has both the ML-DSA passkey verifier and the key registry.
 - `nativeTokenAddress(networkPassphrase): string` — XLM's token contract on a network.
