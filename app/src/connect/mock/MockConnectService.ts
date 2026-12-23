@@ -10,10 +10,11 @@ import { authPayload, base64Decode, base64Encode, bytesToHex, encodeContractAddr
 import { TapPrompt } from '../../wallet/mock/TapPrompt';
 import { sleep, DELAY } from '../../wallet/mock/delay';
 import { NetworkUnavailable } from '../../wallet/errors';
+import type { TopUpQuote } from '../../wallet/types';
 import { type CallView, describeCall, describeInvocation } from '../describe';
 import { argumentNamesOf } from '../names';
 import type { HandOver } from '../protocol';
-import type { Approval, Chosen, ConnectService, OperationsSending, Prepared, Review, SignInResult, SigningRequest, Stop, WalletAddress } from '../service';
+import type { Approval, Chosen, ConnectService, OperationsSending, Prepared, Review, SignInResult, SigningRequest, Stop, TopUpResult, WalletAddress } from '../service';
 import { stopOf } from '../stops';
 
 /** The mock's wallet. */
@@ -37,6 +38,10 @@ export interface MockConnectSetup {
   decimals?: ReadonlyMap<string, number>;
   prepare?: 'ok' | 'hold' | 'unavailable' | Stop;
   approve?: 'ok' | 'network' | 'cancelled' | Stop;
+  /** The fee balance does not cover the request until this top-up went through. */
+  topUp?: TopUpQuote;
+  /** How the top-up ends: confirmed (default), not, or never. */
+  toppingUp?: 'ok' | 'failed' | 'no-answer' | 'hold';
   /** How sending ends: the network takes it (default), refuses it, gives no clear answer, or never answers. */
   send?: 'accepted' | 'refused' | 'unknown' | 'hold';
   /** What signing in gives: this wallet (default), another one, or a stop. */
@@ -51,6 +56,7 @@ export interface MockConnectSetup {
 export class MockConnectService implements ConnectService {
   readonly passkeyPrompt = new TapPrompt();
   private pending: { request: SigningRequest; review: Review } | null = null;
+  private toppedUp = false;
 
   constructor(
     readonly networkPassphrase: string,
@@ -110,7 +116,7 @@ export class MockConnectService implements ConnectService {
       }
     }
     this.pending = { request, review };
-    return { ok: true, review };
+    return { ok: true, review, topUp: this.toppedUp ? null : (this.setup.topUp ?? null) };
   }
 
   async argumentNames(call: CallView): Promise<readonly string[] | null> {
@@ -127,6 +133,20 @@ export class MockConnectService implements ConnectService {
     const p = this.pending;
     await this.wait(DELAY.network);
     return p !== null && p === this.pending ? (this.setup.decimals?.get(contract) ?? null) : null;
+  }
+
+  topUp(signed: () => void): Promise<TopUpResult> {
+    const tap = this.passkeyPrompt.wait();
+    return (async (): Promise<TopUpResult> => {
+      if ((await tap) === 'cancelled') return { ok: false, reason: 'cancelled' };
+      signed();
+      const how = this.setup.toppingUp ?? 'ok';
+      if (how === 'hold') return new Promise<TopUpResult>(() => undefined);
+      await this.wait(DELAY.network);
+      if (how !== 'ok') return { ok: false, reason: how };
+      this.toppedUp = true;
+      return { ok: true };
+    })();
   }
 
   approve(): Promise<Approval> {

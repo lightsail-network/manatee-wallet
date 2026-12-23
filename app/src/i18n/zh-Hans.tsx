@@ -712,7 +712,7 @@ export const zhHans: Messages = {
     wouldFail: '这次调用会失败',
     nothingSent: '未发送任何交易。',
     feeLow: '手续费余额不足',
-    feeLowLead: (site: string) => `在钱包补充手续费余额后到 ${site} 重试。`,
+    feeLowLead: (fee: string, site: string) => `网络手续费约 ${fee} XLM。在钱包补充手续费余额后到 ${site} 重试。`,
     notReady: '钱包还没设置好',
     notReadyLead: (site: string) => `请先在钱包中完成设置，再返回 ${site} 重试。`,
     refused: '不能从网站发起',

@@ -1,7 +1,8 @@
 // The authorisation page's wallet on a real network. It reads, it signs what
 // the site asked for, and it sends only the transaction it built around the
-// site's operation: never another transaction of the fee account (no moving
-// the excess, no finishing a setup).
+// site's operation, and before it, when the fee balance does not cover it, a
+// top-up from the wallet that the person confirmed here: never another
+// transaction of the fee account (no moving the excess, no finishing a setup).
 //
 // Which passkey signs: the digest depends on the passkey's rule, so it is
 // chosen before the passkey is asked. The one this device used last, when it
@@ -14,6 +15,8 @@ import {
   type ContractCall,
   type ContractFunctions,
   type OpenCall,
+  type RecordedCall,
+  type SignedAuthorization,
   type SitePreimage,
   type SiteTransaction,
   type TxRecord,
@@ -24,8 +27,9 @@ import {
   checkSiteBounds,
   completeContractCall,
   completeFeeOnlyCall,
+  confirmedFeeLimit,
+  expectedFee,
   forbiddenContracts,
-  inclusionFee,
   innerInvocations,
   mlDsaSignature,
   openCallToSign,
@@ -38,13 +42,17 @@ import {
   readSiteOperations,
   readSitePreimage,
   readStellarAsset,
+  readTokenBalance,
   readTokenDecimals,
   readTrace,
   readWalletAccount,
+  recordContractCall,
   recordOpenCall,
   sendRecord,
   signsAlone,
   siteAuthorizationExpiry,
+  submitRecord,
+  transferCall,
 } from '@manatee/chain';
 import {
   type AccountView,
@@ -71,6 +79,7 @@ import {
   wipe,
 } from '@manatee/core';
 import type { NetworkConfig } from '../../config/networks';
+import { feeToShow } from '../../lib/amount';
 import { XLM_ASSET } from '../../lib/assets';
 import { fromBase64Url, toBase64Url } from '../../lib/base64url';
 import { NetworkUnavailable } from '../../wallet/errors';
@@ -79,12 +88,14 @@ import { chainConfigFor, isNetworkFailure } from '../../wallet/real/chainConfig'
 import { type FeeKey, holdFeeKey } from '../../wallet/real/feeKey';
 import type { CeremonyResult, PasskeyAssertion, PasskeyProvider } from '../../wallet/real/passkeys/PasskeyProvider';
 import type { DeviceStore } from '../../wallet/real/storage/DeviceStore';
+import { topUpQuote } from '../../wallet/topUp';
+import type { TopUpQuote } from '../../wallet/types';
 import { type Effects, type EffectsInput, MAX_LOOKUPS, effectsOf, touchedTokens } from '../changes';
 import { type CallView, describeCall, describeInvocation } from '../describe';
 import { argumentNamesOf, orNull } from '../names';
 import { stopOf } from '../stops';
 import type { HandOver } from '../protocol';
-import type { Approval, Chosen, ConnectService, OperationsSending, Prepared, Review, SignInResult, SigningRequest, WalletAddress } from '../service';
+import type { Approval, Chosen, ConnectService, OperationsSending, Prepared, Review, SignInResult, SigningRequest, Stop, TopUpFailure, TopUpResult, WalletAddress } from '../service';
 import { type KnownAssets, type TokenAsset, type TokenView, LEDGER_SECONDS, readTokenCall, tokenAssetOf, tokenView } from '../token';
 
 /** How long the wallet's authorisation in a site's transaction lasts: about five minutes. */
@@ -107,12 +118,23 @@ interface Signing {
   passkeyKey: PasskeyPublicKey | null;
 }
 
+/** A top-up recorded for a rule's passkey, and the fee it was found to cost. */
+interface TopUp {
+  readonly quote: TopUpQuote;
+  readonly unsigned: RecordedCall;
+  readonly fee: bigint;
+}
+
 type Pending =
   | {
       readonly kind: 'transaction';
       readonly wallet: Wallet;
       readonly sent: SiteTransaction;
       readonly open: OpenCall;
+      /** As the page shows it. */
+      readonly fee: bigint;
+      /** What comes first, when the fee balance does not cover the fee. */
+      readonly topUp: TopUp | null;
       /** With the account's authorisation: the network's minimum lifetime of a temporary entry, for the hand-over's `conclusiveUntilLedger`. */
       readonly nonceLedgers: number | null;
       latest: number;
@@ -145,6 +167,8 @@ export class RealConnectService implements ConnectService {
   /** A passkey picked with "Use another passkey", by wallet. */
   private readonly chosen = new Map<string, Uint8Array>();
   private pending: Pending | null = null;
+  /** A top-up that was signed and not confirmed: another has the same nonce, so that one of the two is applied at most. */
+  private lastTopUp: SignedAuthorization | null = null;
   private refresh: ReturnType<typeof setInterval> | null = null;
   /** Contracts' descriptions read for this request, by contract. */
   private functions = new Map<string, Promise<ContractFunctions | 'stellar-asset' | null>>();
@@ -262,7 +286,7 @@ export class RealConnectService implements ConnectService {
         minutes: Math.max(1, Math.round(((preimage.signatureExpirationLedger - latest) * LEDGER_SECONDS) / 60)),
       };
       this.pending = { kind: 'entry', wallet, preimage, latest, signing, done: null };
-      return { ok: true, review };
+      return { ok: true, review, topUp: null };
     }
 
     // The site's operation: the wallet builds the transaction around it, its fee account the source.
@@ -277,15 +301,18 @@ export class RealConnectService implements ConnectService {
     // How long a used nonce stays readable, for the site to tell the outcome by; read before any passkey.
     const nonceLedgers = open.entry !== null ? readMinTemporaryTtl(cfg) : Promise.resolve(null);
     nonceLedgers.catch(() => undefined);
-    // Before any passkey: can the fee account pay? The final simulation also runs the verifiers.
-    const inclusion = inclusionFee(cfg, { soroban: true, operations: 1 });
+    const expected = expectedFee(cfg, open.resourceFee);
     const effects = token.then((t) => this.effects(cfg, { signed: open.entry ? callsOf(open.entry.rootInvocation) : [], trace: readTrace(open.events), wallet: wallet.account, latestLedger: latest }, t));
     // Waited for below; a stop before that must not leave it unheard.
     effects.catch(() => undefined);
-    const fee = open.resourceFee + open.resourceFee / 4n + (await inclusion);
-    if (wallet.fee.spendable < fee) return { ok: false, stop: { kind: 'fee-low' } };
     // The passkey's fee key must sign for the fee account (an interrupted setup leaves it out).
     if (signing && !signsAlone(wallet.fee, signing.rule.passkey.feePublicKey)) return { ok: false, stop: { kind: 'not-ready' } };
+    // Before any passkey: can the fee account pay, or be topped up to?
+    const exact = await expected;
+    const short = wallet.fee.spendable < exact;
+    const fee = feeToShow(exact);
+    const topUp = short ? await this.prepareTopUp(cfg, wallet, fee, signing) : null;
+    if (short && topUp === null) return { ok: false, stop: { kind: 'fee-low', fee } };
     const review: Review = {
       kind: 'transaction',
       call: describeCall(sent.call, wallet.account),
@@ -294,9 +321,27 @@ export class RealConnectService implements ConnectService {
       fee,
       minutes: null,
     };
-    this.pending = { kind: 'transaction', wallet, sent, open, nonceLedgers: await nonceLedgers, latest, signing, done: null };
+    this.pending = { kind: 'transaction', wallet, sent, open, fee, topUp, nonceLedgers: await nonceLedgers, latest, signing, done: null };
     this.keepLedgerFresh(cfg);
-    return { ok: true, review };
+    return { ok: true, review, topUp: topUp?.quote ?? null };
+  }
+
+  /** The top-up that lets the fee account pay `fee`; null when the wallet has too little XLM, or the fee account too little for the top-up itself. */
+  private async prepareTopUp(cfg: ChainConfig, wallet: Wallet, fee: bigint, signing: Signing | null): Promise<TopUp | null> {
+    const quote = topUpQuote(this.network, { feeAccount: wallet.fee, wallet: await readTokenBalance(cfg, cfg.nativeToken, wallet.account), need: { fee, locks: 0n } });
+    // Whichever passkey signs, it costs about the same; it is recorded again for another.
+    const rule = signing?.rule ?? wallet.view.passkeys[0];
+    if (quote.move === 0n || !rule) return null;
+    const topUp = await this.recordTopUp(cfg, wallet, quote, rule);
+    return topUp.fee > wallet.fee.spendable ? null : topUp;
+  }
+
+  private async recordTopUp(cfg: ChainConfig, wallet: Wallet, quote: TopUpQuote, rule: PasskeyRule): Promise<TopUp> {
+    const unsigned = await recordContractCall(cfg, {
+      source: wallet.feeAccount, account: wallet.account, ruleId: rule.rule.id, call: transferCall(cfg.nativeToken, wallet.account, wallet.feeAccount, quote.move),
+      ...(this.lastTopUp ? { replaces: this.lastTopUp } : {}),
+    });
+    return { quote, unsigned, fee: await expectedFee(cfg, unsigned.resourceFee) };
   }
 
   /**
@@ -369,7 +414,7 @@ export class RealConnectService implements ConnectService {
   approve(): Promise<Approval> {
     const cfg = this.cfg;
     const p = this.pending;
-    if (!cfg || !p || p.done) return Promise.resolve({ ok: false, reason: 'cancelled' });
+    if (!cfg || !p || p.done || (p.kind === 'transaction' && p.topUp)) return Promise.resolve({ ok: false, reason: 'cancelled' });
     const signing = p.signing;
     if (signing) {
       // Known passkey: one ceremony, started now, on the digest.
@@ -382,30 +427,91 @@ export class RealConnectService implements ConnectService {
     return (async (): Promise<Approval> => {
       const a = await first;
       if (a === null) return { ok: false, reason: 'cancelled' };
-      if (rulesForCredential(p.wallet.view, a.credentialId).length === 0) {
+      const picked = await this.signingWith(cfg, p, a);
+      if (!picked.ok) {
         wipe(a.prf);
-        return { ok: false, stop: { kind: 'invalid', code: -3, reason: 'address-mismatch', detail: 'the passkey chosen is not this wallet’s' } };
+        return picked;
       }
-      let s: Signing;
-      try {
-        s = await this.signingFor(cfg, p.wallet, a.credentialId);
-      } catch (error) {
-        wipe(a.prf);
-        if (isNetworkFailure(error)) return { ok: false, reason: 'network' };
-        throw error;
-      }
-      this.chosen.set(p.wallet.account, a.credentialId);
-      p.signing = s;
-      if (p.kind === 'transaction' && !signsAlone(p.wallet.fee, s.rule.passkey.feePublicKey)) {
-        wipe(a.prf);
-        return { ok: false, stop: { kind: 'not-ready' } };
-      }
+      const s = picked.signing;
       const target = this.target(cfg, p, s);
       // A call that needs only the fee: this confirmation's PRF output is all it takes.
       if (target.digest === null) return this.finish(cfg, p, s, target, a);
       wipe(a.prf);
       return this.finish(cfg, p, s, target, await this.ceremony('auto', target.challenge, [s.credentialId], 'connect approve'));
     })();
+  }
+
+  topUp(signed: () => void): Promise<TopUpResult> {
+    const cfg = this.cfg;
+    const p = this.pending;
+    if (!cfg || p?.kind !== 'transaction' || !p.topUp) return Promise.resolve({ ok: false, reason: 'cancelled' });
+    const { topUp, signing } = p;
+    const known = signing !== null && signing.rule.rule.id === topUp.unsigned.ruleId ? signing : null;
+    // One ceremony where the passkey is known, else two, as for the request itself.
+    const first = known
+      ? this.ceremony('now', topUp.unsigned.digest, [known.credentialId], 'connect top-up')
+      : this.ceremony('now', secureRandomBytes(32), [], 'connect which passkey');
+    return (async (): Promise<TopUpResult> => {
+      const a = await first;
+      if (a === null) return { ok: false, reason: 'cancelled' };
+      if (known) return this.finishTopUp(cfg, p, known, topUp, a, signed);
+      const picked = await this.signingWith(cfg, p, a);
+      wipe(a.prf);
+      if (!picked.ok) return 'stop' in picked ? picked : { ok: false, reason: 'failed' };
+      let own: TopUp;
+      try {
+        own = await this.recordTopUp(cfg, p.wallet, topUp.quote, picked.signing.rule);
+      } catch (error) {
+        return topUpFailed(error);
+      }
+      const b = await this.ceremony('auto', own.unsigned.digest, [picked.signing.credentialId], 'connect top-up');
+      return b === null ? { ok: false, reason: 'cancelled' } : this.finishTopUp(cfg, p, picked.signing, own, b, signed);
+    })();
+  }
+
+  private async finishTopUp(cfg: ChainConfig, p: Extract<Pending, { kind: 'transaction' }>, s: Signing, topUp: TopUp, a: PasskeyAssertion, signed: () => void): Promise<TopUpResult> {
+    const { unsigned } = topUp;
+    const keys = await this.signWith(cfg, p, s, unsigned.digest, a);
+    if (!keys.ok) return { ok: false, reason: keys.reason === 'cancelled' ? 'cancelled' : 'failed' };
+    signed();
+    const feeKey = await holdFeeKey(keys.feeSeed);
+    // Until it is known to have gone through, another takes its place.
+    this.lastTopUp = { account: unsigned.account, nonce: unsigned.nonce, expirationLedger: unsigned.expiresAt };
+    let sending = false;
+    try {
+      const feePayer = feeKey.payer(p.wallet.feeAccount);
+      const { record } = await completeContractCall(cfg, unsigned, keys.signatures, { feePayer, label: 'top-up', maxFee: confirmedFeeLimit(cfg, topUp.fee) });
+      // The page is gone.
+      if (this.pending !== p) return { ok: false, reason: 'failed' };
+      sending = true;
+      const { outcome } = await submitRecord(cfg, record, { feePayer });
+      if (outcome.status !== 'confirmed') return { ok: false, reason: outcome.status === 'no-answer' ? 'no-answer' : 'failed' };
+      this.lastTopUp = null;
+      this.remember(p.wallet.account, s.credentialId);
+      return { ok: true };
+    } catch (error) {
+      return topUpFailed(error, sending ? 'no-answer' : 'failed');
+    } finally {
+      feeKey.forget();
+    }
+  }
+
+  /** The rule the passkey just asked for signs with, or why it cannot. Its PRF output is the caller's to wipe. */
+  private async signingWith(cfg: ChainConfig, p: Pending, a: PasskeyAssertion): Promise<{ ok: true; signing: Signing } | { ok: false; stop: Stop } | { ok: false; reason: 'network' }> {
+    if (rulesForCredential(p.wallet.view, a.credentialId).length === 0) {
+      return { ok: false, stop: { kind: 'invalid', code: -3, reason: 'address-mismatch', detail: 'the passkey chosen is not this wallet’s' } };
+    }
+    let signing: Signing;
+    try {
+      signing = await this.signingFor(cfg, p.wallet, a.credentialId);
+    } catch (error) {
+      if (isNetworkFailure(error)) return { ok: false, reason: 'network' };
+      throw error;
+    }
+    this.chosen.set(p.wallet.account, a.credentialId);
+    p.signing = signing;
+    if (p.kind === 'transaction' && !signsAlone(p.wallet.fee, signing.rule.passkey.feePublicKey)) return { ok: false, stop: { kind: 'not-ready' } };
+    return { ok: true, signing };
   }
 
   /** What the passkey signs: the digest of the account's entry, or (only the fee) a random challenge. */
@@ -425,34 +531,12 @@ export class RealConnectService implements ConnectService {
 
   private async finish(cfg: ChainConfig, p: Pending, s: Signing, target: ReturnType<RealConnectService['target']>, a: PasskeyAssertion | null): Promise<Approval> {
     if (a === null) return { ok: false, reason: 'cancelled' };
-    const contractId = p.wallet.contractId;
-    let signatures: SignerSignature[] = [];
-    let feeSeed: Uint8Array | null = null;
-    try {
-      // The PRF output must give this rule's fee key: else it is not the passkey the rule was made with.
-      const seed = deriveFeeSeed(a.prf, contractId);
-      const pair = ed25519KeyPairFromSeed(seed);
-      wipe(pair.secretKey);
-      if (!equalBytes(pair.publicKey, s.rule.passkey.feePublicKey)) {
-        wipe(seed);
-        return { ok: false, reason: 'cancelled' };
-      }
-      if (p.kind === 'transaction' && !p.done) feeSeed = seed;
-      else wipe(seed);
-      if (target.digest !== null) {
-        if (s.rule.kind === 'ml-dsa-passkey' && s.passkeyKey === null) s.passkeyKey = await reading(() => this.keyOf(cfg, s));
-        signatures = signaturesFor(cfg, s, a, contractId, target.digest);
-      }
-    } catch (error) {
-      if (feeSeed) wipe(feeSeed);
-      if (error instanceof SignerMismatchError) return { ok: false, reason: 'cancelled' };
-      if (error instanceof NetworkUnavailable) return { ok: false, reason: 'network' };
-      throw error;
-    } finally {
-      wipe(a.prf);
-    }
+    const keys = await this.signWith(cfg, p, s, target.digest, a);
+    if (!keys.ok) return keys;
+    const { signatures, feeSeed } = keys;
 
     if (p.kind === 'entry') {
+      wipe(feeSeed);
       if (!target.contextRuleIds) throw new Error('nothing prepared to sign');
       // What goes into the entry's credentials.signature: the account's AuthPayload.
       const signature = authPayload(target.contextRuleIds, signatures);
@@ -460,15 +544,15 @@ export class RealConnectService implements ConnectService {
       return { ok: true, signed: { kind: 'entry', signedAuthEntry: base64Encode(encodeScVal(signature)), signerAddress: p.wallet.account } };
     }
 
-    if (!feeSeed) throw new Error('no fee key');
     const feeKey = await holdFeeKey(feeSeed);
     const feePayer = feeKey.payer(p.wallet.feeAccount);
     const bounds = { ...(p.sent.timeBounds ? { timeBounds: p.sent.timeBounds } : {}), ...(p.sent.ledgerBounds ? { ledgerBounds: p.sent.ledgerBounds } : {}) };
+    const maxFee = confirmedFeeLimit(cfg, p.fee);
     let record: TxRecord;
     try {
       const prepared = target.unsigned
-        ? await completeContractCall(cfg, target.unsigned, signatures, { feePayer, label: 'site-call', ...bounds })
-        : await completeFeeOnlyCall(cfg, p.open, { feePayer, label: 'site-call', validForLedgers: AUTH_LEDGERS, ...bounds });
+        ? await completeContractCall(cfg, target.unsigned, signatures, { feePayer, label: 'site-call', maxFee, ...bounds })
+        : await completeFeeOnlyCall(cfg, p.open, { feePayer, label: 'site-call', maxFee, validForLedgers: AUTH_LEDGERS, ...bounds });
       record = prepared.record;
       checkSignedSiteTransaction(record, p.sent, p.wallet.feeAccount, p.wallet.account);
     } catch (error) {
@@ -484,6 +568,41 @@ export class RealConnectService implements ConnectService {
     // Held until sendOperations() sends it: it forgets the fee key.
     p.done = { record, feeKey, signedAt: target.signedAt };
     return { ok: true, signed: { kind: 'transaction' } };
+  }
+
+  /**
+   * What a passkey's confirmation gives: the account's signatures over
+   * `digest` (none without one) and its fee key's seed, for the caller to use
+   * and wipe. The PRF output is wiped here.
+   */
+  private async signWith(
+    cfg: ChainConfig,
+    p: Pending,
+    s: Signing,
+    digest: Uint8Array | null,
+    a: PasskeyAssertion,
+  ): Promise<{ ok: true; signatures: SignerSignature[]; feeSeed: Uint8Array } | { ok: false; reason: 'cancelled' | 'network' }> {
+    const contractId = p.wallet.contractId;
+    const feeSeed = deriveFeeSeed(a.prf, contractId);
+    try {
+      // The PRF output must give this rule's fee key: else it is not the passkey the rule was made with.
+      const pair = ed25519KeyPairFromSeed(feeSeed);
+      wipe(pair.secretKey);
+      if (!equalBytes(pair.publicKey, s.rule.passkey.feePublicKey)) throw new SignerMismatchError('the passkey gives another fee key');
+      let signatures: SignerSignature[] = [];
+      if (digest !== null) {
+        if (s.rule.kind === 'ml-dsa-passkey' && s.passkeyKey === null) s.passkeyKey = await reading(() => this.keyOf(cfg, s));
+        signatures = signaturesFor(cfg, s, a, contractId, digest);
+      }
+      return { ok: true, signatures, feeSeed };
+    } catch (error) {
+      wipe(feeSeed);
+      if (error instanceof SignerMismatchError) return { ok: false, reason: 'cancelled' };
+      if (error instanceof NetworkUnavailable) return { ok: false, reason: 'network' };
+      throw error;
+    } finally {
+      wipe(a.prf);
+    }
   }
 
   private async keyOf(cfg: ChainConfig, s: Signing): Promise<PasskeyPublicKey | null> {
@@ -605,6 +724,12 @@ class NotAcknowledged extends Error {}
 /** The calls an authorisation covers, the root first (contract functions only: anything else is refused before). */
 function callsOf(root: AuthorizedInvocation): ContractCall[] {
   return [root, ...innerInvocations(root)].flatMap(({ function: f }) => (f.type === 'contractFn' ? [{ contract: scAddressToStrKey(f.contract), fn: f.functionName, args: f.args }] : []));
+}
+
+/** A top-up that did not get through for a reason of the network's; anything else is a bug. */
+function topUpFailed(error: unknown, reason: TopUpFailure = 'failed'): TopUpResult {
+  if (!isNetworkFailure(error) && !(error instanceof ArchivedEntriesError) && stopOf(error) === null) throw error;
+  return { ok: false, reason };
 }
 
 /** A ceremony that ended after it was given up: its PRF output goes. */

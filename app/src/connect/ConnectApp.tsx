@@ -4,6 +4,7 @@
 //   waiting → checking → confirm → passkey → returning (signAuthEntry, closes)
 //                                          → sending → returning (closes)
 //                                                    / not sent, no answer (stay)
+//   confirm → top up → passkey → topping up → checking (a fee the fee balance does not cover)
 //   getAddress: connect, or sign in then connect
 //   stops: the reason, and Close; the site hears at once
 //
@@ -16,21 +17,24 @@
 // page never shows the wallet's own screens.
 
 import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from 'react';
+import { FeeLow } from '../design/components/FeeLow';
 import { Manatee } from '../design/components/Manatee';
 import { PasskeyPanel } from '../design/components/PasskeyPanel';
 import { Title } from '../design/components/Title';
+import { TopUpMove } from '../design/components/TopUpMove';
 import { usePageFocus } from '../design/components/usePageFocus';
 import { useFormatXlm, useMessages, type Messages } from '../i18n';
 import { shortAddress } from '../lib/address';
 import { isNetworkUnavailable } from '../wallet/errors';
+import type { TopUpQuote } from '../wallet/types';
 import type { CallView } from './describe';
 import { type Answer, type HandOver, type ProtocolError, type Request, protocolError, siteName } from './protocol';
-import type { ConnectService, OperationsSending, Review, Signed, SigningRequest, Stop } from './service';
+import type { ConnectService, OperationsSending, Review, Signed, SigningRequest, Stop, TopUpFailure } from './service';
 import { stopError } from './stops';
 import type { Transport } from './transport';
 import { Asker, Brief, CallCard, CallToggle, ChangesCard, GoingBack, InsideCard, KeyIcon, Popup, Result, TokenCard, tokenTitle, useArmed } from './ui';
 
-/** How long a request waits for a decision. */
+/** How long a request waits for a decision; again as long after a top-up. */
 export const DECISION_MS = 5 * 60_000;
 /** A button that decides is live this long after the page shows (a double click that opened the window cannot land on it). */
 export const ARM_MS = 600;
@@ -44,7 +48,11 @@ type Screen =
   /** `checked`: the wallet was read and is set up; Connect waits for it. */
   | { name: 'connect'; address: string; checked: boolean }
   | { name: 'signin' }
-  | { name: 'confirm'; review: Review; failed: boolean }
+  /** `topUp`: what the fee balance needs before the request can be confirmed; `notToppedUp`: how the last try at it ended. */
+  | { name: 'confirm'; review: Review; topUp: TopUpQuote | null; failed: boolean; notToppedUp?: TopUpFailure | undefined }
+  /** The same request's top-up; `asking`: its passkey. */
+  | { name: 'top-up'; review: Review; topUp: TopUpQuote; asking: boolean }
+  | { name: 'topping-up'; topUp: TopUpQuote }
   | { name: 'passkey'; review: Review }
   | { name: 'returning' }
   | { name: 'sending'; review: Review }
@@ -56,9 +64,21 @@ type Screen =
   /** `brief`: the call the stop is about, shown in one line. */
   | { name: 'stop'; stop: Stop; brief: Review | null; open: boolean };
 
+/** The requests that ask for a signature. */
+type ToSign = Extract<Request, { method: 'signAuthEntry' | 'submitOperations' }>;
+
+/** A request for a signature with the account it is for: the one it names, or the wallet used last here. Null for any other, or with neither. */
+function signingOf(r: Request | null, service: ConnectService): { request: ToSign; account: string } | null {
+  if (r?.method !== 'signAuthEntry' && r?.method !== 'submitOperations') return null;
+  const account = r.opts.address ?? service.lastWallet();
+  return account === null ? null : { request: r, account };
+}
+
 export interface ConnectDev {
   /** Confirms as soon as the button is live (the panel still waits for its tap). */
   autoApprove?: boolean;
+  /** Opens the top-up of a request the fee balance does not cover, or confirms it too. */
+  autoTopUp?: 'open' | 'confirm';
   /** Overrides DECISION_MS. */
   decisionMs?: number;
   /** Taps "Use another wallet" once the Connect screen has its wallet. */
@@ -88,6 +108,7 @@ export function ConnectApp({
   dev?: ConnectDev;
 }) {
   const m = useMessages();
+  const fmt = useFormatXlm();
   const [screen, setScreen] = useState<Screen>({ name: 'waiting' });
   const [origin, setOrigin] = useState<string | null>(null);
   const request = useRef<Request | null>(null);
@@ -95,7 +116,7 @@ export function ConnectApp({
   const held = useRef<ProtocolError | null>(null);
   const screenRef = useRef(screen);
   screenRef.current = screen;
-  /** When the request stops waiting for a decision (DECISION_MS after it came). */
+  /** When the request stops waiting for a decision (DECISION_MS after it came, or after a top-up for it). */
   const deadline = useRef<number | null>(null);
   /** Counts reads and sign-ins: only the latest may change the screen (a slow read for one wallet never covers another just chosen). */
   const epoch = useRef(0);
@@ -145,7 +166,7 @@ export function ConnectApp({
   }, [answer, service, transport]);
 
   const prepare = useCallback(
-    (r: Extract<Request, { method: 'signAuthEntry' | 'submitOperations' }>, account: string) => {
+    (r: ToSign, account: string, notToppedUp?: TopUpFailure) => {
       setScreen({ name: 'checking' });
       const mine = ++epoch.current;
       const signing: SigningRequest =
@@ -155,11 +176,11 @@ export function ConnectApp({
       service.prepare(signing).then(
         (prepared) => {
           if (stale(mine)) return;
-          if (prepared.ok) setScreen({ name: 'confirm', review: prepared.review, failed: false });
+          if (prepared.ok) setScreen({ name: 'confirm', review: prepared.review, topUp: prepared.topUp, failed: false, notToppedUp });
           else stop(prepared.stop);
         },
         (error: unknown) => {
-          if (!stale(mine)) failed(error, () => prepare(r, account));
+          if (!stale(mine)) failed(error, () => prepare(r, account, notToppedUp));
         },
       );
     },
@@ -196,9 +217,10 @@ export function ConnectApp({
           return last ? readAddress(last) : setScreen({ name: 'signin' });
         }
         if (r.opts.networkPassphrase !== null && r.opts.networkPassphrase !== service.networkPassphrase) return stop({ kind: 'network', asked: r.opts.networkPassphrase });
+        const signing = signingOf(r, service);
+        if (signing === null) return stop({ kind: 'invalid', code: -3, reason: 'address-mismatch', detail: 'Connect first: no wallet is known on this device.' });
+        const { account } = signing;
         const last = service.lastWallet();
-        const account = r.opts.address ?? last;
-        if (account === null) return stop({ kind: 'invalid', code: -3, reason: 'address-mismatch', detail: 'Connect first: no wallet is known on this device.' });
         if (last !== null && last !== account) {
           // Another passkey may still be this wallet's: the answer waits for the person.
           held.current = protocolError('address-mismatch');
@@ -223,7 +245,7 @@ export function ConnectApp({
   }, [origin, dev?.decisionMs]);
   useEffect(() => {
     const at = deadline.current;
-    const deciding = screen.name === 'confirm' || screen.name === 'connect' || screen.name === 'signin' || (screen.name === 'unavailable' && screen.retry !== null) || (screen.name === 'stop' && screen.open);
+    const deciding = screen.name === 'confirm' || (screen.name === 'top-up' && !screen.asking) || screen.name === 'connect' || screen.name === 'signin' || (screen.name === 'unavailable' && screen.retry !== null) || (screen.name === 'stop' && screen.open);
     if (at === null || !deciding || transport.answered) return;
     const timer = setTimeout(() => {
       if (transport.answered) return;
@@ -298,6 +320,12 @@ export function ConnectApp({
     [answer, closeSoon, failed, sendOperations],
   );
 
+  /** The same request, read again after a top-up. */
+  const prepareAgain = useCallback((notToppedUp?: TopUpFailure) => {
+    const signing = signingOf(request.current, service);
+    if (signing) prepare(signing.request, signing.account, notToppedUp);
+  }, [prepare, service]);
+
   // The tap: the passkey prompt starts before anything else.
   const confirm = useCallback(
     (review: Review) => {
@@ -312,7 +340,7 @@ export function ConnectApp({
             answer({ error: protocolError('rpc-unavailable') });
             return setScreen({ name: 'unavailable', retry: null });
           }
-          setScreen({ name: 'confirm', review, failed: true });
+          setScreen({ name: 'confirm', review, topUp: null, failed: true });
         },
         // It may have signed before it failed: no Try again here.
         (error: unknown) => {
@@ -321,6 +349,33 @@ export function ConnectApp({
       );
     },
     [answer, done, failed, service, stop, transport],
+  );
+
+  // The tap: the top-up's passkey. Once it is given the request is read again, whether the top-up went through or not.
+  const topUp = useCallback(
+    (review: Review, quote: TopUpQuote) => {
+      const moving = service.topUp(() => {
+        if (!transport.answered) setScreen({ name: 'topping-up', topUp: quote });
+      });
+      setScreen({ name: 'top-up', review, topUp: quote, asking: true });
+      const again = (why?: TopUpFailure) => {
+        deadline.current = Date.now() + (dev?.decisionMs ?? DECISION_MS);
+        prepareAgain(why);
+      };
+      void moving.then(
+        (t) => {
+          if (transport.answered) return;
+          if ('stop' in t) return stop(t.stop, review);
+          if (t.ok) return again();
+          if (t.reason === 'cancelled') return setScreen({ name: 'confirm', review, topUp: quote, failed: true });
+          again(t.reason);
+        },
+        (error: unknown) => {
+          if (!transport.answered) failed(error, () => again());
+        },
+      );
+    },
+    [dev?.decisionMs, failed, prepareAgain, service, stop, transport],
   );
 
   const anotherPasskey = useCallback(
@@ -405,7 +460,7 @@ export function ConnectApp({
   // The arguments' names, asked for once the call is on screen; each call's filled in when it comes,
   // kept with its review only, so an answer that comes late lands nowhere else.
   const [names, setNames] = useState<{ review: Review; byCall: ReadonlyMap<CallView, readonly string[]> } | null>(null);
-  const shown = screen.name === 'confirm' || screen.name === 'passkey' ? screen.review : null;
+  const shown = screen.name === 'confirm' || screen.name === 'top-up' || screen.name === 'passkey' ? screen.review : null;
   useEffect(() => {
     if (!shown) return;
     let live = true;
@@ -432,6 +487,14 @@ export function ConnectApp({
       signIn(screen);
     }
   }, [dev?.autoAnotherWallet, screen, signIn]);
+  useEffect(() => {
+    if (!dev?.autoTopUp || devStarted.current) return;
+    if (screen.name === 'confirm' && screen.topUp) setScreen({ name: 'top-up', review: screen.review, topUp: screen.topUp, asking: false });
+    if (screen.name === 'top-up') {
+      devStarted.current = true;
+      if (dev.autoTopUp === 'confirm') topUp(screen.review, screen.topUp);
+    }
+  }, [dev?.autoTopUp, screen, topUp]);
   useEffect(() => {
     if (dev?.autoApprove && screen.name === 'confirm' && armedForDev && !devStarted.current) {
       devStarted.current = true;
@@ -506,9 +569,10 @@ export function ConnectApp({
     case 'confirm':
     case 'passkey': {
       const review = screen.review;
-      const account = request.current && request.current.method !== 'getAddress' && request.current.method !== 'refused' ? (request.current.opts.address ?? service.lastWallet()) : null;
+      const short = screen.name === 'confirm' ? screen.topUp : null;
+      const account = signingOf(request.current, service)?.account;
       const links = [
-        ...(screen.name === 'confirm' && screen.failed && account ? [{ label: m.connect.useAnotherPasskey, onClick: () => anotherPasskey(account, () => setScreen({ name: 'confirm', review, failed: false })) }] : []),
+        ...(screen.name === 'confirm' && screen.failed && account ? [{ label: m.connect.useAnotherPasskey, onClick: () => anotherPasskey(account, () => setScreen({ name: 'confirm', review, topUp: short, failed: false })) }] : []),
         { label: m.connect.reject, onClick: reject },
       ];
       return (
@@ -521,6 +585,16 @@ export function ConnectApp({
                   {m.common.cancel}
                 </button>
               </>
+            ) : short ? (
+              <>
+                {screen.name === 'confirm' && screen.notToppedUp && (
+                  <p className="outcome" role="alert">
+                    {screen.notToppedUp === 'failed' ? m.connect.nothingSent : m.status.noAnswer}
+                  </p>
+                )}
+                <FeeLow fee={short.forFee} has={short.feeNow} />
+                <Decide primary={m.home.topUp} ready onPrimary={() => setScreen({ name: 'top-up', review, topUp: short, asking: false })} links={links} />
+              </>
             ) : (
               <Decide primary={m.passkey.confirmButton} keyIcon ready onPrimary={() => confirm(review)} links={links} />
             )
@@ -532,6 +606,45 @@ export function ConnectApp({
         </Popup>
       );
     }
+    case 'top-up': {
+      const { review, topUp: quote } = screen;
+      return (
+        <Popup
+          decide={
+            screen.asking ? (
+              <>
+                <PasskeyPanel control={service.passkeyPrompt} />
+                <button className="link" type="button" onClick={() => service.passkeyPrompt.cancel()}>
+                  {m.common.cancel}
+                </button>
+              </>
+            ) : (
+              <Decide
+                primary={m.passkey.confirmButton}
+                keyIcon
+                ready
+                onPrimary={() => topUp(review, quote)}
+                links={[{ label: m.common.back, onClick: () => setScreen({ name: 'confirm', review, topUp: quote, failed: false }) }]}
+              />
+            )
+          }
+        >
+          {asker}
+          <Title>{m.topUp.title}</Title>
+          {quote.forFee !== null && <p className="lead">{m.topUp.forFee(fmt(quote.forFee))}</p>}
+          <TopUpMove quote={quote} />
+        </Popup>
+      );
+    }
+    case 'topping-up':
+      return (
+        <Popup>
+          {asker}
+          <Result mark="wait" title={m.topUp.moving}>
+            <p className="lead">{m.topUp.movingWhat(fmt(screen.topUp.move))}</p>
+          </Result>
+        </Popup>
+      );
     case 'returning':
       return (
         <Popup>
@@ -638,6 +751,10 @@ function titleOf(m: Messages, s: Screen): string {
     case 'confirm':
     case 'passkey':
       return s.review.token ? tokenTitle(m, s.review.token) : m.connect.callTitle;
+    case 'top-up':
+      return m.topUp.title;
+    case 'topping-up':
+      return m.topUp.moving;
     case 'returning':
       return m.connect.confirmed;
     case 'sending':
@@ -692,7 +809,7 @@ function ReviewBody({ review, site, service, names }: { review: Review; site: st
     review.fee !== null ? (
       <p className="fee">
         <span>{m.review.networkFee}</span>
-        <b>{m.review.about(fmt(review.fee, { maxDecimals: 4 }))}</b>
+        <b>{m.review.about(fmt(review.fee))}</b>
       </p>
     ) : null;
   return (
@@ -834,6 +951,7 @@ function StopScreen({
 
 function StopLead({ stop, site, here }: { stop: Stop; site: string; here: string }) {
   const m = useMessages();
+  const fmt = useFormatXlm();
   switch (stop.kind) {
     case 'would-fail':
       return (
@@ -847,7 +965,7 @@ function StopLead({ stop, site, here }: { stop: Stop; site: string; here: string
         </>
       );
     case 'fee-low':
-      return <p className="lead">{m.connect.feeLowLead(site)}</p>;
+      return <p className="lead">{m.connect.feeLowLead(fmt(stop.fee), site)}</p>;
     case 'not-ready':
       return <p className="lead">{m.connect.notReadyLead(site)}</p>;
     case 'refused':

@@ -23,6 +23,7 @@ import {
   scvVoid,
 } from '@manatee/core';
 import { XLM_ASSET } from '../../lib/assets';
+import type { TopUpQuote } from '../../wallet/types';
 import type { ConnectDev } from '../ConnectApp';
 import { effectsOf, touchedTokens } from '../changes';
 import { describeCall } from '../describe';
@@ -132,6 +133,18 @@ const FUNCTIONS: ReadonlyMap<string, ContractFunctions | 'stellar-asset'> = new 
 ]);
 
 const FEE = 100_000n;
+/** A fee the fee balance does not cover, and what brings it there. */
+const DEAR_FEE = 60_800_000n;
+const TOP_UP: TopUpQuote = {
+  move: 61_000_000n,
+  shortBy: DEAR_FEE,
+  forFee: DEAR_FEE,
+  feeNow: 20_000_000n,
+  feeAfter: 80_800_000n,
+  walletNow: 12_845_000_000n,
+  walletAfter: 12_784_000_000n,
+};
+
 const call = (over: Partial<Review> = {}): Review => ({ kind: 'transaction', call: BURN, token: null, inner: [], changes: [], allowances: [], inside: [], fee: FEE, minutes: null, ...over });
 
 // Token calls, on mainnet's assets: a listed one, XLM, one the wallet does not list.
@@ -324,7 +337,12 @@ export const CONNECT_STATES: readonly ConnectState[] = [
   { id: 'operations-unacknowledged', label: 'Operations: the site did not answer', setup: { review: call(), speed: 0 }, request: submitOperations, dev: { autoApprove: true }, autoConfirm: 1, noAck: true },
   { id: 'cancelled', label: 'The passkey was not given', setup: { review: call(), approve: 'cancelled' }, request: submitOperations, dev: { autoApprove: true } },
   { id: 'wouldfail', label: 'The call would fail', setup: { prepare: { kind: 'would-fail', detail: 'Error(Contract, #10)' } }, request: submitOperations },
-  { id: 'feelow', label: 'Fee balance too low', setup: { prepare: { kind: 'fee-low' } }, request: submitOperations },
+  { id: 'feelow', label: 'Fee balance too low', setup: { prepare: { kind: 'fee-low', fee: DEAR_FEE } }, request: submitOperations },
+  { id: 'feeshort', label: 'Fee balance too low: top up first', setup: { review: call({ fee: DEAR_FEE }), functions: FUNCTIONS, topUp: TOP_UP }, request: submitOperations },
+  { id: 'topup', label: 'Top up for the request', setup: { review: call({ fee: DEAR_FEE }), topUp: TOP_UP }, request: submitOperations, dev: { autoTopUp: 'open' } },
+  { id: 'toppingup', label: 'Topping up for the request', setup: { review: call({ fee: DEAR_FEE }), topUp: TOP_UP, toppingUp: 'hold' }, request: submitOperations, dev: { autoTopUp: 'confirm' }, autoConfirm: 1 },
+  { id: 'nottoppedup', label: 'The top-up failed: the request again', setup: { review: call({ fee: DEAR_FEE }), functions: FUNCTIONS, topUp: TOP_UP, toppingUp: 'failed' }, request: submitOperations, dev: { autoTopUp: 'confirm' }, autoConfirm: 1 },
+  { id: 'toppedup', label: 'Topped up: the request again', setup: { review: call({ fee: DEAR_FEE }), functions: FUNCTIONS, topUp: TOP_UP }, request: submitOperations, dev: { autoTopUp: 'confirm' }, autoConfirm: 1 },
   { id: 'notready', label: 'Wallet not set up yet', setup: { notReady: true }, request: getAddress },
   { id: 'refused', label: 'A call on the wallet itself', setup: { prepare: { kind: 'refused' } }, request: submitOperations },
   {

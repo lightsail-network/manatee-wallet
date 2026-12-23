@@ -720,7 +720,7 @@ export const fr: Messages = {
     wouldFail: 'Cet appel échouerait',
     nothingSent: 'Rien n’a été envoyé.',
     feeLow: 'Solde des frais insuffisant',
-    feeLowLead: (site: string) => `Rechargez-le dans votre portefeuille, puis réessayez sur ${site}.`,
+    feeLowLead: (fee: string, site: string) => `Les frais de réseau sont d’environ ${fee} XLM. Rechargez le solde dans votre portefeuille, puis réessayez sur ${site}.`,
     notReady: 'Portefeuille pas encore configuré',
     notReadyLead: (site: string) => `Terminez sa configuration dans votre portefeuille, puis réessayez sur ${site}.`,
     refused: 'Non autorisé depuis un site',

@@ -718,7 +718,7 @@ export const es: Messages = {
     wouldFail: 'Esta llamada fallaría',
     nothingSent: 'No se envió nada.',
     feeLow: 'Saldo para comisiones insuficiente',
-    feeLowLead: (site: string) => `Recarga en tu billetera y vuelve a intentarlo en ${site}.`,
+    feeLowLead: (fee: string, site: string) => `La comisión de red es de aprox. ${fee} XLM. Recarga en tu billetera y vuelve a intentarlo en ${site}.`,
     notReady: 'La billetera aún no está configurada',
     notReadyLead: (site: string) => `Termina de configurarla en tu billetera y vuelve a intentarlo en ${site}.`,
     refused: 'No permitido desde un sitio',

@@ -4,9 +4,11 @@
 // Methods marked "Tap" start a passkey ceremony before their first await, so
 // a tap's user activation reaches it. A read may reject with
 // NetworkUnavailable. Nothing here ever sends a transaction of the fee
-// account other than the one built around the site's operation.
+// account other than the one built around the site's operation, with one
+// exception: a top-up of the fee balance from the person's own wallet, when
+// it does not cover that one, confirmed on this page with the passkey.
 
-import type { PasskeyPromptControl } from '../wallet/types';
+import type { PasskeyPromptControl, TopUpQuote } from '../wallet/types';
 import type { InsideCall, TokenChange } from './changes';
 import type { CallView } from './describe';
 import type { ErrorCode, HandOver, Reason } from './protocol';
@@ -26,7 +28,7 @@ export interface Review {
   readonly allowances: readonly TokenView[];
   /** Every call it makes inside, from the trial run; none when there was none. */
   readonly inside: readonly InsideCall[];
-  /** The network fee, estimated, stroops; null for an entry (the site pays). */
+  /** The network fee, estimated, to the next hundredth of an XLM, in stroops; null for an entry (the site pays). */
   readonly fee: bigint | null;
   /** For an authorisation (signAuthEntry): about how long it lasts, in minutes. */
   readonly minutes: number | null;
@@ -38,7 +40,8 @@ export interface Review {
  */
 export type Stop =
   | { readonly kind: 'would-fail'; readonly detail: string | null }
-  | { readonly kind: 'fee-low' }
+  /** The fee balance does not cover the network fee, and the wallet cannot top it up. */
+  | { readonly kind: 'fee-low'; readonly fee: bigint }
   | { readonly kind: 'refused' }
   | { readonly kind: 'network'; readonly asked: string | null }
   | { readonly kind: 'other-wallet'; readonly asked: string; readonly last: string }
@@ -74,7 +77,13 @@ export type SigningRequest =
   /** signAuthEntry: the authorisation preimage, as SEP-43 sends it. */
   | { readonly kind: 'entry'; readonly preimage: unknown; readonly account: string };
 
-export type Prepared = { readonly ok: true; readonly review: Review } | { readonly ok: false; readonly stop: Stop };
+/** `topUp`: the fee balance does not cover the review's fee, and this brings it there; approve() only after it. */
+export type Prepared = { readonly ok: true; readonly review: Review; readonly topUp: TopUpQuote | null } | { readonly ok: false; readonly stop: Stop };
+
+/** How a top-up came to nothing: it was not sent or not taken, or the network gave no answer in time. */
+export type TopUpFailure = 'failed' | 'no-answer';
+
+export type TopUpResult = { readonly ok: true } | { readonly ok: false; readonly reason: 'cancelled' | TopUpFailure } | { readonly ok: false; readonly stop: Stop };
 
 export type WalletAddress = { readonly ok: true; readonly address: string } | { readonly ok: false; readonly reason: 'not-ready' };
 
@@ -112,6 +121,12 @@ export interface ConnectService {
   argumentNames(call: CallView): Promise<readonly string[] | null>;
   /** The decimals an unverified token gives for itself; null when it does not. Never rejects. Nothing waits for it. */
   tokenDecimals(contract: string): Promise<number | null>;
+  /**
+   * Tap. The top-up prepare() gave: `signed` hears that the passkey was given,
+   * and it ends once the network confirmed it, or did not. prepare() again
+   * after that, but for a passkey that was not given.
+   */
+  topUp(signed: () => void): Promise<TopUpResult>;
   /** Tap. The passkey signs what prepare() prepared. */
   approve(): Promise<Approval>;
   /**

@@ -2,7 +2,7 @@
 // hears and when, with the mock wallet behind it.
 
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type AuthEntry, ascii, base64Encode, encodeXdr, scAddressFromStrKey, scvAddress, scvBytes, scvMap, scvString, scvSymbol, scvU32, scvVec, scvVoid, writeAuthEntry, writeScAddress } from '@manatee/core';
 import { I18nProvider } from '../i18n';
 import { type CallView, describeCall } from './describe';
@@ -314,7 +314,7 @@ describe('the authorisation page', () => {
     vi.useFakeTimers();
     for (const [stop, heading, reason] of [
       [{ kind: 'refused' }, 'Not allowed from a site', 'forbidden-invocation'],
-      [{ kind: 'fee-low' }, 'Fee balance is too low', 'insufficient-fee-balance'],
+      [{ kind: 'fee-low', fee: 60_800_000n }, 'Fee balance is too low', 'insufficient-fee-balance'],
       [{ kind: 'would-fail', detail: 'Error(Contract, #10)' }, 'This call would fail', 'simulation-failed'],
     ] as const) {
       const { site, service } = open({ prepare: stop });
@@ -327,6 +327,105 @@ describe('the authorisation page', () => {
       cleanup();
     }
     vi.useRealTimers();
+  });
+
+  describe('a request the fee balance does not cover', () => {
+    const short = CONNECT_STATES.find((s) => s.id === 'feeshort')?.setup ?? {};
+    const notice = 'Fee balance is too lowThe network fee is about 6.08 XLM. It has 2.00 XLM.';
+    async function asked(setup: MockConnectSetup = {}) {
+      const opened = open({ ...short, ...setup });
+      opened.site.ask(submitOps());
+      await settle(100);
+      expect(document.querySelector('.notice')?.textContent).toBe(notice);
+      expect(screen.queryByRole('button', { name: 'Confirm with passkey' })).toBeNull();
+      await armed();
+      return opened;
+    }
+    async function toTopUp() {
+      fireEvent.click(screen.getByRole('button', { name: 'Top up fee balance' }));
+      await armed();
+      expect(screen.getByRole('heading', { name: 'Top up fee balance' })).toBeTruthy();
+      expect(screen.getByText('site.example')).toBeTruthy();
+      expect(screen.getByText('For a network fee of about 6.08 XLM.')).toBeTruthy();
+      expect(screen.getByText('6.10 XLM')).toBeTruthy();
+    }
+    beforeEach(() => void vi.useFakeTimers());
+    afterEach(() => void vi.useRealTimers());
+
+    it('is topped up for here, then shown again to be confirmed; the site hears nothing until then', async () => {
+      const { site, service } = await asked();
+      await toTopUp();
+      fireEvent.click(screen.getByRole('button', { name: 'Confirm with passkey' }));
+      await settle();
+      await act(async () => service.passkeyPrompt.activate());
+      await settle(100);
+      expect(screen.getByRole('heading', { name: 'Contract call' })).toBeTruthy();
+      expect(document.querySelector('.notice')).toBeNull();
+      expect(site.heard).toEqual([]);
+      await armed();
+      fireEvent.click(screen.getByRole('button', { name: 'Confirm with passkey' }));
+      await settle();
+      await act(async () => service.passkeyPrompt.activate());
+      await settle(100);
+      expect(site.heard.at(-1)).toEqual({ result: { requestId: 'site-1' } });
+    });
+
+    it('comes back with the notice after Back, a passkey not given, or a top-up that failed', async () => {
+      const { site, service } = await asked({ toppingUp: 'failed' });
+      await toTopUp();
+      fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+      expect(document.querySelector('.notice')?.textContent).toBe(notice);
+      await armed();
+      await toTopUp();
+      fireEvent.click(screen.getByRole('button', { name: 'Confirm with passkey' }));
+      await settle();
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      await settle();
+      expect(document.querySelector('.notice')?.textContent).toBe(notice);
+      await armed();
+      await toTopUp();
+      fireEvent.click(screen.getByRole('button', { name: 'Confirm with passkey' }));
+      await settle();
+      expect(screen.queryByRole('alert')).toBeNull();
+      await act(async () => service.passkeyPrompt.activate());
+      await settle(100);
+      expect(document.querySelector('.notice')?.textContent).toBe(notice);
+      expect(screen.getByRole('alert').textContent).toBe('Nothing was sent.');
+      expect(site.heard).toEqual([]);
+    });
+
+    it('says when the network did not answer about the top-up, and that another is safe', async () => {
+      const { service } = await asked({ toppingUp: 'no-answer' });
+      await toTopUp();
+      fireEvent.click(screen.getByRole('button', { name: 'Confirm with passkey' }));
+      await settle();
+      await act(async () => service.passkeyPrompt.activate());
+      await settle(100);
+      expect(screen.getByRole('alert').textContent).toBe('The network did not answer in time. Trying again is safe and cannot send twice.');
+    });
+
+    it('waits as long again for a decision after the top-up', async () => {
+      const { site, service } = await asked();
+      await settle(4 * 60_000);
+      await toTopUp();
+      fireEvent.click(screen.getByRole('button', { name: 'Confirm with passkey' }));
+      // Longer than was left: the passkey, and the network.
+      await settle(2 * 60_000);
+      await act(async () => service.passkeyPrompt.activate());
+      await settle(4 * 60_000);
+      expect(site.heard).toEqual([]);
+      await settle(2 * 60_000);
+      expect(site.heard).toEqual([{ error: expect.objectContaining({ reason: 'timeout' }) }]);
+    });
+
+    it('stops when the wallet cannot cover it either, with the fee', async () => {
+      const { site } = open({ prepare: { kind: 'fee-low', fee: 60_800_000n } });
+      site.ask(submitOps());
+      await settle(100);
+      expect(screen.getByText('The network fee is about 6.08 XLM. Top up in your wallet, then try again on site.example.')).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Open my wallet' })).toBeTruthy();
+      expect(site.heard).toEqual([{ error: expect.objectContaining({ reason: 'insufficient-fee-balance' }) }]);
+    });
   });
 
   it('closes at the site’s cancel', async () => {

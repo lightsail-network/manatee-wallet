@@ -712,7 +712,7 @@ export const zhHant: Messages = {
     wouldFail: '這次呼叫會失敗',
     nothingSent: '沒有送出任何交易。',
     feeLow: '手續費餘額不足',
-    feeLowLead: (site: string) => `請在錢包補充手續費餘額後，再到 ${site} 重試。`,
+    feeLowLead: (fee: string, site: string) => `網路手續費約 ${fee} XLM。請在錢包補充手續費餘額後，再到 ${site} 重試。`,
     notReady: '錢包尚未設定完成',
     notReadyLead: (site: string) => `請先在錢包中完成設定，再回到 ${site} 重試。`,
     refused: '無法從網站發起',

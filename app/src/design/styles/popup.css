@@ -169,6 +169,7 @@
 :where(.ui-popup) .callline.token .coin { width: 26px; height: 26px; font-size: 12px; margin-right: 2px; color: var(--foam); }
 
 :where(.ui-popup) .notice { margin-top: 14px; }
+:where(.ui-popup) .decide .notice { margin: 0 0 14px; }
 :where(.ui-popup) .facts { margin-top: 14px; padding: 0 18px; font-size: 15px; }
 :where(.ui-popup) .callcard.slim { padding: 4px 18px; }
 :where(.ui-popup) .fact { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 10px 0 11px; font-size: 15px; }
@@ -177,6 +178,7 @@
 /* ---------- The decision, on the bed ---------- */
 :where(.ui-popup) .decide .btn .key { display: inline-block; width: 20px; height: 20px; margin: -3px 8px 0 0; vertical-align: middle; }
 :where(.ui-popup) .decide .link { display: block; width: max-content; margin: 10px auto 0; color: var(--on-bed); }
+:where(.ui-popup) .decide .outcome { margin: 0 0 10px; color: var(--on-bed); }
 :where(.ui-popup) .decide .waiting { margin-top: 0; }
 
 /* ---------- Connect ---------- */

@@ -731,7 +731,7 @@ export const en = {
     wouldFail: 'This call would fail',
     nothingSent: 'Nothing was sent.',
     feeLow: 'Fee balance is too low',
-    feeLowLead: (site: string) => `Top up in your wallet, then try again on ${site}.`,
+    feeLowLead: (fee: string, site: string) => `The network fee is about ${fee} XLM. Top up in your wallet, then try again on ${site}.`,
     notReady: 'Wallet not set up yet',
     notReadyLead: (site: string) => `Finish setting it up in your wallet, then try again on ${site}.`,
     refused: 'Not allowed from a site',

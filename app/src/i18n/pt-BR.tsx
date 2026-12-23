@@ -719,7 +719,7 @@ export const ptBR: Messages = {
     wouldFail: 'Esta chamada falharia',
     nothingSent: 'Nada foi enviado.',
     feeLow: 'Saldo para taxas insuficiente',
-    feeLowLead: (site: string) => `Recarregue na sua carteira e tente de novo em ${site}.`,
+    feeLowLead: (fee: string, site: string) => `A taxa de rede é de cerca de ${fee} XLM. Recarregue na sua carteira e tente de novo em ${site}.`,
     notReady: 'Carteira ainda não configurada',
     notReadyLead: (site: string) => `Termine de configurá-la na sua carteira e tente de novo em ${site}.`,
     refused: 'Não permitido a partir de um site',
