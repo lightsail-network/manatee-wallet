@@ -2704,10 +2704,12 @@ export class RealWalletService implements WalletService {
     if (cached) return cached as PendingOperation<S>;
     let current = op;
     const done = (step: string) => (current.doneSteps as readonly string[]).includes(step);
-    /** The next step, when its signature must be given again (its authorisation expired). */
+    /** The new recovery code's words are gone after a reload: nothing to sign again with. */
+    const wordsLost = () => current.kind === 'replace-recovery-code' && !this.replacement;
+    /** The next step, when its signature must be given again (its authorisation expired) and can be. */
     const toSignAgain = (): S | null => {
       const next = steps.find((step) => !done(step));
-      return next !== undefined && !FEE_KEY_STEPS.has(next) && !current.pending.some((p) => p.step === next) ? next : null;
+      return next !== undefined && !FEE_KEY_STEPS.has(next) && !current.pending.some((p) => p.step === next) && !wordsLost() ? next : null;
     };
     const stepAction = (step: string): OperationStep => ({ kind: 'operation-step', operationId: op.id, step });
     const reload = async () => {
@@ -2748,8 +2750,7 @@ export class RealWalletService implements WalletService {
             }
             if (result === 'sign-again') {
               await reload();
-              // The new recovery code's words are gone after a reload: nothing to sign again with.
-              if (current.kind === 'replace-recovery-code' && !this.replacement) {
+              if (wordsLost()) {
                 await this.abandonOperation(current);
                 return { ok: false, stoppedAt: step, gone: true };
               }

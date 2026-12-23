@@ -465,8 +465,7 @@ describe('after a reload', () => {
     expect(network.hasBackup(WALLET_ADDRESS, OLD_BACKUP)).toBe(true);
   });
 
-  // Wrong today: it stops at the same step on every try, with nothing to sign it again with, and never ends.
-  it.fails('a recovery code whose signature was already found expired ends the same way', async () => {
+  it('a recovery code whose signature was already found expired ends the same way', async () => {
     const wallet = await opened();
     const { network, reload, stored } = wallet;
     const { operation } = await replacing(wallet);
