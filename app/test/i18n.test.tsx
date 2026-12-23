@@ -3,6 +3,7 @@ import { fireEvent, screen } from '@testing-library/react';
 import { en } from '../src/i18n/en';
 import { zhHans } from '../src/i18n/zh-Hans';
 import { LOCALES, initialLocale, localeForTag } from '../src/i18n';
+import { TEXT as RECOVERY_TEXT } from '../../recovery/src/text';
 import { heading, renderApp } from './renderApp';
 
 function shape(value: unknown): unknown {
@@ -39,6 +40,14 @@ describe('message catalogues', () => {
       fr: 'USDC illimité',
       zhHant: '不限額 USDC',
     });
+  });
+
+  it('name the way in from another device as the welcome screen does, where they tell a person to choose it', () => {
+    for (const [id, m] of Object.entries(LOCALES)) {
+      expect(m.pair.codeLead, id).toContain(m.welcome.join);
+      // The recovery tool has texts of its own, and sends people to the same link.
+      expect(RECOVERY_TEXT[id as keyof typeof LOCALES].addLead, id).toContain(m.welcome.join);
+    }
   });
 
   it('use the agreed Chinese terms and never 助记词', () => {
