@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { useDevState } from '../../app/devState';
+import { useOnce } from '../../app/useOnce';
 import { PATHS } from '../../app/paths';
 import { AssetName, Checklist, Coin, Sheet, type StepState } from '../../design/components';
 import { useFormatXlm, useMessages } from '../../i18n';
@@ -51,6 +52,12 @@ export function RelayAssets({ receive = false, accepted, refresh }: {
     }
     refresh();
   }
+
+  // Development: open with an addition or a removal under way.
+  useOnce(() => {
+    if (dev === 'adding' && choices[0]) void run('add', choices[0]);
+    if (dev === 'removing' && accepted[0]) void run('remove', accepted[0], accepted[0].balance);
+  });
 
   const add = choices.length > 0 && (
     <button type="button" className={receive ? 'chip' : 'btn ghost'} aria-haspopup="dialog" onClick={() => setPanel({ kind: 'list' })}>
