@@ -62,7 +62,7 @@ export interface ProtocolError {
 }
 
 /** The code each reason goes with. */
-const CODES: Record<Reason, ErrorCode> = {
+export const CODES: Readonly<Record<Reason, ErrorCode>> = {
   'user-rejected': -4,
   'unsupported-method': -5,
   'unsupported-option': -5,
