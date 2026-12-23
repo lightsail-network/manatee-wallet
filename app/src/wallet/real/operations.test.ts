@@ -509,11 +509,45 @@ describe('two wallets on one device', () => {
     expect(network.ruleNames(WALLET_ADDRESS)).toEqual(['recovery', 'manatee#01', 'manatee#02']);
   });
 
-  // Wrong today: it runs with the other wallet's fee key, and adds the new passkey's to that wallet's fee account.
-  it.fails('a change held by a screen from before does nothing once the other wallet is signed in to', async () => {
+  it('a change held by a screen from before does nothing once the other wallet is signed in to', async () => {
     const { operation, network } = await both();
     await run(operation).catch(() => undefined);
     expect(network.submitted).toEqual([]);
+  });
+
+  it('a change under way stops at its next step once the other wallet is signed in to, and goes on with its own', async () => {
+    const wallet = await opened();
+    const { service, device, network, ids, stored } = wallet;
+    const [other] = await device.wallet(SAMPLE_CONTRACT, 'other');
+    const operation = await adding(wallet);
+    const submit = vi.mocked(chain.submitRecord).getMockImplementation()!;
+    vi.mocked(chain.submitRecord).mockImplementationOnce(async (...args) => {
+      await device.signIn(service, other!);
+      return submit(...args);
+    });
+    expect(await run(operation)).toEqual({ ok: false, stoppedAt: 'add' });
+    expect(network.labels()).toEqual(['fee-account-signers']);
+    expect(stored()).toEqual([{ kind: 'add-passkey', done: ['fee-account'], signed: ['add'] }]);
+    expect(network.signersMatchRules(SAMPLE_CONTRACT)).toBe(true);
+
+    await device.signIn(service, ids[0]!);
+    expect(await run(await unfinished(service, 'add-passkey'))).toEqual({ ok: true });
+    expect(network.ruleNames(WALLET_ADDRESS)).toEqual(['recovery', 'manatee#01', 'manatee#02']);
+  });
+
+  it('a change to sign again is not signed with the other wallet’s passkey', async () => {
+    const wallet = await opened();
+    const { service, device, network } = wallet;
+    const [other] = await device.wallet(SAMPLE_CONTRACT, 'other');
+    const operation = await adding(wallet);
+    network.ledger += LONG;
+    expect(await run(operation)).toEqual({ ok: false, stoppedAt: 'add' });
+    const sent = network.submitted.length;
+    await device.signIn(service, other!);
+    device.asked.mockClear();
+    expect(await run(operation)).toEqual({ ok: false, stoppedAt: 'add' });
+    expect(device.asked).not.toHaveBeenCalled();
+    expect(network.submitted).toHaveLength(sent);
   });
 
   it('a change stored without its wallet is offered to none, and stays', async () => {

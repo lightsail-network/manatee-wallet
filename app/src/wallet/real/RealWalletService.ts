@@ -2547,7 +2547,7 @@ export class RealWalletService implements WalletService {
     keeper: () => PasskeyRule,
   ): Promise<Built> {
     const op = await this.findOperation(action.operationId);
-    if (!op || op.kind === 'protection') throw new Error('that operation is gone');
+    if (!op || op.kind === 'protection' || op.walletAddress !== s.account) throw new Error('that operation is gone, or another wallet’s');
     const contracts = walletContracts(this.requireChain());
     if (op.kind === 'add-passkey' && action.step === 'add') {
       const passkey = { publicKey: storedKey(op.passkey), feePublicKey: hexToBytes(op.passkey.feePublicKey), credentialId: fromBase64Url(op.passkey.credentialId) ?? new Uint8Array() };
@@ -2702,7 +2702,8 @@ export class RealWalletService implements WalletService {
   private pendingOperation<S extends string>(op: Exclude<StoredOperation, { kind: 'protection' }>, steps: readonly S[]): PendingOperation<S> {
     const cached = this.operations.get(op.id);
     if (cached) return cached as PendingOperation<S>;
-    let current = op;
+    // Made for the wallet signed in now, and run only while it is (runStep).
+    let current: typeof op = { ...op, walletAddress: this.requireSession().account };
     const done = (step: string) => (current.doneSteps as readonly string[]).includes(step);
     /** The new recovery code's words are gone after a reload: nothing to sign again with. */
     const wordsLost = () => current.kind === 'replace-recovery-code' && !this.replacement;
@@ -2774,6 +2775,8 @@ export class RealWalletService implements WalletService {
   private async runStep(op: Exclude<StoredOperation, { kind: 'protection' }>, step: string, round = 0): Promise<'ok' | 'stopped' | 'sign-again'> {
     const cfg = this.requireChain();
     const s = this.requireSession();
+    // Another wallet signed in since: the change stays stored, for its own wallet's next sign-in.
+    if (op.walletAddress !== s.account) return 'stopped';
     const payer = this.payer(s);
     const stored = await this.findOperation(op.id);
     const steps: StoredStep<string>[] = stored && stored.kind !== 'protection' ? stored.pending : [];
