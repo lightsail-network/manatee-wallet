@@ -4,7 +4,7 @@ import { Link } from 'react-router';
 import { Address, BackLink, Bed, Checklist, ConfirmButton, CopyButton, Dive, DoneMark, PasskeyPanel, Screen, stepStates, Title, Words } from '../../design/components';
 import { useMessages } from '../../i18n';
 import { useSession, useWalletService } from '../../wallet/context';
-import type { ReplaceStep } from '../../wallet/types';
+import { REPLACE_STEPS, type ReplaceStep } from '../../wallet/types';
 import { PATHS } from '../../app/paths';
 import { usePage } from '../../app/usePage';
 import { useOnce } from '../../app/useOnce';
@@ -17,7 +17,6 @@ import { PrintCardButton } from '../../app/PrintCardButton';
 import { usePrintNothing } from '../../app/printCard';
 
 type Phase = 'intro' | 'words' | 'verify' | 'confirm' | 'wait' | 'progress' | 'done';
-const STEPS: readonly ReplaceStep[] = ['old-backup', 'replace', 'fee-account'];
 
 /** A new recovery code; the old one stops working in the same transaction. */
 export function ReplaceRecovery() {
@@ -233,7 +232,7 @@ export function ReplaceRecovery() {
         {phase === 'progress' && (
           <section>
             <Title>{stopped ? m.replace.stopped : m.replace.progress}</Title>
-            <Checklist running={!stopped} items={STEPS.map((step) => ({ key: step, label: labels[step], state: stepStates(STEPS, current)[step] }))} />
+            <Checklist running={!stopped} items={REPLACE_STEPS.map((step) => ({ key: step, label: labels[step], state: stepStates(REPLACE_STEPS, current)[step] }))} />
             {stopped && (
               <StoppedActions
                 retry={op.retry}

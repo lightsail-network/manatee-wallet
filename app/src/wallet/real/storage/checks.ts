@@ -2,7 +2,8 @@ import { MAX_NONCE } from '@manatee/chain';
 import type { PasskeyAlgorithm } from '@manatee/core';
 import { isSwapMargin } from '../../../lib/swapMargin';
 import { isSwapVenue } from '../../../lib/swapVenues';
-import type { AddStep, ProtectionChange, RemoveStep, ReplaceStep, RpcChoice, SetupStep, SubmissionTicket, TicketAsset, AccountChange } from '../../types';
+import { ADD_STEPS, REMOVE_STEPS, REPLACE_STEPS, SETUP_STEPS } from '../../types';
+import type { ProtectionChange, RpcChoice, SubmissionTicket, TicketAsset, AccountChange } from '../../types';
 import type {
   CreationPlan,
   LastAccount,
@@ -17,10 +18,10 @@ import type {
 } from './records';
 import { arrayOf, base64, base64url, hex, literal, nullable, number, oneOf, optional, shape, string, type Check } from './validate';
 
-const setupStep = literal<SetupStep>('account', 'check', 'fee-account', 'move');
-const addStep = literal<AddStep>('fee-account', 'add');
-const removeStep = literal<RemoveStep>('remove', 'fee-account');
-const replaceStep = literal<ReplaceStep>('old-backup', 'replace', 'fee-account');
+const setupStep = literal(...SETUP_STEPS);
+const addStep = literal(...ADD_STEPS);
+const removeStep = literal(...REMOVE_STEPS);
+const replaceStep = literal(...REPLACE_STEPS);
 const feeStep = literal<'fee-account'>('fee-account');
 const change = literal<ProtectionChange>('on', 'off');
 const accountChange = literal<AccountChange>(

@@ -3,13 +3,11 @@ import { useNavigate } from 'react-router';
 import { Brand, Checklist, PasskeyPanel, Screen, Sea, Shore, stepStates, Title, Trail } from '../../design/components';
 import { useMessages } from '../../i18n';
 import { useWalletService, useWalletState } from '../../wallet/context';
-import type { SetupStep } from '../../wallet/types';
+import { SETUP_STEPS, type SetupStep } from '../../wallet/types';
 import { PATHS } from '../../app/paths';
 import { usePage } from '../../app/usePage';
 import { isNetworkUnavailable } from '../../wallet/errors';
 import { useOnce } from '../../app/useOnce';
-
-const STEPS: readonly SetupStep[] = ['account', 'check', 'fee-account', 'move'];
 
 export type SetupPhase =
   | { kind: 'idle' }
@@ -49,10 +47,10 @@ export function SetupSteps({ phase, onRetry }: { phase: Exclude<SetupPhase, { ki
     (listener) => passkeyPrompt.subscribe(listener),
     () => passkeyPrompt.state(),
   );
-  const states = stepStates(STEPS, phase.kind === 'done' ? 'all-done' : phase.step);
+  const states = stepStates(SETUP_STEPS,phase.kind === 'done' ? 'all-done' : phase.step);
   return (
     <>
-      <Checklist running={phase.kind === 'running'} items={STEPS.map((step) => ({ key: step, label: m.setup.steps[step], state: states[step] }))} />
+      <Checklist running={phase.kind === 'running'} items={SETUP_STEPS.map((step) => ({ key: step, label: m.setup.steps[step], state: states[step] }))} />
       {phase.kind === 'running' && prompt.waiting && <PasskeyPanel />}
       {phase.kind === 'failed' && (
         <div className="stack">

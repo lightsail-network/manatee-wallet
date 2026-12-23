@@ -229,6 +229,7 @@ import type {
   UnfinishedOperation,
   WalletSession,
 } from '../types';
+import { ADD_STEPS, REMOVE_STEPS, REPLACE_STEPS, SETUP_STEPS } from '../types';
 import { topUpQuote } from '../topUp';
 import { chainConfigFor, isNetworkFailure, reading } from './chainConfig';
 import { debugNote, debugOn } from '../../debug/passkeyLog';
@@ -256,15 +257,12 @@ const SWAP_LEDGERS = 24;
 const LATE_CHECKS = 15;
 /** How often waitForJoin looks for the new passkey on the account. */
 const JOIN_POLL_MS = 3_000;
-/** Replacing the recovery code: the old backup signer off, the batch, the new backup signer on. */
-const REPLACE_STEPS: readonly ReplaceStep[] = ['old-backup', 'replace', 'fee-account'];
 /** Steps the fee key signs when they run; the others were signed by a passkey beforehand. */
 const FEE_KEY_STEPS: ReadonlySet<string> = new Set(['fee-account', 'old-backup']);
 /** At most this many fee account transactions in one fee account step: each makes one signer change. */
 const FEE_ACCOUNT_ROUNDS = 6;
 /** Ledgers setup may take before its checks run. */
 const SETUP_LEDGERS = 60;
-const SETUP_STEPS: readonly SetupStep[] = ['account', 'check', 'fee-account', 'move'];
 
 /** Stops a preparation once the entries are restored, before anyone is asked to sign. */
 /** A rule's passkey fields as core builds key data from them; protection exists for P-256 passkeys only. */
@@ -1640,7 +1638,7 @@ export class RealWalletService implements WalletService {
         startedAt: Date.now(),
       };
       await this.saveOperation(op);
-      return { ok: true, value: this.pendingOperation<RemoveStep>(op, ['remove', 'fee-account']) };
+      return { ok: true, value: this.pendingOperation<RemoveStep>(op, REMOVE_STEPS) };
     })();
   }
 
@@ -2354,7 +2352,7 @@ export class RealWalletService implements WalletService {
       startedAt: Date.now(),
     };
     await this.saveOperation(op);
-    return { ok: true, value: this.pendingOperation<AddStep>(op, ['fee-account', 'add']) };
+    return { ok: true, value: this.pendingOperation<AddStep>(op, ADD_STEPS) };
   }
 
   private requestName(name: string): string {
@@ -2675,9 +2673,9 @@ export class RealWalletService implements WalletService {
   private unfinishedOf(op: Exclude<StoredOperation, { kind: 'protection' }>): UnfinishedOperation {
     switch (op.kind) {
       case 'add-passkey':
-        return { kind: 'add-passkey', name: op.name, operation: this.pendingOperation<AddStep>(op, ['fee-account', 'add']) };
+        return { kind: 'add-passkey', name: op.name, operation: this.pendingOperation<AddStep>(op, ADD_STEPS) };
       case 'remove-passkey':
-        return { kind: 'remove-passkey', name: op.name, operation: this.pendingOperation<RemoveStep>(op, ['remove', 'fee-account']) };
+        return { kind: 'remove-passkey', name: op.name, operation: this.pendingOperation<RemoveStep>(op, REMOVE_STEPS) };
       case 'replace-recovery-code':
         return { kind: 'replace-recovery-code', operation: this.pendingOperation<ReplaceStep>(op, REPLACE_STEPS) };
       case 'fee-account':

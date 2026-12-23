@@ -43,6 +43,7 @@ import type { PasskeyProvider, RelyingParty } from '../real/passkeys/PasskeyProv
 import type { ScanPurpose } from '../../device/scanner';
 import { NetworkUnavailable } from '../errors';
 import type { WalletService } from '../WalletService';
+import { ADD_STEPS, REMOVE_STEPS, REPLACE_STEPS, SETUP_STEPS } from '../types';
 import type {
   AccountChange,
   ActionCost,
@@ -344,8 +345,6 @@ interface StoredSubmission {
   problem?: Extract<SubmissionOutcome, { status: 'failed' }>['reason'];
   settled: SubmissionOutcome | null;
 }
-
-const SETUP_STEPS: readonly SetupStep[] = ['account', 'check', 'fee-account', 'move'];
 
 /** The assets the mock world lists: mainnet's on every network, so that every state can be shown. */
 const LISTED = MAINNET_ASSETS;
@@ -1027,7 +1026,7 @@ export class MockWalletService implements WalletService {
     if ((await this.confirmPrepared({ kind: 'remove', passkeyId: id })) === 'cancelled') return { ok: false, reason: 'cancelled' };
     if (this.takeFlag('actionNetworkOnce')) return { ok: false, reason: 'network' };
     const name = this.wallet.passkeys.find((p) => p.id === id)?.name ?? '';
-    const operation = this.operation<RemoveStep>(['remove', 'fee-account'], (step) => {
+    const operation = this.operation<RemoveStep>(REMOVE_STEPS,(step) => {
       if (step === 'remove') this.wallet.passkeys = this.wallet.passkeys.filter((p) => p.id !== id);
     });
     this.unfinished = { kind: 'remove-passkey', name, operation };
@@ -1168,7 +1167,7 @@ export class MockWalletService implements WalletService {
   async approveNewRecoveryCode(): Promise<PasskeyResult<PendingOperation<ReplaceStep>>> {
     if ((await this.confirmPrepared({ kind: 'replace-recovery-code' })) === 'cancelled') return { ok: false, reason: 'cancelled' };
     if (this.takeFlag('actionNetworkOnce')) return { ok: false, reason: 'network' };
-    const operation = this.operation<ReplaceStep>(['old-backup', 'replace', 'fee-account'], (step) => {
+    const operation = this.operation<ReplaceStep>(REPLACE_STEPS,(step) => {
       if (step === 'replace' && this.replacementPending) {
         this.wallet.recovery = NEW_RECOVERY_CODE;
         this.replacementPending = false;
@@ -1332,7 +1331,7 @@ export class MockWalletService implements WalletService {
 
   /** `key` p256-hardened: a P-256 passkey, added with protection on, whether made here or on another device. */
   private addOperation(name: string, key: 'ml-dsa-87' | 'p256-hardened', id = this.nextId('pk')): PendingOperation<AddStep> {
-    const operation = this.operation<AddStep>(['fee-account', 'add'], (step) => {
+    const operation = this.operation<AddStep>(ADD_STEPS,(step) => {
       if (step !== 'add') return;
       this.wallet.passkeys.push(key === 'ml-dsa-87' ? { id, name, protection: 'post-quantum', key } : { id, name, protection: 'post-quantum' });
     });

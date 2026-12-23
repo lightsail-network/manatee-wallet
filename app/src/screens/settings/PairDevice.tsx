@@ -6,7 +6,7 @@ import { BackLink, Bed, Checklist, ConfirmButton, CopyButton, Dive, DoneMark, Ne
 import { useMessages, type Messages } from '../../i18n';
 import { useWalletService } from '../../wallet/context';
 import { ScanBox, useAutoScan, useScanner } from '../../device/scanner';
-import type { AddRequestCheck, AddStep, RequestCheckItem } from '../../wallet/types';
+import { ADD_STEPS, type AddRequestCheck, type AddStep, type RequestCheckItem } from '../../wallet/types';
 import { PATHS } from '../../app/paths';
 import { isNetworkUnavailable } from '../../wallet/errors';
 import { usePage } from '../../app/usePage';
@@ -30,8 +30,6 @@ type Phase =
   | { kind: 'failed'; checks: RequestCheckItem[] }
   | { kind: 'already' }
   | { kind: 'unavailable'; request: string };
-
-const STEPS = ['fee-account', 'add'] as const;
 
 /** The existing device's side of adding a passkey on another device. */
 export function PairDevice() {
@@ -274,7 +272,7 @@ export function PairDevice() {
         {phase.kind === 'progress' && (
           <section>
             <Title>{stopped ? m.addPasskey.stopped(name) : m.addPasskey.adding(name)}</Title>
-            <Checklist running={!stopped} items={STEPS.map((step) => ({ key: step, label: labels[step], state: stepStates(STEPS, current)[step] }))} />
+            <Checklist running={!stopped} items={ADD_STEPS.map((step) => ({ key: step, label: labels[step], state: stepStates(ADD_STEPS, current)[step] }))} />
             {stopped && (
               <StoppedActions
                 retry={op.retry}

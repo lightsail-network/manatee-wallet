@@ -5,7 +5,7 @@ import { checkPasskeyName, nextPasskeyName } from '../../lib/names';
 import { BackLink, Bed, Checklist, ChevronRight, ConfirmButton, Dive, DoneMark, PasskeyPanel, PhoneIcon, Screen, stepStates, Title, TwoDevicesIcon } from '../../design/components';
 import { useMessages } from '../../i18n';
 import { useSession, useWalletService } from '../../wallet/context';
-import type { AddStep, NewPasskeyType } from '../../wallet/types';
+import { ADD_STEPS, type AddStep, type NewPasskeyType } from '../../wallet/types';
 import { PATHS } from '../../app/paths';
 import { usePage } from '../../app/usePage';
 import { useDevState } from '../../app/devState';
@@ -257,10 +257,7 @@ export function AddPasskey() {
         {phase === 'progress' && (
           <section>
             <Title>{stopped ? m.addPasskey.stopped(name) : m.addPasskey.adding(name)}</Title>
-            <Checklist
-              running={!stopped}
-              items={(['fee-account', 'add'] as const).map((step) => ({ key: step, label: labels[step], state: stepStates(['fee-account', 'add'] as const, current)[step] }))}
-            />
+            <Checklist running={!stopped} items={ADD_STEPS.map((step) => ({ key: step, label: labels[step], state: stepStates(ADD_STEPS, current)[step] }))} />
             {stopped && (
               <StoppedActions
                 retry={op.retry}

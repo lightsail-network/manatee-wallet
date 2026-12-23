@@ -7,11 +7,9 @@ import { StoppedActions } from '../StoppedActions';
 import { useMessages } from '../../../i18n';
 import { useWalletService } from '../../../wallet/context';
 import { ConfirmationProblem } from '../../../app/PreparationProblem';
-import type { PasskeyInfo, PendingOperation, RemoveStep } from '../../../wallet/types';
+import { REMOVE_STEPS, type PasskeyInfo, type PendingOperation, type RemoveStep } from '../../../wallet/types';
 
 type Pane = { kind: 'form' } | { kind: 'wait' } | { kind: 'offline' } | { kind: 'progress'; step: RemoveStep } | { kind: 'stopped'; step: RemoveStep; gone?: boolean };
-
-const STEPS: readonly RemoveStep[] = ['remove', 'fee-account'];
 
 function firstRemaining(op: PendingOperation<RemoveStep>): RemoveStep {
   const done = op.doneSteps();
@@ -139,7 +137,7 @@ export function RemoveSheet({
           <h2 id="remove-title">{pane.kind === 'progress' ? m.settings.removing(name) : m.settings.removeStopped(name)}</h2>
           <Checklist
             running={pane.kind === 'progress'}
-            items={STEPS.map((step) => ({ key: step, label: labels[step], state: stepStates(STEPS, pane.step)[step] }))}
+            items={REMOVE_STEPS.map((step) => ({ key: step, label: labels[step], state: stepStates(REMOVE_STEPS, pane.step)[step] }))}
           />
           {pane.kind === 'stopped' && operation && <StoppedActions retry={retryPrepared} gone={pane.gone === true} onTryAgain={() => void run(operation)} />}
         </div>

@@ -240,7 +240,9 @@ export type ActivationStatus =
    */
   | { state: 'arrived'; feeAccount: AccountAddress; minimum: Stroops; received: Stroops; intoWallet: Stroops; arrivedAt: number; setupNeedsYou: boolean };
 
-export type SetupStep = 'account' | 'check' | 'fee-account' | 'move';
+/** In the order they run, like the steps of every operation below. */
+export const SETUP_STEPS = ['account', 'check', 'fee-account', 'move'] as const;
+export type SetupStep = (typeof SETUP_STEPS)[number];
 
 export type SetupOutcome = StepOutcome<SetupStep>;
 
@@ -475,10 +477,13 @@ export interface TopUpQuote {
 
 // ---------- Settings and keys ----------
 
-export type RemoveStep = 'remove' | 'fee-account';
-export type AddStep = 'fee-account' | 'add';
+export const REMOVE_STEPS = ['remove', 'fee-account'] as const;
+export type RemoveStep = (typeof REMOVE_STEPS)[number];
+export const ADD_STEPS = ['fee-account', 'add'] as const;
+export type AddStep = (typeof ADD_STEPS)[number];
 /** The old code's backup signer off the fee account (fee key), the batch (passkey), the new backup signer on (fee key). */
-export type ReplaceStep = 'old-backup' | 'replace' | 'fee-account';
+export const REPLACE_STEPS = ['old-backup', 'replace', 'fee-account'] as const;
+export type ReplaceStep = (typeof REPLACE_STEPS)[number];
 
 export type RemoveRefusal = { ok: false; reason: 'in-use' };
 
