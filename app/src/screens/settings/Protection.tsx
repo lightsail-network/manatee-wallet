@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { FeeShort } from '../../app/FeeShort';
 import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router';
 import { BackLink, Bed, ConfirmButton, Dive, DoneMark, NetworkProblem, PasskeyPanel, Screen, Title } from '../../design/components';
@@ -8,6 +8,7 @@ import type { PasskeyInfo, ProtectionChange, OverallProtection, SubmissionTicket
 import { PATHS } from '../../app/paths';
 import { usePage } from '../../app/usePage';
 import { useDevState } from '../../app/devState';
+import { useDevConfirm } from '../../app/useDevConfirm';
 import { useOnce } from '../../app/useOnce';
 import { usePrepared } from '../../app/usePrepared';
 import { LevelTag, levelLabel, overallProtection, passkeysOf } from './levels';
@@ -126,18 +127,12 @@ export function Protection() {
 
   // Development: ?state=<phase> opens that step; the waiting ones start their confirmation.
   const devStep = dev === 'step1' || dev === 'step2' || dev === 'undo' ? dev : null;
-  const devStarted = useRef(false);
   useOnce(() => {
     const target = PHASES.find((p) => p === dev);
     if (devStep) setPhase(devStep === 'step1' ? 'intro' : 'between');
     else if (target) setPhase(target);
   });
-  useEffect(() => {
-    if (devStep && !devStarted.current && prepared[devStep].ready) {
-      devStarted.current = true;
-      step(devStep);
-    }
-  });
+  useDevConfirm(devStep !== null && prepared[devStep].ready, () => devStep && step(devStep), ['step1', 'step2', 'undo']);
 
   if (missing) return <Navigate to={PATHS.settings} replace />;
   const name = passkey?.name ?? '';

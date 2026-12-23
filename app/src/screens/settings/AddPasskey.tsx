@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { FeeShort } from '../../app/FeeShort';
 import { Link } from 'react-router';
 import { checkPasskeyName, nextPasskeyName } from '../../lib/names';
@@ -9,6 +9,7 @@ import { ADD_STEPS, type AddStep, type NewPasskeyType } from '../../wallet/types
 import { PATHS } from '../../app/paths';
 import { usePage } from '../../app/usePage';
 import { useDevState } from '../../app/devState';
+import { useDevConfirm } from '../../app/useDevConfirm';
 import { useOnce } from '../../app/useOnce';
 import { useOperation } from './useOperation';
 import { StoppedActions } from './StoppedActions';
@@ -102,13 +103,7 @@ export function AddPasskey() {
   const prepared = usePrepared(phase === 'confirm' && !approving ? { kind: 'approve-passkey' } : null);
 
   // Development: ?state=creating goes on to the approval as soon as it is prepared.
-  const devApproved = useRef(false);
-  useEffect(() => {
-    if ((dev === 'creating' || dev === 'creating-p256') && phase === 'confirm' && prepared.ready && !devApproved.current) {
-      devApproved.current = true;
-      confirm();
-    }
-  });
+  useDevConfirm(phase === 'confirm' && prepared.ready, confirm, ['creating', 'creating-p256']);
 
   function confirm() {
     if (!prepared.ready) return;

@@ -6,13 +6,14 @@ import { useMessages } from '../../../i18n';
 import { useWalletService } from '../../../wallet/context';
 import type { PasskeyInfo, SubmissionTicket } from '../../../wallet/types';
 import { ConfirmationProblem } from '../../../app/PreparationProblem';
+import { useDevConfirm } from '../../../app/useDevConfirm';
 import { usePrepared } from '../../../app/usePrepared';
 
 /** Rename a passkey: a public, on-chain label. One confirmation. */
 export function RenameSheet({ passkey, onClose, onDone, autoStart = false }: { passkey: PasskeyInfo | null; onClose: () => void; onDone: (name: string) => void; autoStart?: boolean }) {
   const m = useMessages();
   const service = useWalletService();
-  // Starts the dev shortcut once, even under StrictMode's double effects.
+  // The passkey the dev shortcut opened: opened again by StrictMode's double effects, its rename goes on.
   const started = useRef('');
   const [name, setName] = useState('');
   const [error, setError] = useState('');
@@ -26,7 +27,6 @@ export function RenameSheet({ passkey, onClose, onDone, autoStart = false }: { p
 
   useEffect(() => {
     if (!passkey) return;
-    // Development: open straight on the passkey confirmation, once.
     if (autoStart && started.current === passkey.id) return;
     setName(passkey.name);
     setError('');
@@ -34,20 +34,10 @@ export function RenameSheet({ passkey, onClose, onDone, autoStart = false }: { p
     setUnanswered(null);
     setOffline(false);
     requestAnimationFrame(() => input.current?.select());
-    if (autoStart) {
-      started.current = passkey.id;
-      devStart.current = true;
-    }
+    if (autoStart) started.current = passkey.id;
   }, [passkey]); // autoStart only matters when the sheet opens
 
-  // Development: open straight on the passkey confirmation once the rename is prepared.
-  const devStart = useRef(false);
-  useEffect(() => {
-    if (devStart.current && passkey && prepared.ready) {
-      devStart.current = false;
-      save(passkey);
-    }
-  });
+  useDevConfirm(passkey !== null && prepared.ready, () => passkey && save(passkey), ['rename-wait']);
 
   if (!passkey) return <Sheet open={false} onClose={onClose} labelledBy="rename-title">{null}</Sheet>;
 

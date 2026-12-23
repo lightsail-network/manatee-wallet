@@ -12,6 +12,7 @@ import { isNetworkUnavailable } from '../../wallet/errors';
 import { usePage } from '../../app/usePage';
 import { useOnce } from '../../app/useOnce';
 import { useDevState } from '../../app/devState';
+import { useDevConfirm } from '../../app/useDevConfirm';
 import { levelLabel } from './levels';
 import { useOperation } from './useOperation';
 import { StoppedActions } from './StoppedActions';
@@ -66,58 +67,46 @@ export function PairDevice() {
       // Development: ?state=scan|check|confirm opens that step (the dev page
       // confirms the passkey for the ones after it).
       if (dev === 'scan') setPhase({ kind: 'scan', error: false });
-      if (dev === 'check' || dev === 'confirm') void scan(dev === 'confirm');
+      if (dev === 'check' || dev === 'confirm') void scan();
     });
   });
 
-  async function check(text: string, code = pairingCodeRef.current): Promise<Checked | null> {
+  async function check(text: string, code = pairingCodeRef.current): Promise<void> {
     let result: AddRequestCheck;
     try {
       result = await service.checkAddRequest(code, text);
     } catch (error) {
       if (!isNetworkUnavailable(error)) throw error;
-      setPhase({ kind: 'unavailable', request: text });
-      return null;
+      return setPhase({ kind: 'unavailable', request: text });
     }
     if (result.ok) {
       setName(result.suggestedName);
       nameRef.current = result.suggestedName;
       setPhase({ kind: 'check', result });
-      return result;
-    }
-    if (result.reason === 'failed-checks') {
+    } else if (result.reason === 'failed-checks') {
       setPhase({ kind: 'failed', checks: result.checks });
     } else if (result.reason === 'already-added') {
       setPhase({ kind: 'already' });
     } else {
       setPhase({ kind: 'scan', error: true });
     }
-    return null;
   }
 
-  async function scan(thenConfirm = false, auto = false) {
+  async function scan(auto = false) {
     const text = await scanner.scan('add-request', { auto });
     if (!text) return;
     setRequest(text);
-    const result = await check(text);
-    if (thenConfirm && result) devConfirm.current = true;
+    await check(text);
   }
 
   // Scanning is this step's main action: the camera comes up on entry, not after a request that did not check out.
-  useAutoScan(phase.kind === 'scan' && !phase.error, () => void scan(false, true));
+  useAutoScan(phase.kind === 'scan' && !phase.error, () => void scan(true));
 
   // Prepared while the checks and the name show; the tap starts the passkey prompt at once.
   const typed = checkPasskeyName(name);
   const prepared = usePrepared(phase.kind === 'check' && typed.ok ? { kind: 'approve-request', request, name: typed.name } : null, 400);
 
-  // Development: ?state=confirm confirms as soon as the approval is prepared.
-  const devConfirm = useRef(false);
-  useEffect(() => {
-    if (devConfirm.current && phase.kind === 'check' && prepared.ready) {
-      devConfirm.current = false;
-      confirm(phase.result);
-    }
-  });
+  useDevConfirm(phase.kind === 'check' && prepared.ready, () => phase.kind === 'check' && confirm(phase.result), ['confirm']);
 
   function confirm(result: Checked, requestText = request) {
     const named = checkPasskeyName(nameRef.current);

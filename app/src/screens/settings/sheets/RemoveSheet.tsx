@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { FeeShort } from '../../../app/FeeShort';
 import { Checklist, ConfirmButton, PasskeyPanel, Sheet, stepStates } from '../../../design/components';
+import { useDevConfirm } from '../../../app/useDevConfirm';
 import { usePrepared } from '../../../app/usePrepared';
 import { useRetryPreparation } from '../useOperation';
 import { StoppedActions } from '../StoppedActions';
@@ -33,20 +34,16 @@ export function RemoveSheet({
 }) {
   const m = useMessages();
   const service = useWalletService();
-  // Starts the dev shortcut once, even under StrictMode's double effects.
+  // The passkey the dev shortcut opened: opened again by StrictMode's double effects, its removal goes on.
   const started = useRef('');
   const [pane, setPane] = useState<Pane>({ kind: 'form' });
   const [operation, setOperation] = useState<PendingOperation<RemoveStep> | null>(null);
 
   useEffect(() => {
-    // Development: open straight on the passkey confirmation, once.
     if (autoStart && passkey && started.current === passkey.id) return;
     setPane({ kind: 'form' });
     setOperation(null);
-    if (autoStart && passkey) {
-      started.current = passkey.id;
-      devStart.current = true;
-    }
+    if (autoStart && passkey) started.current = passkey.id;
   }, [passkey]); // autoStart only matters when the sheet opens
 
   useEffect(() => {
@@ -58,14 +55,7 @@ export function RemoveSheet({
   const prepared = usePrepared(passkey && pane.kind === 'form' ? { kind: 'remove', passkeyId: passkey.id } : null);
   const retryPrepared = useRetryPreparation(operation, pane.kind === 'stopped' && pane.gone !== true);
 
-  // Development: open straight on the passkey confirmation once the removal is prepared.
-  const devStart = useRef(false);
-  useEffect(() => {
-    if (devStart.current && passkey && prepared.ready) {
-      devStart.current = false;
-      remove(passkey);
-    }
-  });
+  useDevConfirm(passkey !== null && prepared.ready, () => passkey && remove(passkey), ['remove-wait']);
 
   if (!passkey && !resume) return <Sheet open={false} onClose={onClose} labelledBy="remove-title">{null}</Sheet>;
   const name = passkey?.name ?? resume?.name ?? '';

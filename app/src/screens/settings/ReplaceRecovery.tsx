@@ -9,6 +9,7 @@ import { PATHS } from '../../app/paths';
 import { usePage } from '../../app/usePage';
 import { useOnce } from '../../app/useOnce';
 import { useDevState } from '../../app/devState';
+import { useDevConfirm } from '../../app/useDevConfirm';
 import { useOperation } from './useOperation';
 import { StoppedActions } from './StoppedActions';
 import { ConfirmationProblem } from '../../app/PreparationProblem';
@@ -67,7 +68,7 @@ export function ReplaceRecovery() {
   // page confirms the passkey for the ones after it).
   useOnce(() => {
     if (dev === 'words' || dev === 'verify' || dev === 'confirm') void show(dev);
-    if (dev === 'wait') void show('confirm').then(() => setDevWait(true));
+    if (dev === 'wait') void show('confirm');
     // A replacement that did not finish (also after a reload) shows its steps and "Try again".
     void service.getPendingOperation().then((pending) => {
       if (pending?.kind !== 'replace-recovery-code') return;
@@ -91,7 +92,6 @@ export function ReplaceRecovery() {
   // Prepared while the confirmation shows; the tap starts the passkey prompt at once.
   const prepared = usePrepared(phase === 'confirm' ? { kind: 'replace-recovery-code' } : null);
   const [offline, setOffline] = useState(false);
-  const [devWait, setDevWait] = useState(false);
 
   function approve() {
     if (!prepared.ready) return;
@@ -108,12 +108,7 @@ export function ReplaceRecovery() {
     });
   }
 
-  useEffect(() => {
-    if (devWait && prepared.ready) {
-      setDevWait(false);
-      approve();
-    }
-  });
+  useDevConfirm(prepared.ready, approve, ['wait']);
 
   const labels: Record<ReplaceStep, string> = { 'old-backup': m.replace.retiring, replace: m.replace.replacing, 'fee-account': m.common.settingUpFeeAccount };
   const current = op.state.kind === 'running' || op.state.kind === 'stopped' ? op.state.step : 'old-backup';

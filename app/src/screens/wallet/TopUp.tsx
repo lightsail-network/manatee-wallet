@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { Link, useLocation } from 'react-router';
 import { BackLink, Brand, ConfirmButton, NetworkProblem, PasskeyPanel, ResultMark, Screen, Sea, Shore, Title, TopUpMove } from '../../design/components';
 import { useFormatXlm, useMessages } from '../../i18n';
@@ -7,7 +7,7 @@ import type { SubmissionTicket, TopUpQuote } from '../../wallet/types';
 import { isNetworkUnavailable } from '../../wallet/errors';
 import { PATHS, type ReviewState, type TopUpState } from '../../app/paths';
 import { usePage } from '../../app/usePage';
-import { useDevState } from '../../app/devState';
+import { useDevConfirm } from '../../app/useDevConfirm';
 import { useOnce } from '../../app/useOnce';
 import { ConfirmationProblem } from '../../app/PreparationProblem';
 import { usePrepared } from '../../app/usePrepared';
@@ -32,7 +32,6 @@ export function TopUp() {
   const m = useMessages();
   const fmt = useFormatXlm();
   const service = useWalletService();
-  const dev = useDevState();
   const need = useTopUpState()?.need ?? null;
   const [quote, setQuote] = useState<TopUpQuote | null>(null);
   const [phase, setPhase] = useState<Phase>({ kind: 'review' });
@@ -54,9 +53,7 @@ export function TopUp() {
       // After a reload, a top-up already submitted is followed, not quoted again.
       const stored = await service.getPendingSubmission('top-up');
       if (stored) return follow(stored, false);
-      const q = await service.getTopUpQuote(need);
-      setQuote(q);
-      if (dev === 'waiting') devWaiting.current = true;
+      setQuote(await service.getTopUpQuote(need));
     } catch (error) {
       if (!isNetworkUnavailable(error)) throw error;
       setPhase({ kind: 'unavailable' });
@@ -80,14 +77,7 @@ export function TopUp() {
   // Only XLM from outside helps: the wallet has too little, or the fee account cannot pay for moving it.
   const outside = quote && !full && (quote.move === 0n || prepared.state === 'fee-short') ? quote.shortBy : null;
 
-  // Development: ?state=waiting confirms as soon as the top-up is prepared.
-  const devWaiting = useRef(false);
-  useEffect(() => {
-    if (devWaiting.current && quote && prepared.ready) {
-      devWaiting.current = false;
-      confirm(quote);
-    }
-  });
+  useDevConfirm(quote !== null && prepared.ready, () => quote && confirm(quote));
 
   function confirm(q: TopUpQuote) {
     if (!prepared.ready) return;
