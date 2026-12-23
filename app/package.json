@@ -20,6 +20,8 @@
     "test:e2e:testnet": "MANATEE_ALLOW_TESTNET=1 vitest run --config vitest.testnet.config.mjs",
     "test:browser:testnet": "MANATEE_ALLOW_TESTNET=1 playwright test --config playwright.testnet.config.mjs",
     "test:browser:local": "playwright test --config playwright.local.config.ts",
+    "pictures:take": "playwright test --config playwright.pictures.config.mjs",
+    "pictures:compare": "node scripts/compare-pictures.mjs",
     "check:headers": "node scripts/check-headers.mjs"
   },
   "dependencies": {

@@ -8,13 +8,9 @@
 // with its Content-Security-Policy in force (see playwright.config.ts).
 
 import { expect, test, type Page } from '@playwright/test';
-import { DEV_GROUPS, devEntryId } from '../src/screens/dev/entries';
+import { arrived, BASE, SIZES, STATES } from './states';
 
-const BASE = 'http://localhost:5174';
-const SIZES = { phone: { width: 390, height: 844 }, desktop: { width: 1280, height: 800 } } as const;
 const LANGS = { en: 'en', zhHans: 'zh-Hans' } as const;
-
-const ENTRIES = DEV_GROUPS.flatMap((g) => g.screens.flatMap((s) => s.states.map((e) => devEntryId(s.name, e.label))));
 
 interface AxeViolation {
   id: string;
@@ -140,7 +136,7 @@ function focusState(): { mark: string | null; ring: boolean; inDialog: boolean; 
 
 async function settle(page: Page) {
   // Arrived: off the dev page, and the screen's title (or a dialog) is up, past any loading.
-  await page.waitForFunction(() => !location.pathname.startsWith('/dev') && document.querySelector('[data-page-title], [role="dialog"]') !== null, null, { timeout: 8000 });
+  await page.waitForFunction(arrived, null, { timeout: 8000 });
   // Then quiet: nothing on the page changed for a while (screens that move on by themselves have moved on).
   await page.evaluate(
     ({ quietMs, maxMs }) =>
@@ -174,7 +170,7 @@ for (const [lang, htmlLang] of Object.entries(LANGS)) {
       test.describe.configure({ mode: 'parallel' });
       test.use({ viewport });
 
-      for (const id of ENTRIES) {
+      for (const id of STATES) {
         test(id, async ({ page }) => {
           const problems = watch(page);
           await page.goto(`${BASE}/dev?lang=${lang}&go=${encodeURIComponent(id)}`);

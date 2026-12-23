@@ -6,6 +6,20 @@ import { defineConfig } from '@playwright/test';
 // - screens.spec.ts: every dev-picker state against a development testnet build
 //   served by `vite preview` on :5174, with its Content-Security-Policy on
 //   and axe-core copied in beside it so the policy allows loading it.
+// Pictures of the same states, to compare before and after a change of style
+// or markup, are a command of their own: see playwright.pictures.config.mjs.
+
+/** The mock wallet that every dev-picker state is opened in. */
+export const mockWallet = {
+  command:
+    'npx vite build --mode development --outDir dist-e2e --emptyOutDir --logLevel warn && cp node_modules/axe-core/axe.min.js dist-e2e/ && npx vite preview --outDir dist-e2e --port 5174 --strictPort',
+  // A testnet build, so every screen is walked with the network's tag in its header.
+  env: { NODE_ENV: 'development', VITE_NETWORK: 'testnet' },
+  url: 'http://localhost:5174/',
+  reuseExistingServer: false,
+  timeout: 120_000,
+};
+
 export default defineConfig({
   testDir: 'e2e',
   timeout: 60_000,
@@ -23,14 +37,6 @@ export default defineConfig({
       reuseExistingServer: false,
       timeout: 60_000,
     },
-    {
-      command:
-        'npx vite build --mode development --outDir dist-e2e --emptyOutDir --logLevel warn && cp node_modules/axe-core/axe.min.js dist-e2e/ && npx vite preview --outDir dist-e2e --port 5174 --strictPort',
-      // A testnet build, so every screen is walked with the network's tag in its header.
-      env: { NODE_ENV: 'development', VITE_NETWORK: 'testnet' },
-      url: 'http://localhost:5174/',
-      reuseExistingServer: false,
-      timeout: 120_000,
-    },
+    mockWallet,
   ],
 });
