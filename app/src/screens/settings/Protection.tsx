@@ -152,12 +152,12 @@ export function Protection() {
         {unavailable && <NetworkProblem onRetry={() => void load()} />}
         {phase === 'no-answer' && unanswered && <NetworkProblem onRetry={() => void retry(unanswered)} />}
         {(phase === 'intro' || phase === 'between') &&
-          (offline !== null || [prepared.step1, prepared.step2, prepared.undo].some((p) => p.state === 'unavailable' || p.state === 'refused')) && (
+          (offline !== null || [prepared.step1, prepared.step2, prepared.undo].some((p) => p.failed)) && (
             <PreparationProblem problem={[prepared.step1, prepared.step2, prepared.undo].find((p) => p.problem)?.problem}
               refused={offline === null && [prepared.step1, prepared.step2, prepared.undo].every((p) => p.state !== 'unavailable')}
               onRetry={() => {
                 setOffline(null);
-                for (const p of [prepared.step1, prepared.step2, prepared.undo]) if (p.state === 'unavailable' || p.state === 'refused') p.retry();
+                for (const p of [prepared.step1, prepared.step2, prepared.undo]) if (p.failed) p.retry();
               }}
             />
           )}

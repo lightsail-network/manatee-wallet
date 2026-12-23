@@ -7,6 +7,8 @@ export interface Preparation {
   /** null: nothing to prepare (yet). */
   state: PreparationState | null;
   ready: boolean;
+  /** It could not be prepared: 'unavailable' or 'refused'. */
+  failed: boolean;
   /** With 'refused': why, when known. */
   problem?: PreparationProblem | null;
   /** See PreparedAction.cost. */
@@ -38,7 +40,15 @@ export function usePreparedHandle(handle: PreparedAction | null): Preparation {
       handle.release();
     };
   }, [handle]);
-  return { state, ready: state === 'ready', problem: state === 'refused' ? (handle?.problem?.() ?? null) : null, cost, retry: () => handle?.retry(), refresh: () => handle?.refresh() };
+  return {
+    state,
+    ready: state === 'ready',
+    failed: state === 'unavailable' || state === 'refused',
+    problem: state === 'refused' ? (handle?.problem?.() ?? null) : null,
+    cost,
+    retry: () => handle?.retry(),
+    refresh: () => handle?.refresh(),
+  };
 }
 
 /**

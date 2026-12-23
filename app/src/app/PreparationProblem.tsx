@@ -1,6 +1,25 @@
 import { NetworkProblem } from '../design/components';
 import { useFormatXlm, useMessages } from '../i18n';
 import type { PreparationProblem as Problem } from '../wallet/types';
+import type { Preparation } from './usePrepared';
+
+/**
+ * Why the one action a screen prepares cannot be confirmed: it could not be
+ * prepared, or (`offline`) the network went away after the passkey, which
+ * comes first. Try again prepares it again, after the screen's own `onRetry`.
+ */
+export function ConfirmationProblem({ prepared, offline = false, onRetry }: { prepared: Preparation; offline?: boolean; onRetry?: () => void }) {
+  return (
+    <PreparationProblem
+      problem={prepared.problem}
+      refused={!offline && prepared.state === 'refused'}
+      onRetry={() => {
+        onRetry?.();
+        prepared.retry();
+      }}
+    />
+  );
+}
 
 /**
  * Why a passkey action could not be prepared: the network could not be

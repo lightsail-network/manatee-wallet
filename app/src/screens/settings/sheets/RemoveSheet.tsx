@@ -6,7 +6,7 @@ import { useRetryPreparation } from '../useOperation';
 import { StoppedActions } from '../StoppedActions';
 import { useMessages } from '../../../i18n';
 import { useWalletService } from '../../../wallet/context';
-import { PreparationProblem } from '../../../app/PreparationProblem';
+import { ConfirmationProblem } from '../../../app/PreparationProblem';
 import type { PasskeyInfo, PendingOperation, RemoveStep } from '../../../wallet/types';
 
 type Pane = { kind: 'form' } | { kind: 'wait' } | { kind: 'offline' } | { kind: 'progress'; step: RemoveStep } | { kind: 'stopped'; step: RemoveStep; gone?: boolean };
@@ -102,16 +102,10 @@ export function RemoveSheet({
 
   return (
     <Sheet open onClose={busy ? () => undefined : close} labelledBy="remove-title">
-      {(pane.kind === 'offline' || (pane.kind === 'form' && (prepared.state === 'unavailable' || prepared.state === 'refused'))) && (
+      {(pane.kind === 'offline' || (pane.kind === 'form' && prepared.failed)) && (
         <div>
           <h2 id="remove-title">{m.settings.removeTitle(name)}</h2>
-          <PreparationProblem problem={prepared.problem}
-            refused={pane.kind === 'form' && prepared.state === 'refused'}
-            onRetry={() => {
-              setPane({ kind: 'form' });
-              prepared.retry();
-            }}
-          />
+          <ConfirmationProblem prepared={prepared} offline={pane.kind === 'offline'} onRetry={() => setPane({ kind: 'form' })} />
         </div>
       )}
       {pane.kind === 'form' && prepared.state === 'fee-short' && (
@@ -120,7 +114,7 @@ export function RemoveSheet({
           <FeeShort cost={prepared.cost} />
         </div>
       )}
-      {pane.kind === 'form' && prepared.state !== 'unavailable' && prepared.state !== 'refused' && prepared.state !== 'fee-short' && (
+      {pane.kind === 'form' && !prepared.failed && prepared.state !== 'fee-short' && (
         <div>
           <h2 id="remove-title">{m.settings.removeTitle(name)}</h2>
           <p className="lead">{m.settings.removeLead(name)}</p>

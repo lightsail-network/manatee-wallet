@@ -11,7 +11,7 @@ import { useOnce } from '../../app/useOnce';
 import { useDevState } from '../../app/devState';
 import { useOperation } from './useOperation';
 import { StoppedActions } from './StoppedActions';
-import { PreparationProblem } from '../../app/PreparationProblem';
+import { ConfirmationProblem } from '../../app/PreparationProblem';
 import { usePrepared } from '../../app/usePrepared';
 import { PrintCardButton } from '../../app/PrintCardButton';
 import { usePrintNothing } from '../../app/printCard';
@@ -217,15 +217,7 @@ export function ReplaceRecovery() {
                   <dd>{session.passkey.name}</dd>
                 </dl>
                 {prepared.state === 'fee-short' && <FeeShort cost={prepared.cost} />}
-                {(offline || prepared.state === 'unavailable' || prepared.state === 'refused') && (
-                  <PreparationProblem problem={prepared.problem}
-                    refused={!offline && prepared.state === 'refused'}
-                    onRetry={() => {
-                      setOffline(false);
-                      prepared.retry();
-                    }}
-                  />
-                )}
+                {(offline || prepared.failed) && <ConfirmationProblem prepared={prepared} offline={offline} onRetry={() => setOffline(false)} />}
                 <div className="stack">
                   <ConfirmButton busy={!prepared.ready} onTap={approve}>
                     {m.passkey.confirmButton}

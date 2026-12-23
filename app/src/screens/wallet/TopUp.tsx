@@ -9,7 +9,7 @@ import { PATHS, type ReviewState, type TopUpState } from '../../app/paths';
 import { usePage } from '../../app/usePage';
 import { useDevState } from '../../app/devState';
 import { useOnce } from '../../app/useOnce';
-import { PreparationProblem } from '../../app/PreparationProblem';
+import { ConfirmationProblem } from '../../app/PreparationProblem';
 import { usePrepared } from '../../app/usePrepared';
 import { useBalances } from './useBalances';
 
@@ -128,7 +128,7 @@ export function TopUp() {
 
         {phase.kind === 'unavailable' && <NetworkProblem onRetry={() => void load()} />}
 
-        {phase.kind === 'review' && (prepared.state === 'unavailable' || prepared.state === 'refused') && <PreparationProblem problem={prepared.problem} refused={prepared.state === 'refused'} onRetry={prepared.retry} />}
+        {phase.kind === 'review' && prepared.failed && <ConfirmationProblem prepared={prepared} />}
 
         {phase.kind === 'review' && quote && outside !== null && (
           <div>
@@ -144,7 +144,7 @@ export function TopUp() {
           </div>
         )}
 
-        {phase.kind === 'review' && quote && !full && outside === null && prepared.state !== 'unavailable' && prepared.state !== 'refused' && (
+        {phase.kind === 'review' && quote && !full && outside === null && !prepared.failed && (
           <div>
             <div className="stack">
               <ConfirmButton busy={!prepared.ready} onTap={() => confirm(quote)}>

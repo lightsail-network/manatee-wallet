@@ -5,7 +5,7 @@ import { ConfirmButton, NetworkProblem, PasskeyPanel, Sheet } from '../../../des
 import { useMessages } from '../../../i18n';
 import { useWalletService } from '../../../wallet/context';
 import type { PasskeyInfo, SubmissionTicket } from '../../../wallet/types';
-import { PreparationProblem } from '../../../app/PreparationProblem';
+import { ConfirmationProblem } from '../../../app/PreparationProblem';
 import { usePrepared } from '../../../app/usePrepared';
 
 /** Rename a passkey: a public, on-chain label. One confirmation. */
@@ -94,16 +94,10 @@ export function RenameSheet({ passkey, onClose, onDone, autoStart = false }: { p
           <h2 id="rename-title">{m.settings.renameTitle(passkey.name)}</h2>
           <NetworkProblem onRetry={() => void retry(unanswered)} />
         </div>
-      ) : offline || prepared.state === 'unavailable' || prepared.state === 'refused' ? (
+      ) : offline || prepared.failed ? (
         <div>
           <h2 id="rename-title">{m.settings.renameTitle(passkey.name)}</h2>
-          <PreparationProblem problem={prepared.problem}
-            refused={!offline && prepared.state === 'refused'}
-            onRetry={() => {
-              setOffline(false);
-              prepared.retry();
-            }}
-          />
+          <ConfirmationProblem prepared={prepared} offline={offline} onRetry={() => setOffline(false)} />
         </div>
       ) : prepared.state === 'fee-short' ? (
         <div>

@@ -15,7 +15,7 @@ import { useDevState } from '../../app/devState';
 import { levelLabel } from './levels';
 import { useOperation } from './useOperation';
 import { StoppedActions } from './StoppedActions';
-import { PreparationProblem } from '../../app/PreparationProblem';
+import { ConfirmationProblem } from '../../app/PreparationProblem';
 import { usePrepared } from '../../app/usePrepared';
 
 type Checked = Extract<AddRequestCheck, { ok: true }>;
@@ -252,7 +252,7 @@ export function PairDevice() {
               <dt>{m.pair.confirmWith}</dt>
               <dd>{phase.result.confirmWith}</dd>
             </dl>
-            {(prepared.state === 'unavailable' || prepared.state === 'refused') && <PreparationProblem problem={prepared.problem} refused={prepared.state === 'refused'} onRetry={prepared.retry} />}
+            {prepared.failed && <ConfirmationProblem prepared={prepared} />}
             {prepared.state === 'fee-short' && <FeeShort cost={prepared.cost} />}
             <div className="stack">
               <ConfirmButton busy={typed.ok && !prepared.ready}>{m.passkey.confirmButton}</ConfirmButton>
