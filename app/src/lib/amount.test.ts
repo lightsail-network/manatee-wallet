@@ -73,6 +73,7 @@ describe('formatXlm', () => {
   });
 
   it('round-trips through the input form', () => {
+    expect(toInputValue(xlm(1284, 5_000_000))).toBe('1284.50');
     for (const value of [1n, xlm(1284, 5_000_000), MAX_STROOPS, xlm(25)]) {
       const parsed = parseXlm(toInputValue(value));
       expect(parsed).toEqual({ ok: true, stroops: value });

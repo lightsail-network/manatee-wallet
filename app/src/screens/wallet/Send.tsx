@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { checkDestination, normalizeAddress } from '../../lib/address';
-import { formatXlm, parseXlm, type AmountParse } from '../../lib/amount';
+import { parseXlm, toInputValue, type AmountParse } from '../../lib/amount';
 import { NATIVE, XLM_ASSET, type AssetInfo } from '../../lib/assets';
 import { readText } from '../../lib/clipboard';
 import { exchangeDeposit } from '../../lib/exchanges';
@@ -312,7 +312,7 @@ export function Send() {
                 className="chip"
                 type="button"
                 onClick={() => {
-                  if (available !== null) setAmount(formatXlm(available, { group: '' }));
+                  if (available !== null) setAmount(toInputValue(available));
                 }}
               >
                 {m.send.max}

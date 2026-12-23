@@ -90,9 +90,9 @@ export function formatQuote(units: bigint, options: Pick<FormatOptions, 'group' 
   return formatUnits(units, decimals, { ...options, maxDecimals: whole > 0 ? Math.max(2, QUOTE_DIGITS - whole) : QUOTE_DIGITS - 1 - whole });
 }
 
-/** An amount as it would be typed back into a field: "1284.5". */
+/** An amount as it is put into a field, for parseXlm to read back in any language: "1284.50". */
 export function toInputValue(stroops: Stroops): string {
-  return formatXlm(stroops, { minDecimals: 0, group: '' });
+  return formatXlm(stroops, { group: '' });
 }
 
 export function minStroops(a: Stroops, b: Stroops): Stroops {

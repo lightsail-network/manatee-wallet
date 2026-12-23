@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, Navigate } from 'react-router';
 import { shortAddress } from '../../lib/address';
+import { toInputValue } from '../../lib/amount';
 import { Brand, Checklist, NetworkProblem, Screen, Sea, Shore } from '../../design/components';
 import { useFormatXlm, useMessages } from '../../i18n';
 import type { RelayStep } from '../../wallet/types';
@@ -63,7 +64,7 @@ export function SendStatus() {
   const canSave = !!to && contacts !== null && contacts.length < MAX_CONTACTS && matchContact(contacts, sentTo) === null;
   // Changing the amount starts from the same form, also after a reload.
   const changeDraft = () => {
-    if (!flow.draft && to) flow.setDraft({ to, ...(relay ? { relay } : {}), amount: fmt(amount, { group: '' }), ...(asset ? { asset: asset.id } : {}) });
+    if (!flow.draft && to) flow.setDraft({ to, ...(relay ? { relay } : {}), amount: toInputValue(amount), ...(asset ? { asset: asset.id } : {}) });
   };
 
   return (

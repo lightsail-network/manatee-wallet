@@ -3,7 +3,7 @@ import { Brand, NetworkProblem, Screen, Sea, Shore } from '../../design/componen
 import { useFormatXlm, useMessages } from '../../i18n';
 import { PATHS } from '../../app/paths';
 import { usePage } from '../../app/usePage';
-import { formatXlm } from '../../lib/amount';
+import { toInputValue } from '../../lib/amount';
 import { NATIVE } from '../../lib/assets';
 import { BackHome, NotConfirmed, Receipt, Result } from './Result';
 import { useSwapFlow } from './swapFlow';
@@ -39,7 +39,7 @@ export function SwapStatus() {
   const what = swap ? m.swap.what(m.common.amountOf(fmt(swap.amountIn), swap.from.code), received === undefined ? swap.to.code : m.common.amountOf(fmt(received), swap.to.code)) : '';
   // Starting over: the form with the same assets and amount, also after a reload, and a new quote.
   const startOver = () => {
-    if (swap) flow.setDraft({ from: swap.from.id, to: swap.to.id, amount: formatXlm(swap.amountIn, { group: '' }) });
+    if (swap) flow.setDraft({ from: swap.from.id, to: swap.to.id, amount: toInputValue(swap.amountIn) });
   };
   const notSwapped = {
     'price-moved': m.swap.movedTooFar,

@@ -1,6 +1,6 @@
 import { Fragment, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
-import { formatQuote, formatXlm, parseXlm, type AmountParse } from '../../lib/amount';
+import { formatQuote, parseXlm, toInputValue, type AmountParse } from '../../lib/amount';
 import { NATIVE, XLM_ASSET, type AssetInfo } from '../../lib/assets';
 import { BackLink, Bubbles, ChevronDown, Coin, cx, FlipIcon, NetworkProblem, Screen, Sea, Shore, Title, TurnIcon } from '../../design/components';
 import { useFormatQuote, useFormatXlm, useMessages, type Messages } from '../../i18n';
@@ -148,7 +148,7 @@ export function Swap() {
                     className="link"
                     type="button"
                     onClick={() => {
-                      if (available !== null) setAmount(formatXlm(available, { group: '' }));
+                      if (available !== null) setAmount(toInputValue(available));
                     }}
                   >
                     {m.send.max}
