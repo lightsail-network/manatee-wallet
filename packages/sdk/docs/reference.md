@@ -274,6 +274,7 @@ if (error) {
 | `timeout` | -1 | The request sat in the window unanswered | You can ask again |
 | `aborted` | -1 | Your page cancelled it | Nothing |
 | `wallet-violation` | -1 | The wallet's answer broke the protocol | Report it to us |
+| `internal-error` | -1 | Something went wrong in the wallet; `ext` has the details | Report it to us |
 
 The SDK gives `busy`, `aborted`, `popup-blocked`, `popup-closed`, `wallet-unreachable`, `network-mismatch`, `invalid-xdr`, `wallet-violation`, `unsupported-method` (for `signTransaction` and `signMessage`), `duplicate-request-id`, and everything `getOperationsStatus` answers itself; the rest come from the wallet. A newer wallet may send a `reason` not listed here; fall back on `code`.
 

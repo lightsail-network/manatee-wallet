@@ -10,7 +10,7 @@ The SDK and the wallet's `/connect` page talk with `postMessage`. Every message 
 | Site | `request` | `v: 1`, `id`, `method`, `params`, `sdk: { name, version }` | The wallet's origin |
 | Wallet window | `event` | `id`, `event: "signed"`, `data: { txHash, hashes, firstLedger, maxLedger, authorization? }` (only for `submitOperations`) | The site's origin |
 | Site | `ack` | `id`, `txHash` (only for `submitOperations`) | The wallet's origin |
-| Wallet window | `response` | `id`, and `result` or `error`, or both (a transaction sent that didn't succeed) | The site's origin |
+| Wallet window | `response` | `id`, and either `result` or `error` | The site's origin |
 | Site | `cancel` | `id` | The wallet's origin |
 | Wallet window | `closing` | | The site's origin |
 

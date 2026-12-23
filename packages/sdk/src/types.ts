@@ -50,7 +50,8 @@ export type ErrorReason =
   | 'wallet-violation'
   | 'duplicate-request-id'
   | 'unknown-request-id'
-  | 'site-unreachable';
+  | 'site-unreachable'
+  | 'internal-error';
 
 /** SEP-43's error, with Manatee's own `reason`. Named so it does not hide the global `Error`. */
 export interface WalletError {
