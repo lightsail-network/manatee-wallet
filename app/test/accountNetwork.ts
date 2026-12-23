@@ -34,7 +34,7 @@ const contracts = chain.walletContracts(cfg);
 const has = (keys: readonly Uint8Array[], key: Uint8Array) => keys.some((k) => equalBytes(k, key));
 const without = (keys: readonly Uint8Array[], gone: readonly Uint8Array[]) => keys.filter((k) => !has(gone, k));
 
-function ruleOf(id: number, op: Extract<Op, { op: 'AddRule' }>): ContextRule {
+export function ruleOf(id: number, op: Extract<Op, { op: 'AddRule' }>): ContextRule {
   const { contextType, name, signers, validUntil } = op;
   return { id, contextType, name, signers, signerIds: signers.map((_, i) => i), policies: [], policyIds: [], validUntil };
 }
