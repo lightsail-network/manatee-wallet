@@ -1,17 +1,17 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { FeeShort } from '../../app/FeeShort';
 import { Link } from 'react-router';
-import { Address, BackLink, Bed, Checklist, ConfirmButton, CopyButton, Dive, DoneMark, PasskeyPanel, Screen, stepStates, Title, Words } from '../../design/components';
+import { Address, BackLink, Bed, ConfirmButton, CopyButton, Dive, DoneMark, PasskeyPanel, Screen, Title, Words } from '../../design/components';
 import { useMessages } from '../../i18n';
 import { useSession, useWalletService } from '../../wallet/context';
-import { REPLACE_STEPS, type ReplaceStep } from '../../wallet/types';
+import { REPLACE_STEPS, type PendingOperation, type ReplaceStep } from '../../wallet/types';
 import { PATHS } from '../../app/paths';
 import { usePage } from '../../app/usePage';
 import { useOnce } from '../../app/useOnce';
 import { useDevState } from '../../app/devState';
 import { useDevConfirm } from '../../app/useDevConfirm';
 import { useOperation } from './useOperation';
-import { StoppedActions } from './StoppedActions';
+import { OperationSteps } from './OperationSteps';
 import { ConfirmationProblem } from '../../app/PreparationProblem';
 import { usePrepared } from '../../app/usePrepared';
 import { PrintCardButton } from '../../app/PrintCardButton';
@@ -97,21 +97,23 @@ export function ReplaceRecovery() {
     if (!prepared.ready) return;
     const approving = service.approveNewRecoveryCode();
     setPhase('wait');
-    void approving.then(async (approved) => {
+    void approving.then((approved) => {
       if (!approved.ok) {
         if (approved.reason === 'network') setOffline(true);
         return setPhase('confirm');
       }
       setPhase('progress');
-      const outcome = await op.run(approved.value);
-      if (outcome?.ok) setPhase('done');
+      return run(approved.value);
     });
   }
 
-  useDevConfirm(prepared.ready, approve, ['wait']);
+  /** Replaces it, or goes on where it stopped: from a tap, as a step to sign again starts its passkey prompt at once. */
+  async function run(operation?: PendingOperation<ReplaceStep>) {
+    const outcome = await op.run(operation);
+    if (outcome?.ok) setPhase('done');
+  }
 
-  const labels: Record<ReplaceStep, string> = { 'old-backup': m.replace.retiring, replace: m.replace.replacing, 'fee-account': m.common.settingUpFeeAccount };
-  const current = op.state.kind === 'running' || op.state.kind === 'stopped' ? op.state.step : 'old-backup';
+  useDevConfirm(prepared.ready, approve, ['wait']);
 
   return (
     <Screen group="settings">
@@ -227,18 +229,7 @@ export function ReplaceRecovery() {
         {phase === 'progress' && (
           <section>
             <Title>{stopped ? m.replace.stopped : m.replace.progress}</Title>
-            <Checklist running={!stopped} items={REPLACE_STEPS.map((step) => ({ key: step, label: labels[step], state: stepStates(REPLACE_STEPS, current)[step] }))} />
-            {stopped && (
-              <StoppedActions
-                retry={op.retry}
-                gone={op.state.kind === 'stopped' && op.state.gone === true}
-                onTryAgain={() =>
-                  void op.run().then((outcome) => {
-                    if (outcome?.ok) setPhase('done');
-                  })
-                }
-              />
-            )}
+            <OperationSteps steps={REPLACE_STEPS} state={op.state} retry={op.retry} onTryAgain={() => void run()} />
           </section>
         )}
 

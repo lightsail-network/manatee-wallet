@@ -1,16 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { FeeShort } from '../../../app/FeeShort';
-import { Checklist, ConfirmButton, PasskeyPanel, Sheet, stepStates } from '../../../design/components';
+import { ConfirmButton, PasskeyPanel, Sheet } from '../../../design/components';
 import { useDevConfirm } from '../../../app/useDevConfirm';
 import { usePrepared } from '../../../app/usePrepared';
-import { nextStep, useRetryPreparation } from '../useOperation';
-import { StoppedActions } from '../StoppedActions';
+import { nextStep, useRetryPreparation, type OperationState } from '../useOperation';
+import { OperationSteps } from '../OperationSteps';
 import { useMessages } from '../../../i18n';
 import { useWalletService } from '../../../wallet/context';
 import { ConfirmationProblem } from '../../../app/PreparationProblem';
 import { REMOVE_STEPS, type PasskeyInfo, type PendingOperation, type RemoveStep } from '../../../wallet/types';
 
-type Pane = { kind: 'form' } | { kind: 'wait' } | { kind: 'offline' } | { kind: 'progress'; step: RemoveStep } | { kind: 'stopped'; step: RemoveStep; gone?: boolean };
+type Pane = { kind: 'form' | 'wait' | 'offline' } | Extract<OperationState<RemoveStep>, { step: RemoveStep }>;
 
 /** With every step done and the removal still on record, its last one: trying again then finishes it. */
 function firstRemaining(op: PendingOperation<RemoveStep>): RemoveStep {
@@ -62,8 +62,8 @@ export function RemoveSheet({
 
   // Called from a tap: a step that must be signed again starts its passkey prompt at once.
   async function run(op: PendingOperation<RemoveStep>) {
-    setPane({ kind: 'progress', step: firstRemaining(op) });
-    const running = op.run((step) => setPane({ kind: 'progress', step }));
+    setPane({ kind: 'running', step: firstRemaining(op) });
+    const running = op.run((step) => setPane({ kind: 'running', step }));
     const outcome = await running;
     if (outcome.ok) onDone(name);
     else setPane({ kind: 'stopped', step: outcome.stoppedAt, gone: outcome.gone === true });
@@ -85,8 +85,7 @@ export function RemoveSheet({
     service.passkeyPrompt.cancel();
     onClose();
   };
-  const labels: Record<RemoveStep, string> = { remove: m.settings.removingFromWallet, 'fee-account': m.common.settingUpFeeAccount };
-  const busy = pane.kind === 'progress';
+  const busy = pane.kind === 'running';
 
   return (
     <Sheet open onClose={busy ? () => undefined : close} labelledBy="remove-title">
@@ -122,14 +121,10 @@ export function RemoveSheet({
           <PasskeyPanel />
         </div>
       )}
-      {(pane.kind === 'progress' || pane.kind === 'stopped') && (
+      {(pane.kind === 'running' || pane.kind === 'stopped') && (
         <div>
-          <h2 id="remove-title">{pane.kind === 'progress' ? m.settings.removing(name) : m.settings.removeStopped(name)}</h2>
-          <Checklist
-            running={pane.kind === 'progress'}
-            items={REMOVE_STEPS.map((step) => ({ key: step, label: labels[step], state: stepStates(REMOVE_STEPS, pane.step)[step] }))}
-          />
-          {pane.kind === 'stopped' && operation && <StoppedActions retry={retryPrepared} gone={pane.gone === true} onTryAgain={() => void run(operation)} />}
+          <h2 id="remove-title">{busy ? m.settings.removing(name) : m.settings.removeStopped(name)}</h2>
+          <OperationSteps steps={REMOVE_STEPS} state={pane} retry={retryPrepared} onTryAgain={() => operation && void run(operation)} />
         </div>
       )}
     </Sheet>

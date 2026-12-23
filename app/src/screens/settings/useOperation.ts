@@ -42,7 +42,7 @@ export function useOperation<S extends string>() {
 
   const stoppedForNow = state.kind === 'stopped' && !state.gone;
   const retry = useRetryPreparation(operation, stoppedForNow);
-  return { state, run, resume, retry, steps: operation?.steps ?? [] };
+  return { state, run, resume, retry };
 }
 
 /**

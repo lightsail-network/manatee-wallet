@@ -2,11 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { FeeShort } from '../../app/FeeShort';
 import { Link } from 'react-router';
 import { checkPasskeyName } from '../../lib/names';
-import { BackLink, Bed, Checklist, ConfirmButton, CopyButton, Dive, DoneMark, NetworkProblem, PasskeyPanel, QrCode, Screen, stepStates, Title } from '../../design/components';
+import { BackLink, Bed, ConfirmButton, CopyButton, Dive, DoneMark, NetworkProblem, PasskeyPanel, QrCode, Screen, Title } from '../../design/components';
 import { useMessages, type Messages } from '../../i18n';
 import { useWalletService } from '../../wallet/context';
 import { ScanBox, useAutoScan, useScanner } from '../../device/scanner';
-import { ADD_STEPS, type AddRequestCheck, type AddStep, type RequestCheckItem } from '../../wallet/types';
+import { ADD_STEPS, type AddRequestCheck, type AddStep, type PendingOperation, type RequestCheckItem } from '../../wallet/types';
 import { PATHS } from '../../app/paths';
 import { isNetworkUnavailable } from '../../wallet/errors';
 import { usePage } from '../../app/usePage';
@@ -15,7 +15,7 @@ import { useDevState } from '../../app/devState';
 import { useDevConfirm } from '../../app/useDevConfirm';
 import { levelLabel } from './levels';
 import { useOperation } from './useOperation';
-import { StoppedActions } from './StoppedActions';
+import { OperationSteps } from './OperationSteps';
 import { ConfirmationProblem } from '../../app/PreparationProblem';
 import { usePrepared } from '../../app/usePrepared';
 
@@ -118,16 +118,18 @@ export function PairDevice() {
     if (!prepared.ready) return;
     const approving = service.approveAddRequest(requestText, named.name);
     setPhase({ kind: 'confirm', result });
-    void approving.then(async (approved) => {
+    void approving.then((approved) => {
       if (!approved.ok) return setPhase(approved.reason === 'network' ? { kind: 'unavailable', request: requestText } : { kind: 'check', result });
       setPhase({ kind: 'progress' });
-      const outcome = await op.run(approved.value);
-      if (outcome?.ok) setPhase({ kind: 'done' });
+      return run(approved.value);
     });
   }
 
-  const labels: Record<AddStep, string> = { 'fee-account': m.common.settingUpFeeAccount, add: m.common.addingPasskeyToWallet };
-  const current = op.state.kind === 'running' || op.state.kind === 'stopped' ? op.state.step : 'fee-account';
+  /** Adds it, or goes on where it stopped: from a tap, as a step to sign again starts its passkey prompt at once. */
+  async function run(operation?: PendingOperation<AddStep>) {
+    const outcome = await op.run(operation);
+    if (outcome?.ok) setPhase({ kind: 'done' });
+  }
 
   return (
     <Screen group="settings">
@@ -261,18 +263,7 @@ export function PairDevice() {
         {phase.kind === 'progress' && (
           <section>
             <Title>{stopped ? m.addPasskey.stopped(name) : m.addPasskey.adding(name)}</Title>
-            <Checklist running={!stopped} items={ADD_STEPS.map((step) => ({ key: step, label: labels[step], state: stepStates(ADD_STEPS, current)[step] }))} />
-            {stopped && (
-              <StoppedActions
-                retry={op.retry}
-                gone={op.state.kind === 'stopped' && op.state.gone === true}
-                onTryAgain={() =>
-                  void op.run().then((outcome) => {
-                    if (outcome?.ok) setPhase({ kind: 'done' });
-                  })
-                }
-              />
-            )}
+            <OperationSteps steps={ADD_STEPS} state={op.state} retry={op.retry} onTryAgain={() => void run()} />
           </section>
         )}
 
