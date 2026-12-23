@@ -8,7 +8,7 @@
 // with its Content-Security-Policy in force (see playwright.config.ts).
 
 import { expect, test, type Page } from '@playwright/test';
-import { arrived, BASE, SIZES, STATES } from './states';
+import { BASE, open, SIZES, STATES } from './states';
 
 const LANGS = { en: 'en', zhHans: 'zh-Hans' } as const;
 
@@ -134,36 +134,6 @@ function focusState(): { mark: string | null; ring: boolean; inDialog: boolean; 
   };
 }
 
-async function settle(page: Page) {
-  // Arrived: off the dev page, and the screen's title (or a dialog) is up, past any loading.
-  await page.waitForFunction(arrived, null, { timeout: 8000 });
-  // Then quiet: nothing on the page changed for a while (screens that move on by themselves have moved on).
-  await page.evaluate(
-    ({ quietMs, maxMs }) =>
-      new Promise<void>((resolve) => {
-        let timer = setTimeout(done, quietMs);
-        const started = Date.now();
-        const observer = new MutationObserver((records) => {
-          if (records.every((r) => r.type === 'attributes' && r.attributeName === 'data-e2e-focus')) return;
-          clearTimeout(timer);
-          timer = setTimeout(done, Math.max(0, Math.min(quietMs, maxMs - (Date.now() - started))));
-        });
-        function done() {
-          observer.disconnect();
-          resolve();
-        }
-        observer.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
-      }),
-    { quietMs: 1200, maxMs: 12_000 },
-  );
-}
-
-/** What the screen is: if this changes during the checks, the checks ran on two screens and run again. */
-function screenSignature(): string {
-  const title = document.querySelector('[data-page-title], [role="dialog"] h2')?.textContent ?? '';
-  return `${location.pathname}${location.search}|${title}|${document.querySelectorAll('button, a, input, textarea, [role="alert"]').length}|${document.body.innerText.length}`;
-}
-
 for (const [lang, htmlLang] of Object.entries(LANGS)) {
   for (const [size, viewport] of Object.entries(SIZES)) {
     test.describe(`${lang} ${size}`, () => {
@@ -173,48 +143,37 @@ for (const [lang, htmlLang] of Object.entries(LANGS)) {
       for (const id of STATES) {
         test(id, async ({ page }) => {
           const problems = watch(page);
-          await page.goto(`${BASE}/dev?lang=${lang}&go=${encodeURIComponent(id)}`);
-          await settle(page);
+          await open(page, id, lang);
 
           expect(await page.evaluate(() => document.documentElement.lang)).toBe(htmlLang);
           problems.push(...(await page.evaluate(layoutProblems)));
 
           // Keyboard: every control in turn, each with a visible ring, never leaving an open dialog.
-          // A screen that changed during the walk is settled and walked again.
-          for (let attempt = 0; ; attempt += 1) {
-            const before = await page.evaluate(screenSignature);
-            const found: string[] = [];
-            const count = await page.evaluate(markFocusables);
-            const reached = new Set<string>();
-            for (let i = 0; i < count + 2; i += 1) {
-              await page.keyboard.press('Tab');
-              const state = await page.evaluate(focusState);
-              if (!state.inDialog) found.push(`Tab left the open dialog: ${state.label}`);
-              if (state.mark !== null) {
-                reached.add(state.mark);
-                if (!state.ring) found.push(`no visible focus ring on ${state.label}`);
-              }
+          const count = await page.evaluate(markFocusables);
+          const reached = new Set<string>();
+          for (let i = 0; i < count + 2; i += 1) {
+            await page.keyboard.press('Tab');
+            const state = await page.evaluate(focusState);
+            if (!state.inDialog) problems.push(`Tab left the open dialog: ${state.label}`);
+            if (state.mark !== null) {
+              reached.add(state.mark);
+              if (!state.ring) problems.push(`no visible focus ring on ${state.label}`);
             }
-            if (reached.size < count) {
-              const missed = await page.evaluate(
-                (seen) => [...document.querySelectorAll('[data-e2e-focus]')].filter((el) => !seen.includes(el.getAttribute('data-e2e-focus') ?? '')).map((el) => `${el.tagName.toLowerCase()} "${(el.textContent ?? '').trim().slice(0, 30)}"`),
-                [...reached],
-              );
-              found.push(`not reachable by Tab: ${missed.join(', ')}`);
-            }
-            const after = await page.evaluate(screenSignature);
-            if (before === after || attempt === 2) {
-              problems.push(...found);
-              break;
-            }
-            await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-            await settle(page);
+          }
+          if (reached.size < count) {
+            const missed = await page.evaluate(
+              (seen) => [...document.querySelectorAll('[data-e2e-focus]')].filter((el) => !seen.includes(el.getAttribute('data-e2e-focus') ?? '')).map((el) => `${el.tagName.toLowerCase()} "${(el.textContent ?? '').trim().slice(0, 30)}"`),
+              [...reached],
+            );
+            problems.push(`not reachable by Tab: ${missed.join(', ')}`);
           }
 
           await page.addScriptTag({ url: '/axe.min.js' });
-          const { violations } = await page.evaluate(() =>
-            window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] }, resultTypes: ['violations'] }),
-          );
+          const { violations } = await page.evaluate(() => {
+            // axe takes a timeout of 0 between its steps, which would wait forever in a page whose time stands still.
+            window.setTimeout = ((step: () => void, ms: number) => ms === 0 && queueMicrotask(step)) as unknown as typeof window.setTimeout;
+            return window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] }, resultTypes: ['violations'] });
+          });
           for (const v of violations) {
             for (const n of v.nodes) {
               problems.push(`axe ${v.id} (${v.impact}) at ${n.target.join(' ')}: ${(n.failureSummary ?? v.help).replace(/\s+/g, ' ')}`);
@@ -231,8 +190,7 @@ for (const [lang, htmlLang] of Object.entries(LANGS)) {
 test.describe('reduced motion', () => {
   test('the manatee, the bubbles and the switches stand still when asked', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.goto(`${BASE}/dev?go=${encodeURIComponent('home/moving-in-from-relay-account')}`);
-    await settle(page);
+    await open(page, 'home/moving-in-from-relay-account', 'en');
     const still = await page.evaluate(() => ({
       manatee: getComputedStyle(document.querySelector('.manatee') as Element).animationName,
       bubble: getComputedStyle(document.querySelector('.bubbles i') as Element).animationName,
