@@ -91,7 +91,7 @@ describe('after a reload', () => {
   it('picks up a submitted top-up', async () => {
     const first = renderApp('/top-up', { ...SIGNED_IN, fee: 'low', flags: { sendNoAnswerOnce: true } });
     await heading('Top up fee balance');
-    await screen.findByText('1.18 XLM');
+    await screen.findByText('1.20 XLM');
     await click('Confirm with passkey');
     await tapPasskey();
     await heading('Not confirmed yet');

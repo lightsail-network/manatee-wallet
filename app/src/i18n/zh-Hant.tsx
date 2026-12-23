@@ -387,6 +387,9 @@ export const zhHant: Messages = {
   topUp: {
     title: '補充手續費餘額',
     lead: '手續費餘額不多了。',
+    forFee: (fee: string) => `用於支付約 ${fee} XLM 的網路手續費。`,
+    has: (has: string) => `現有 ${has} XLM。`,
+    feeAndHas: (fee: string, has: string) => `網路手續費約 ${fee} XLM，現有 ${has} XLM。`,
     full: '手續費餘額充足，不需要補充。',
     move: '從錢包轉出',
     feeBalance: '手續費餘額',
@@ -397,6 +400,8 @@ export const zhHant: Messages = {
     moving: '正在補充',
     movingWhat: (amount: string) => `${amount} XLM 轉入手續費餘額`,
     done: '手續費餘額已補充',
+    backToSwap: '返回兌換',
+    backToSend: '返回轉帳',
   },
 
   settings: {

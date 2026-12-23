@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router';
-import { BackLink, Brand, NetworkProblem, PasskeyPanel, ResultMark, Screen, Sea, Shore, Title } from '../../design/components';
+import { Link, useLocation } from 'react-router';
+import { BackLink, Brand, NetworkProblem, PasskeyPanel, ResultMark, Screen, Sea, Shore, Title, TopUpMove } from '../../design/components';
 import { useFormatXlm, useMessages } from '../../i18n';
 import { useWalletService } from '../../wallet/context';
 import type { SubmissionTicket, TopUpQuote } from '../../wallet/types';
 import { isNetworkUnavailable } from '../../wallet/errors';
-import { PATHS } from '../../app/paths';
+import { PATHS, type ReviewState, type TopUpState } from '../../app/paths';
 import { usePage } from '../../app/usePage';
 import { useDevState } from '../../app/devState';
 import { useOnce } from '../../app/useOnce';
@@ -23,12 +23,17 @@ type Phase =
   | { kind: 'failed' }
   | { kind: 'unavailable' };
 
-/** Brings the fee balance back to its target with one passkey confirmation. */
+/**
+ * Moves XLM from the wallet to the fee balance with one passkey confirmation:
+ * up to where the wallet keeps it, over what a transaction that was found
+ * short takes, when it is opened from that one's page.
+ */
 export function TopUp() {
   const m = useMessages();
   const fmt = useFormatXlm();
   const service = useWalletService();
   const dev = useDevState();
+  const need = useTopUpState()?.need ?? null;
   const [quote, setQuote] = useState<TopUpQuote | null>(null);
   const [phase, setPhase] = useState<Phase>({ kind: 'review' });
   const titles = {
@@ -49,7 +54,7 @@ export function TopUp() {
       // After a reload, a top-up already submitted is followed, not quoted again.
       const stored = await service.getPendingSubmission('top-up');
       if (stored) return follow(stored, false);
-      const q = await service.getTopUpQuote();
+      const q = await service.getTopUpQuote(need);
       setQuote(q);
       if (dev === 'waiting') devWaiting.current = true;
     } catch (error) {
@@ -71,7 +76,9 @@ export function TopUp() {
   // Prepared while the quote shows; the tap starts the passkey prompt at once.
   const prepared = usePrepared(quote && quote.move > 0n && phase.kind === 'review' ? { kind: 'top-up', quote } : null);
   // Nothing to move: the fee balance is where a top-up would bring it.
-  const full = quote !== null && quote.move === 0n && quote.sendToFeeAccount === null;
+  const full = quote !== null && quote.shortBy === 0n;
+  // Only XLM from outside helps: the wallet has too little, or the fee account cannot pay for moving it.
+  const outside = quote && !full && (quote.move === 0n || prepared.state === 'fee-short') ? quote.shortBy : null;
 
   // Development: ?state=waiting confirms as soon as the top-up is prepared.
   const devWaiting = useRef(false);
@@ -106,9 +113,7 @@ export function TopUp() {
               <dd>{m.common.amountXlm(fmt(quote.feeNow))}</dd>
             </dl>
             <div className="stack">
-              <Link className="btn" to={PATHS.home}>
-                {m.common.backToHome}
-              </Link>
+              <WayBack />
             </div>
           </div>
         )}
@@ -116,27 +121,8 @@ export function TopUp() {
         {reviewing && quote && !full && (
           <div>
             <Title>{m.topUp.title}</Title>
-            <p className="lead">{m.topUp.lead}</p>
-            <div className="topup-move">
-              <div className="line">
-                <span>{m.topUp.move}</span>
-                <b>{m.common.amountXlm(fmt(quote.move))}</b>
-              </div>
-              <div className="line">
-                <span>{m.topUp.feeBalance}</span>
-                <b>
-                  {m.topUp.now(fmt(quote.feeNow))}
-                  <small>{m.topUp.after(fmt(quote.feeAfter))}</small>
-                </b>
-              </div>
-              <div className="line">
-                <span>{m.topUp.wallet}</span>
-                <b>
-                  {m.topUp.now(fmt(quote.walletNow))}
-                  <small>{m.topUp.after(fmt(quote.walletAfter))}</small>
-                </b>
-              </div>
-            </div>
+            <p className="lead">{quote.forFee === null ? m.topUp.lead : m.topUp.forFee(fmt(quote.forFee))}</p>
+            <TopUpMove quote={outside === null ? quote : { ...quote, move: 0n, feeAfter: quote.feeNow, walletAfter: quote.walletNow }} />
           </div>
         )}
 
@@ -144,11 +130,11 @@ export function TopUp() {
 
         {phase.kind === 'review' && (prepared.state === 'unavailable' || prepared.state === 'refused') && <PreparationProblem problem={prepared.problem} refused={prepared.state === 'refused'} onRetry={prepared.retry} />}
 
-        {phase.kind === 'review' && quote?.sendToFeeAccount != null && (
+        {phase.kind === 'review' && quote && outside !== null && (
           <div>
             <p className="notice warn">
-              <b>{m.home.emptyTitle}</b>
-              {m.home.emptyLine(fmt(quote.sendToFeeAccount))}
+              <b>{quote.forFee === null ? m.home.emptyTitle : m.connect.feeLow}</b>
+              {m.home.emptyLine(fmt(outside))}
             </p>
             <div className="stack">
               <Link className="btn" to={PATHS.feeAccount}>
@@ -158,7 +144,7 @@ export function TopUp() {
           </div>
         )}
 
-        {phase.kind === 'review' && quote && !full && quote.sendToFeeAccount == null && prepared.state !== 'unavailable' && prepared.state !== 'refused' && (
+        {phase.kind === 'review' && quote && !full && outside === null && prepared.state !== 'unavailable' && prepared.state !== 'refused' && (
           <div>
             <div className="stack">
               <button className="btn" type="button" aria-busy={!prepared.ready || undefined} aria-disabled={!prepared.ready || undefined} onClick={() => confirm(quote)}>
@@ -187,9 +173,7 @@ export function TopUp() {
             <Title>{m.topUp.done}</Title>
             <TopUpBalances />
             <div className="stack">
-              <Link className="btn" to={PATHS.home}>
-                {m.common.backToHome}
-              </Link>
+              <WayBack />
             </div>
           </section>
         )}
@@ -205,14 +189,27 @@ export function TopUp() {
                   {m.common.tryAgain}
                 </button>
               )}
-              <Link className="btn ghost" to={PATHS.home}>
-                {m.common.backToHome}
-              </Link>
+              <WayBack ghost />
             </div>
           </section>
         )}
       </Sea>
     </Screen>
+  );
+}
+
+/** What the top-up is for; none when it was opened by itself. */
+const useTopUpState = () => useLocation().state as TopUpState | null;
+
+/** Back to what the top-up was for: its review, or the page that asked for it. Opened from home: home. */
+function WayBack({ ghost = false }: { ghost?: boolean }) {
+  const m = useMessages();
+  const from = useTopUpState()?.from ?? PATHS.home;
+  const label = from === PATHS.home ? m.common.backToHome : from.startsWith(PATHS.swapReview) ? m.topUp.backToSwap : from.startsWith(PATHS.review) ? m.topUp.backToSend : m.common.back;
+  return (
+    <Link className={ghost ? 'btn ghost' : 'btn'} to={from} replace state={from === PATHS.home ? null : ({ readAgain: true } satisfies ReviewState)}>
+      {label}
+    </Link>
   );
 }
 

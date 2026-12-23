@@ -108,7 +108,7 @@ export function RenameSheet({ passkey, onClose, onDone, autoStart = false }: { p
       ) : prepared.state === 'fee-short' ? (
         <div>
           <h2 id="rename-title">{m.settings.renameTitle(passkey.name)}</h2>
-          <FeeShort />
+          <FeeShort cost={prepared.cost} />
         </div>
       ) : waiting ? (
         <div>

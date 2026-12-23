@@ -2,7 +2,7 @@
 // Development only.
 
 import { muxAddress } from '@manatee/core';
-import { xlm } from '../../lib/amount';
+import { type Stroops, xlm } from '../../lib/amount';
 import type { MockSetup } from '../../wallet/mock/MockWalletService';
 import { PATHS } from '../../app/paths';
 import { CONNECT_STATES } from '../../connect/mock/scenarios';
@@ -18,6 +18,10 @@ export interface DevEntry {
   send?: { to: string; amount: string; asset?: string; memo?: string };
   /** Swap screens start from this form (and its review, on the review path). By code; XLM to USDC unless given. */
   swap?: { from?: string; to?: string; amount: string };
+  /** The top-up page is opened from this one: it goes back there. */
+  from?: string;
+  /** The network fee it is short for there. */
+  need?: Stroops;
   /** Overrides the speed of the mock's waits: 0 lands on a result at once, 3 holds a progress step. */
   speed?: number;
 }
@@ -41,6 +45,9 @@ const MANY_ASSETS: MockSetup = {
 };
 /** Enough USDC to move the price of an asset with little in its pools. */
 const RICH: MockSetup = { signedIn: true, assets: { USDC: xlm(1520), AQUA: xlm(18_400), BTC: 41_250n } };
+/** Every transaction costs more than the fee balance has. */
+const DEAR_FEE = xlm(6, 800_000);
+const DEAR: MockSetup = { signedIn: true, flags: { networkFee: DEAR_FEE } };
 const RELAY: MockSetup = { signedIn: true, feeAssets: { USDC: 0n, EURC: 0n } };
 const MANY_RELAY: MockSetup = { signedIn: true, feeAssets: { USDC: 0n, EURC: 0n, AQUA: 0n, yXLM: 0n, BTC: 0n, PYUSD: 0n, XRF: 0n } };
 const ARRIVED: MockSetup = { signedIn: true, feeAssets: { USDC: 0n, AQUA: xlm(4200) } };
@@ -221,7 +228,7 @@ export const DEV_GROUPS: { title: string; screens: DevScreen[] }[] = [
           { label: 'To a W address', setup: SIGNED_IN, path: PATHS.review, send: { to: MUXED_CONTRACT, amount: '25' } },
           { label: 'Waiting for passkey', setup: SIGNED_IN, path: at(PATHS.review, 'waiting'), send: { to: ACCOUNT, amount: '40' } },
           { label: 'Network unavailable while preparing', setup: { ...SIGNED_IN, flags: { preparationUnavailableOnce: true } }, path: PATHS.review, send: { to: ACCOUNT, amount: '40' } },
-          { label: 'Relay account too low (idle wallet)', setup: { ...SIGNED_IN, flags: { preparationFeeShortOnce: true } }, path: PATHS.review, send: { to: ACCOUNT, amount: '40' } },
+          { label: 'Relay account too low', setup: DEAR, path: PATHS.review, send: { to: ACCOUNT, amount: '40' } },
           { label: 'USDC to an account', setup: FEW_ASSETS, path: PATHS.review, send: { to: ACCOUNT, amount: '100', asset: 'USDC' } },
           { label: 'XRF to a smart wallet', setup: MANY_ASSETS, path: PATHS.review, send: { to: CONTRACT, amount: '20', asset: 'XRF' } },
           { label: 'To a contact', setup: CONTACTS, path: PATHS.review, send: { to: ACCOUNT, amount: '40' } },
@@ -276,7 +283,7 @@ export const DEV_GROUPS: { title: string; screens: DevScreen[] }[] = [
           { label: 'Far below market', setup: RICH, path: PATHS.swapReview, swap: { from: 'USDC', to: 'BLND', amount: '1000' } },
           { label: 'Far below market, agreed', setup: RICH, path: at(PATHS.swapReview, 'anyway'), swap: { from: 'USDC', to: 'BLND', amount: '1000' } },
           { label: 'Network unavailable while preparing', setup: { ...FEW_ASSETS, flags: { preparationUnavailableOnce: true } }, path: PATHS.swapReview, swap: { amount: '500' } },
-          { label: 'Relay account too low', setup: { ...FEW_ASSETS, flags: { preparationFeeShortOnce: true } }, path: PATHS.swapReview, swap: { amount: '500' } },
+          { label: 'Relay account too low', setup: { ...FEW_ASSETS, ...DEAR }, path: PATHS.swapReview, swap: { amount: '500' } },
         ],
       },
       {
@@ -310,9 +317,14 @@ export const DEV_GROUPS: { title: string; screens: DevScreen[] }[] = [
         states: [
           { label: 'Review', setup: { ...SIGNED_IN, fee: 'low' }, path: PATHS.topUp },
           { label: 'Waiting for passkey', setup: { ...SIGNED_IN, fee: 'low' }, path: at(PATHS.topUp, 'waiting') },
-          { label: 'More than the wallet can cover', setup: { ...SIGNED_IN, fee: 'low', flags: { feeNeedsOutsideXlm: true } }, path: PATHS.topUp },
+          { label: 'More than the wallet can cover', setup: { ...SIGNED_IN, fee: 'low', balance: xlm(1) }, path: PATHS.topUp },
           { label: 'Moving', setup: { ...SIGNED_IN, fee: 'low' }, path: at(PATHS.topUp, 'waiting'), autoConfirm: 1, speed: 3 },
           { label: 'Done', setup: { ...SIGNED_IN, fee: 'low' }, path: at(PATHS.topUp, 'waiting'), autoConfirm: 1, speed: 0 },
+          { label: 'For a swap', setup: FEW_ASSETS, path: PATHS.topUp, swap: { amount: '500' }, from: PATHS.swapReview, need: DEAR_FEE },
+          { label: 'For a very high fee', setup: SIGNED_IN, path: PATHS.topUp, send: { to: ACCOUNT, amount: '40' }, from: PATHS.review, need: xlm(32, 7_400_000) },
+          { label: 'For more than the wallet can cover', setup: { ...SIGNED_IN, balance: xlm(12, 5_000_000) }, path: PATHS.topUp, send: { to: ACCOUNT, amount: '4' }, from: PATHS.review, need: xlm(32, 7_400_000) },
+          { label: 'Done, back to the swap', setup: FEW_ASSETS, path: at(PATHS.topUp, 'waiting'), swap: { amount: '500' }, from: PATHS.swapReview, need: DEAR_FEE, autoConfirm: 1, speed: 0 },
+          { label: 'Done, back to the send', setup: SIGNED_IN, path: at(PATHS.topUp, 'waiting'), send: { to: ACCOUNT, amount: '40' }, from: PATHS.review, need: DEAR_FEE, autoConfirm: 1, speed: 0 },
         ],
       },
     ],

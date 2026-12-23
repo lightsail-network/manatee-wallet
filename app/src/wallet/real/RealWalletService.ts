@@ -152,7 +152,7 @@ import {
   type PasskeyPublicKey,
 } from '@manatee/core';
 import { checkDestination, isAccountAddress, normalizeAddress, shortAddress } from '../../lib/address';
-import { type Stroops, feeToShow } from '../../lib/amount';
+import { feeToShow } from '../../lib/amount';
 import { NATIVE, XLM_ASSET, assetInfo, heldAssets, type AssetInfo } from '../../lib/assets';
 import { fromBase64Url, toBase64Url } from '../../lib/base64url';
 import { checkPasskeyName, nextPasskeyName } from '../../lib/names';
@@ -161,7 +161,7 @@ import { checkRpcUrl } from '../../lib/rpc';
 import { DEFAULT_SWAP_MARGIN, type SwapMargin } from '../../lib/swapMargin';
 import type { NetworkConfig } from '../../config/networks';
 import { BalanceCache } from '../BalanceCache';
-import { actionKey, checkRecoveryInput, firstTicket, type OperationStep, prepareSendDraft, topUpPlan, randomCheckPositions, readPairingText, sortAddRequestCheck } from '../common';
+import { actionKey, checkRecoveryInput, firstTicket, type OperationStep, prepareSendDraft, randomCheckPositions, readPairingText, sortAddRequestCheck } from '../common';
 import { NetworkUnavailable } from '../errors';
 import type { WalletService } from '../WalletService';
 import type {
@@ -175,6 +175,7 @@ import type {
   CeremonyOutcome,
   CreationState,
   EnvironmentCheck,
+  FeeNeed,
   JoinOutcome,
   JoinRequestOutcome,
   MoveOutOutcome,
@@ -229,6 +230,7 @@ import type {
   UnfinishedOperation,
   WalletSession,
 } from '../types';
+import { topUpQuote } from '../topUp';
 import { chainConfigFor, isNetworkFailure, reading } from './chainConfig';
 import { debugNote, debugOn } from '../../debug/passkeyLog';
 import { mlDsaAlgorithmsOffered, mlDsaPin } from '../../debug/mlDsaPin';
@@ -447,8 +449,6 @@ export class RealWalletService implements WalletService {
   } | null = null;
   /** The creation transaction's fee, estimated once the XLM has arrived. */
   private creationFee: bigint | null = null;
-  /** What a transaction the fee account was last found short for needs, spendable. */
-  private feeNeed: Stroops | null = null;
   /** Actions signed and not sent, by wallet and action key: whose authorisation, its nonce, and the ledger it is valid until. */
   private readonly held = new Map<string, { account: string; nonce: bigint | null; expirationLedger: number }>();
   private readonly signedSwaps: SignedSwaps;
@@ -1396,19 +1396,13 @@ export class RealWalletService implements WalletService {
     return listed ? { id: listed.contract, code: listed.code } : { code: XLM_ASSET.code };
   }
 
-  async getTopUpQuote(): Promise<TopUpQuote> {
+  async getTopUpQuote(need: FeeNeed | null): Promise<TopUpQuote> {
     const cfg = this.requireChain();
     const s = this.requireSession();
     const [wallet, fee] = await reading(() => Promise.all([readTokenBalance(cfg, cfg.nativeToken, s.account), readClassicAccount(cfg, s.feeAccount)]));
     if (fee.state !== 'live') throw new NetworkUnavailable('the fee account cannot be read');
-    const status = feeAccountStatus(cfg, fee.value);
-    // Sized for a transaction the fee account was found short for, if any (see feeAccountCovers).
-    const { move, sendToFeeAccount } = topUpPlan(this.network, { balance: status.balance, locked: status.locked, walletBalance: wallet, need: this.feeNeed });
-    const { topUpFee } = this.network.feeRules;
-    const after = status.spendable + (move > topUpFee ? move - topUpFee : 0n);
-    return { move, sendToFeeAccount, feeNow: status.spendable, feeAfter: move > 0n ? after : status.spendable, walletNow: wallet, walletAfter: wallet - move };
+    return topUpQuote(this.network, { feeAccount: fee.value, wallet, need });
   }
-
 
   async confirmTopUp(quote: TopUpQuote): Promise<PasskeyResult<SubmissionTicket>> {
     const signed = await this.confirmPrepared({ kind: 'top-up', quote });
@@ -2104,7 +2098,6 @@ export class RealWalletService implements WalletService {
     this.replacement = null;
     this.pairing = null;
     this.checkedRequests.clear();
-    this.feeNeed = null;
     const feeAccount = p.view.feeAccount?.address ?? encodeAccountAddress(p.feeKey.publicKey);
     this.session = {
       account: p.account,
@@ -2390,11 +2383,8 @@ export class RealWalletService implements WalletService {
       // separate restore is refused by @manatee/chain (ArchivedEntriesError): the screen offers another.
       const unsigned = await recordContractCall(cfg, { source: s.feeAccount, call, account: s.account, ruleId: rule.rule.id });
       const paymentFee = action.kind === 'send' && action.review.relay ? await inclusionFee(cfg, { soroban: false, operations: 1 }) : 0n;
-      const pending = this.feeNeed;
       const { cost, covered } = await this.costOf(cfg, unsigned, { fees: paymentFee });
-      // A top-up is never held back by this, and is sized for what was pending before it.
-      if (action.kind === 'top-up') this.feeNeed = pending;
-      return covered || action.kind === 'top-up' ? { kind: 'call', unsigned, cost, rule, label, ...(checkPrf ? { checkPrf } : {}) } : { kind: 'fee-short', cost };
+      return covered ? { kind: 'call', unsigned, cost, rule, label, ...(checkPrf ? { checkPrf } : {}) } : { kind: 'fee-short', cost };
     };
     const batch = (rule: PasskeyRule, ops: Op[], label: string, checkPrf?: (prf: Uint8Array) => void) => record(rule, batchCall(s.account, ops, rule.rule.id), label, checkPrf);
     switch (action.kind) {
@@ -2546,10 +2536,7 @@ export class RealWalletService implements WalletService {
   private async costOf(cfg: ChainConfig, unsigned: RecordedCall, { fees = 0n, locks = 0n } = {}): Promise<{ cost: ActionCost; covered: boolean }> {
     const fee = (await expectedFee(cfg, unsigned.resourceFee)) + fees;
     const cost = { fee: feeToShow(fee), locks, feeBalance: feeAccountStatus(cfg, unsigned.feeAccount).spendable };
-    const covered = fee + locks <= cost.feeBalance;
-    // Remembered for the top-up the screen offers next: it brings at least this much.
-    this.feeNeed = covered ? null : fee + locks;
-    return { cost, covered };
+    return { cost, covered: fee + locks <= cost.feeBalance };
   }
 
   /** A step of an operation signed again after its authorisation expired. */

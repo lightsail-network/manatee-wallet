@@ -387,6 +387,9 @@ export const zhHans: Messages = {
   topUp: {
     title: '补充手续费余额',
     lead: '手续费余额不多了。',
+    forFee: (fee: string) => `用于支付约 ${fee} XLM 的网络手续费。`,
+    has: (has: string) => `现有 ${has} XLM。`,
+    feeAndHas: (fee: string, has: string) => `网络手续费约 ${fee} XLM，现有 ${has} XLM。`,
     full: '手续费余额充足，无需补充。',
     move: '从钱包转出',
     feeBalance: '手续费余额',
@@ -397,6 +400,8 @@ export const zhHans: Messages = {
     moving: '正在补充',
     movingWhat: (amount: string) => `${amount} XLM 转入手续费余额`,
     done: '手续费余额已补充',
+    backToSwap: '返回兑换',
+    backToSend: '返回转账',
   },
 
   settings: {

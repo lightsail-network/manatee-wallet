@@ -216,7 +216,7 @@ export function ReplaceRecovery() {
                   <dt>{m.replace.confirmWith}</dt>
                   <dd>{session.passkey.name}</dd>
                 </dl>
-                {prepared.state === 'fee-short' && <FeeShort />}
+                {prepared.state === 'fee-short' && <FeeShort cost={prepared.cost} />}
                 {(offline || prepared.state === 'unavailable' || prepared.state === 'refused') && (
                   <PreparationProblem problem={prepared.problem}
                     refused={!offline && prepared.state === 'refused'}

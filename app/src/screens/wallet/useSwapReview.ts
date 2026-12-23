@@ -1,12 +1,12 @@
 import { minimumReceived } from '@manatee/chain';
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 import type { Stroops } from '../../lib/amount';
 import type { SwapMargin } from '../../lib/swapMargin';
 import { pathKey } from '../../wallet/common';
 import { useWalletService } from '../../wallet/context';
 import type { ActionCost, PreparationProblem, SwapOffer, SwapOrder } from '../../wallet/types';
-import { PATHS } from '../../app/paths';
+import { PATHS, type ReviewState } from '../../app/paths';
 import { useDevConfirm } from '../../app/useDevConfirm';
 import { useDevState } from '../../app/devState';
 import { usePrepared } from '../../app/usePrepared';
@@ -65,6 +65,7 @@ export function useSwapReview({ from, to, offer: first }: SwapReviewed, askedFro
   const navigate = useNavigate();
   const dev = useDevState();
   const { pollMs } = useTiming();
+  const readAgain = (useLocation().state as ReviewState | null)?.readAgain ?? false;
   /** Where the confirmation stands. `refused` is for good. */
   const [phase, setPhase] = useState<'review' | 'waiting' | 'too-late' | 'unavailable' | 'refused'>('review');
   const [offer, setOffer] = useState(first);
@@ -76,7 +77,8 @@ export function useSwapReview({ from, to, offer: first }: SwapReviewed, askedFro
   const [agreed, setAgreed] = useState(dev === 'anyway');
   const latest = useRead(() => service.quoteSwap({ from: from.id, to: to.id, amountIn: first.amountIn }), [service], {
     initial: { ok: true, offer: first },
-    initialIsFresh: true,
+    // From the top-up page: it is minutes old.
+    initialIsFresh: !readAgain,
     refreshMs: pollMs * 2,
     // A new quote is of no use while the passkey signs what is there, nor once nothing can be signed.
     paused: phase === 'waiting' || phase === 'refused',

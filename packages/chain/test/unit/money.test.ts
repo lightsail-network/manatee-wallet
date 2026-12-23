@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Keypair } from '@stellar/stellar-sdk/base';
-import { type ClassicAccount, DEFAULT_FEE_LIMITS, DEFAULT_FEE_RULES, feeAccountStatus, feeLimits, feeRules, prepareMoveExcess, prepareTopUp, readClassicAccount, signerChangeOps, softwareFeePayer, stroopsToAmount } from '../../src/index.ts';
+import { type ClassicAccount, DEFAULT_FEE_LIMITS, DEFAULT_FEE_RULES, feeAccountStatus, feeLimits, feeRules, prepareMoveExcess, readClassicAccount, signerChangeOps, softwareFeePayer, stroopsToAmount } from '../../src/index.ts';
 import { type FakeAccount, fakeChain, randomContract } from './fake-chain.ts';
 
 const XLM = 10_000_000n;
@@ -58,7 +58,6 @@ describe('amounts by configuration', () => {
       keepSpendable: 2n * XLM,
       moveThreshold: XLM / 10n,
       lowSpendable: XLM,
-      topUpMost: 10n * XLM,
       topUpFee: XLM / 50n,
       activationMinimum: 5n * XLM,
       recoveryMinSpendable: XLM / 20n,
@@ -99,7 +98,7 @@ describe('what an RPC says about the fee account', () => {
     const chain = fakeChain();
     const fee = Keypair.random();
     chain.accounts.set(fee.publicKey(), { balance: 10n * XLM, sequence: 1n, ...a });
-    return { chain, address: fee.publicKey(), payer: softwareFeePayer(fee.publicKey(), new Uint8Array(fee.rawSecretKey())) };
+    return { chain, address: fee.publicKey() };
   };
 
   it('refuses a negative balance or liability, and never counts fewer than zero reserves', async () => {
@@ -110,13 +109,5 @@ describe('what an RPC says about the fee account', () => {
     const sponsored = setup({ sponsored: 50 });
     const r = await readClassicAccount(sponsored.chain.cfg, sponsored.address);
     expect(r.state === 'live' && r.value.locked).toBe(0n);
-  });
-
-  it('caps a top-up whose amount the account decided at 10 XLM by default', async () => {
-    const s = setup({ balance: 2n * XLM, selling: 500n * XLM });
-    let signed = 0;
-    const authorization = { account: randomContract(), ruleId: 0, sign: async () => (signed++, []) };
-    await expect(prepareTopUp(s.chain.cfg, { feePayer: s.payer, authorization })).rejects.toThrow(/top-up/);
-    expect(signed).toBe(0);
   });
 });

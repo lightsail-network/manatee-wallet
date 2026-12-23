@@ -56,14 +56,12 @@ describe('network configuration', () => {
         feeAccountKeeps: 35_000_000n,
         feeRemindBelow: 10_000_000n,
         feeEmptyBelow: 100_000n,
-        topUpMargin: 1_000_000n,
       },
       feeLimits: { call: 10_000_000n, creation: 20_000_000n, inclusion: 1_000_000n },
       feeRules: {
         keepSpendable: 20_000_000n,
         moveThreshold: 1_000_000n,
         lowSpendable: 10_000_000n,
-        topUpMost: 100_000_000n,
         topUpFee: 200_000n,
         activationMinimum: 50_000_000n,
         recoveryMinSpendable: 500_000n,
@@ -83,11 +81,8 @@ describe('network configuration', () => {
     expect(amounts.activationMinimum - locked - feeLimits.creation).toBeGreaterThanOrEqual(feeRules.lowSpendable);
     // What activates a wallet is more than its fee account keeps: something reaches the wallet.
     expect(amounts.activationMinimum).toBeGreaterThan(amounts.feeAccountKeeps);
-    // Until the reminder shows, the fee account can pay for any call within the limit.
+    // Until the reminder shows, the fee account can pay for any call nobody has to confirm.
     expect(feeRules.lowSpendable).toBeGreaterThanOrEqual(feeLimits.call);
-    // A top-up may bring back all that is kept, and what the dearest call needs.
-    expect(feeRules.topUpMost).toBeGreaterThanOrEqual(feeRules.keepSpendable + feeRules.topUpFee);
-    expect(feeRules.topUpMost).toBeGreaterThanOrEqual(feeLimits.call + amounts.topUpMargin + feeRules.topUpFee);
     expect(amounts.feeEmptyBelow).toBeLessThan(amounts.feeRemindBelow);
     expect(amounts.feeRemindBelow).toBeLessThan(feeRules.keepSpendable);
     expect(feeRules.moveThreshold).toBeLessThan(feeRules.keepSpendable);

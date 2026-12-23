@@ -28,7 +28,7 @@ export function StoppedActions({ retry, gone, onTryAgain }: { retry: Preparation
     );
   }
   if (retry.state === 'unavailable' || retry.state === 'refused') return <PreparationProblem problem={retry.problem} refused={retry.state === 'refused'} onRetry={retry.retry} />;
-  if (retry.state === 'fee-short') return <FeeShort />;
+  if (retry.state === 'fee-short') return <FeeShort cost={retry.cost} />;
   return (
     <div className="stack">
       <button className="btn" type="button" aria-busy={!retry.ready || undefined} aria-disabled={!retry.ready || undefined} onClick={() => retry.ready && onTryAgain()}>

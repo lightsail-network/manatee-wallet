@@ -67,8 +67,6 @@ export interface FeeAccountRules {
   readonly moveThreshold: bigint;
   /** Below this spendable balance, top up. */
   readonly lowSpendable: bigint;
-  /** The most a top-up moves when its amount comes from the fee account's state (an RPC's word), not from the caller. */
-  readonly topUpMost: bigint;
   /** Room a top-up leaves for its own fee. */
   readonly topUpFee: bigint;
   /** What must arrive before a wallet can be created. */
@@ -81,7 +79,6 @@ export const DEFAULT_FEE_RULES: FeeAccountRules = {
   keepSpendable: 2n * XLM,
   moveThreshold: XLM / 10n,
   lowSpendable: XLM,
-  topUpMost: 10n * XLM,
   topUpFee: (2n * XLM) / 100n,
   activationMinimum: 5n * XLM,
   recoveryMinSpendable: XLM / 20n,

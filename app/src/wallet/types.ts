@@ -460,11 +460,13 @@ export type SubmissionOutcome =
 export interface TopUpQuote {
   move: Stroops;
   /**
-   * Not null when the wallet cannot cover what the fee account needs (or the
-   * need is beyond any sensible top-up): this much has to reach the fee
-   * account from outside, and move is 0.
+   * What the fee account is short of; 0 when it has enough. When the wallet
+   * cannot cover it, move is 0 and this much has to reach the fee account from
+   * outside.
    */
-  sendToFeeAccount: Stroops | null;
+  shortBy: Stroops;
+  /** The network fee of the transaction the fee account was found short for, when it is sized for one. */
+  forFee: Stroops | null;
   feeNow: Stroops;
   feeAfter: Stroops;
   walletNow: Stroops;

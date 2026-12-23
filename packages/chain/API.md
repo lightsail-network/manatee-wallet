@@ -203,8 +203,8 @@ What the wallet's authorisation page takes from a site, and checks, before anyth
 
 ## Money rules
 
-- `FeeAccountRules` — `{ keepSpendable; moveThreshold; lowSpendable; topUpMost; topUpFee; activationMinimum; recoveryMinSpendable }`, stroops: the Relay account's amounts.
-- `DEFAULT_FEE_RULES` — keep 2 XLM, move above 0.1, top up below 1, at most 10, 0.02 for the top-up's own fee, activation 5, 0.05 to pay in recovery.
+- `FeeAccountRules` — `{ keepSpendable; moveThreshold; lowSpendable; topUpFee; activationMinimum; recoveryMinSpendable }`, stroops: the Relay account's amounts.
+- `DEFAULT_FEE_RULES` — keep 2 XLM, move above 0.1, top up below 1, 0.02 for the top-up's own fee, activation 5, 0.05 to pay in recovery.
 - `feeRules(cfg): FeeAccountRules` — the defaults with `cfg.feeRules` over them.
 - `feeAccountStatus(cfg, account: ClassicAccount): FeeAccountStatus` — by the network's amounts (`cfg` is new): keep, excess, spendable, whether to move or top up.
 - `prepareMoveExcess(cfg, { feePayer; wallet; token? }): Promise<PreparedCall | null>` — leaves at least `keep` after its own fee: sized from a pass nobody signs, and sized again if the fee comes out higher. Null when what is left to move is not above `moveThreshold`.

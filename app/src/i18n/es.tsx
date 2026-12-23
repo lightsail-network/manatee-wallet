@@ -391,6 +391,9 @@ export const es: Messages = {
   topUp: {
     title: 'Recargar saldo para comisiones',
     lead: 'Tu saldo para comisiones se está agotando.',
+    forFee: (fee: string) => `Para una comisión de red de aprox. ${fee} XLM.`,
+    has: (has: string) => `El saldo es de ${has} XLM.`,
+    feeAndHas: (fee: string, has: string) => `La comisión de red es de aprox. ${fee} XLM. El saldo es de ${has} XLM.`,
     full: 'Tu saldo para comisiones no necesita recarga.',
     move: 'Mover desde tu billetera',
     feeBalance: 'Saldo para comisiones',
@@ -401,6 +404,8 @@ export const es: Messages = {
     moving: 'Recargando',
     movingWhat: (amount: string) => `${amount} XLM a tu saldo para comisiones`,
     done: 'Saldo para comisiones recargado',
+    backToSwap: 'Volver al cambio',
+    backToSend: 'Volver al envío',
   },
 
   settings: {

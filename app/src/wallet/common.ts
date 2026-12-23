@@ -12,7 +12,7 @@ import {
   type PasskeyAlgorithm,
 } from '@manatee/core';
 import { validPaymentMemo } from '@manatee/chain';
-import type { NetworkConfig, NetworkId } from '../config/networks';
+import type { NetworkId } from '../config/networks';
 import { checkDestination, type OwnAddresses } from '../lib/address';
 import { parseXlm, type Stroops } from '../lib/amount';
 import type { AssetInfo } from '../lib/assets';
@@ -180,26 +180,4 @@ export function pathKey(path: SwapPath): string {
       return `${path.venue} ${tokenIn} ${tokenOut} ${swapsChainXdr}`;
     }
   }
-}
-
-/**
- * What a top-up moves from the wallet to the fee account: enough for the
- * larger of what the network's rules keep spendable and what a pending
- * transaction needs plus a margin. When the wallet cannot cover that, or it is beyond any sensible
- * top-up, nothing moves and the shortfall is to be sent to the fee account.
- */
-export function topUpPlan(
-  network: Pick<NetworkConfig, 'feeRules' | 'amounts'>,
-  p: { balance: Stroops; locked: Stroops; walletBalance: Stroops; need: Stroops | null },
-): { move: Stroops; sendToFeeAccount: Stroops | null } {
-  const { keepSpendable, topUpFee, topUpMost } = network.feeRules;
-  const pending = p.need === null ? 0n : p.need + network.amounts.topUpMargin;
-  const target = pending > keepSpendable ? pending : keepSpendable;
-  const short = p.locked + target - p.balance;
-  if (short <= 0n) return { move: 0n, sendToFeeAccount: null };
-  // The top-up is a transaction the fee account pays for: with less than that, it cannot run at all.
-  if (p.balance - p.locked < topUpFee) return { move: 0n, sendToFeeAccount: short };
-  const move = short + topUpFee;
-  if (move > p.walletBalance || move > topUpMost) return { move: 0n, sendToFeeAccount: short };
-  return { move, sendToFeeAccount: null };
 }

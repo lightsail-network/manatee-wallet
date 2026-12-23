@@ -78,6 +78,7 @@ export function Protection() {
     step2: usePrepared(passkey && phase === 'between' ? action('step2') : null),
     undo: usePrepared(passkey && phase === 'between' ? action('undo') : null),
   };
+  const short = [prepared.step1, prepared.step2, prepared.undo].find((p) => p.state === 'fee-short');
   const [refused, setRefused] = useState(false);
   const [offline, setOffline] = useState<'step1' | 'step2' | 'undo' | null>(null);
 
@@ -160,7 +161,7 @@ export function Protection() {
               }}
             />
           )}
-        {(phase === 'intro' || phase === 'between') && [prepared.step1, prepared.step2, prepared.undo].some((p) => p.state === 'fee-short') && <FeeShort />}
+        {(phase === 'intro' || phase === 'between') && short && <FeeShort cost={short.cost} />}
         {refused && (phase === 'intro' || phase === 'between') && (
           <p className="notice warn" role="alert">
             {m.common.refused}

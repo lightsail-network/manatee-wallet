@@ -392,6 +392,9 @@ export const ptBR: Messages = {
   topUp: {
     title: 'Recarregar saldo para taxas',
     lead: 'Seu saldo para taxas está acabando.',
+    forFee: (fee: string) => `Para uma taxa de rede de cerca de ${fee} XLM.`,
+    has: (has: string) => `O saldo é de ${has} XLM.`,
+    feeAndHas: (fee: string, has: string) => `A taxa de rede é de cerca de ${fee} XLM. O saldo é de ${has} XLM.`,
     full: 'Seu saldo para taxas não precisa de recarga.',
     move: 'Transferir da sua carteira',
     feeBalance: 'Saldo para taxas',
@@ -402,6 +405,8 @@ export const ptBR: Messages = {
     moving: 'Recarregando',
     movingWhat: (amount: string) => `${amount} XLM para o saldo para taxas`,
     done: 'Saldo para taxas recarregado',
+    backToSwap: 'Voltar para a troca',
+    backToSend: 'Voltar para o envio',
   },
 
   settings: {

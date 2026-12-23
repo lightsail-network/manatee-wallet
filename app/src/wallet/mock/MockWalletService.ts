@@ -34,6 +34,7 @@ import {
 } from '@manatee/core';
 import { BalanceCache } from '../BalanceCache';
 import { checkRecoveryInput, firstTicket, prepareSendDraft, readPairingText, sortAddRequestCheck } from '../common';
+import { topUpQuote } from '../topUp';
 import { MAINNET, type NetworkConfig } from '../../config/networks';
 import { SoftPasskeyProvider } from '../real/passkeys/SoftPasskeyProvider';
 import type { PasskeyProvider, RelyingParty } from '../real/passkeys/PasskeyProvider';
@@ -43,6 +44,7 @@ import type { WalletService } from '../WalletService';
 import type {
   AccountChange,
   ActionCost,
+  FeeNeed,
   PasskeyKey,
   AccountRule,
   ActivationStatus,
@@ -187,10 +189,6 @@ export interface MockFlags {
   preparationUnavailableOnce: boolean;
   /** What every transaction but a top-up costs, when it is not the usual. */
   networkFee: Stroops | null;
-  /** The next preparation finds the fee account too low to pay for it (an idle wallet's first transaction). */
-  preparationFeeShortOnce: boolean;
-  /** The fee account needs more than the wallet can top it up with: XLM has to come from outside. */
-  feeNeedsOutsideXlm: boolean;
   /** No G or M address can receive an asset other than XLM (no trustline). */
   noTrustline: boolean;
   relayPaymentFails: boolean;
@@ -240,8 +238,6 @@ const DEFAULT_FLAGS: MockFlags = {
   actionNetworkOnce: false,
   preparationUnavailableOnce: false,
   networkFee: null,
-  preparationFeeShortOnce: false,
-  feeNeedsOutsideXlm: false,
   noTrustline: false,
   relayPaymentFails: false,
   noSwaps: false,
@@ -346,7 +342,7 @@ const SETUP_STEPS: readonly SetupStep[] = ['account', 'check', 'fee-account', 'm
 /** The assets the mock world lists: mainnet's on every network, so that every state can be shown. */
 const LISTED = MAINNET_ASSETS;
 /** And mainnet's amounts, for the same reason. */
-const { amounts: AMOUNTS, feeRules: FEE_RULES } = MAINNET;
+const { amounts: AMOUNTS } = MAINNET;
 
 export class MockWalletService implements WalletService {
   readonly passkeyPrompt: TapPrompt;
@@ -924,15 +920,10 @@ export class MockWalletService implements WalletService {
     else this.wallet.assets.set(id, this.balanceOf(id) + amount);
   }
 
-  async getTopUpQuote(): Promise<TopUpQuote> {
+  async getTopUpQuote(need: FeeNeed | null): Promise<TopUpQuote> {
     await this.read('quick');
-    const w = this.wallet;
-    const target = this.feeTarget();
-    if (this.flags.feeNeedsOutsideXlm) return { move: 0n, sendToFeeAccount: xlm(2), feeNow: w.fee, feeAfter: w.fee, walletNow: w.balance, walletAfter: w.balance };
-    // Too little to pay for the top-up itself: XLM must come from outside.
-    if (w.fee < FEE_RULES.topUpFee) return { move: 0n, sendToFeeAccount: target - w.fee, feeNow: w.fee, feeAfter: w.fee, walletNow: w.balance, walletAfter: w.balance };
-    const move = w.fee < target ? target - w.fee : 0n;
-    return { move, sendToFeeAccount: null, feeNow: w.fee, feeAfter: w.fee + move, walletNow: w.balance, walletAfter: w.balance - move };
+    const { fee, balance } = this.wallet;
+    return topUpQuote(MAINNET, { feeAccount: { balance: fee, locked: 0n, spendable: fee }, wallet: balance, need });
   }
 
   async confirmTopUp(quote: TopUpQuote): Promise<PasskeyResult<SubmissionTicket>> {
@@ -940,7 +931,7 @@ export class MockWalletService implements WalletService {
     if (this.takeFlag('actionNetworkOnce')) return { ok: false, reason: 'network' };
     const ticket = this.store({ kind: 'top-up', hash: this.hash(), authExpiresAtLedger: this.ledger + AUTH_LEDGERS, amount: quote.move.toString() }, 0n, () => {
       this.wallet.balance -= quote.move;
-      this.wallet.fee += quote.move;
+      this.wallet.fee = quote.feeAfter;
     });
     return { ok: true, value: ticket };
   }
@@ -1175,7 +1166,7 @@ export class MockWalletService implements WalletService {
       feeBalance: this.wallet.fee,
     };
     const prepared: PreparationState = cost.fee + cost.locks > cost.feeBalance ? 'fee-short' : 'ready';
-    let state: PreparationState = this.takeFlag('preparationUnavailableOnce') ? 'unavailable' : this.takeFlag('preparationFeeShortOnce') ? 'fee-short' : prepared;
+    let state: PreparationState = this.takeFlag('preparationUnavailableOnce') ? 'unavailable' : prepared;
     const listeners = new Set<() => void>();
     return {
       state: () => state,
@@ -1419,7 +1410,6 @@ export class MockWalletService implements WalletService {
       | 'newPasskeyExistsOnce'
       | 'actionNetworkOnce'
       | 'preparationUnavailableOnce'
-      | 'preparationFeeShortOnce'
       | 'swapQuoteUnavailableOnce'
       | 'swapPriceMovedOnce'
       | 'swapPasskeyTooLateOnce'

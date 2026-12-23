@@ -77,8 +77,6 @@ export interface NetworkConfig {
     feeRemindBelow: Stroops;
     /** Below this spendable balance the fee account cannot pay for a transaction. */
     feeEmptyBelow: Stroops;
-    /** What a top-up brings above what a pending transaction needs, so the next ones are covered too. */
-    topUpMargin: Stroops;
   };
 }
 
@@ -94,7 +92,6 @@ const MONEY: Pick<NetworkConfig, 'feeRules' | 'feeLimits' | 'amounts'> = {
     feeAccountKeeps: DEFAULT_FEE_RULES.keepSpendable + LOCKED,
     feeRemindBelow: DEFAULT_FEE_RULES.lowSpendable,
     feeEmptyBelow: xlm(0, 100_000),
-    topUpMargin: xlm(0, 1_000_000),
   },
 };
 

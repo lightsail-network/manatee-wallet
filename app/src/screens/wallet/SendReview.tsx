@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react';
 import { FeeShort } from '../../app/FeeShort';
-import { Link, Navigate, useNavigate } from 'react-router';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router';
 import { Address, BackLink, Coin, PasskeyPanel, Screen, Sea, Shore, Title } from '../../design/components';
 import { useFormatXlm, useMessages } from '../../i18n';
 import { exchangeDeposit } from '../../lib/exchanges';
 import { useWalletService } from '../../wallet/context';
 import type { SendCheck, SendReview as Review } from '../../wallet/types';
 import { isNetworkUnavailable } from '../../wallet/errors';
-import { PATHS } from '../../app/paths';
+import { PATHS, type ReviewState } from '../../app/paths';
 import { useNetworkId } from '../../app/network';
 import { usePage } from '../../app/usePage';
 import { useDevConfirm } from '../../app/useDevConfirm';
@@ -32,6 +32,8 @@ export function SendReview() {
   const [attempt, setAttempt] = useState(0);
   usePage(m.review.title, phase === 'waiting' ? 'waiting' : 'review');
   const review = flow.review;
+  // From the top-up page: the wallet may have less XLM than when this review was worked out. It is worked out again first.
+  const [stale, setStale] = useState((useLocation().state as ReviewState | null)?.readAgain ?? false);
   const contacts = useContacts().list;
 
   // Tried out while the review shows: a send that would fail never asks for
@@ -40,17 +42,27 @@ export function SendReview() {
     if (!review) return;
     let live = true;
     setCheck(null);
-    service.checkSend(review).then(
-      (result) => live && setCheck(result),
-      (error: unknown) => {
-        if (!isNetworkUnavailable(error)) throw error;
-        if (live) setCheck('unavailable');
-      },
-    );
+    const read = async () => {
+      if (!stale) {
+        const result = await service.checkSend(review);
+        if (live) setCheck(result);
+        return;
+      }
+      const again = flow.draft && (await service.prepareSend(flow.draft));
+      if (!live) return;
+      // No longer possible, as when it was for everything the wallet had: back to the form, which says why when it is tried.
+      if (!again?.ok) return navigate(PATHS.send, { replace: true });
+      setStale(false);
+      flow.setReview(again.review);
+    };
+    read().catch((error: unknown) => {
+      if (!isNetworkUnavailable(error)) throw error;
+      if (live) setCheck('unavailable');
+    });
     return () => {
       live = false;
     };
-  }, [review, service, attempt]);
+  }, [review, service, attempt, stale]);
   const checked = check !== null && check !== 'unavailable' ? check : null;
   const prepared = usePrepared(review && checked?.ok ? { kind: 'send', review } : null);
   const ready = checked !== null && (!checked.ok || prepared.ready);
@@ -148,7 +160,7 @@ export function SendReview() {
             </Link>
           </div>
         ) : prepared.state === 'fee-short' ? (
-          <FeeShort />
+          <FeeShort cost={prepared.cost} onReview />
         ) : unavailable || prepared.state === 'refused' ? (
           <PreparationProblem problem={prepared.problem} refused={!unavailable} onRetry={retry} />
         ) : phase === 'waiting' ? (

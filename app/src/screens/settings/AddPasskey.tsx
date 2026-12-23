@@ -239,7 +239,7 @@ export function AddPasskey() {
               </li>
             </ul>
             {prepared.state === 'fee-short' ? (
-              <FeeShort />
+              <FeeShort cost={prepared.cost} />
             ) : offline || prepared.state === 'unavailable' || prepared.state === 'refused' ? (
               <PreparationProblem problem={prepared.problem}
                 refused={!offline && prepared.state === 'refused'}

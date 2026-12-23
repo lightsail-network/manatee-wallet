@@ -207,22 +207,22 @@ describe('topping up the fee balance', () => {
     expect(screen.getByText(/0\.82 XLM left\./)).toBeTruthy();
     await click('Top up fee balance', 'link');
     await heading('Top up fee balance');
-    expect(await screen.findByText('1.18 XLM')).toBeTruthy();
+    expect(await screen.findByText('1.20 XLM')).toBeTruthy();
     await click('Confirm with passkey');
     await tapPasskey();
     await heading('Fee balance topped up');
     expect(await screen.findByText('2.00 XLM')).toBeTruthy();
-    expect(screen.getByText('1,283.32 XLM')).toBeTruthy();
+    expect(screen.getByText('1,283.30 XLM')).toBeTruthy();
     expect(screen.queryByText('-')).toBeNull();
     await click('Back to home', 'link');
     await heading('Balance');
-    await screen.findByText('1,283.32');
+    await screen.findByText('1,283.30');
     expect(screen.queryByText('Fee balance is low')).toBeNull();
   });
 
   it('shows the confirmed top-up while balances load and keeps it confirmed if the read fails', async () => {
     const { service } = renderApp('/top-up', { ...SIGNED_IN, fee: 'low' });
-    await screen.findByText('1.18 XLM');
+    await screen.findByText('1.20 XLM');
     let fail!: () => void;
     const waiting = new Promise<never>((_, reject) => { fail = () => reject(new NetworkUnavailable()); });
     const read = vi.spyOn(service, 'getBalances').mockReturnValueOnce(waiting);
@@ -241,7 +241,7 @@ describe('topping up the fee balance', () => {
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
     expect(await service.getPendingSubmission()).toBeNull();
     await click('Back to home', 'link');
-    expect(await screen.findByText('1,283.32')).toBeTruthy();
+    expect(await screen.findByText('1,283.30')).toBeTruthy();
   });
 
   it('points to the fee account when the fee balance is empty', async () => {

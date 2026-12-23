@@ -137,7 +137,7 @@ function NextStep({ review, from, to }: { review: SwapReviewing; from: AssetInfo
     case 'waiting':
       return <PasskeyPanel />;
     case 'fee-short':
-      return <FeeShort />;
+      return <FeeShort cost={review.cost} onReview />;
     case 'unavailable':
     case 'not-prepared':
       return <PreparationProblem problem={review.problem} refused={review.status === 'not-prepared'} onRetry={review.retry} />;

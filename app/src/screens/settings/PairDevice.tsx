@@ -253,7 +253,7 @@ export function PairDevice() {
               <dd>{phase.result.confirmWith}</dd>
             </dl>
             {(prepared.state === 'unavailable' || prepared.state === 'refused') && <PreparationProblem problem={prepared.problem} refused={prepared.state === 'refused'} onRetry={prepared.retry} />}
-            {prepared.state === 'fee-short' && <FeeShort />}
+            {prepared.state === 'fee-short' && <FeeShort cost={prepared.cost} />}
             <div className="stack">
               <button className="btn" type="submit" aria-busy={(typed.ok && !prepared.ready) || undefined} aria-disabled={(typed.ok && !prepared.ready) || undefined}>
                 {m.passkey.confirmButton}

@@ -1,52 +1,46 @@
 import { describe, expect, it } from 'vitest';
 import { MAINNET } from '../config/networks';
-import { topUpPlan as planFor } from './common';
+import { topUpQuote } from './topUp';
 
 const XLM = 10_000_000n;
+const TOP_UP_FEE = 2n * XLM / 100n;
 const locked = 15n * XLM / 10n;
-const TOP_UP_FEE_ALLOWANCE = XLM / 50n;
-const TOP_UP_MARGIN = XLM / 10n;
-const topUpPlan = (p: Parameters<typeof planFor>[1]) => planFor(MAINNET, p);
+
+/** With `spendable` in the fee account (below zero: more is locked than there is), for a transaction that needs `fee`. */
+const quote = (spendable: bigint, wallet: bigint, fee: bigint | null = null, network: Pick<typeof MAINNET, 'feeRules'> = MAINNET) =>
+  topUpQuote(network, { feeAccount: { balance: locked + spendable, locked, spendable: spendable > 0n ? spendable : 0n }, wallet, need: fee === null ? null : { fee, locks: 0n } });
 
 describe('how much a top-up moves', () => {
-  it('restores 2 XLM spendable when nothing pending needs more', () => {
-    // 0.9 spendable: 1.1 short, plus the top-up's own fee.
-    expect(topUpPlan({ balance: locked + 9n * XLM / 10n, locked, walletBalance: 100n * XLM, need: null })).toEqual({ move: 11n * XLM / 10n + TOP_UP_FEE_ALLOWANCE, sendToFeeAccount: null });
-    expect(topUpPlan({ balance: locked + 2n * XLM, locked, walletBalance: 100n * XLM, need: null })).toEqual({ move: 0n, sendToFeeAccount: null });
-    // A small need below 2 changes nothing.
-    expect(topUpPlan({ balance: locked + 9n * XLM / 10n, locked, walletBalance: 100n * XLM, need: XLM / 100n }).move).toBe(11n * XLM / 10n + TOP_UP_FEE_ALLOWANCE);
+  it('brings the fee account to 2 XLM spendable, and its own fee', () => {
+    const shortBy = 11n * XLM / 10n;
+    const move = shortBy + TOP_UP_FEE;
+    expect(quote(9n * XLM / 10n, 100n * XLM)).toEqual({ move, shortBy, forFee: null, feeNow: 9n * XLM / 10n, feeAfter: 2n * XLM, walletNow: 100n * XLM, walletAfter: 100n * XLM - move });
+    expect(quote(2n * XLM, 100n * XLM)).toMatchObject({ move: 0n, shortBy: 0n, feeAfter: 2n * XLM });
   });
 
-  it('brings what a pending transaction needs plus a margin, when that is more than 2 XLM', () => {
-    // A transaction needing 3 XLM (a large restore) with 1.5 spendable.
-    const plan = topUpPlan({ balance: locked + 15n * XLM / 10n, locked, walletBalance: 100n * XLM, need: 3n * XLM });
-    expect(plan).toEqual({ move: 3n * XLM + TOP_UP_MARGIN - 15n * XLM / 10n + TOP_UP_FEE_ALLOWANCE, sendToFeeAccount: null });
+  it('brings it to that over what a transaction needs, whatever that comes to', () => {
+    const fee = 3274n * XLM / 100n;
+    expect(quote(2n * XLM, 100n * XLM, fee)).toMatchObject({ move: fee + TOP_UP_FEE, shortBy: fee, forFee: fee, feeAfter: fee + 2n * XLM });
+    // What it locks too, which is not the fee's to explain.
+    const need = { fee: XLM / 100n, locks: XLM / 2n };
+    expect(topUpQuote(MAINNET, { feeAccount: { balance: locked + XLM / 2n, locked, spendable: XLM / 2n }, wallet: 100n * XLM, need })).toMatchObject({ shortBy: 201n * XLM / 100n, forFee: null });
   });
 
-  it('asks for XLM sent to the fee account when the wallet cannot cover it, or it is beyond any sensible top-up', () => {
-    expect(topUpPlan({ balance: locked, locked, walletBalance: XLM / 2n, need: null })).toEqual({ move: 0n, sendToFeeAccount: 2n * XLM });
-    // A 43.4 XLM restore of archived shared code: never a top-up.
-    expect(topUpPlan({ balance: locked + 15n * XLM / 10n, locked, walletBalance: 1000n * XLM, need: 434n * XLM / 10n })).toEqual({ move: 0n, sendToFeeAccount: 434n * XLM / 10n + TOP_UP_MARGIN - 15n * XLM / 10n });
+  it('moves nothing, and says what is missing, when the wallet has too little', () => {
+    const fee = 608n * XLM / 100n;
+    expect(quote(2n * XLM, fee + TOP_UP_FEE, fee)).toMatchObject({ move: fee + TOP_UP_FEE, walletAfter: 0n });
+    expect(quote(2n * XLM, fee + TOP_UP_FEE - 1n, fee)).toMatchObject({ move: 0n, shortBy: fee, feeAfter: 2n * XLM, walletAfter: fee + TOP_UP_FEE - 1n });
   });
 
-  it('asks for XLM from outside when the fee account cannot even pay for the top-up', () => {
-    const locked = 15n * XLM / 10n;
-    expect(topUpPlan({ balance: locked, locked, walletBalance: 100n * XLM, need: null })).toEqual({ move: 0n, sendToFeeAccount: 2n * XLM });
-    expect(topUpPlan({ balance: locked + XLM / 100n, locked, walletBalance: 100n * XLM, need: null }).move).toBe(0n);
+  it('does so too when the fee account cannot even pay for the top-up', () => {
+    expect(quote(TOP_UP_FEE, 100n * XLM)).toMatchObject({ move: 2n * XLM });
+    expect(quote(TOP_UP_FEE - 1n, 100n * XLM)).toMatchObject({ move: 0n, shortBy: 2n * XLM - TOP_UP_FEE + 1n });
+    expect(quote(-XLM, 100n * XLM)).toMatchObject({ move: 0n, shortBy: 3n * XLM, feeNow: 0n });
   });
 
-  it('goes by the network’s amounts, where it has its own', () => {
-    const network = {
-      feeRules: { ...MAINNET.feeRules, keepSpendable: 20n * XLM, topUpFee: XLM / 10n, topUpMost: 100n * XLM },
-      amounts: { ...MAINNET.amounts, topUpMargin: XLM },
-    };
-    const plan = (spendable: bigint, need: bigint | null) => planFor(network, { balance: locked + spendable, locked, walletBalance: 5000n * XLM, need });
-    expect(plan(9n * XLM, null)).toEqual({ move: 111n * XLM / 10n, sendToFeeAccount: null });
-    expect(plan(20n * XLM, null)).toEqual({ move: 0n, sendToFeeAccount: null });
-    expect(plan(15n * XLM, 30n * XLM)).toEqual({ move: 161n * XLM / 10n, sendToFeeAccount: null });
-    expect(plan(15n * XLM, 150n * XLM)).toEqual({ move: 0n, sendToFeeAccount: 136n * XLM });
-    // Down to what the top-up itself costs.
-    expect(plan(XLM / 10n, null)).toEqual({ move: 20n * XLM, sendToFeeAccount: null });
-    expect(plan(XLM / 20n, null)).toEqual({ move: 0n, sendToFeeAccount: 1995n * XLM / 100n });
+  it('goes by the network’s own amounts', () => {
+    const network = { feeRules: { ...MAINNET.feeRules, keepSpendable: 20n * XLM, topUpFee: XLM / 10n } };
+    expect(quote(9n * XLM, 5000n * XLM, null, network)).toMatchObject({ move: 111n * XLM / 10n });
+    expect(quote(15n * XLM, 5000n * XLM, 30n * XLM, network)).toMatchObject({ move: 351n * XLM / 10n });
   });
 });

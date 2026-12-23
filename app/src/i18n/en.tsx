@@ -401,6 +401,10 @@ export const en = {
   topUp: {
     title: 'Top up fee balance',
     lead: 'Your fee balance is running low.',
+    /** In place of `lead`, when it is for one transaction. */
+    forFee: (fee: string) => `For a network fee of about ${fee} XLM.`,
+    has: (has: string) => `It has ${has} XLM.`,
+    feeAndHas: (fee: string, has: string) => `The network fee is about ${fee} XLM. It has ${has} XLM.`,
     full: 'Your fee balance needs no top-up.',
     move: 'Move from your wallet',
     feeBalance: 'Fee balance',
@@ -411,6 +415,8 @@ export const en = {
     moving: 'Topping up',
     movingWhat: (amount: string) => `${amount} XLM to your fee balance`,
     done: 'Fee balance topped up',
+    backToSwap: 'Back to the swap',
+    backToSend: 'Back to the send',
   },
 
   settings: {

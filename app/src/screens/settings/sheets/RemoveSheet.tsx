@@ -117,7 +117,7 @@ export function RemoveSheet({
       {pane.kind === 'form' && prepared.state === 'fee-short' && (
         <div>
           <h2 id="remove-title">{m.settings.removeTitle(name)}</h2>
-          <FeeShort />
+          <FeeShort cost={prepared.cost} />
         </div>
       )}
       {pane.kind === 'form' && prepared.state !== 'unavailable' && prepared.state !== 'fee-short' && (

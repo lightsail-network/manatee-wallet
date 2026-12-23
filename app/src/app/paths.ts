@@ -1,5 +1,5 @@
 import type { NetworkId } from '../config/networks';
-import type { CreationStage, SubmissionKind, TicketOf } from '../wallet/types';
+import type { CreationStage, FeeNeed, SubmissionKind, TicketOf } from '../wallet/types';
 
 export const PATHS = {
   welcome: '/welcome',
@@ -47,6 +47,17 @@ export function creationPath(stage: CreationStage): string {
     case 'resume':
       return PATHS.welcome;
   }
+}
+
+/** Router state for the top-up page: the page that found the fee balance short, to go back to, and what its transaction needs. */
+export interface TopUpState {
+  from: string;
+  need: FeeNeed | null;
+}
+
+/** Router state for a review gone back to from the top-up page: what it shows is read again. */
+export interface ReviewState {
+  readAgain: true;
 }
 
 /** Where a submission is followed until it is settled. */

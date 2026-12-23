@@ -189,7 +189,7 @@ describe('a wallet on the local network', () => {
     const low = await phone.service.getBalances();
     expect(low.feeState).toBe('low');
 
-    const quote = await phone.service.getTopUpQuote();
+    const quote = await phone.service.getTopUpQuote(null);
     expect(quote.move).toBeGreaterThan(11n * XLM / 10n);
     const before = phonePasskeys.ceremonies;
     const signed = await phone.confirm({ kind: 'top-up', quote }, (service) => service.confirmTopUp(quote));

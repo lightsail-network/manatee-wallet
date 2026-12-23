@@ -93,37 +93,25 @@ export async function prepareMoveExcess(
 }
 
 /**
- * Moves money from the wallet to the fee account, signed by the wallet. By
- * default the amount restores `keep` after this transaction's own fee, at
- * most `topUpMost`: beyond that it throws before anything
- * is signed. Returns null when no top-up is needed.
+ * Moves `amount` from the wallet to the fee account, signed by the wallet. How
+ * much is the caller's to say, and the person's to see: `feeAccountStatus`
+ * gives what is missing, `topUpFee` what this transaction itself takes.
  */
-export async function prepareTopUp(
+export function prepareTopUp(
   cfg: ChainConfig,
   params: {
     readonly feePayer: FeePayer;
     readonly authorization: AccountAuthorization;
-    readonly amount?: bigint;
+    readonly amount: bigint;
     readonly token?: string;
     readonly validForLedgers?: number;
   },
-): Promise<PreparedCall | null> {
-  const prepare = (amount: bigint) =>
-    prepareContractCall(cfg, {
-      feePayer: params.feePayer,
-      call: transferCall(params.token ?? cfg.nativeToken, params.authorization.account, params.feePayer.address, amount),
-      authorization: params.authorization,
-      ...(params.validForLedgers === undefined ? {} : { validForLedgers: params.validForLedgers }),
-      label: 'top-up',
-    });
-  if (params.amount !== undefined) return params.amount > 0n ? prepare(params.amount) : null;
-  const fee = await readClassicAccount(cfg, params.feePayer.address);
-  if (fee.state !== 'live') throw new FeeAccountMissingError(params.feePayer.address);
-  const status = feeAccountStatus(cfg, fee.value);
-  if (!status.needsTopUp) return null;
-  // Each preparation asks the account to sign once; estimate the fee without signing.
-  const { topUpFee, topUpMost } = feeRules(cfg);
-  const amount = status.topUpAmount + topUpFee;
-  if (amount > topUpMost) throw new Error(`the top-up would move ${amount} stroops, more than the ${topUpMost} allowed`);
-  return prepare(amount);
+): Promise<PreparedCall> {
+  return prepareContractCall(cfg, {
+    feePayer: params.feePayer,
+    call: transferCall(params.token ?? cfg.nativeToken, params.authorization.account, params.feePayer.address, params.amount),
+    authorization: params.authorization,
+    ...(params.validForLedgers === undefined ? {} : { validForLedgers: params.validForLedgers }),
+    label: 'top-up',
+  });
 }

@@ -4,11 +4,12 @@
 // whose fee key does not sign for the fee account, and a preparation that
 // cannot reach the network.
 
-import { describe, expect, it } from 'vitest';
-import { screen, within } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { act, screen, within } from '@testing-library/react';
 import { SAMPLE_ACCOUNT } from '../../src/wallet/mock/fixtures';
 import { xlm as xlmOf } from '../../src/lib/amount';
-import { agreeToTerms, click, heading, renderApp, tapPasskey, type } from '../renderApp';
+import type { TopUpState } from '../../src/app/paths';
+import { agreeToTerms, click, heading, history, renderApp, tapPasskey, type } from '../renderApp';
 
 const SIGNED_IN = { signedIn: true } as const;
 const PROBLEM = 'Could not reach the network.';
@@ -92,22 +93,116 @@ describe('outcomes without a passkey prompt to blame', () => {
   });
 
   it('offers the top-up first when the fee account cannot pay for the send', async () => {
-    renderApp('/send', { ...SIGNED_IN, flags: { preparationFeeShortOnce: true } });
+    renderApp('/send', { ...SIGNED_IN, flags: { networkFee: 60_800_000n } });
     await review('40');
-    expect(await screen.findByText('Fee balance is low')).toBeTruthy();
+    expect(await screen.findByText('Fee balance is too low')).toBeTruthy();
+    expect(screen.getByText('about 6.08 XLM')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Cancel' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Confirm with passkey' })).toBeNull();
     await click('Top up fee balance', 'link');
     await heading('Top up fee balance');
+    await click('Confirm with passkey');
+    await tapPasskey();
+    await click('Back to the send', 'link');
+    // Worked out again: the wallet has less XLM since.
+    expect(await screen.findByText('1,238.40 XLM')).toBeTruthy();
+    await click('Confirm with passkey');
+    await tapPasskey();
+    await heading('Sent');
+  });
+
+  it('goes back to the form when what is left after the top-up is too little for the send', async () => {
+    renderApp('/send', { ...SIGNED_IN, flags: { networkFee: 60_800_000n } });
+    await review('1284');
+    await click('Top up fee balance', 'link');
+    await click('Confirm with passkey');
+    await tapPasskey();
+    await click('Back to the send', 'link');
+    await heading('Send XLM');
+  });
+
+  it('says the fee too where no row shows it, and goes back there after the top-up', async () => {
+    renderApp('/settings/protection/pk-1?turn=on', { ...SIGNED_IN, flags: { networkFee: 60_800_000n } });
+    const notice = (await screen.findByText('Fee balance is too low')).closest('.notice');
+    expect(notice?.textContent).toBe('Fee balance is too lowThe network fee is about 6.08 XLM. It has 2.00 XLM.');
+    expect(screen.queryByRole('link', { name: 'Cancel' })).toBeNull();
+    await click('Top up fee balance', 'link');
+    await click('Confirm with passkey');
+    await tapPasskey();
+    await heading('Fee balance topped up');
+    expect(screen.getByRole('link', { name: 'Back' }).getAttribute('href')).toBe('/settings/protection/pk-1?turn=on');
+  });
+});
+
+/** The top-up opened from a send found short for this fee, with 2 XLM in the fee balance. */
+async function forSend(fee: bigint, balance?: bigint) {
+  const view = renderApp('/home', { ...SIGNED_IN, ...(balance === undefined ? {} : { balance }) });
+  await heading('Balance');
+  const state: TopUpState = { from: '/send/review', need: { fee, locks: 0n } };
+  act(() => void history.navigate?.('/top-up', { state }));
+  return view;
+}
+
+describe('a top-up for a transaction, which the wallet can cover', () => {
+  it('moves whatever that costs, and leaves the usual 2 XLM after it', async () => {
+    await forSend(327_400_000n);
+    expect(await screen.findByText('For a network fee of about 32.74 XLM.')).toBeTruthy();
+    expect(screen.getByText('32.76 XLM')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Confirm with passkey' })).toBeTruthy();
   });
 });
 
 describe('a top-up the wallet cannot cover', () => {
   it('shows the empty-fee line with the amount to send to the fee account, and no confirm button', async () => {
-    renderApp('/top-up', { signedIn: true, fee: 'low', flags: { feeNeedsOutsideXlm: true } });
+    renderApp('/top-up', { signedIn: true, fee: 'low', balance: 10_000_000n });
     await heading('Top up fee balance');
-    expect(await screen.findByText('Send 2.00 XLM or more to your Relay account from an exchange or another wallet.')).toBeTruthy();
+    expect(await screen.findByText('Send 1.18 XLM or more to your Relay account from an exchange or another wallet.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Confirm with passkey' })).toBeNull();
     await click('Show Relay account', 'link');
+  });
+
+  it('asks for what a transaction needs, and has no confirm button', async () => {
+    await forSend(327_400_000n, 125_000_000n);
+    expect(await screen.findByText('Fee balance is too low')).toBeTruthy();
+    expect(screen.getByText(/^Send 32\.74 XLM or more/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Confirm with passkey' })).toBeNull();
+  });
+
+  it('asks for that too when the fee account cannot pay for the top-up', async () => {
+    const { service } = await forSend(60_800_000n);
+    vi.spyOn(service, 'prepare').mockReturnValue({ state: () => 'fee-short', subscribe: () => () => undefined, retry: () => undefined, refresh: () => undefined, release: () => undefined });
+    expect(await screen.findByText(/^Send 6\.08 XLM or more/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Confirm with passkey' })).toBeNull();
+  });
+});
+
+describe('two actions prepared at once', () => {
+  it('sizes the top-up for the one that is short', async () => {
+    const { service } = renderApp('/settings/protection/pk-1?turn=on&state=between', SIGNED_IN);
+    const prepare = service.prepare.bind(service);
+    vi.spyOn(service, 'prepare').mockImplementation((action) => {
+      const handle = prepare(action);
+      if (action.kind !== 'protection' || action.step !== 'step2') return handle;
+      return { ...handle, state: () => 'fee-short', cost: () => ({ fee: 60_800_000n, locks: 0n, feeBalance: 20_000_000n }) };
+    });
+    // The other, prepared after it, is ready.
+    expect(await screen.findByText(/^The network fee is about 6\.08 XLM/)).toBeTruthy();
+    await click('Top up fee balance', 'link');
+    expect(await screen.findByText('For a network fee of about 6.08 XLM.')).toBeTruthy();
+    expect(screen.getByText('6.10 XLM')).toBeTruthy();
+  });
+});
+
+describe('a top-up opened by itself', () => {
+  it('is not sized for a transaction that was found short before and left', async () => {
+    renderApp('/send', { ...SIGNED_IN, fee: 'low', flags: { networkFee: 60_800_000n } });
+    await review('40');
+    await screen.findByText('Fee balance is too low');
+    await click('Cancel', 'link');
+    await click('Top up fee balance', 'link');
+    expect(await screen.findByText('Your fee balance is running low.')).toBeTruthy();
+    expect(screen.getByText('1.20 XLM')).toBeTruthy();
+    expect(screen.queryByText(/^For a network fee/)).toBeNull();
   });
 });
 

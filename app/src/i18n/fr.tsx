@@ -393,6 +393,9 @@ export const fr: Messages = {
   topUp: {
     title: 'Recharger le solde des frais',
     lead: 'Votre solde des frais s’épuise.',
+    forFee: (fee: string) => `Pour des frais de réseau d’environ ${fee} XLM.`,
+    has: (has: string) => `Le solde est de ${has} XLM.`,
+    feeAndHas: (fee: string, has: string) => `Les frais de réseau sont d’environ ${fee} XLM. Le solde est de ${has} XLM.`,
     full: 'Votre solde des frais n’a pas besoin d’être rechargé.',
     move: 'Transférer depuis votre portefeuille',
     feeBalance: 'Solde des frais',
@@ -403,6 +406,8 @@ export const fr: Messages = {
     moving: 'Recharge en cours',
     movingWhat: (amount: string) => `${amount} XLM vers votre solde des frais`,
     done: 'Solde des frais rechargé',
+    backToSwap: 'Retour à l’échange',
+    backToSend: 'Retour à l’envoi',
   },
 
   settings: {

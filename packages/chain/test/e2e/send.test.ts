@@ -4,6 +4,7 @@ import { muxAddress } from '@manatee/core';
 import {
   checkRecord,
   feeAccountStatus,
+  feeRules,
   prepareClassic,
   prepareMoveExcess,
   prepareSend,
@@ -168,11 +169,11 @@ describe('sending', () => {
     );
     const low = await readClassicAccount(cfg, w.plan.feeAccount);
     if (low.state !== 'live') throw new Error('no fee account');
-    expect(feeAccountStatus(cfg, low.value).needsTopUp).toBe(true);
+    const { needsTopUp, topUpAmount } = feeAccountStatus(cfg, low.value);
+    expect(needsTopUp).toBe(true);
 
     const { authorization } = passkeyAuthorization(w);
-    const top = await prepareTopUp(cfg, { feePayer: w.feePayer, authorization });
-    if (top === null) throw new Error('no top-up');
+    const top = await prepareTopUp(cfg, { feePayer: w.feePayer, authorization, amount: topUpAmount + feeRules(cfg).topUpFee });
     fees.record('top up the fee account, passkey', (await confirm(top.record, w.feePayer)).feeCharged, top);
     const after = await readClassicAccount(cfg, w.plan.feeAccount);
     if (after.state !== 'live') throw new Error('no fee account');

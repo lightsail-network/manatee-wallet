@@ -6,7 +6,7 @@ import { useSendFlow } from '../wallet/sendFlow';
 import { useSwapFlow } from '../wallet/swapFlow';
 import { parseXlm } from '../../lib/amount';
 import { DEV_GROUPS, devEntryId, findDevEntry, isOwnDocument, type DevEntry } from './entries';
-import { PATHS } from '../../app/paths';
+import { PATHS, type TopUpState } from '../../app/paths';
 import { LOCALES, useI18n, type Locale } from '../../i18n';
 import './dev.css';
 
@@ -53,12 +53,14 @@ export default function DevPage() {
     mock.passkeyPrompt.autoConfirm(entry.autoConfirm ?? 0);
     flow.clear();
     swapFlow.clear();
+    /** A review is opened, now or by going back to it. */
+    const opens = (review: string) => (entry.from ?? entry.path).startsWith(review);
     if (entry.send) {
       const asset = entry.send.asset === undefined ? undefined : mock.listedAssets().find((a) => a.code === entry.send?.asset)?.id;
       const relay = entry.send.memo !== undefined ? { memo: entry.send.memo } : undefined;
       const draft = { to: entry.send.to, ...(relay ? { relay } : {}), amount: entry.send.amount, ...(asset ? { asset } : {}) };
       flow.setDraft(draft);
-      if (entry.path.startsWith(PATHS.review)) {
+      if (opens(PATHS.review)) {
         const prepared = await mock.prepareSend(draft);
         if (prepared.ok) flow.setReview(prepared.review);
       }
@@ -68,13 +70,13 @@ export default function DevPage() {
       const [from, to, amount] = [side(entry.swap.from ?? 'XLM'), side(entry.swap.to ?? 'USDC'), parseXlm(entry.swap.amount)];
       if (from && to && amount.ok) {
         swapFlow.setDraft({ from: from.id, to: to.id, amount: entry.swap.amount });
-        if (entry.path.startsWith(PATHS.swapReview)) {
+        if (opens(PATHS.swapReview)) {
           const quote = await mock.quoteSwap({ from: from.id, to: to.id, amountIn: amount.stroops });
           if (quote.ok) swapFlow.setReview({ from, to, offer: quote.offer });
         }
       }
     }
-    await refresh(() => navigate(entry.path));
+    await refresh(() => navigate(entry.path, { state: entry.from === undefined ? null : ({ from: entry.from, need: entry.need === undefined ? null : { fee: entry.need, locks: 0n } } satisfies TopUpState) }));
   }
 
   return (

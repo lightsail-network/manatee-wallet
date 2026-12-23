@@ -610,9 +610,25 @@ describe('a swap that does not go through', () => {
   });
 
   it('asks for a top-up first when the fee balance cannot pay for it', async () => {
-    renderApp('/swap', { ...HOLDING, flags: { preparationFeeShortOnce: true } });
+    const { service } = renderApp('/swap', { ...HOLDING, flags: { networkFee: 60_800_000n } });
     await toReview();
-    expect(await screen.findByText('Fee balance is low')).toBeTruthy();
+    const notice = (await screen.findByText('Fee balance is too low')).closest('.notice');
+    expect(notice?.textContent).toBe('Fee balance is too lowIt has 2.00 XLM.');
+    expect(screen.getByText('about 6.08 XLM')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Confirm with passkey' })).toBeNull();
+    await click('Top up fee balance', 'link');
+    expect(await screen.findByText('For a network fee of about 6.08 XLM.')).toBeTruthy();
+    expect(screen.getByText('6.10 XLM')).toBeTruthy();
+    const quote = vi.spyOn(service, 'quoteSwap');
+    await click('Confirm with passkey');
+    await tapPasskey();
+    await heading('Fee balance topped up');
+    // Back at the review, with a quote of its own, and now it can be paid for.
+    await click('Back to the swap', 'link');
+    await heading('You are swapping');
+    await waitFor(() => expect(quote).toHaveBeenCalled());
+    await click('Confirm with passkey');
+    await tapPasskey();
+    await heading('Swapped');
   });
 });

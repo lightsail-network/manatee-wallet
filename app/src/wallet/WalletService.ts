@@ -8,6 +8,7 @@ import type {
   CeremonyOutcome,
   CreationState,
   EnvironmentCheck,
+  FeeNeed,
   JoinRequestOutcome,
   JoinOutcome,
   MoveOutOutcome,
@@ -208,7 +209,8 @@ export interface WalletService {
   earlierSwapSeen(): void;
   /** Passkey. Signs, stores the ticket, submits. */
   confirmSwap(order: SwapOrder): Promise<SwapConfirmation>;
-  getTopUpQuote(): Promise<TopUpQuote>;
+  /** `need`: of the transaction the fee account was found short for, from whose page it is opened; null for a plain one. */
+  getTopUpQuote(need: FeeNeed | null): Promise<TopUpQuote>;
   /** Passkey. Moves XLM from the wallet to the fee account. */
   confirmTopUp(quote: TopUpQuote): Promise<PasskeyResult<SubmissionTicket>>;
   /** Waits for a submitted transaction, also one found after a reload. */
