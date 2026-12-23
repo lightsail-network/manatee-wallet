@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { FeeShort } from '../../app/FeeShort';
 import { Link } from 'react-router';
 import { checkPasskeyName } from '../../lib/names';
-import { BackLink, Bed, Checklist, CopyButton, Dive, DoneMark, NetworkProblem, PasskeyPanel, QrCode, Screen, stepStates, Title } from '../../design/components';
+import { BackLink, Bed, Checklist, ConfirmButton, CopyButton, Dive, DoneMark, NetworkProblem, PasskeyPanel, QrCode, Screen, stepStates, Title } from '../../design/components';
 import { useMessages, type Messages } from '../../i18n';
 import { useWalletService } from '../../wallet/context';
 import { ScanBox, useAutoScan, useScanner } from '../../device/scanner';
@@ -255,9 +255,7 @@ export function PairDevice() {
             {(prepared.state === 'unavailable' || prepared.state === 'refused') && <PreparationProblem problem={prepared.problem} refused={prepared.state === 'refused'} onRetry={prepared.retry} />}
             {prepared.state === 'fee-short' && <FeeShort cost={prepared.cost} />}
             <div className="stack">
-              <button className="btn" type="submit" aria-busy={(typed.ok && !prepared.ready) || undefined} aria-disabled={(typed.ok && !prepared.ready) || undefined}>
-                {m.passkey.confirmButton}
-              </button>
+              <ConfirmButton busy={typed.ok && !prepared.ready}>{m.passkey.confirmButton}</ConfirmButton>
               <Link className="link center" to={PATHS.settings}>
                 {m.pair.doNotAdd}
               </Link>

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { FeeShort } from '../../../app/FeeShort';
 import { checkPasskeyName } from '../../../lib/names';
-import { NetworkProblem, PasskeyPanel, Sheet } from '../../../design/components';
+import { ConfirmButton, NetworkProblem, PasskeyPanel, Sheet } from '../../../design/components';
 import { useMessages } from '../../../i18n';
 import { useWalletService } from '../../../wallet/context';
 import type { PasskeyInfo, SubmissionTicket } from '../../../wallet/types';
@@ -150,9 +150,7 @@ export function RenameSheet({ passkey, onClose, onDone, autoStart = false }: { p
             )}
           </div>
           <div className="stack">
-            <button className="btn" type="submit" aria-busy={(typed.ok && !prepared.ready) || undefined} aria-disabled={(typed.ok && !prepared.ready) || undefined}>
-              {m.settings.saveName}
-            </button>
+            <ConfirmButton busy={typed.ok && !prepared.ready}>{m.settings.saveName}</ConfirmButton>
             <button className="link" type="button" onClick={close}>
               {m.common.cancel}
             </button>

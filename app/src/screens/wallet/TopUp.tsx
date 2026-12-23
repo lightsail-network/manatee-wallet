@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router';
-import { BackLink, Brand, NetworkProblem, PasskeyPanel, ResultMark, Screen, Sea, Shore, Title, TopUpMove } from '../../design/components';
+import { BackLink, Brand, ConfirmButton, NetworkProblem, PasskeyPanel, ResultMark, Screen, Sea, Shore, Title, TopUpMove } from '../../design/components';
 import { useFormatXlm, useMessages } from '../../i18n';
 import { useWalletService } from '../../wallet/context';
 import type { SubmissionTicket, TopUpQuote } from '../../wallet/types';
@@ -147,9 +147,9 @@ export function TopUp() {
         {phase.kind === 'review' && quote && !full && outside === null && prepared.state !== 'unavailable' && prepared.state !== 'refused' && (
           <div>
             <div className="stack">
-              <button className="btn" type="button" aria-busy={!prepared.ready || undefined} aria-disabled={!prepared.ready || undefined} onClick={() => confirm(quote)}>
+              <ConfirmButton busy={!prepared.ready} onTap={() => confirm(quote)}>
                 {m.passkey.confirmButton}
-              </button>
+              </ConfirmButton>
             </div>
             <Link className="link cancel" to={PATHS.feeAccount}>
               {m.topUp.about}

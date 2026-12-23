@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { FeeShort } from '../../app/FeeShort';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router';
-import { Address, BackLink, Coin, PasskeyPanel, Screen, Sea, Shore, Title } from '../../design/components';
+import { Address, BackLink, Coin, ConfirmButton, PasskeyPanel, Screen, Sea, Shore, Title } from '../../design/components';
 import { useFormatXlm, useMessages } from '../../i18n';
 import { exchangeDeposit } from '../../lib/exchanges';
 import { useWalletService } from '../../wallet/context';
@@ -168,15 +168,9 @@ export function SendReview() {
         ) : (
           <div>
             <div className="stack">
-              <button
-                className="btn"
-                type="button"
-                aria-busy={!ready || undefined}
-                aria-disabled={!ready || undefined}
-                onClick={() => confirm(review)}
-              >
+              <ConfirmButton busy={!ready} onTap={() => confirm(review)}>
                 {m.passkey.confirmButton}
-              </button>
+              </ConfirmButton>
             </div>
             <Link className="link cancel" to={PATHS.home}>
               {m.common.cancel}

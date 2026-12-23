@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FeeShort } from '../../app/FeeShort';
 import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router';
-import { BackLink, Bed, Dive, DoneMark, NetworkProblem, PasskeyPanel, Screen, Title } from '../../design/components';
+import { BackLink, Bed, ConfirmButton, Dive, DoneMark, NetworkProblem, PasskeyPanel, Screen, Title } from '../../design/components';
 import { useMessages, type Messages } from '../../i18n';
 import { useWalletService, useWalletState } from '../../wallet/context';
 import type { PasskeyInfo, ProtectionChange, OverallProtection, SubmissionTicket } from '../../wallet/types';
@@ -172,9 +172,9 @@ export function Protection() {
             <Title>{on ? m.protection.onTitle(name) : m.protection.offTitle(name)}</Title>
             <p className="lead">{on ? m.protection.onLead(name) : m.protection.offLead(name)}</p>
             <div className="stack">
-              <button className="btn" type="button" aria-busy={!prepared.step1.ready || undefined} aria-disabled={!prepared.step1.ready || undefined} onClick={() => step('step1')}>
+              <ConfirmButton busy={!prepared.step1.ready} onTap={() => step('step1')}>
                 {m.protection.startStep1}
-              </button>
+              </ConfirmButton>
               <Link className="link center" to={PATHS.settings}>
                 {m.protection.notNow}
               </Link>
@@ -201,12 +201,12 @@ export function Protection() {
               <LevelTag level="standard" label={m.common.standard} />
             </div>
             <div className="stack">
-              <button className="btn" type="button" aria-busy={!prepared.step2.ready || undefined} aria-disabled={!prepared.step2.ready || undefined} onClick={() => step('step2')}>
+              <ConfirmButton busy={!prepared.step2.ready} onTap={() => step('step2')}>
                 {m.protection.startStep2}
-              </button>
-              <button className="btn ghost" type="button" aria-busy={!prepared.undo.ready || undefined} aria-disabled={!prepared.undo.ready || undefined} onClick={() => step('undo')}>
+              </ConfirmButton>
+              <ConfirmButton ghost busy={!prepared.undo.ready} onTap={() => step('undo')}>
                 {m.protection.stop}
-              </button>
+              </ConfirmButton>
             </div>
           </section>
         )}

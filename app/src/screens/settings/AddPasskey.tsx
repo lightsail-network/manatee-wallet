@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { FeeShort } from '../../app/FeeShort';
 import { Link } from 'react-router';
 import { checkPasskeyName, nextPasskeyName } from '../../lib/names';
-import { BackLink, Bed, Checklist, ChevronRight, Dive, DoneMark, PasskeyPanel, PhoneIcon, Screen, stepStates, Title, TwoDevicesIcon } from '../../design/components';
+import { BackLink, Bed, Checklist, ChevronRight, ConfirmButton, Dive, DoneMark, PasskeyPanel, PhoneIcon, Screen, stepStates, Title, TwoDevicesIcon } from '../../design/components';
 import { useMessages } from '../../i18n';
 import { useSession, useWalletService } from '../../wallet/context';
 import type { AddStep, NewPasskeyType } from '../../wallet/types';
@@ -252,9 +252,9 @@ export function AddPasskey() {
               <PasskeyPanel />
             ) : (
               <div className="stack">
-                <button className="btn" type="button" aria-busy={!prepared.ready || undefined} aria-disabled={!prepared.ready || undefined} onClick={confirm}>
+                <ConfirmButton busy={!prepared.ready} onTap={confirm}>
                   {m.passkey.confirmButton}
-                </button>
+                </ConfirmButton>
               </div>
             )}
           </section>

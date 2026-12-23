@@ -1,5 +1,6 @@
 export { Address } from './Address';
 export { Checklist, stepStates, type StepState } from './Checklist';
+export { ConfirmButton } from './ConfirmButton';
 export { CopyButton } from './CopyButton';
 export { AssetName, ChevronDown, Coin } from './Coin';
 export { cx } from './cx';

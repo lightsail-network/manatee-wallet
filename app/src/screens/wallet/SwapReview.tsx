@@ -1,7 +1,7 @@
 import { minimumReceived } from '@manatee/chain';
 import { useState } from 'react';
 import { Link, Navigate } from 'react-router';
-import { ArrowDownIcon, BackLink, Coin, PasskeyPanel, Screen, Sea, Sheet, Shore, Title } from '../../design/components';
+import { ArrowDownIcon, BackLink, Coin, ConfirmButton, PasskeyPanel, Screen, Sea, Sheet, Shore, Title } from '../../design/components';
 import { useFormatQuote, useFormatXlm, useMessages } from '../../i18n';
 import type { AssetInfo } from '../../lib/assets';
 import { SWAP_MARGINS } from '../../lib/swapMargin';
@@ -180,9 +180,9 @@ function LineAndButton({ line, button, busy = false, onTap }: { line?: string; b
         </p>
       )}
       <div className="stack">
-        <button className="btn" type="button" aria-busy={busy || undefined} aria-disabled={busy || undefined} onClick={onTap}>
+        <ConfirmButton busy={busy} onTap={onTap}>
           {button}
-        </button>
+        </ConfirmButton>
       </div>
       <Link className="link cancel" to={PATHS.home}>
         {m.common.cancel}

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { FeeShort } from '../../../app/FeeShort';
-import { Checklist, PasskeyPanel, Sheet, stepStates } from '../../../design/components';
+import { Checklist, ConfirmButton, PasskeyPanel, Sheet, stepStates } from '../../../design/components';
 import { usePrepared } from '../../../app/usePrepared';
 import { useRetryPreparation } from '../useOperation';
 import { StoppedActions } from '../StoppedActions';
@@ -125,9 +125,9 @@ export function RemoveSheet({
           <h2 id="remove-title">{m.settings.removeTitle(name)}</h2>
           <p className="lead">{m.settings.removeLead(name)}</p>
           <div className="stack">
-            <button className="btn" type="button" aria-busy={!prepared.ready || undefined} aria-disabled={!prepared.ready || undefined} onClick={() => passkey && remove(passkey)}>
+            <ConfirmButton busy={!prepared.ready} onTap={() => passkey && remove(passkey)}>
               {m.settings.removeButton}
-            </button>
+            </ConfirmButton>
             <button className="btn ghost" type="button" onClick={close}>
               {m.settings.keepIt}
             </button>

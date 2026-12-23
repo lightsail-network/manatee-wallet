@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { FeeShort } from '../../app/FeeShort';
 import { Link } from 'react-router';
-import { Address, BackLink, Bed, Checklist, CopyButton, Dive, DoneMark, PasskeyPanel, Screen, stepStates, Title, Words } from '../../design/components';
+import { Address, BackLink, Bed, Checklist, ConfirmButton, CopyButton, Dive, DoneMark, PasskeyPanel, Screen, stepStates, Title, Words } from '../../design/components';
 import { useMessages } from '../../i18n';
 import { useSession, useWalletService } from '../../wallet/context';
 import type { ReplaceStep } from '../../wallet/types';
@@ -227,9 +227,9 @@ export function ReplaceRecovery() {
                   />
                 )}
                 <div className="stack">
-                  <button className="btn" type="button" aria-busy={!prepared.ready || undefined} aria-disabled={!prepared.ready || undefined} onClick={approve}>
+                  <ConfirmButton busy={!prepared.ready} onTap={approve}>
                     {m.passkey.confirmButton}
-                  </button>
+                  </ConfirmButton>
                 </div>
               </>
             ) : (
