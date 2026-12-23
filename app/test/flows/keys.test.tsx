@@ -540,6 +540,20 @@ describe('settings sheets', () => {
     expect(await screen.findByText('manatee#02 removed. It can no longer open this wallet.')).toBeTruthy();
     expect(screen.queryByText('manatee#02')).toBeNull();
   });
+
+  it('shows only the problem when a removal is refused before the passkey, and its Try again prepares it', async () => {
+    renderApp('/settings', { ...SIGNED_IN, flags: { preparationRefusedOnce: true } });
+    await heading('Settings');
+    await screen.findByText('manatee#02');
+    fireEvent.click(screen.getAllByRole('button', { name: 'Remove' })[1] as HTMLElement);
+    const dialog = await screen.findByRole('dialog', { name: 'Remove manatee#02?' });
+    expect((await within(dialog).findByRole('alert')).textContent).toBe('The network refused it.');
+    expect(within(dialog).getAllByRole('heading')).toHaveLength(1);
+    expect(within(dialog).getAllByRole('button').map((b) => b.textContent)).toEqual(['Try again']);
+    await click('Try again');
+    expect(within(dialog).queryByRole('alert')).toBeNull();
+    expect(within(dialog).getByRole('button', { name: 'Remove passkey' }).hasAttribute('aria-disabled')).toBe(false);
+  });
 });
 
 describe('passkey algorithms in settings', () => {

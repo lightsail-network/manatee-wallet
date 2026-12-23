@@ -187,6 +187,8 @@ export interface MockFlags {
   actionNetworkOnce: boolean;
   /** The next preparation of a passkey action finds no network, until "Try again". */
   preparationUnavailableOnce: boolean;
+  /** The next preparation of a passkey action is refused, until "Try again". */
+  preparationRefusedOnce: boolean;
   /** What every transaction but a top-up costs, when it is not the usual. */
   networkFee: Stroops | null;
   /** No G or M address can receive an asset other than XLM (no trustline). */
@@ -237,6 +239,7 @@ const DEFAULT_FLAGS: MockFlags = {
   newPasskeyExistsOnce: false,
   actionNetworkOnce: false,
   preparationUnavailableOnce: false,
+  preparationRefusedOnce: false,
   networkFee: null,
   noTrustline: false,
   relayPaymentFails: false,
@@ -1166,11 +1169,11 @@ export class MockWalletService implements WalletService {
       feeBalance: this.wallet.fee,
     };
     const prepared: PreparationState = cost.fee + cost.locks > cost.feeBalance ? 'fee-short' : 'ready';
-    let state: PreparationState = this.takeFlag('preparationUnavailableOnce') ? 'unavailable' : prepared;
+    let state: PreparationState = this.takeFlag('preparationUnavailableOnce') ? 'unavailable' : this.takeFlag('preparationRefusedOnce') ? 'refused' : prepared;
     const listeners = new Set<() => void>();
     return {
       state: () => state,
-      cost: () => (state === 'unavailable' ? null : cost),
+      cost: () => (state === prepared ? cost : null),
       subscribe: (listener) => {
         listeners.add(listener);
         return () => listeners.delete(listener);
@@ -1410,6 +1413,7 @@ export class MockWalletService implements WalletService {
       | 'newPasskeyExistsOnce'
       | 'actionNetworkOnce'
       | 'preparationUnavailableOnce'
+      | 'preparationRefusedOnce'
       | 'swapQuoteUnavailableOnce'
       | 'swapPriceMovedOnce'
       | 'swapPasskeyTooLateOnce'
