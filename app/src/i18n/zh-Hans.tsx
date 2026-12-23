@@ -346,6 +346,7 @@ export const zhHans: Messages = {
     receive: '获得',
     flip: '对调资产',
     rate: (from: string, amount: string, to: string) => `1 ${from} ≈ ${amount} ${to}`,
+    turnRate: '反过来显示价格',
     cannotSwap: (from: string, to: string) => `${from} 暂时无法兑换为 ${to}。`,
     empty: (code: string) => `请输入要兑换的 ${code} 金额。`,
     overBalance: (available: string) => `超过了余额，最多可兑换 ${available}。`,

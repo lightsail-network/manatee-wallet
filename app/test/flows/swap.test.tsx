@@ -185,6 +185,75 @@ describe('the swap form', () => {
     expect(await screen.findByText('500.00')).toBeTruthy();
   });
 
+  describe('the price', () => {
+    const price = (words: string) => screen.findByRole('button', { name: `${words} Show the price the other way round` });
+    const footOfReceive = () => document.querySelector('.side.get .foot-line')?.textContent;
+
+    async function quoted() {
+      const view = renderApp('/swap', HOLDING);
+      await screen.findByText('Available 1,284.50');
+      expect(footOfReceive()).toBe('');
+      type('500');
+      expect(footOfReceive()).toBe('');
+      return { ...view, button: await price('1 XLM ≈ 0.11486 USDC') };
+    }
+
+    it('turns round on a tap, and back on another', async () => {
+      const { button } = await quoted();
+      expect(button.closest('.side.get')).toBeTruthy();
+      // It moves only when tapped.
+      expect(button.classList.contains('tapped')).toBe(false);
+      fireEvent.click(button);
+      expect(await price('1 USDC ≈ 8.70605 XLM')).toBe(button);
+      expect(button.classList.contains('tapped')).toBe(true);
+      fireEvent.click(button);
+      expect(await price('1 XLM ≈ 0.11486 USDC')).toBe(button);
+    });
+
+    it('stands still when a new quote arrives, and stays turned', async () => {
+      const { button } = await quoted();
+      fireEvent.click(button);
+      type('100');
+      expect(footOfReceive()).toBe('');
+      expect((await price('1 USDC ≈ 8.70605 XLM')).classList.contains('tapped')).toBe(false);
+    });
+
+    it('stays with the asset chosen when the two change places', async () => {
+      const { button } = await quoted();
+      fireEvent.click(button);
+      fireEvent.click(screen.getByRole('button', { name: 'Swap the other way round' }));
+      expect(pill('You pay', 'USDC')).toBeTruthy();
+      expect(await price('1 USDC ≈ 8.70605 XLM')).toBeTruthy();
+      await choose('You pay', 'USDC', 'XLM');
+      expect(pill('You receive', 'USDC')).toBeTruthy();
+      expect(await price('1 USDC ≈ 8.70605 XLM')).toBeTruthy();
+    });
+
+    it('is of the asset paid again once the one chosen leaves the pair', async () => {
+      const { button } = await quoted();
+      fireEvent.click(button);
+      // The other one leaves: the chosen asset is still there.
+      await choose('You pay', 'XLM', 'AQUA');
+      expect(await screen.findByText(/^1 USDC ≈ .* AQUA$/)).toBeTruthy();
+      await choose('You receive', 'USDC', 'BTC');
+      expect(await screen.findByText(/^1 AQUA ≈ .* BTC$/)).toBeTruthy();
+      await choose('You receive', 'BTC', 'USDC');
+      expect(await screen.findByText(/^1 AQUA ≈ .* USDC$/)).toBeTruthy();
+    });
+
+    it('changes nothing in the swap, nor asks for another quote', async () => {
+      const { service, button } = await quoted();
+      const quote = vi.spyOn(service, 'quoteSwap');
+      fireEvent.click(button);
+      await price('1 USDC ≈ 8.70605 XLM');
+      expect(pay().value).toBe('500');
+      expect(quote).not.toHaveBeenCalled();
+      await click('Review');
+      await heading('You are swapping');
+      expect(amounts()).toEqual(['500.00XLM', '57.4313USDC']);
+    });
+  });
+
   it('offers Try again when a quote finds no network', async () => {
     renderApp('/swap', { ...HOLDING, flags: { swapQuoteUnavailableOnce: true } });
     await screen.findByText('Available 1,284.50');

@@ -351,6 +351,7 @@ export const ptBR: Messages = {
     receive: 'Você recebe',
     flip: 'Inverter a troca',
     rate: (from: string, amount: string, to: string) => `1 ${from} ≈ ${amount} ${to}`,
+    turnRate: 'Mostrar o preço ao contrário',
     cannotSwap: (from: string, to: string) => `Não é possível trocar ${from} por ${to} agora.`,
     empty: (code: string) => `Digite quanto ${code} você quer trocar.`,
     overBalance: (available: string) => `Isso é mais do que você tem. Você pode trocar até ${available}.`,

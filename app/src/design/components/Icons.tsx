@@ -58,6 +58,15 @@ export function FlipIcon() {
   );
 }
 
+/** Two arrows, one to each side: the price, read the other way round. */
+export function TurnIcon() {
+  return (
+    <svg viewBox="0 0 16 14" aria-hidden="true">
+      <path d="M4.500 1 1.500 4l3 3M1.500 4h13M11.500 7l3 3-3 3M14.500 10h-13" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 /** From what goes in, above, to what comes out. */
 export function ArrowDownIcon() {
   return (

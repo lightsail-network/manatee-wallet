@@ -253,6 +253,7 @@ export const DEV_GROUPS: { title: string; screens: DevScreen[] }[] = [
           { label: 'Empty', setup: FEW_ASSETS, path: PATHS.swap },
           { label: 'Quoting', setup: { ...FEW_ASSETS, flags: { swapQuoteHangs: true } }, path: PATHS.swap, swap: { amount: '500' } },
           { label: 'Quoted', setup: FEW_ASSETS, path: PATHS.swap, swap: { amount: '500' } },
+          { label: 'Price turned', setup: FEW_ASSETS, path: at(PATHS.swap, 'price-turned'), swap: { amount: '500' } },
           { label: 'Over balance', setup: FEW_ASSETS, path: PATHS.swap, swap: { amount: '2000' } },
           { label: 'No route', setup: { ...FEW_ASSETS, assets: { ...FEW_ASSETS.assets, ARST: xlm(52_000) } }, path: PATHS.swap, swap: { from: 'ARST', amount: '20000' } },
           { label: 'Network problem', setup: { ...FEW_ASSETS, flags: { swapQuoteUnavailableOnce: true } }, path: PATHS.swap, swap: { amount: '500' } },

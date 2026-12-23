@@ -352,6 +352,7 @@ export const fr: Messages = {
     receive: 'Vous recevez',
     flip: 'Inverser les actifs',
     rate: (from: string, amount: string, to: string) => `1 ${from} ≈ ${amount} ${to}`,
+    turnRate: 'Afficher le prix dans l’autre sens',
     cannotSwap: (from: string, to: string) => `Impossible d’échanger ${from} contre ${to} pour le moment.`,
     empty: (code: string) => `Indiquez combien de ${code} échanger.`,
     overBalance: (available: string) => `C’est plus que ce que vous avez. Vous pouvez échanger jusqu’à ${available}.`,

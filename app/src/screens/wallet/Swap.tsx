@@ -1,8 +1,8 @@
-import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { Fragment, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { formatQuote, formatXlm, parseXlm, type AmountParse } from '../../lib/amount';
 import { NATIVE, XLM_ASSET, type AssetInfo } from '../../lib/assets';
-import { BackLink, Bubbles, ChevronDown, Coin, cx, FlipIcon, NetworkProblem, Screen, Sea, Shore, Title } from '../../design/components';
+import { BackLink, Bubbles, ChevronDown, Coin, cx, FlipIcon, NetworkProblem, Screen, Sea, Shore, Title, TurnIcon } from '../../design/components';
 import { useFormatQuote, useFormatXlm, useMessages, type Messages } from '../../i18n';
 import { useWalletService } from '../../wallet/context';
 import type { SwapOffer } from '../../wallet/types';
@@ -41,9 +41,11 @@ export function Swap() {
   const [turned, setTurned] = useState(false);
   const [busy, setBusy] = useState(false);
   const amountRef = useRef<HTMLInputElement>(null);
-  // Development: ?state=pick-from and ?state=pick-to open the asset sheets.
+  // Development: ?state=pick-from and ?state=pick-to open the asset sheets, ?state=price-turned turns the price.
   const dev = useDevState();
   const [pick, setPick] = useState<Side | null>(dev === 'pick-from' ? 'from' : dev === 'pick-to' ? 'to' : null);
+  /** The asset the price is of, once chosen: it stays when the two change places. Null: the asset paid. */
+  const [priced, setPriced] = useState<string | null>(dev === 'price-turned' ? to : null);
 
   const held = walletAssets(balances);
   const infoOf = (id: string): AssetInfo => listed.find((a) => a.id === id) ?? XLM_ASSET;
@@ -73,6 +75,8 @@ export function Swap() {
       if (id === from) setFrom(to);
       setTo(id);
     }
+    // An asset that leaves the pair takes its price with it.
+    if (id !== from && id !== to && priced === (side === 'from' ? from : to)) setPriced(null);
     setPick(null);
   }
 
@@ -172,15 +176,16 @@ export function Swap() {
                   </span>
                   <AssetPill asset={received} labelledBy="get-label" onClick={() => setPick('to')} />
                 </div>
+                <p className="foot-line" aria-live="polite">
+                  {offer && <Price offer={offer} paid={paid} received={received} turned={priced === to} onTurn={() => setPriced(priced === to ? from : to)} />}
+                </p>
               </div>
             </div>
             <div className="under-swap" id="swap-msg" aria-live="polite">
               {amountError !== null ? (
                 <p className="error">{amountError}</p>
-              ) : cannotSwap ? (
-                <p className="error">{m.swap.cannotSwap(paid.code, received.code)}</p>
               ) : (
-                offer && <p className="hint">{m.swap.rate(paid.code, fmtQuote(rateOf(offer), RATE_DECIMALS), received.code)}</p>
+                cannotSwap && <p className="error">{m.swap.cannotSwap(paid.code, received.code)}</p>
               )}
             </div>
             {unavailable ? (
@@ -228,9 +233,47 @@ function AssetPill({ asset, labelledBy, onClick }: { asset: AssetInfo; labelledB
 /** Enough for one of a cheap asset in a dear one, which is less than the dear one's smallest amount. */
 const RATE_DECIMALS = 14;
 
-/** What one of the asset paid brings, with RATE_DECIMALS decimals. */
-function rateOf(offer: SwapOffer): bigint {
-  return (offer.amountOut * 10n ** BigInt(RATE_DECIMALS)) / offer.amountIn;
+/** What one of an asset is worth, with RATE_DECIMALS decimals, when `amount` of it goes for `worth` of the other. */
+function rateOf(amount: bigint, worth: bigint): bigint {
+  return (worth * 10n ** BigInt(RATE_DECIMALS)) / amount;
+}
+
+interface PriceProps {
+  offer: SwapOffer;
+  paid: AssetInfo;
+  received: AssetInfo;
+  /** What one of the asset received is worth, instead of one of the asset paid. */
+  turned: boolean;
+  onTurn: () => void;
+}
+
+/** The price: a tap turns it round. */
+function Price({ offer, paid, received, turned, onTurn }: PriceProps): ReactNode {
+  const m = useMessages();
+  const fmtQuote = useFormatQuote();
+  // Each tap draws the words and the arrows anew, which plays their movement; a new quote does not.
+  const [taps, setTaps] = useState(0);
+  const [one, other, rate] = turned
+    ? [received, paid, rateOf(offer.amountOut, offer.amountIn)]
+    : [paid, received, rateOf(offer.amountIn, offer.amountOut)];
+  return (
+    <button
+      className={cx('rate', taps > 0 && 'tapped')}
+      type="button"
+      onClick={() => {
+        setTaps(taps + 1);
+        onTurn();
+      }}
+    >
+      <Fragment key={taps}>
+        <span className="says">{m.swap.rate(one.code, fmtQuote(rate, RATE_DECIMALS), other.code)}</span>
+        <span className="turn">
+          <TurnIcon />
+        </span>
+      </Fragment>{' '}
+      <span className="vh">{m.swap.turnRate}</span>
+    </button>
+  );
 }
 
 function amountMessage(m: Messages, check: AmountParse, available: string, code: string): string {

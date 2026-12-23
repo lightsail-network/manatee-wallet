@@ -350,6 +350,7 @@ export const es: Messages = {
     receive: 'Recibes',
     flip: 'Cambiar al revés',
     rate: (from: string, amount: string, to: string) => `1 ${from} ≈ ${amount} ${to}`,
+    turnRate: 'Mostrar el precio al revés',
     cannotSwap: (from: string, to: string) => `Por ahora no se puede cambiar ${from} por ${to}.`,
     empty: (code: string) => `Ingresa cuántos ${code} quieres cambiar.`,
     overBalance: (available: string) => `Es más de lo que tienes. Puedes cambiar hasta ${available}.`,

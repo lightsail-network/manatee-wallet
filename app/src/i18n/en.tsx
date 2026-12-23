@@ -354,8 +354,10 @@ export const en = {
     pay: 'You pay',
     receive: 'You receive',
     flip: 'Swap the other way round',
-    /** What one of the asset paid brings, under the amounts. */
+    /** What one asset is worth in the other, under the amount received. */
     rate: (from: string, amount: string, to: string) => `1 ${from} ≈ ${amount} ${to}`,
+    /** The price is a button: what a tap on it does. */
+    turnRate: 'Show the price the other way round',
     cannotSwap: (from: string, to: string) => `${from} can’t be swapped for ${to} right now.`,
     empty: (code: string) => `Enter how much ${code} to swap.`,
     overBalance: (available: string) => `That is more than you have. You can swap up to ${available}.`,

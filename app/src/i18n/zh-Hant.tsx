@@ -346,6 +346,7 @@ export const zhHant: Messages = {
     receive: '收到',
     flip: '對調資產',
     rate: (from: string, amount: string, to: string) => `1 ${from} ≈ ${amount} ${to}`,
+    turnRate: '反過來顯示價格',
     cannotSwap: (from: string, to: string) => `${from} 暫時無法兌換成 ${to}。`,
     empty: (code: string) => `請輸入要兌換的 ${code} 金額。`,
     overBalance: (available: string) => `超過餘額，最多可兌換 ${available}。`,
