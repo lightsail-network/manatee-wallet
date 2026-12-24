@@ -141,52 +141,34 @@ describe('how much worse the rate is than a small swap’s', () => {
   const refused = { ok: false, reason: 'refused' } as const;
   const offline = () => new chain.NetworkError('offline');
 
-  /** The two references: by the offer's own route, and by the best one for the small amount. */
+  /** The reference, by the offer's own route; and the path API, which is not asked for one. */
   async function asking() {
     const { service } = await wallet();
     return { service, own: vi.spyOn(chain, 'quoteAquariusRoute'), best: vi.spyOn(chain, 'quoteAquariusSwap') };
   }
 
-  it('is by a hundredth of the amount, or the least there is', async () => {
+  it('is by a hundredth of the amount, or the least there is, on the offer’s own route', async () => {
     const { service, own, best } = await asking();
     own.mockResolvedValueOnce(small(10n));
-    best.mockResolvedValueOnce(small(10n));
     expect(await service.getPriceImpact(offer)).toBe(0.1);
     expect(own.mock.calls[0]?.[1]).toEqual({ account: WALLET_ADDRESS, route: ROUTE, amountIn: 10n });
-    expect(best.mock.calls[0]?.[1]).toEqual({ account: WALLET_ADDRESS, tokenIn: XLM, tokenOut: USDC, amountIn: 10n });
     own.mockResolvedValueOnce(small(1n, 1n));
-    best.mockResolvedValueOnce(small(1n, 1n));
     await service.getPriceImpact({ ...offer, amountIn: 7n });
-    expect([own.mock.calls[1]?.[1].amountIn, best.mock.calls[1]?.[1].amountIn]).toEqual([1n, 1n]);
+    expect(own.mock.calls[1]?.[1].amountIn).toBe(1n);
+    // A route the path API would find for so little may run through pools too small to matter.
+    expect(best).not.toHaveBeenCalled();
   });
 
   it.each([
-    { what: 'another route brings more', own: small(10n), best: small(12n), impact: 0.25 },
-    { what: 'the offer’s own brings more', own: small(12n), best: small(10n), impact: 0.25 },
-    { what: 'the path API does not answer', own: small(10n), best: offline(), impact: 0.1 },
-    { what: 'the path API knows no route', own: small(10n), best: refused, impact: 0.1 },
-    { what: 'the offer’s own cannot be had', own: refused, best: small(10n), impact: 0.1 },
-    { what: 'neither can be had', own: offline(), best: offline(), impact: null },
-    { what: 'neither works', own: refused, best: refused, impact: null },
-  ])('is by whichever brings more: $what', async (given) => {
-    const { service, own, best } = await asking();
-    for (const [ask, answer] of [[own, given.own], [best, given.best]] as const) {
-      if (answer instanceof Error) ask.mockRejectedValue(answer);
-      else ask.mockResolvedValue(answer);
-    }
+    { what: 'the small swap brings as much for its size', own: small(9n), impact: 0 },
+    { what: 'the small swap brings more for its size', own: small(12n), impact: 0.25 },
+    { what: 'the small swap cannot be had', own: refused, impact: null },
+    { what: 'the network does not answer', own: offline(), impact: null },
+  ])('says how much worse, or that it cannot be told: $what', async (given) => {
+    const { service, own } = await asking();
+    if (given.own instanceof Error) own.mockRejectedValue(given.own);
+    else own.mockResolvedValue(given.own);
     expect(await service.getPriceImpact(offer)).toBe(given.impact);
-  });
-
-  it('asks for both at the same time', async () => {
-    const { service, own, best } = await asking();
-    const [first, second] = [deferred<chain.AquariusQuote>(), deferred<chain.AquariusQuote>()];
-    own.mockReturnValue(first.promise);
-    best.mockReturnValue(second.promise);
-    const impact = service.getPriceImpact(offer);
-    expect([own.mock.calls.length, best.mock.calls.length]).toEqual([1, 1]);
-    second.finish(small(12n));
-    first.finish(small(10n));
-    expect(await impact).toBe(0.25);
   });
 });
 

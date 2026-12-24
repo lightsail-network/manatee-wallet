@@ -205,7 +205,7 @@ export interface WalletService {
    * signal's reason (an AbortError by default), never NetworkUnavailable.
    */
   quoteSwap(request: SwapRequest, signal?: AbortSignal): Promise<SwapQuote>;
-  /** How much worse the offer's rate is than a small swap's, by the offer's own path or a better one, as a fraction (0.02 is 2%). Null when it cannot be told; never rejects. */
+  /** How much worse the offer's rate is than a small swap's by the same path, as a fraction (0.02 is 2%). Null when it cannot be told; never rejects. */
   getPriceImpact(offer: SwapOffer): Promise<number | null>;
   /**
    * The person is told that an earlier swap went through (a swap prepared with

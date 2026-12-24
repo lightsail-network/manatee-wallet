@@ -868,19 +868,15 @@ export class RealWalletService implements WalletService {
   }
 
   /**
-   * Compared with a swap of a hundredth of the amount at the same venue, by
-   * whichever brings more: the offer's own path, for which only the network
-   * is asked, or the best one for so little, where the venue finds one.
+   * Compared with a swap of a hundredth of the amount by the offer's own
+   * path: how far this swap moves the price it gets. Only the network is
+   * asked. Not the venue's best path for so little: that one can run through
+   * pools too small for any amount that matters, at a price nobody gets.
    */
   async getPriceImpact(offer: SwapOffer): Promise<number | null> {
     try {
       const cfg = this.requireChain();
-      const amountIn = offer.amountIn / 100n || 1n;
-      const answers = await Promise.allSettled([
-        quoteBy(cfg, offer.path, { account: this.requireSession().account, amountIn }),
-        this.venueQuote(cfg, offer.path.venue, { ...offer, amountIn }),
-      ]);
-      const reference = bestQuote(answers.flatMap((answer) => (answer.status === 'fulfilled' ? [answer.value] : [])));
+      const reference = await quoteBy(cfg, offer.path, { account: this.requireSession().account, amountIn: offer.amountIn / 100n || 1n });
       return reference.ok ? priceImpact(offer, reference) : null;
     } catch {
       return null;
