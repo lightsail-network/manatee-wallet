@@ -753,7 +753,10 @@ export const en = {
     account: 'Account',
     address: 'Address',
     muxedId: 'Muxed ID',
-    upTo: 'Up to',
+    /** An allowance with a limit, in a line. */
+    upTo: (amount: string, code: string) => `Up to ${amount} ${code}`,
+    /** The same, over the amount in large type. */
+    upToAmount: 'Up to',
     /** An allowance with no limit, in a line with its asset code. */
     unlimited: (code: string) => `Unlimited ${code}`,
     /** The same, in large type where the amount would be, opposite the asset. */

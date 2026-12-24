@@ -42,6 +42,17 @@ describe('message catalogues', () => {
     });
   });
 
+  it('put an allowance’s limit where each language does', () => {
+    expect(Object.fromEntries(Object.entries(LOCALES).map(([id, m]) => [id, m.connect.upTo('500.00', 'USDC')]))).toEqual({
+      en: 'Up to 500.00 USDC',
+      zhHans: '上限 500.00 USDC',
+      es: 'Hasta 500.00 USDC',
+      ptBR: 'Até 500.00 USDC',
+      fr: 'Jusqu’à 500.00 USDC',
+      zhHant: '上限 500.00 USDC',
+    });
+  });
+
   it('name the way in from another device as the welcome screen does, where they tell a person to choose it', () => {
     for (const [id, m] of Object.entries(LOCALES)) {
       expect(m.pair.codeLead, id).toContain(m.welcome.join);
