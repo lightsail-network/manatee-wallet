@@ -48,7 +48,7 @@ test.describe('an English browser', () => {
     const opener = page.getByRole('button', { name: 'English' });
     await opener.click();
     const sheet = page.getByRole('dialog', { name: en.language });
-    await expect(sheet.getByRole('radio')).toHaveCount(2);
+    await expect(sheet.getByRole('radio')).toHaveCount(Object.keys(TEXT).length);
     await expect(sheet.getByRole('radio', { name: 'English' })).toBeChecked();
     await expect(sheet.getByRole('radio', { name: '简体中文' })).not.toBeChecked();
     await page.keyboard.press('Escape');
