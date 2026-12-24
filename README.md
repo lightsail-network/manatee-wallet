@@ -15,7 +15,7 @@ Receive shows the smart account by default. Turn on **Sender needs a G address**
 
 Each added asset locks 0.5 XLM, reducing the available fee balance. Removing it in Settings moves any remaining balance to the wallet first, then releases the 0.5 XLM. Adding and removing use the Relay account’s signing key without a passkey prompt.
 
-The wallet waits for 24 quiet ledgers (about two minutes) before moving funds in. It checks the account and the individual asset balances, so a payment to an issued asset also restarts the wait. Listed assets move in full. The Relay account keeps the XLM locked by the network plus 1.5 XLM for fees. As before, XLM moves when the excess after fees exceeds 0.1 XLM.
+The wallet waits for 24 quiet ledgers (about two minutes) before moving funds in. It checks the account and the individual asset balances, so a payment to an issued asset also restarts the wait. Listed assets move in full. The Relay account keeps the XLM locked by the network plus 2 XLM for fees. As before, XLM moves when the excess after fees exceeds 0.1 XLM.
 
 ## Sending from the Relay account
 
@@ -42,9 +42,9 @@ Everything below runs today on a local network and on testnet: creating a wallet
 | [packages/core](packages/core) | What the wallet and the recovery tool share and that needs no network: derivation, encodings, signing |
 | [packages/chain](packages/chain) | What they share that talks to the network: RPC, transactions, the Relay account |
 | [packages/sdk](packages/sdk) | What a site uses to ask the wallet for an address, to send a contract call, or for a signature: the SEP-43 methods over a popup window, published as `@lightsail-network/manatee-wallet-sdk` |
-| [app](app) | The wallet's web app, in English and Chinese, and the page a site's request opens (`/connect`) |
+| [app](app) | The wallet's web app, in English, Spanish, Brazilian Portuguese, French, and Simplified and Traditional Chinese, and the page a site's request opens (`/connect`) |
 | [recovery](recovery) | The recovery tool: one HTML file that works from disk |
-| [site](site) | The landing page, and the developers page where each SDK call can be tried |
+| [site](site) | The landing page, the developers page where each SDK call can be tried, the post-quantum page and the Terms of Use |
 
 ## Run it locally
 
@@ -171,7 +171,7 @@ The site script installs the site's build tools, runs its tests and builds into 
 
 ```
 bash recovery/scripts/build-for-cloudflare.sh
-npx wrangler@4 deploy --config recovery/wrangler.jsonc
+npx wrangler deploy --config recovery/wrangler.jsonc
 ```
 
 The script installs, runs the unit tests and builds the one file, then serves it from `recovery/dist/site` as `index.html` and as `manatee-recovery.html`, with its SHA-256 and `recovery/_headers`. The page carries its own Content-Security-Policy; the header adds `frame-ancestors 'none'`, which only a header can.
