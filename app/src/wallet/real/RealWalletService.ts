@@ -316,6 +316,11 @@ interface Unsent {
   error: unknown;
 }
 
+/** Why nothing was signed, for the screen: a passkey that gave other keys counts as cancelled. */
+function notSigned({ reason }: Extract<Signed, { ok: false }>): { ok: false; reason: 'cancelled' | 'network' } {
+  return { ok: false, reason: reason === 'network' ? 'network' : 'cancelled' };
+}
+
 /** A ceremony that did not give an assertion: cancelled, or no PRF here. */
 class CeremonyStopped extends Error {
   constructor(readonly reason: 'cancelled' | 'unsupported') {
@@ -1197,19 +1202,16 @@ export class RealWalletService implements WalletService {
       return { ok: true, value: ticket };
     }
     const signed = await this.confirmPrepared(action);
-    if (!signed.ok) return { ok: false, reason: signed.reason === 'network' ? 'network' : 'cancelled' };
-    const record = signed.prepared.record;
+    if (!signed.ok) return notSigned(signed);
     const listed = this.sendAsset(review);
-    const ticket: SubmissionTicket = {
+    const ticket = await this.storeSigned(signed.prepared, (transaction) => ({
       kind: 'send',
-      hash: record.hash,
-      authExpiresAtLedger: authExpiry(record),
+      ...transaction,
       to: review.to,
       amount: review.amount.toString(),
       ...(review.relay ? { relay: review.relay } : {}),
       ...(listed === null ? {} : { asset: { id: listed.contract, code: listed.code } }),
-    };
-    await this.saveSubmission({ ticket, record, submittedAt: Date.now() });
+    }));
     if (review.relay) this.relayApprovals.set(ticket.hash, structuredClone(review));
     return { ok: true, value: ticket };
   }
@@ -1292,18 +1294,15 @@ export class RealWalletService implements WalletService {
       prepareAgain();
       return { ok: false, reason: problem ?? 'network' };
     }
-    if (!signed.ok) return { ok: false, reason: signed.reason === 'network' ? 'network' : 'cancelled' };
-    const record = signed.prepared.record;
-    const ticket: SubmissionTicket = {
+    if (!signed.ok) return notSigned(signed);
+    const ticket = await this.storeSigned(signed.prepared, (transaction) => ({
       kind: 'swap',
       venue,
-      hash: record.hash,
-      authExpiresAtLedger: authExpiry(record),
+      ...transaction,
       from: this.ticketAsset(order.from),
       to: this.ticketAsset(order.to),
       amountIn: order.amountIn.toString(),
-    };
-    await this.saveSubmission({ ticket, record, submittedAt: Date.now() });
+    }));
     return { ok: true, value: ticket };
   }
 
@@ -1402,10 +1401,8 @@ export class RealWalletService implements WalletService {
 
   async confirmTopUp(quote: TopUpQuote): Promise<PasskeyResult<SubmissionTicket>> {
     const signed = await this.confirmPrepared({ kind: 'top-up', quote });
-    if (!signed.ok) return { ok: false, reason: signed.reason === 'network' ? 'network' : 'cancelled' };
-    const record = signed.prepared.record;
-    const ticket: SubmissionTicket = { kind: 'top-up', hash: record.hash, authExpiresAtLedger: authExpiry(record), amount: quote.move.toString() };
-    await this.saveSubmission({ ticket, record, submittedAt: Date.now() });
+    if (!signed.ok) return notSigned(signed);
+    const ticket = await this.storeSigned(signed.prepared, (transaction) => ({ kind: 'top-up', ...transaction, amount: quote.move.toString() }));
     return { ok: true, value: ticket };
   }
 
@@ -1605,7 +1602,7 @@ export class RealWalletService implements WalletService {
 
   async renamePasskey(id: string, name: string): Promise<PasskeyResult<void> | NoAnswer | Refused> {
     const signed = await this.confirmPrepared({ kind: 'rename', passkeyId: id, name });
-    if (!signed.ok) return { ok: false, reason: signed.reason === 'network' ? 'network' : 'cancelled' };
+    if (!signed.ok) return notSigned(signed);
     const landed = await this.submitChange('rename', signed.prepared);
     if (!landed.ok) return landed;
     // The name in the password manager follows the passkey in use's rule name.
@@ -1624,7 +1621,7 @@ export class RealWalletService implements WalletService {
     const signing = this.confirmPrepared({ kind: 'remove', passkeyId: id });
     return (async () => {
       const signed = await signing;
-      if (!signed.ok) return { ok: false, reason: signed.reason === 'network' ? 'network' : 'cancelled' };
+      if (!signed.ok) return notSigned(signed);
       const rule = this.rulesOf(this.requireSession(), id)[0];
       const op: StoredOperation = {
         kind: 'remove-passkey',
@@ -1848,7 +1845,7 @@ export class RealWalletService implements WalletService {
 
   async approveNewRecoveryCode(): Promise<PasskeyResult<PendingOperation<ReplaceStep>>> {
     const signed = await this.confirmPrepared({ kind: 'replace-recovery-code' });
-    if (!signed.ok) return { ok: false, reason: signed.reason === 'network' ? 'network' : 'cancelled' };
+    if (!signed.ok) return notSigned(signed);
     // The rule the batch replaces: its backup signer comes off the fee account first.
     const old = this.requireSession().view.recoveryRules[0];
     // The new code's public keys, kept with the operation: its rule is checked from them, also after a reload.
@@ -2275,9 +2272,7 @@ export class RealWalletService implements WalletService {
 
   /** An account change of one transaction: stored, submitted; no answer gives the ticket for "Try again". */
   private async submitChange(change: AccountChange, prepared: PreparedCall): Promise<{ ok: true } | NoAnswer | Refused> {
-    const record = prepared.record;
-    const ticket: SubmissionTicket = { kind: 'account-change', hash: record.hash, authExpiresAtLedger: authExpiry(record), change };
-    await this.saveSubmission({ ticket, record, submittedAt: Date.now() });
+    const ticket = await this.storeSigned(prepared, (transaction) => ({ kind: 'account-change', ...transaction, change }));
     const outcome = await this.waitForSubmission(ticket);
     if (outcome.status === 'confirmed') {
       if (this.session) await reading(() => this.refreshView(this.session as Session)).catch(() => undefined);
@@ -2302,6 +2297,13 @@ export class RealWalletService implements WalletService {
         this.moving = false;
       }
     });
+  }
+
+  /** Stores a signed transaction and its ticket, before it is sent. */
+  private async storeSigned({ record }: PreparedCall, ticketOf: (transaction: Pick<SubmissionTicket, 'hash' | 'authExpiresAtLedger'>) => SubmissionTicket): Promise<SubmissionTicket> {
+    const ticket = ticketOf({ hash: record.hash, authExpiresAtLedger: authExpiry(record) });
+    await this.saveSubmission({ ticket, record, submittedAt: Date.now() });
+    return ticket;
   }
 
   private async saveSubmission(submission: StoredSubmission): Promise<void> {
@@ -2336,7 +2338,7 @@ export class RealWalletService implements WalletService {
   /** After the approval's confirmation: the add operation, stored before its first step runs. */
   private async addPasskeyOperation(signing: Promise<Signed>, name: string, passkey: PasskeyPublicKeys, hardeningKeyHash: Uint8Array | null = null): Promise<PasskeyResult<PendingOperation<AddStep>>> {
     const signed = await signing;
-    if (!signed.ok) return { ok: false, reason: signed.reason === 'network' ? 'network' : 'cancelled' };
+    if (!signed.ok) return notSigned(signed);
     const op: StoredOperation = {
       kind: 'add-passkey',
       id: newId(),
