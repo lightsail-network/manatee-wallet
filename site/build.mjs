@@ -2,8 +2,10 @@
 // per language in src/copy.mjs at its path (English at /), a 404 page, the developers page at /developers (see
 // developers.mjs: the only page with a bundled script), the page at
 // /post-quantum (see post-quantum.mjs), the Terms of Use at /terms (see
-// terms.mjs: rendered from TERMS.md), and the files Cloudflare reads. `npm ci`, then `node build.mjs`; run `node
-// check-headers.mjs` after it (the "build" script does both).
+// terms.mjs: rendered from TERMS.md), and the files Cloudflare reads. The
+// base stylesheet, the fonts and most icons are the wallet's, copied from
+// ../app. `npm ci`, then `node build.mjs`; run `node check-headers.mjs` after
+// it (the "build" script does both).
 //
 // MANATEE_WALLET_URL=http://localhost:<port> builds the developers page
 // against a wallet running on this machine, for working on the wallet;
@@ -21,6 +23,10 @@ import { termsPage, PATH as TERMS } from './terms.mjs';
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const SRC = join(ROOT, 'src');
 const DIST = join(ROOT, 'dist');
+const APP = join(ROOT, '../app');
+
+/** The icons the site shares with the wallet; the sizes only the site has are in src/icons. */
+const APP_ICONS = ['favicon.ico', 'icon-small.svg', 'icon-32.png', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 
 /**
  * The landing page's Content-Security-Policy. The same policy is in
@@ -448,8 +454,12 @@ async function build() {
   await bundleDevelopers({ outfile: join(DIST, 'developers.js'), walletUrl });
   writeFileSync(join(DIST, 'post-quantum.html'), postQuantumPage());
   writeFileSync(join(DIST, 'terms.html'), termsPage());
-  for (const dir of ['css', 'fonts', 'icons', 'og']) cpSync(join(SRC, dir), join(DIST, dir), { recursive: true });
-  cpSync(join(SRC, 'icons', 'favicon.ico'), join(DIST, 'favicon.ico'));
+  for (const dir of ['css', 'icons', 'og']) cpSync(join(SRC, dir), join(DIST, dir), { recursive: true });
+  // The wallet's own files. Its stylesheet asks for ../fonts/, which from /css/ is /fonts/ here too.
+  cpSync(join(APP, 'src/design/styles/manatee.css'), join(DIST, 'css/manatee.css'));
+  cpSync(join(APP, 'src/design/fonts'), join(DIST, 'fonts'), { recursive: true });
+  for (const icon of APP_ICONS) cpSync(join(APP, 'public', icon), join(DIST, 'icons', icon));
+  cpSync(join(APP, 'public/favicon.ico'), join(DIST, 'favicon.ico'));
   for (const file of ['demo.js', 'post-quantum.js', 'robots.txt', '_headers']) cpSync(join(SRC, file), join(DIST, file));
   console.log(`built ${sizes.length} landing pages, ${sizes.join(' + ')} bytes of HTML, into dist/`);
   console.log(`built ${DEVELOPERS}: ${readFileSync(join(DIST, 'developers.js')).length} bytes of script${walletUrl ? `, for the wallet at ${walletUrl}` : ''}`);

@@ -13,7 +13,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { COPY } from '../src/copy.mjs';
 
 const SITE = join(dirname(fileURLToPath(import.meta.url)), '..');
-const SRC = join(SITE, 'src');
+const DIST = join(SITE, 'dist');
 const OUT = join(SITE, 'promo');
 const CHROME = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const W = 1600;
@@ -21,9 +21,9 @@ const H = 900;
 
 const t = COPY.en;
 const url = (path) => pathToFileURL(path).href;
-const fonts = url(join(SRC, 'fonts'));
+const fonts = url(join(DIST, 'fonts'));
 
-const built = readFileSync(join(SITE, 'dist', 'index.html'), 'utf8');
+const built = readFileSync(join(DIST, 'index.html'), 'utf8');
 const manatee = /<svg class="manatee"[\s\S]*?<\/svg>/.exec(built)?.[0];
 const keyring = /<figure class="keyring bed"[\s\S]*?<\/figure>/.exec(built)?.[0];
 if (!manatee || !keyring) throw new Error('build the site first (npm run build)');
@@ -36,8 +36,8 @@ const dir = mkdtempSync(join(tmpdir(), 'manatee-promo-'));
 writeFileSync(
   join(dir, 'promo.html'),
   `<!doctype html><html lang="${t.lang}"><head><meta charset="utf-8">
-<link rel="stylesheet" href="${url(join(SRC, 'css', 'manatee.css'))}">
-<link rel="stylesheet" href="${url(join(SRC, 'css', 'site.css'))}">
+<link rel="stylesheet" href="${url(join(DIST, 'css', 'manatee.css'))}">
+<link rel="stylesheet" href="${url(join(DIST, 'css', 'site.css'))}">
 <style>
   ${[400, 500, 700, 800].map(face).join('\n  ')}
   html, body { margin: 0; width: ${W}px; height: ${H}px; overflow: hidden; background: var(--sand); }
@@ -54,7 +54,7 @@ writeFileSync(
   .promo .grass-edge { top: auto; bottom: 0; height: 86px; background-size: 578px 86px; }
 </style></head><body>
 <div class="promo">
-  <div class="brand"><img src="${url(join(SRC, 'icons', 'icon.svg'))}" alt="">${t.brand}</div>
+  <div class="brand"><img src="${url(join(DIST, 'icons', 'icon.svg'))}" alt="">${t.brand}</div>
   <div class="surf"></div>
   <h1>${t.heroTitle}</h1>
   <p class="sub">${t.pqTitle}.</p>

@@ -11,9 +11,11 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { COPY } from '../src/copy.mjs';
 
-const SRC = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
+const SITE = join(dirname(fileURLToPath(import.meta.url)), '..');
+const SRC = join(SITE, 'src');
+const DIST = join(SITE, 'dist');
 const CHROME = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-const built = readFileSync(join(dirname(SRC), 'dist', 'index.html'), 'utf8');
+const built = readFileSync(join(DIST, 'index.html'), 'utf8');
 const manatee = /<svg class="manatee"[\s\S]*?<\/svg>/.exec(built)?.[0];
 if (!manatee) throw new Error('build the site first (npm run build)');
 
@@ -24,8 +26,8 @@ for (const [key, t] of Object.entries(COPY)) {
   if (only.length > 0 && !only.includes(key)) continue;
   const out = join(SRC, ...t.ogImage.split('/').filter(Boolean));
   const dir = mkdtempSync(join(tmpdir(), 'manatee-og-'));
-  const css = pathToFileURL(join(SRC, 'css', 'manatee.css')).href;
-  const fonts = pathToFileURL(join(SRC, 'fonts')).href;
+  const css = pathToFileURL(join(DIST, 'css', 'manatee.css')).href;
+  const fonts = pathToFileURL(join(DIST, 'fonts')).href;
   writeFileSync(
     join(dir, 'og.html'),
     `<!doctype html><html lang="${t.lang}"><head><meta charset="utf-8">
@@ -43,7 +45,7 @@ for (const [key, t] of Object.entries(COPY)) {
   .og .grass-edge { top: auto; bottom: 0; }
 </style></head><body>
 <div class="og">
-  <div class="brand"><img src="${pathToFileURL(join(SRC, 'icons', 'icon-small.svg')).href}" alt="">${t.brand}</div>
+  <div class="brand"><img src="${pathToFileURL(join(DIST, 'icons', 'icon-small.svg')).href}" alt="">${t.brand}</div>
   <div class="surf"></div>
   <h1>${t.heroTitle}</h1>
   ${manatee}
