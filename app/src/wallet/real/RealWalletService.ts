@@ -288,6 +288,16 @@ interface Session {
   view: AccountView;
 }
 
+/** The first Relay send of an asset the Relay account does not hold yet, signed. */
+interface FirstRelay {
+  ticket: SubmissionTicket;
+  asset: ListedAsset;
+  unsigned: UnsignedCall;
+  /** By the fee the review showed. */
+  maxFee: bigint;
+  signatures: SignerSignature[];
+}
+
 export interface RealWalletOptions {
   network: NetworkConfig;
   passkeys: PasskeyProvider;
@@ -333,14 +343,7 @@ export class RealWalletService implements WalletService {
   private queue: Promise<unknown> = Promise.resolve();
   private moving = false;
   /** Signing precedes adding a new asset. No payment has been submitted at this point. */
-  private firstRelay: {
-    ticket: SubmissionTicket;
-    asset: ListedAsset;
-    unsigned: UnsignedCall;
-    /** By the fee the review showed. */
-    maxFee: bigint;
-    signatures: SignerSignature[];
-  } | null = null;
+  private firstRelay: FirstRelay | null = null;
   /** Actions signed and not sent, by wallet and action key: whose authorisation, its nonce, and the ledger it is valid until. */
   private readonly held = new Map<string, { account: string; nonce: bigint | null; expirationLedger: number }>();
   private readonly signedSwaps: SignedSwaps;
@@ -1036,31 +1039,59 @@ export class RealWalletService implements WalletService {
     if (known) return known;
     const addition = this.firstRelay?.ticket.hash === ticket.hash ? this.firstRelay : null;
     if (addition) {
-      const s = this.requireSession();
-      const relay = this.relayAccount(s, cfg);
-      try {
-        progress?.('add');
-        if ((await cfg.rpc.getLatestLedger()).sequence + 2 >= addition.unsigned.expiresAt) return this.settleSubmission(ticket, { status: 'expired' });
-        const cost = await addAsset(relay, addition.asset);
-        if (typeof cost !== 'bigint' || this.session !== s) return this.settleSubmission(ticket, { status: 'failed' });
-        progress?.('wallet');
-        const { record } = await completeContractCall(cfg, addition.unsigned, addition.signatures, { feePayer: relay.feePayer, label: 'send', maxFee: addition.maxFee });
-        await this.saveSubmission({ ticket: addition.ticket, record, addFee: cost.toString(), submittedAt: Date.now(), walletAddress: s.account });
-        this.firstRelay = null;
-      } catch (error) {
-        if (!stoppableChainError(error)) throw error;
-        if (error instanceof AuthorizationExpiredError) return this.settleSubmission(ticket, { status: 'expired' });
-        // No wallet transfer has been sent. A retry of this authorization needs
-        // neither another asset nor another passkey confirmation.
-        return { status: 'no-answer' };
-      }
+      const stopped = await this.addRelayAsset(cfg, addition, progress);
+      if (stopped) return stopped;
     }
-    const pending = this.submissionsHere().find((s) => s.ticket.hash === ticket.hash);
-    if (!pending) return { status: 'expired' };
-    let stored = pending;
+    const stored = this.submissionsHere().find((s) => s.ticket.hash === ticket.hash);
+    if (!stored) return { status: 'expired' };
     ticket = stored.ticket;
     const session = this.requireSession();
     if (ticket.kind === 'swap') return this.runSwap(cfg, session, ticket, stored);
+    if (ticket.kind === 'send' && ticket.relay) return this.runRelaySend(cfg, session, stored, addition !== null, progress);
+    // One transaction.
+    const outcome = await this.submitInQueue(cfg, stored.record, {
+      feePayer: this.payer(session),
+      onRecord: (record) => this.saveSubmission({ ...stored, record }),
+    });
+    if (outcome.status === 'no-answer') return { status: 'no-answer' };
+    return this.settleSubmission(ticket, outcome.status === 'confirmed' ? { status: 'confirmed', hash: outcome.hash, fee: outcome.feeCharged } : { status: outcome.status });
+  }
+
+  /**
+   * Before the first Relay send of an asset: adds the asset to the Relay
+   * account, then assembles and stores the signed transfer, to be followed
+   * like any other. Gives an outcome only when it stops here.
+   */
+  private async addRelayAsset(cfg: ChainConfig, { ticket, asset, unsigned, maxFee, signatures }: FirstRelay, progress?: RelayProgress): Promise<SubmissionOutcome | null> {
+    const s = this.requireSession();
+    const relay = this.relayAccount(s, cfg);
+    try {
+      progress?.('add');
+      if ((await cfg.rpc.getLatestLedger()).sequence + 2 >= unsigned.expiresAt) return this.settleSubmission(ticket, { status: 'expired' });
+      const cost = await addAsset(relay, asset);
+      if (typeof cost !== 'bigint' || this.session !== s) return this.settleSubmission(ticket, { status: 'failed' });
+      progress?.('wallet');
+      const { record } = await completeContractCall(cfg, unsigned, signatures, { feePayer: relay.feePayer, label: 'send', maxFee });
+      await this.saveSubmission({ ticket, record, addFee: cost.toString(), submittedAt: Date.now(), walletAddress: s.account });
+      this.firstRelay = null;
+      return null;
+    } catch (error) {
+      if (!stoppableChainError(error)) throw error;
+      if (error instanceof AuthorizationExpiredError) return this.settleSubmission(ticket, { status: 'expired' });
+      // No wallet transfer has been sent. A retry of this authorization needs
+      // neither another asset nor another passkey confirmation.
+      return { status: 'no-answer' };
+    }
+  }
+
+  /**
+   * A send through the Relay account: the wallet's transfer to it, then the
+   * payment from it, stored in the transfer's place. `added`: the asset was
+   * added just now, and the screen has been told of the transfer.
+   */
+  private async runRelaySend(cfg: ChainConfig, session: Session, pending: StoredSubmission, added: boolean, progress?: RelayProgress): Promise<SubmissionOutcome> {
+    let stored = pending;
+    const { ticket } = stored;
     const feePayer = this.payer(session);
     const persist = async (record: TxRecord) => {
       stored = { ...stored, record };
@@ -1068,8 +1099,8 @@ export class RealWalletService implements WalletService {
     };
     const submit = () => this.submitInQueue(cfg, stored.record, { feePayer, onRecord: persist });
     let outcome: Outcome;
-    if (ticket.kind === 'send' && ticket.relay && stored.relayFee === undefined) {
-      if (!addition) progress?.('wallet');
+    if (stored.relayFee === undefined) {
+      if (!added) progress?.('wallet');
       const approved = this.relayApprovals.get(ticket.hash);
       // An interrupted transfer can still land. Never create a fresh payment
       // from a destination or amount read out of local storage.
@@ -1092,7 +1123,7 @@ export class RealWalletService implements WalletService {
         outcome = await submit();
       } else outcome = first;
     } else {
-      if (stored.relayFee !== undefined) progress?.('payment');
+      progress?.('payment');
       outcome = await submit();
     }
     if (outcome.status === 'no-answer') return { status: 'no-answer' };
