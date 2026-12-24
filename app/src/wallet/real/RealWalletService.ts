@@ -243,6 +243,7 @@ import { bestQuote, priceMovedAt, quoteAt, quoteBy, receivedAt, recordAt, swapPr
 import type { DeviceStore } from './storage/DeviceStore';
 import type { Contact } from '../../lib/contacts';
 import { SignedSwaps, type SwapNonce } from './storage/SignedSwaps';
+import { UnfinishedWork } from './storage/UnfinishedWork';
 import type { StoredOperation, StoredStep, StoredSubmission, UnfinishedCreation } from './storage/records';
 
 /**
@@ -453,6 +454,7 @@ export class RealWalletService implements WalletService {
   /** Actions signed and not sent, by wallet and action key: whose authorisation, its nonce, and the ledger it is valid until. */
   private readonly held = new Map<string, { account: string; nonce: bigint | null; expirationLedger: number }>();
   private readonly signedSwaps: SignedSwaps;
+  private readonly work: UnfinishedWork;
   private readonly preparations = new Preparations(async () => (await this.requireChain().rpc.getLatestLedger()).sequence);
 
   constructor(options: RealWalletOptions) {
@@ -460,6 +462,7 @@ export class RealWalletService implements WalletService {
     this.passkeys = options.passkeys;
     this.store = options.store;
     this.signedSwaps = new SignedSwaps(options.store);
+    this.work = new UnfinishedWork(options.store);
     this.checkValidForLedgers = options.checkValidForLedgers ?? PRESIGNED_CHECK_LEDGERS;
     this.chainConfig = chainConfigFor(this.network, this.network.rpcUrl);
     this.rpcLoaded = this.loadRpcChoice();
@@ -496,15 +499,14 @@ export class RealWalletService implements WalletService {
   }
 
   async getPendingSubmission<K extends SubmissionKind = SubmissionKind>(kind?: K): Promise<TicketOf<K> | null> {
-    const tickets = (await this.submissionsHere()).map((s) => s.ticket);
+    const tickets = this.submissionsHere().map((s) => s.ticket);
     return firstTicket(this.firstRelay ? [this.firstRelay.ticket, ...tickets] : tickets, kind);
   }
 
   async getPendingOperation(): Promise<UnfinishedOperation | null> {
     const s = this.session;
     if (!s) return null;
-    const stored = await this.operationsHere();
-    for (const op of stored) {
+    for (const op of this.operationsHere()) {
       if (op.kind === 'protection') {
         // Still half done? Another device may have finished or undone it. Without the network: as stored.
         let fresh: Session | null = null;
@@ -515,7 +517,7 @@ export class RealWalletService implements WalletService {
         }
         const rules = fresh ? rulesForCredential(fresh.view, fromBase64Url(op.credentialId) ?? new Uint8Array()) : [null, null];
         if (rules.length < 2) {
-          await this.dropOperation(op.id);
+          await this.work.dropOperation(op.id);
           continue;
         }
         return { kind: 'protection', passkeyId: op.credentialId, passkeyName: op.passkeyName, change: op.change };
@@ -1437,7 +1439,7 @@ export class RealWalletService implements WalletService {
         return { status: 'no-answer' };
       }
     }
-    const pending = (await this.submissionsHere()).find((s) => s.ticket.hash === ticket.hash);
+    const pending = this.submissionsHere().find((s) => s.ticket.hash === ticket.hash);
     if (!pending) return { status: 'expired' };
     let stored = pending;
     ticket = stored.ticket;
@@ -1563,7 +1565,7 @@ export class RealWalletService implements WalletService {
     this.relayApprovals.delete(ticket.hash);
     if (this.firstRelay?.ticket.hash === ticket.hash) this.firstRelay = null;
     this.settled.set(ticket.hash, settled);
-    await this.dropSubmission(ticket.hash);
+    await this.work.dropSubmission(ticket.hash);
     return settled;
   }
 
@@ -2038,14 +2040,14 @@ export class RealWalletService implements WalletService {
         const added = second.rule.id > first.rule.id ? second : first;
         const change: ProtectionChange = added.kind === 'p256-hardened' ? 'on' : 'off';
         const credentialId = toBase64Url(a.credentialId);
-        const stored = (await this.operationsHere()).some((op) => op.kind === 'protection' && op.credentialId === credentialId);
+        const stored = this.operationsHere().some((op) => op.kind === 'protection' && op.credentialId === credentialId);
         if (!stored) await this.saveOperation({ kind: 'protection', id: newId(), credentialId, passkeyName: first.rule.name, change, startedAt: Date.now() });
         this.signalUserName(session);
         return { kind: 'protection-half-done', passkeyId: credentialId, passkeyName: first.rule.name, change };
       }
       // Fee account signers left over from an interrupted change are put right first.
       if (data.pendingSignerChange) {
-        const pending = (await this.operationsHere()).some((op) => op.kind !== 'protection');
+        const pending = this.operationsHere().some((op) => op.kind !== 'protection');
         if (!pending) await this.saveOperation({ kind: 'fee-account', id: newId(), doneSteps: [], pending: [], startedAt: Date.now() });
       } else {
         // An issued asset can arrive without changing the account's XLM balance.
@@ -2306,30 +2308,19 @@ export class RealWalletService implements WalletService {
     return ticket;
   }
 
+  /** Of the wallet signed in, unless it already says whose it is. */
   private async saveSubmission(submission: StoredSubmission): Promise<void> {
-    const walletAddress = submission.walletAddress ?? this.requireSession().account;
-    const all = ((await this.store.read('submissions')) ?? []).filter((s) => s.ticket.hash !== submission.ticket.hash);
-    await this.store.write('submissions', [...all, { ...submission, walletAddress }]);
+    await this.work.saveSubmission({ ...submission, walletAddress: submission.walletAddress ?? this.requireSession().account });
   }
 
-  /** The submissions of the wallet signed in: never another wallet's, on the same device. */
-  private async submissionsHere(): Promise<StoredSubmission[]> {
-    const account = this.session?.account;
-    if (!account) return [];
-    return ((await this.store.read('submissions')) ?? []).filter((s) => s.walletAddress === account);
+  /** The submissions of the wallet signed in. */
+  private submissionsHere(): StoredSubmission[] {
+    return this.session ? this.work.submissions(this.session.account) : [];
   }
 
-  /** The operations of the wallet signed in: never another wallet's, on the same device. */
-  private async operationsHere(): Promise<StoredOperation[]> {
-    const account = this.session?.account;
-    if (!account) return [];
-    return ((await this.store.read('operations')) ?? []).filter((op) => op.walletAddress === account);
-  }
-
-  private async dropSubmission(hash: string): Promise<void> {
-    const all = ((await this.store.read('submissions')) ?? []).filter((s) => s.ticket.hash !== hash);
-    if (all.length) await this.store.write('submissions', all);
-    else await this.store.remove('submissions');
+  /** The operations of the wallet signed in. */
+  private operationsHere(): StoredOperation[] {
+    return this.session ? this.work.operations(this.session.account) : [];
   }
 
   // ---------- Operations ----------
@@ -2539,7 +2530,7 @@ export class RealWalletService implements WalletService {
     batch: (rule: PasskeyRule, ops: Op[], label: string) => Promise<Built>,
     keeper: () => PasskeyRule,
   ): Promise<Built> {
-    const op = await this.findOperation(action.operationId);
+    const op = this.work.operation(action.operationId);
     if (!op || op.kind === 'protection' || op.walletAddress !== s.account) throw new Error('that operation is gone, or another wallet’s');
     const contracts = walletContracts(this.requireChain());
     if (op.kind === 'add-passkey' && action.step === 'add') {
@@ -2696,8 +2687,8 @@ export class RealWalletService implements WalletService {
       return next !== undefined && !FEE_KEY_STEPS.has(next) && !current.pending.some((p) => p.step === next) && !wordsLost() ? next : null;
     };
     const stepAction = (step: string): OperationStep => ({ kind: 'operation-step', operationId: op.id, step });
-    const reload = async () => {
-      const found = await this.findOperation(current.id);
+    const reload = () => {
+      const found = this.work.operation(current.id);
       if (found && found.kind !== 'protection') current = found;
     };
     const operation: PendingOperation<S> = {
@@ -2733,7 +2724,7 @@ export class RealWalletService implements WalletService {
               if (!stoppableChainError(error)) throw error;
             }
             if (result === 'sign-again') {
-              await reload();
+              reload();
               if (wordsLost()) {
                 await this.abandonOperation(current);
                 return { ok: false, stoppedAt: step, gone: true };
@@ -2741,11 +2732,11 @@ export class RealWalletService implements WalletService {
               return { ok: false, stoppedAt: step };
             }
             if (result !== 'ok') return { ok: false, stoppedAt: step };
-            await reload();
+            reload();
             current = { ...current, doneSteps: [...current.doneSteps, step], pending: current.pending.filter((p) => p.step !== step) } as typeof current;
             await this.saveOperation(current);
           }
-          await this.dropOperation(current.id);
+          await this.work.dropOperation(current.id);
           await this.finishOperation(current);
           return { ok: true };
         })();
@@ -2761,37 +2752,32 @@ export class RealWalletService implements WalletService {
     // Another wallet signed in since: the change stays stored, for its own wallet's next sign-in.
     if (op.walletAddress !== s.account) return 'stopped';
     const payer = this.payer(s);
-    const stored = await this.findOperation(op.id);
+    const stored = this.work.operation(op.id);
     const steps: StoredStep<string>[] = stored && stored.kind !== 'protection' ? stored.pending : [];
     const signed = steps.find((p) => p.step === step);
-    const persist = async (record: TxRecord) => {
-      const latest = await this.findOperation(op.id);
-      if (!latest || latest.kind === 'protection') return;
-      await this.saveOperation({ ...latest, pending: latest.pending.map((p) => (p.step === step ? { ...p, record } : p)) } as StoredOperation);
-    };
+    const persist = (record: TxRecord) => this.work.changePending(op.id, (pending) => pending.map((p) => (p.step === step ? { ...p, record } : p)));
+    const dropSigned = () => this.work.changePending(op.id, (pending) => pending.filter((p) => p.step !== step));
     let record = signed?.record ?? null;
     if (!record) {
       if (!FEE_KEY_STEPS.has(step)) return 'sign-again';
       record = step === 'old-backup' ? await this.oldBackupRemoval(cfg, s, op) : await this.feeAccountChange(cfg, s, op);
       if (!record) return 'ok';
-      const latest = await this.findOperation(op.id);
-      if (latest && latest.kind !== 'protection') await this.saveOperation({ ...latest, pending: [...latest.pending, { step, record }] } as StoredOperation);
+      const made = { step, record };
+      await this.work.changePending(op.id, (pending) => [...pending, made]);
     }
     const outcome = await this.submit(record, payer, persist);
     // Refused by the network: signing the same again would not help.
     if (outcome.status === 'failed' && !FEE_KEY_STEPS.has(step)) throw new SignedStepLost();
     if (outcome.status === 'expired' || outcome.status === 'failed') {
       // Expired: a fee account step is prepared again on the next run; a step the passkey signed is signed again ("Try again").
-      const latest = await this.findOperation(op.id);
-      if (latest && latest.kind !== 'protection') await this.saveOperation({ ...latest, pending: latest.pending.filter((p) => p.step !== step) } as StoredOperation);
+      await dropSigned();
       return FEE_KEY_STEPS.has(step) ? 'stopped' : 'sign-again';
     }
     if (outcome.status !== 'confirmed') return 'stopped';
     await reading(() => this.refreshView(s));
     if (step === 'fee-account' && round < FEE_ACCOUNT_ROUNDS) {
       // One signer change per transaction (removals, then additions, the signing key last): ask again until none is left.
-      const latest = await this.findOperation(op.id);
-      if (latest && latest.kind !== 'protection') await this.saveOperation({ ...latest, pending: latest.pending.filter((p) => p.step !== step) } as StoredOperation);
+      await dropSigned();
       if (await this.feeAccountChange(cfg, s, op)) return this.runStep(op, step, round + 1);
     }
     if (step === 'remove' && op.kind === 'remove-passkey') {
@@ -2811,7 +2797,7 @@ export class RealWalletService implements WalletService {
    * account change: signers added for a step that never landed come off.
    */
   private async abandonOperation(op: Exclude<StoredOperation, { kind: 'protection' }>): Promise<void> {
-    await this.dropOperation(op.id);
+    await this.work.dropOperation(op.id);
     await this.finishOperation(op);
     const s = this.session;
     const cfg = this.chainConfig;
@@ -2883,25 +2869,14 @@ export class RealWalletService implements WalletService {
     this.operations.delete(op.id);
   }
 
-  private async findOperation(id: string): Promise<StoredOperation | null> {
-    return ((await this.store.read('operations')) ?? []).find((op) => op.id === id) ?? null;
-  }
-
+  /** Of the wallet signed in, unless it already says whose it is. */
   private async saveOperation(op: StoredOperation): Promise<void> {
-    const walletAddress = op.walletAddress ?? this.requireSession().account;
-    const all = ((await this.store.read('operations')) ?? []).filter((o) => o.id !== op.id);
-    await this.store.write('operations', [...all, { ...op, walletAddress }]);
-  }
-
-  private async dropOperation(id: string): Promise<void> {
-    const all = ((await this.store.read('operations')) ?? []).filter((o) => o.id !== id);
-    if (all.length) await this.store.write('operations', all);
-    else await this.store.remove('operations');
+    await this.work.saveOperation({ ...op, walletAddress: op.walletAddress ?? this.requireSession().account });
   }
 
   private async dropProtectionOperation(credentialId: string): Promise<void> {
-    for (const op of await this.operationsHere()) {
-      if (op.kind === 'protection' && op.credentialId === credentialId) await this.dropOperation(op.id);
+    for (const op of this.operationsHere()) {
+      if (op.kind === 'protection' && op.credentialId === credentialId) await this.work.dropOperation(op.id);
     }
   }
 
