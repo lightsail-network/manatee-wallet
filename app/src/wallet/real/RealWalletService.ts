@@ -195,7 +195,6 @@ import type {
   ProtectionLevel,
   ProtectionStepOutcome,
   RecoveryCheck,
-  RecoveryInput,
   Refused,
   RemoveRefusal,
   RemoveStep,
@@ -676,11 +675,11 @@ export class RealWalletService implements WalletService {
     return this.draft?.positions ?? [];
   }
 
-  async checkRecoveryCode(input: RecoveryInput): Promise<RecoveryCheck> {
+  async checkRecoveryCode(entries: WordEntry[]): Promise<RecoveryCheck> {
     const cfg = this.requireChain();
     const d = this.draft;
     if (!d?.words || !d.confirmed) return { ok: false, reason: 'mismatch', position: 1, invalid: [1] };
-    const result = checkRecoveryInput(d.words, d.positions, input);
+    const result = checkRecoveryInput(d.words, d.positions, entries);
     if (!result.ok) return result;
 
     // Sign the creation request with the one-time key; store the plan; then forget the key and words.

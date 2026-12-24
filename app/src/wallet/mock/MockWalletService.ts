@@ -79,7 +79,6 @@ import type {
   ProtectionLevel,
   ProtectionStepOutcome,
   RecoveryCheck,
-  RecoveryInput,
   Refused,
   RemoveRefusal,
   RemoveStep,
@@ -320,7 +319,6 @@ interface MockWallet {
 interface MockCreation {
   stage: CreationStage | 'passkey';
   words: readonly string[];
-  wordsInMemory: boolean;
   received: Stroops;
   polls: number;
   arrivedAt: number | null;
@@ -557,10 +555,10 @@ export class MockWalletService implements WalletService {
     return CREATION_CHECK_POSITIONS;
   }
 
-  async checkRecoveryCode(input: RecoveryInput): Promise<RecoveryCheck> {
+  async checkRecoveryCode(entries: WordEntry[]): Promise<RecoveryCheck> {
     const creation = this.creation;
     if (!creation) return { ok: false, reason: 'mismatch', position: 1, invalid: [1] };
-    const result = checkRecoveryInput(creation.words, CREATION_CHECK_POSITIONS, input);
+    const result = checkRecoveryInput(creation.words, CREATION_CHECK_POSITIONS, entries);
     if (result.ok) {
       creation.stage = 'activate';
       creation.polls = 0;
@@ -1498,7 +1496,6 @@ function creationAt(stage: MockCreation['stage'], received: Stroops, config: Net
   return {
     stage,
     words: FIRST_RECOVERY_CODE,
-    wordsInMemory: true,
     received,
     // The scripted deposit (see getActivation) picks up from the amount set.
     polls: arrived ? 5 : received > 0n ? 2 : 0,

@@ -17,12 +17,12 @@ import { checkDestination, type OwnAddresses } from '../lib/address';
 import { parseXlm, type Stroops } from '../lib/amount';
 import type { AssetInfo } from '../lib/assets';
 import { exchangeDeposit } from '../lib/exchanges';
-import { checkAskedWords } from '../lib/recovery';
-import type { PairingCodeCheck, PasskeyAction, RecoveryCheck, RecoveryInput, RequestCheckItem, SendDraft, SendFieldError, SendPreparation, SubmissionKind, SubmissionTicket, SwapPath, TicketOf } from './types';
+import { checkAskedWords, type WordEntry } from '../lib/recovery';
+import type { PairingCodeCheck, PasskeyAction, RecoveryCheck, RequestCheckItem, SendDraft, SendFieldError, SendPreparation, SubmissionKind, SubmissionTicket, SwapPath, TicketOf } from './types';
 
 /** The recovery code typed back: the words at the asked positions, every one of them. */
-export function checkRecoveryInput(code: readonly string[], asked: readonly number[], input: RecoveryInput): RecoveryCheck {
-  const problems = checkAskedWords(code, asked, input.entries);
+export function checkRecoveryInput(code: readonly string[], asked: readonly number[], entries: readonly WordEntry[]): RecoveryCheck {
+  const problems = checkAskedWords(code, asked, entries);
   const [first] = problems;
   if (!first) return { ok: true };
   return { ok: false, reason: first.reason, position: first.position, invalid: problems.map((p) => p.position) };

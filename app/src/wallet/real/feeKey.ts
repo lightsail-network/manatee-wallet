@@ -4,7 +4,7 @@
 // in an error message. The seed passed in is wiped before this returns.
 
 import type { FeePayer } from '@manatee/chain';
-import { ed25519KeyPairFromSeed, ed25519Sign, encodeAccountAddress, wipe } from '@manatee/core';
+import { ed25519KeyPairFromSeed, ed25519Sign, wipe } from '@manatee/core';
 
 export interface FeeKey {
   readonly publicKey: Uint8Array;
@@ -71,9 +71,4 @@ export async function holdFeeKey(seed: Uint8Array): Promise<FeeKey> {
       secret = null;
     },
   };
-}
-
-/** The G… address of a fee key: the fee account when it is the first passkey's. */
-export function feeKeyAddress(key: FeeKey): string {
-  return encodeAccountAddress(key.publicKey);
 }

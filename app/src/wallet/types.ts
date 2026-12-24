@@ -221,15 +221,10 @@ export interface CreationState {
 
 export type CeremonyOutcome = { ok: true } | { ok: false; reason: 'cancelled' | 'unsupported' | 'network' };
 
-export type RecoveryInput =
-  /** The asked words, typed in: the only way the code is checked (no pasting it whole). */
-  | { kind: 'words'; entries: { position: number; value: string }[] };
-
 export type RecoveryCheck =
   | { ok: true }
   /** `position` is the first problem; `invalid` lists every position that is wrong. */
-  | { ok: false; reason: 'empty' | 'mismatch'; position: number; invalid: number[] }
-  | { ok: false; reason: 'count'; count: number };
+  | { ok: false; reason: 'empty' | 'mismatch'; position: number; invalid: number[] };
 
 export type ActivationStatus =
   | { state: 'waiting' | 'partial'; feeAccount: AccountAddress; minimum: Stroops; received: Stroops }
@@ -504,7 +499,7 @@ export interface NewPasskeyOptions {
 export type NewPasskeyOutcome =
   | { ok: true; name: string }
   /** exists: the password manager already holds a passkey for this wallet. */
-  | { ok: false; reason: 'cancelled' | 'unsupported' | 'exists' | 'network' | 'name-empty' | 'name-too-long' };
+  | { ok: false; reason: 'cancelled' | 'unsupported' | 'exists' | 'name-empty' | 'name-too-long' };
 
 export type RequestCheckItem =
   | { id: 'origin'; ok: true }

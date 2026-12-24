@@ -1,17 +1,6 @@
 // Checks of a recovery code typed back by the user. Pure functions over the
 // word list; where the words come from (BIP-39) is the wallet's business.
 
-export const RECOVERY_WORD_COUNT = 24;
-
-/** Lowercases and splits pasted text, dropping numbers, dots and line breaks. */
-export function splitWords(text: string): string[] {
-  return text
-    .toLowerCase()
-    .replace(/[^a-z\s]/g, ' ')
-    .split(/\s+/)
-    .filter(Boolean);
-}
-
 export interface WordEntry {
   /** 1-based position in the code. */
   position: number;
@@ -46,16 +35,4 @@ export function checkAskedWords(code: readonly string[], asked: readonly number[
     code,
     asked.map((position) => ({ position, value: byPosition.get(position) ?? '' })),
   );
-}
-
-export type PhraseCheck =
-  | { ok: true }
-  | { ok: false; reason: 'count'; count: number }
-  | { ok: false; reason: 'mismatch'; position: number };
-
-export function checkPhrase(code: readonly string[], text: string): PhraseCheck {
-  const words = splitWords(text);
-  if (words.length !== code.length) return { ok: false, reason: 'count', count: words.length };
-  const index = words.findIndex((word, i) => word !== code[i]);
-  return index === -1 ? { ok: true } : { ok: false, reason: 'mismatch', position: index + 1 };
 }

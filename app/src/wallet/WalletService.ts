@@ -28,7 +28,6 @@ import type {
   ProtectionChange,
   ProtectionStepOutcome,
   RecoveryCheck,
-  RecoveryInput,
   RemoveRefusal,
   RemoveStep,
   Refused,
@@ -123,8 +122,11 @@ export interface WalletService {
   getRecoveryCode(): Promise<readonly string[]>;
   /** Positions the person types back, 1-based. */
   getRecoveryCheckPositions(): Promise<readonly number[]>;
-  /** Checks the code typed back. On success the creation moves on to activation. */
-  checkRecoveryCode(input: RecoveryInput): Promise<RecoveryCheck>;
+  /**
+   * Checks the asked words typed back, the only way the code is checked (no
+   * pasting it whole). On success the creation moves on to activation.
+   */
+  checkRecoveryCode(entries: { position: number; value: string }[]): Promise<RecoveryCheck>;
   /** Polled while waiting for XLM at the fee account. */
   getActivation(): Promise<ActivationStatus>;
   /** Whether this network has a friendbot to fund the fee account with test XLM (testnet, local). */

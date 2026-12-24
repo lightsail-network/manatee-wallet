@@ -16,9 +16,9 @@ async function startCreation(device: Device): Promise<string> {
   const words = await device.service.getRecoveryCode();
   const positions = await device.service.getRecoveryCheckPositions();
   // Nothing typed, or only some of the asked words, never passes.
-  expect(await device.service.checkRecoveryCode({ kind: 'words', entries: [] })).toMatchObject({ ok: false, reason: 'empty' });
+  expect(await device.service.checkRecoveryCode([])).toMatchObject({ ok: false, reason: 'empty' });
   const [first, ...rest] = positions;
-  expect(await device.service.checkRecoveryCode({ kind: 'words', entries: [{ position: first ?? 1, value: words[(first ?? 1) - 1] ?? '' }] })).toMatchObject({
+  expect(await device.service.checkRecoveryCode([{ position: first ?? 1, value: words[(first ?? 1) - 1] ?? '' }])).toMatchObject({
     ok: false,
     reason: 'empty',
     position: rest[0],

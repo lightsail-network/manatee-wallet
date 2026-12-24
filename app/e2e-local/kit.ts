@@ -25,7 +25,8 @@ import { chainConfigFor } from '../src/wallet/real/chainConfig';
 import type { CeremonyResult, CreatedPasskey, CreatePasskeyOptions, GetAssertionOptions, PasskeyAssertion } from '../src/wallet/real/passkeys/PasskeyProvider';
 import { SoftPasskeyProvider } from '../src/wallet/real/passkeys/SoftPasskeyProvider';
 import { RealWalletService } from '../src/wallet/real/RealWalletService';
-import type { PasskeyAction, PendingOperation, RecoveryInput, StepOutcome } from '../src/wallet/types';
+import type { WordEntry } from '../src/lib/recovery';
+import type { PasskeyAction, PendingOperation, StepOutcome } from '../src/wallet/types';
 import { createDeviceStore, memoryBackend, type KeyValueBackend } from '../src/wallet/real/storage/DeviceStore';
 
 export const XLM = 10_000_000n;
@@ -315,7 +316,7 @@ export function sleep(ms: number): Promise<void> {
 }
 
 /** The asked words typed back, the only way the wallet checks the recovery code. */
-export async function typedBack(service: RealWalletService, words: readonly string[]): Promise<RecoveryInput> {
+export async function typedBack(service: RealWalletService, words: readonly string[]): Promise<WordEntry[]> {
   const positions = await service.getRecoveryCheckPositions();
-  return { kind: 'words', entries: positions.map((position) => ({ position, value: words[position - 1] ?? '' })) };
+  return positions.map((position) => ({ position, value: words[position - 1] ?? '' }));
 }

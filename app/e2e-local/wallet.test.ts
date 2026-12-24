@@ -63,9 +63,9 @@ describe('a wallet on the local network', () => {
     expect(words).toHaveLength(24);
     const positions = await phone.service.getRecoveryCheckPositions();
     expect(positions).toHaveLength(3);
-    const wrong = await phone.service.checkRecoveryCode({ kind: 'words', entries: positions.map((p, i) => ({ position: p, value: i === 1 ? 'zzz' : (words[p - 1] ?? '') })) });
+    const wrong = await phone.service.checkRecoveryCode(positions.map((p, i) => ({ position: p, value: i === 1 ? 'zzz' : (words[p - 1] ?? '') })));
     expect(wrong).toMatchObject({ ok: false, reason: 'mismatch', position: positions[1] });
-    expect(await phone.service.checkRecoveryCode({ kind: 'words', entries: positions.map((p) => ({ position: p, value: words[p - 1] ?? '' })) })).toEqual({ ok: true });
+    expect(await phone.service.checkRecoveryCode(positions.map((p) => ({ position: p, value: words[p - 1] ?? '' })))).toEqual({ ok: true });
     // The plan is stored before the fee address is shown; the words are gone from memory.
     expect(phone.backend.keys()).toContain('manatee-wallet:local:creation');
     expect(await phone.service.getRecoveryCode()).toEqual([]);

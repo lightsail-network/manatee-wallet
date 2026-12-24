@@ -64,10 +64,9 @@ export function RecoveryVerify() {
     if (checking || positions.length === 0) return;
     setChecking(true);
     const result = await service
-      .checkRecoveryCode({ kind: 'words', entries: positions.map((position) => ({ position, value: typed[position] ?? '' })) })
+      .checkRecoveryCode(positions.map((position) => ({ position, value: typed[position] ?? '' })))
       .finally(() => setChecking(false));
     if (result.ok) return done();
-    if (result.reason === 'count') return;
     setInvalid(result.invalid);
     setError(result.reason === 'empty' ? m.verify.typeWord(result.position) : m.verify.wordWrong(result.position));
     if (focus) inputs.current.get(result.position)?.focus();

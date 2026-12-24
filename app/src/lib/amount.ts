@@ -94,11 +94,3 @@ export function formatQuote(units: bigint, options: Pick<FormatOptions, 'group' 
 export function toInputValue(stroops: Stroops): string {
   return formatXlm(stroops, { group: '' });
 }
-
-export function minStroops(a: Stroops, b: Stroops): Stroops {
-  return a < b ? a : b;
-}
-
-export function maxStroops(a: Stroops, b: Stroops): Stroops {
-  return a > b ? a : b;
-}
