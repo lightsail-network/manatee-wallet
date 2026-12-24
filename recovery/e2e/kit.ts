@@ -207,7 +207,11 @@ export async function enterWords(page: Page, words: string, options: { readonly 
 export async function loadNetworkFile(page: Page, assets: readonly IssuedAsset[] = []): Promise<void> {
   const row = page.getByRole('button', { name: new RegExp(`^${t.rpcServer}`) });
   if ((await row.getAttribute('aria-expanded')) !== 'true') await row.click();
-  await page.locator('#network-file').setInputFiles(networkFileFor(mkdtempSync(join(tmpdir(), 'recovery-')), assets));
+  const input = await page.locator('#network-file').elementHandle();
+  if (input === null) throw new Error('no file input');
+  await input.setInputFiles(networkFileFor(mkdtempSync(join(tmpdir(), 'recovery-')), assets));
+  // A loaded file draws the page again. The message alone may be there from an earlier file.
+  await page.waitForFunction((el) => !el.isConnected, input);
   await page.getByText(t.networkFileLoaded).waitFor();
 }
 
