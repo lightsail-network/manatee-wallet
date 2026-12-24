@@ -476,10 +476,10 @@ describe('a wallet on the local network', () => {
   it('turns post-quantum protection off: a P-256 first passkey is created with it on', async () => {
     expect((await phone.service.listRules()).map((r) => r.kind === 'passkey' && r.protection)).toEqual(['post-quantum']);
     const id = await idOf('manatee#01');
-    expect(await phone.confirm({ kind: 'protection', step: 'step1', passkeyId: id, change: 'off' }, (service) => service.protectionStep1(id, 'off'))).toEqual({ ok: true });
+    expect(await phone.confirm({ kind: 'protection', step: 'step1', passkeyId: id, change: 'off' }, (service) => service.protectionStep('step1', id, 'off'))).toEqual({ ok: true });
     // Turning off: Standard as soon as step 1 lands.
     expect((await phone.service.listRules()).map((r) => r.kind === 'passkey' && r.protection)).toEqual(['standard']);
-    expect(await phone.confirm({ kind: 'protection', step: 'step2', passkeyId: id, change: 'off' }, (service) => service.protectionStep2(id, 'off'))).toEqual({ ok: true });
+    expect(await phone.confirm({ kind: 'protection', step: 'step2', passkeyId: id, change: 'off' }, (service) => service.protectionStep('step2', id, 'off'))).toEqual({ ok: true });
     expect((await phone.service.listRules()).map((r) => r.kind === 'passkey' && r.protection)).toEqual(['standard']);
     expect(await phone.service.getPendingOperation()).toBeNull();
     const ticket = await send(phone, exchange.address, '1');
@@ -489,7 +489,7 @@ describe('a wallet on the local network', () => {
   it('turns post-quantum protection on, stops after step 1, and undoes it', async () => {
     const id = await idOf('manatee#01');
     const before = phonePasskeys.ceremonies;
-    expect(await phone.confirm({ kind: 'protection', step: 'step1', passkeyId: id, change: 'on' }, (service) => service.protectionStep1(id, 'on'))).toEqual({ ok: true });
+    expect(await phone.confirm({ kind: 'protection', step: 'step1', passkeyId: id, change: 'on' }, (service) => service.protectionStep('step1', id, 'on'))).toEqual({ ok: true });
     expect(phonePasskeys.ceremonies - before).toBe(1);
     // Turning on: still Standard until step 2 lands.
     expect((await phone.service.listRules()).map((r) => r.kind === 'passkey' && r.protection)).toEqual(['standard']);
@@ -499,7 +499,7 @@ describe('a wallet on the local network', () => {
     phonePasskeys.pickNext(firstCredential());
     expect(await phone.tap((service) => service.signIn())).toEqual({ kind: 'protection-half-done', passkeyId: id, passkeyName: 'manatee#01', change: 'on' });
     expect(await service.getPendingOperation()).toEqual({ kind: 'protection', passkeyId: id, passkeyName: 'manatee#01', change: 'on' });
-    expect(await phone.confirm({ kind: 'protection', step: 'undo', passkeyId: id, change: 'on' }, (s) => s.protectionUndo(id, 'on'))).toEqual({ ok: true });
+    expect(await phone.confirm({ kind: 'protection', step: 'undo', passkeyId: id, change: 'on' }, (s) => s.protectionStep('undo', id, 'on'))).toEqual({ ok: true });
     expect(await service.getPendingOperation()).toBeNull();
     expect((await service.listRules()).map((r) => r.kind === 'passkey' && r.protection)).toEqual(['standard']);
   });
@@ -507,8 +507,8 @@ describe('a wallet on the local network', () => {
   it('turns post-quantum protection on in two confirmations, and signs with it', async () => {
     const id = await idOf('manatee#01');
     const before = phonePasskeys.ceremonies;
-    expect(await phone.confirm({ kind: 'protection', step: 'step1', passkeyId: id, change: 'on' }, (service) => service.protectionStep1(id, 'on'))).toEqual({ ok: true });
-    expect(await phone.confirm({ kind: 'protection', step: 'step2', passkeyId: id, change: 'on' }, (service) => service.protectionStep2(id, 'on'))).toEqual({ ok: true });
+    expect(await phone.confirm({ kind: 'protection', step: 'step1', passkeyId: id, change: 'on' }, (service) => service.protectionStep('step1', id, 'on'))).toEqual({ ok: true });
+    expect(await phone.confirm({ kind: 'protection', step: 'step2', passkeyId: id, change: 'on' }, (service) => service.protectionStep('step2', id, 'on'))).toEqual({ ok: true });
     expect(phonePasskeys.ceremonies - before).toBe(2);
     expect(await phone.service.getPendingOperation()).toBeNull();
     expect((await phone.service.listRules()).map((r) => r.kind === 'passkey' && r.protection)).toEqual(['post-quantum']);

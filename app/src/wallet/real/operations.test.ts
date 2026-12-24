@@ -570,7 +570,7 @@ describe('the passkey', () => {
       [{ kind: 'approve-passkey' }, () => service.approveAdditionalPasskey()],
       [{ kind: 'remove', passkeyId: ids[1]! }, () => service.removePasskey(ids[1]!)],
       [{ kind: 'replace-recovery-code' }, () => service.approveNewRecoveryCode()],
-      [{ kind: 'protection', step: 'step1', passkeyId: ids[0]!, change: 'on' }, () => service.protectionStep1(ids[0]!, 'on')],
+      [{ kind: 'protection', step: 'step1', passkeyId: ids[0]!, change: 'on' }, () => service.protectionStep('step1', ids[0]!, 'on')],
     ] as const;
     for (const [action, handler] of taps) {
       await watch(service.prepare(action));
@@ -599,9 +599,7 @@ describe('switching post-quantum protection', () => {
   type Step = 'step1' | 'step2' | 'undo';
   /** One step, the way its screen takes it. */
   const step = (service: RealWalletService, id: string, which: Step, change: 'on' | 'off' = 'on') =>
-    tap(service.prepare({ kind: 'protection', step: which, passkeyId: id, change }), () =>
-      which === 'step1' ? service.protectionStep1(id, change) : which === 'step2' ? service.protectionStep2(id, change) : service.protectionUndo(id, change),
-    );
+    tap(service.prepare({ kind: 'protection', step: which, passkeyId: id, change }), () => service.protectionStep(which, id, change));
 
   it.each([
     { change: 'on', half: ['p256', 'p256-hardened'], after: ['p256-hardened'] },

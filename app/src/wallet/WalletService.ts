@@ -26,6 +26,7 @@ import type {
   PreparedAction,
   PendingOperation,
   ProtectionChange,
+  ProtectionStep,
   ProtectionStepOutcome,
   RecoveryCheck,
   RemoveRefusal,
@@ -259,12 +260,8 @@ export interface WalletService {
 
   // ---------- Post-quantum protection: two confirmations ----------
 
-  /** Passkey. Adds the new version of the passkey's rule. */
-  protectionStep1(passkeyId: string, change: ProtectionChange): Promise<ProtectionStepOutcome>;
-  /** Passkey. Removes the old version. */
-  protectionStep2(passkeyId: string, change: ProtectionChange): Promise<ProtectionStepOutcome>;
-  /** Passkey. After step 1 only: removes the new version, back to how it was. */
-  protectionUndo(passkeyId: string, change: ProtectionChange): Promise<ProtectionStepOutcome>;
+  /** Passkey. One step (see ProtectionStep). */
+  protectionStep(step: ProtectionStep, passkeyId: string, change: ProtectionChange): Promise<ProtectionStepOutcome>;
 
   // ---------- Replacing the recovery code ----------
 

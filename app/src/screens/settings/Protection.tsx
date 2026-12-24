@@ -4,7 +4,7 @@ import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-r
 import { BackLink, Bed, ConfirmButton, Dive, DoneMark, NetworkProblem, PasskeyPanel, Screen, Title } from '../../design/components';
 import { useMessages, type Messages } from '../../i18n';
 import { useWalletService, useWalletState } from '../../wallet/context';
-import type { PasskeyInfo, ProtectionChange, OverallProtection, SubmissionTicket } from '../../wallet/types';
+import type { PasskeyInfo, ProtectionChange, ProtectionStep, OverallProtection, SubmissionTicket } from '../../wallet/types';
 import { PATHS } from '../../app/paths';
 import { usePage } from '../../app/usePage';
 import { useDevState } from '../../app/devState';
@@ -51,7 +51,7 @@ export function Protection() {
   const [overall, setOverall] = useState<{ before: OverallProtection; after: OverallProtection } | null>(null);
   const [missing, setMissing] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
-  const [unanswered, setUnanswered] = useState<{ step: 'step1' | 'step2' | 'undo'; ticket: SubmissionTicket } | null>(null);
+  const [unanswered, setUnanswered] = useState<{ step: ProtectionStep; ticket: SubmissionTicket } | null>(null);
   usePage(passkey ? titleFor(m, phase, change, passkey.name) : m.settings.pq, phase);
 
   const load = useCallback(async () => {
@@ -73,7 +73,7 @@ export function Protection() {
   }, [load]);
 
   // Each step is prepared while its button shows; the tap starts the passkey prompt at once.
-  const action = (kind: 'step1' | 'step2' | 'undo') => ({ kind: 'protection' as const, step: kind, passkeyId: id, change });
+  const action = (kind: ProtectionStep) => ({ kind: 'protection' as const, step: kind, passkeyId: id, change });
   const prepared = {
     step1: usePrepared(passkey && phase === 'intro' ? action('step1') : null),
     step2: usePrepared(passkey && phase === 'between' ? action('step2') : null),
@@ -81,12 +81,11 @@ export function Protection() {
   };
   const short = [prepared.step1, prepared.step2, prepared.undo].find((p) => p.state === 'fee-short');
   const [refused, setRefused] = useState(false);
-  const [offline, setOffline] = useState<'step1' | 'step2' | 'undo' | null>(null);
+  const [offline, setOffline] = useState<ProtectionStep | null>(null);
 
-  function step(kind: 'step1' | 'step2' | 'undo') {
+  function step(kind: ProtectionStep) {
     if (!prepared[kind].ready) return;
-    const run = kind === 'step1' ? service.protectionStep1 : kind === 'step2' ? service.protectionStep2 : service.protectionUndo;
-    const running = run.call(service, id, change);
+    const running = service.protectionStep(kind, id, change);
     const before: Phase = kind === 'step1' ? 'intro' : 'between';
     setRefused(false);
     setPhase(kind);
@@ -104,7 +103,7 @@ export function Protection() {
   }
 
   // The same signed step again; once its authorisation has expired, the step starts over from its button.
-  async function retry(pending: { step: 'step1' | 'step2' | 'undo'; ticket: SubmissionTicket }) {
+  async function retry(pending: { step: ProtectionStep; ticket: SubmissionTicket }) {
     const outcome = await service.waitForSubmission(pending.ticket);
     if (outcome.status === 'confirmed') return landed(pending.step);
     if (outcome.status === 'no-answer') return;
@@ -113,7 +112,7 @@ export function Protection() {
     setPhase(pending.step === 'step1' ? 'intro' : 'between');
   }
 
-  async function landed(kind: 'step1' | 'step2' | 'undo') {
+  async function landed(kind: ProtectionStep) {
     setUnanswered(null);
     // Home shows the level of the passkey in use: read it again.
     void refresh();

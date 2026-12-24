@@ -417,7 +417,7 @@ describe('a passkey stopped half way through a protection switch', () => {
     passkeys.pickNext(laptopCredential);
     const laptop = new Device(passkeys);
     expect(await laptop.tap((s) => s.signIn())).toMatchObject({ kind: 'signed-in', passkeyName: 'laptop' });
-    expect(await laptop.confirm({ kind: 'protection', step: 'step1', passkeyId: id, change: 'off' }, (s) => s.protectionStep1(id, 'off'))).toEqual({ ok: true });
+    expect(await laptop.confirm({ kind: 'protection', step: 'step1', passkeyId: id, change: 'off' }, (s) => s.protectionStep('step1', id, 'off'))).toEqual({ ok: true });
     const rulesOnChain = async () => {
       const account = await readWalletAccount(cfg, session.address);
       if (account.state !== 'live') throw new Error('no account');

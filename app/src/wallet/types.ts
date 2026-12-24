@@ -134,7 +134,7 @@ export type PasskeyAction =
   | { kind: 'remove'; passkeyId: string }
   | { kind: 'approve-passkey' }
   | { kind: 'approve-request'; request: string; name: string }
-  | { kind: 'protection'; step: 'step1' | 'step2' | 'undo'; passkeyId: string; change: ProtectionChange }
+  | { kind: 'protection'; step: ProtectionStep; passkeyId: string; change: ProtectionChange }
   | { kind: 'replace-recovery-code' };
 
 /**
@@ -520,6 +520,12 @@ export type AddRequestCheck =
   | { ok: false; reason: 'not-a-request' };
 
 export type ProtectionChange = 'on' | 'off';
+
+/**
+ * step1 adds the new version of the passkey's rule, step2 removes the old
+ * one; undo, after step 1 only, removes the new one: back to how it was.
+ */
+export type ProtectionStep = 'step1' | 'step2' | 'undo';
 
 export type ProtectionStepOutcome = { ok: true } | { ok: false; reason: 'cancelled' | 'mismatch' | 'network' } | NoAnswer | Refused;
 

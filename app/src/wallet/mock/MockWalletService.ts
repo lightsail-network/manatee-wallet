@@ -35,7 +35,7 @@ import {
   PASSKEY_ALGORITHMS_OFFERED,
 } from '@manatee/core';
 import { BalanceCache } from '../BalanceCache';
-import { actionKey, checkRecoveryInput, firstTicket, prepareSendDraft, readPairingText, sortAddRequestCheck } from '../common';
+import { actionKey, checkRecoveryInput, firstTicket, prepareSendDraft, PROTECTION_TICKETS, readPairingText, sortAddRequestCheck } from '../common';
 import { topUpQuote } from '../topUp';
 import { MAINNET, type NetworkConfig } from '../../config/networks';
 import { SoftPasskeyProvider } from '../real/passkeys/SoftPasskeyProvider';
@@ -77,6 +77,7 @@ import type {
   PendingOperation,
   ProtectionChange,
   ProtectionLevel,
+  ProtectionStep,
   ProtectionStepOutcome,
   RecoveryCheck,
   Refused,
@@ -1103,37 +1104,21 @@ export class MockWalletService implements WalletService {
 
   // ---------- Post-quantum protection ----------
 
-  async protectionStep1(passkeyId: string, change: ProtectionChange): Promise<ProtectionStepOutcome> {
-    if ((await this.confirmPrepared({ kind: 'protection', step: 'step1', passkeyId, change })) === 'cancelled') return { ok: false, reason: 'cancelled' };
+  async protectionStep(step: ProtectionStep, passkeyId: string, change: ProtectionChange): Promise<ProtectionStepOutcome> {
+    if ((await this.confirmPrepared({ kind: 'protection', step, passkeyId, change })) === 'cancelled') return { ok: false, reason: 'cancelled' };
     if (this.takeFlag('actionNetworkOnce')) return { ok: false, reason: 'network' };
     await this.wait('network');
-    if (change === 'on' && this.takeFlag('protectionMismatchOnce')) return { ok: false, reason: 'mismatch' };
-    const noAnswer = this.submitChange('protection-step-1', () => {
-      // Turning off: the account is Standard again as soon as step 1 lands.
-      if (change === 'off') this.setProtection(passkeyId, 'standard');
-      const name = this.wallet.passkeys.find((p) => p.id === passkeyId)?.name ?? '';
-      this.unfinished = { kind: 'protection', passkeyId, passkeyName: name, change };
-    });
-    return noAnswer ?? { ok: true };
-  }
-
-  async protectionStep2(passkeyId: string, change: ProtectionChange): Promise<ProtectionStepOutcome> {
-    if ((await this.confirmPrepared({ kind: 'protection', step: 'step2', passkeyId, change })) === 'cancelled') return { ok: false, reason: 'cancelled' };
-    if (this.takeFlag('actionNetworkOnce')) return { ok: false, reason: 'network' };
-    await this.wait('network');
-    const noAnswer = this.submitChange('protection-step-2', () => {
-      if (change === 'on') this.setProtection(passkeyId, 'post-quantum');
-      if (this.unfinished?.kind === 'protection') this.unfinished = null;
-    });
-    return noAnswer ?? { ok: true };
-  }
-
-  async protectionUndo(passkeyId: string, change: ProtectionChange): Promise<ProtectionStepOutcome> {
-    if ((await this.confirmPrepared({ kind: 'protection', step: 'undo', passkeyId, change })) === 'cancelled') return { ok: false, reason: 'cancelled' };
-    if (this.takeFlag('actionNetworkOnce')) return { ok: false, reason: 'network' };
-    await this.wait('network');
-    const noAnswer = this.submitChange('protection-undo', () => {
-      if (change === 'off') this.setProtection(passkeyId, 'post-quantum');
+    if (step === 'step1' && change === 'on' && this.takeFlag('protectionMismatchOnce')) return { ok: false, reason: 'mismatch' };
+    const noAnswer = this.submitChange(PROTECTION_TICKETS[step], () => {
+      if (step === 'step1') {
+        // Turning off: the account is Standard again as soon as step 1 lands.
+        if (change === 'off') this.setProtection(passkeyId, 'standard');
+        const name = this.wallet.passkeys.find((p) => p.id === passkeyId)?.name ?? '';
+        this.unfinished = { kind: 'protection', passkeyId, passkeyName: name, change };
+        return;
+      }
+      // Post-quantum once turning it on is finished, or turning it off undone.
+      if (change === (step === 'step2' ? 'on' : 'off')) this.setProtection(passkeyId, 'post-quantum');
       if (this.unfinished?.kind === 'protection') this.unfinished = null;
     });
     return noAnswer ?? { ok: true };

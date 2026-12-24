@@ -31,9 +31,9 @@ describe('confirming', () => {
       [{ kind: 'rename', passkeyId, name: 'phone' }, () => service.renamePasskey(passkeyId, 'phone')],
       [{ kind: 'remove', passkeyId: 'pk-2' }, () => service.removePasskey('pk-2')],
       [{ kind: 'approve-passkey' }, () => service.approveAdditionalPasskey()],
-      [{ kind: 'protection', step: 'step1', passkeyId, change }, () => service.protectionStep1(passkeyId, change)],
-      [{ kind: 'protection', step: 'step2', passkeyId, change }, () => service.protectionStep2(passkeyId, change)],
-      [{ kind: 'protection', step: 'undo', passkeyId, change }, () => service.protectionUndo(passkeyId, change)],
+      [{ kind: 'protection', step: 'step1', passkeyId, change }, () => service.protectionStep('step1', passkeyId, change)],
+      [{ kind: 'protection', step: 'step2', passkeyId, change }, () => service.protectionStep('step2', passkeyId, change)],
+      [{ kind: 'protection', step: 'undo', passkeyId, change }, () => service.protectionStep('undo', passkeyId, change)],
       [{ kind: 'replace-recovery-code' }, () => service.approveNewRecoveryCode()],
     ];
   }

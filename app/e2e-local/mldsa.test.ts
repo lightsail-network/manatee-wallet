@@ -257,8 +257,8 @@ describe('a P-256 wallet', () => {
 
     // The first passkey's protection can still be turned off.
     const id = (await device.service.listRules()).find((r) => r.name === 'manatee#01')?.id ?? '';
-    expect(await device.confirm({ kind: 'protection', step: 'step1', passkeyId: id, change: 'off' }, (s) => s.protectionStep1(id, 'off'))).toEqual({ ok: true });
-    expect(await device.confirm({ kind: 'protection', step: 'step2', passkeyId: id, change: 'off' }, (s) => s.protectionStep2(id, 'off'))).toEqual({ ok: true });
+    expect(await device.confirm({ kind: 'protection', step: 'step1', passkeyId: id, change: 'off' }, (s) => s.protectionStep('step1', id, 'off'))).toEqual({ ok: true });
+    expect(await device.confirm({ kind: 'protection', step: 'step2', passkeyId: id, change: 'off' }, (s) => s.protectionStep('step2', id, 'off'))).toEqual({ ok: true });
     expect((await device.service.listRules()).find((r) => r.name === 'manatee#01')).toMatchObject({ key: 'p256', protection: 'standard' });
   });
 });

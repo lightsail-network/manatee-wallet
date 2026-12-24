@@ -18,7 +18,7 @@ import { parseXlm, type Stroops } from '../lib/amount';
 import type { AssetInfo } from '../lib/assets';
 import { exchangeDeposit } from '../lib/exchanges';
 import { checkAskedWords, type WordEntry } from '../lib/recovery';
-import type { PairingCodeCheck, PasskeyAction, RecoveryCheck, RequestCheckItem, SendDraft, SendFieldError, SendPreparation, SubmissionKind, SubmissionTicket, SwapPath, TicketOf } from './types';
+import type { AccountChange, PairingCodeCheck, PasskeyAction, ProtectionStep, RecoveryCheck, RequestCheckItem, SendDraft, SendFieldError, SendPreparation, SubmissionKind, SubmissionTicket, SwapPath, TicketOf } from './types';
 
 /** The recovery code typed back: the words at the asked positions, every one of them. */
 export function checkRecoveryInput(code: readonly string[], asked: readonly number[], entries: readonly WordEntry[]): RecoveryCheck {
@@ -140,6 +140,9 @@ export function randomCheckPositions(random: (n: number) => number): number[] {
   while (picked.size < 3) picked.add(1 + random(24));
   return [...picked].sort((a, b) => a - b);
 }
+
+/** What a protection step's ticket says it changes. */
+export const PROTECTION_TICKETS = { step1: 'protection-step-1', step2: 'protection-step-2', undo: 'protection-undo' } as const satisfies Record<ProtectionStep, AccountChange>;
 
 /** A step of an operation to sign again, prepared like a passkey action. */
 export interface OperationStep {

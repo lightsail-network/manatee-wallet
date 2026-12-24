@@ -160,7 +160,7 @@ import { checkRpcUrl } from '../../lib/rpc';
 import { DEFAULT_SWAP_MARGIN, type SwapMargin } from '../../lib/swapMargin';
 import type { NetworkConfig } from '../../config/networks';
 import { BalanceCache } from '../BalanceCache';
-import { actionKey, checkRecoveryInput, firstTicket, type OperationStep, prepareSendDraft, randomCheckPositions, readPairingText, sortAddRequestCheck } from '../common';
+import { actionKey, checkRecoveryInput, firstTicket, type OperationStep, prepareSendDraft, PROTECTION_TICKETS, randomCheckPositions, readPairingText, sortAddRequestCheck } from '../common';
 import { NetworkUnavailable } from '../errors';
 import type { WalletService } from '../WalletService';
 import type {
@@ -193,6 +193,7 @@ import type {
   PendingOperation,
   ProtectionChange,
   ProtectionLevel,
+  ProtectionStep,
   ProtectionStepOutcome,
   RecoveryCheck,
   Refused,
@@ -1790,31 +1791,16 @@ export class RealWalletService implements WalletService {
 
   // ---------- Post-quantum protection ----------
 
-
-  async protectionStep1(passkeyId: string, change: ProtectionChange): Promise<ProtectionStepOutcome> {
-    const signed = await this.confirmPrepared({ kind: 'protection', step: 'step1', passkeyId, change });
+  async protectionStep(step: ProtectionStep, passkeyId: string, change: ProtectionChange): Promise<ProtectionStepOutcome> {
+    const signed = await this.confirmPrepared({ kind: 'protection', step, passkeyId, change });
     if (!signed.ok) return { ok: false, reason: signed.reason };
-    const rule = this.rulesOf(this.requireSession(), passkeyId)[0];
-    // Kept from here until step 2 or the undo lands, so a reload comes back to it.
-    await this.saveOperation({ kind: 'protection', id: newId(), credentialId: passkeyId, passkeyName: rule?.rule.name ?? '', change, startedAt: Date.now() });
-    return this.submitChange('protection-step-1', signed.prepared);
-  }
-
-
-  async protectionStep2(passkeyId: string, change: ProtectionChange): Promise<ProtectionStepOutcome> {
-    const signed = await this.confirmPrepared({ kind: 'protection', step: 'step2', passkeyId, change });
-    if (!signed.ok) return { ok: false, reason: signed.reason };
-    const landed = await this.submitChange('protection-step-2', signed.prepared);
-    if (landed.ok) await this.dropProtectionOperation(passkeyId);
-    return landed;
-  }
-
-
-  async protectionUndo(passkeyId: string, change: ProtectionChange): Promise<ProtectionStepOutcome> {
-    const signed = await this.confirmPrepared({ kind: 'protection', step: 'undo', passkeyId, change });
-    if (!signed.ok) return { ok: false, reason: signed.reason };
-    const landed = await this.submitChange('protection-undo', signed.prepared);
-    if (landed.ok) await this.dropProtectionOperation(passkeyId);
+    if (step === 'step1') {
+      const rule = this.rulesOf(this.requireSession(), passkeyId)[0];
+      // Kept from here until step 2 or the undo lands, so a reload comes back to it.
+      await this.saveOperation({ kind: 'protection', id: newId(), credentialId: passkeyId, passkeyName: rule?.rule.name ?? '', change, startedAt: Date.now() });
+    }
+    const landed = await this.submitChange(PROTECTION_TICKETS[step], signed.prepared);
+    if (landed.ok && step !== 'step1') await this.dropProtectionOperation(passkeyId);
     return landed;
   }
 
