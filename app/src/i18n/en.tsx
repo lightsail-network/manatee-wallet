@@ -281,6 +281,7 @@ export const en = {
     amount: 'Amount',
     max: 'Max',
     available: 'Available',
+    /** The button on Swap too. */
     review: 'Review',
     relay: 'To an exchange, or with a memo',
     relayInfo: 'Exchanges often can’t see a payment sent straight from a smart wallet. Turn this on to send it the way they expect, with a memo if you have one.',
@@ -315,6 +316,7 @@ export const en = {
       },
       amount: {
         empty: (code: string) => `Enter how much ${code} to send.`,
+        /** This one and the next three: on Swap too. */
         'not-a-number': 'Enter a number, like 25 or 25.50.',
         comma: 'Use a dot for decimals, like 1.5.',
         'too-many-decimals': (code: string) => `Use at most 7 decimal places for ${code}.`,
@@ -339,11 +341,15 @@ export const en = {
     fromRelay: (to: string) => `Relay account to ${to}`,
     atRelay: (amount: string, code: string) => `The ${amount} ${code} is in your Relay account. It returns to your wallet by itself in about 2 minutes.`,
     sent: 'Sent',
+    /** For a top-up too. */
     notSent: 'Not sent',
+    /** For a swap, a top-up and a site's request too. */
     notConfirmed: 'Not confirmed yet',
     what: (amount: string, code: string, to: string) => `${amount} ${code} to ${to}`,
     newAccount: (to: string) => `${to} is a new account, which needs at least 1 XLM. Nothing was sent.`,
+    /** For a top-up too. */
     noAnswer: 'The network did not answer in time. Trying again is safe and cannot send twice.',
+    /** For a top-up too. */
     expired: 'It was not confirmed in time. Nothing was sent.',
     explorer: 'View on StellarExpert',
     changeAmount: 'Change amount',
@@ -433,6 +439,7 @@ export const en = {
     aboutPq: 'About post-quantum protection',
     nativeInfo: 'This passkey signs with ML-DSA itself.',
     rename: 'Rename',
+    /** For an asset of the Relay account too. */
     remove: 'Remove',
     addPasskey: 'Add a passkey',
     wallet: 'Wallet',
@@ -448,9 +455,11 @@ export const en = {
     nameLabel: 'Name',
     saveName: 'Save name',
     nameSaved: (name: string) => `Name saved. ${name} is now visible on the network.`,
+    /** For an asset of the Relay account too: `name` is then its code. */
     removeTitle: (name: string) => `Remove ${name}?`,
     removeLead: (name: string) => `${name} will no longer be able to open this wallet.`,
     removeButton: 'Remove passkey',
+    /** This one and the next three: for an asset too, as removeTitle. */
     keepIt: 'Keep it',
     removeWait: (name: string) => `Remove ${name}`,
     removing: (name: string) => `Removing ${name}`,
@@ -730,6 +739,7 @@ export const en = {
     noAnswer: (site: string) => `The network did not answer in time. ${site} can check whether it went through.`,
     wouldFail: 'This call would fail',
     nothingSent: 'Nothing was sent.',
+    /** On the wallet's own screens too: sending, swapping, topping up, settings. */
     feeLow: 'Fee balance is too low',
     feeLowLead: (fee: string, site: string) => `The network fee is about ${fee} XLM. Top up in your wallet, then try again on ${site}.`,
     notReady: 'Wallet not set up yet',
