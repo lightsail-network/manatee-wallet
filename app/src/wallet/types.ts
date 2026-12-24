@@ -438,8 +438,8 @@ export type AccountChange = 'rename' | 'protection-step-1' | 'protection-step-2'
 
 /**
  * A signed account change the network did not confirm in time. "Try again"
- * passes the ticket to resubmit(): the same signed transaction, no passkey.
- * Once resubmit() says "expired", the action starts over and asks again.
+ * passes the ticket to waitForSubmission(): the same signed transaction, no
+ * passkey. Once that says "expired", the action starts over and asks again.
  */
 export type NoAnswer = { ok: false; reason: 'no-answer'; ticket: SubmissionTicket };
 

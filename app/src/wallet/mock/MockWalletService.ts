@@ -991,10 +991,6 @@ export class MockWalletService implements WalletService {
     return this.settle(stored, 'confirmed');
   }
 
-  async resubmit(ticket: SubmissionTicket, progress?: RelayProgress): Promise<SubmissionOutcome> {
-    return this.waitForSubmission(ticket, progress);
-  }
-
   // ---------- Passkeys and other rules ----------
 
   async listRules(): Promise<AccountRule[]> {
@@ -1395,7 +1391,7 @@ export class MockWalletService implements WalletService {
 
   /**
    * An account change, signed once. Normally it lands at once; with the
-   * switches on, it gets no answer and waits for resubmit() (or expires).
+   * switches on, it gets no answer and waits to be tried again (or expires).
    */
   private submitChange(change: AccountChange, apply: () => void): NoAnswer | Refused | null {
     if (this.takeFlag('submissionRefusedOnce')) return { ok: false, reason: 'failed' };

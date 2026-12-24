@@ -67,7 +67,7 @@ export function useSubmission<K extends 'send' | 'swap', NotSent extends string>
     if (!ticket) return;
     const key = `${ticket.hash}:${attempt}`;
     if (pending.current?.key !== key) {
-      pending.current = { key, promise: attempt === 0 ? service.waitForSubmission(ticket, progress) : service.resubmit(ticket, progress) };
+      pending.current = { key, promise: service.waitForSubmission(ticket, progress) };
     }
     let active = true;
     pending.current.promise.then(

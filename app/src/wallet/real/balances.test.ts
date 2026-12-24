@@ -98,7 +98,7 @@ describe('balances in a wallet session', () => {
 
     expect(await service.waitForSubmission(ticket)).toEqual({ status: 'no-answer' });
     expect(await service.getPendingSubmission()).toEqual(ticket);
-    expect(await service.resubmit(ticket)).toEqual({ status: 'confirmed', hash: record.hash, fee: 520n });
+    expect(await service.waitForSubmission(ticket)).toEqual({ status: 'confirmed', hash: record.hash, fee: 520n });
     expect(await service.getPendingSubmission()).toBeNull();
     expect(read).not.toHaveBeenCalled();
   });

@@ -1410,7 +1410,9 @@ export class RealWalletService implements WalletService {
 
   async waitForSubmission(ticket: SubmissionTicket, progress?: RelayProgress): Promise<SubmissionOutcome> {
     // Keep both legs in the same queue slot. A second waiter re-reads what
-    // the first one saved, including a payment that has no answer yet.
+    // the first one saved, including a payment that has no answer yet. Tried
+    // again, chain looks the transaction up first and refuses it once its last
+    // ledger has passed.
     return this.enqueue(() => this.runSubmission(ticket, progress));
   }
 
@@ -1567,11 +1569,6 @@ export class RealWalletService implements WalletService {
     this.settled.set(ticket.hash, settled);
     await this.work.dropSubmission(ticket.hash);
     return settled;
-  }
-
-  async resubmit(ticket: SubmissionTicket, progress?: RelayProgress): Promise<SubmissionOutcome> {
-    // chain looks the transaction up first and refuses it once its last ledger has passed.
-    return this.waitForSubmission(ticket, progress);
   }
 
   // ---------- Passkeys and other rules ----------

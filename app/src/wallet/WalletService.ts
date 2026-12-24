@@ -218,13 +218,13 @@ export interface WalletService {
   getTopUpQuote(need: FeeNeed | null): Promise<TopUpQuote>;
   /** Passkey. Signs moving XLM from the wallet to the fee account, and stores the ticket; waitForSubmission sends it. */
   confirmTopUp(quote: TopUpQuote): Promise<PasskeyResult<SubmissionTicket>>;
-  /** Submits a signed transaction and waits for how it ends, also for one found after a reload. */
-  waitForSubmission(ticket: SubmissionTicket, progress?: RelayProgress): Promise<SubmissionOutcome>;
   /**
-   * Submits the same signed transaction again (a send, a swap, a top-up or an
-   * account change); never signs anew. "expired" once its authorisation has passed.
+   * Submits a signed transaction (a send, a swap, a top-up or an account
+   * change) and waits for how it ends; also for one found after a reload, and
+   * to try one again that got no answer. Never signs anew: "expired" once its
+   * authorisation has passed.
    */
-  resubmit(ticket: SubmissionTicket, progress?: RelayProgress): Promise<SubmissionOutcome>;
+  waitForSubmission(ticket: SubmissionTicket, progress?: RelayProgress): Promise<SubmissionOutcome>;
 
   // ---------- Passkeys and other rules ----------
 

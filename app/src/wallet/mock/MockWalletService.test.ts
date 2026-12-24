@@ -131,7 +131,7 @@ describe('an add request', () => {
 });
 
 describe('a submission past its authorisation', () => {
-  it.each(['waitForSubmission', 'resubmit'] as const)('has expired, by %s too', async (again) => {
+  it('has expired when it is tried again', async () => {
     const service = signedIn({ submissionExpiresOnce: true });
     const send = await service.prepareSend({ to: SAMPLE_ACCOUNT, amount: '40' });
     if (!send.ok) throw new Error('nothing to send');
@@ -140,6 +140,6 @@ describe('a submission past its authorisation', () => {
     const signed = await service.confirmSend(send.review);
     if (!signed.ok) throw new Error('not signed');
     expect(await service.waitForSubmission(signed.value)).toEqual({ status: 'no-answer' });
-    expect(await service[again](signed.value)).toEqual({ status: 'expired' });
+    expect(await service.waitForSubmission(signed.value)).toEqual({ status: 'expired' });
   });
 });

@@ -52,7 +52,7 @@ export function TopUp() {
     try {
       // After a reload, a top-up already submitted is followed, not quoted again.
       const stored = await service.getPendingSubmission('top-up');
-      if (stored) return follow(stored, false);
+      if (stored) return follow(stored);
       setQuote(await service.getTopUpQuote(need));
     } catch (error) {
       if (!isNetworkUnavailable(error)) throw error;
@@ -62,9 +62,9 @@ export function TopUp() {
 
   useOnce(() => void load());
 
-  async function follow(ticket: SubmissionTicket, again: boolean) {
+  async function follow(ticket: SubmissionTicket) {
     setPhase({ kind: 'moving', ticket });
-    const outcome = again ? await service.resubmit(ticket) : await service.waitForSubmission(ticket);
+    const outcome = await service.waitForSubmission(ticket);
     if (outcome.status === 'confirmed') setPhase({ kind: 'done' });
     else if (outcome.status === 'no-answer') setPhase({ kind: 'no-answer', ticket });
     else setPhase({ kind: outcome.status });
@@ -85,7 +85,7 @@ export function TopUp() {
     setPhase({ kind: 'waiting' });
     void signing.then((signed) => {
       if (!signed.ok) return setPhase({ kind: signed.reason === 'network' ? 'unavailable' : 'review' });
-      return follow(signed.value, false);
+      return follow(signed.value);
     });
   }
 
@@ -175,7 +175,7 @@ export function TopUp() {
             <p className="lead">{phase.kind === 'expired' ? m.status.expired : phase.kind === 'failed' ? m.common.refused : m.status.noAnswer}</p>
             <div className="stack">
               {phase.kind === 'no-answer' && (
-                <button className="btn" type="button" onClick={() => void follow(phase.ticket, true)}>
+                <button className="btn" type="button" onClick={() => void follow(phase.ticket)}>
                   {m.common.tryAgain}
                 </button>
               )}

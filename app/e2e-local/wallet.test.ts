@@ -159,7 +159,7 @@ describe('a wallet on the local network', () => {
       if (result.status !== 'confirmed') throw new Error(result.status);
       expect(result.hash).not.toBe(signed.value.hash);
       expect(steps).toEqual(['wallet', 'payment']);
-      expect(await phone.service.resubmit(signed.value)).toEqual(result);
+      expect(await phone.service.waitForSubmission(signed.value)).toEqual(result);
       const after = await readClassicAccount(cfg, account);
       const fee = await readClassicAccount(cfg, session.feeAccount);
       if (after.state !== 'live' || fee.state !== 'live') throw new Error('missing account');
@@ -214,7 +214,7 @@ describe('a wallet on the local network', () => {
     const outcome = await service.waitForSubmission(ticket);
     expect(outcome.status).toBe('confirmed');
     expect(await service.getPendingSubmission()).toBeNull();
-    expect(await service.resubmit(ticket)).toEqual(outcome);
+    expect(await service.waitForSubmission(ticket)).toEqual(outcome);
   });
 
   it('signs in on another device holding the same synced passkey', async () => {

@@ -136,7 +136,7 @@ describe('a listed asset in the wallet', () => {
     expect(steps).toEqual(['add', 'wallet', 'payment']);
     expect(out.status).toBe('confirmed');
     if (out.status !== 'confirmed') return;
-    expect(await device.service.resubmit(signed.value)).toEqual(out);
+    expect(await device.service.waitForSubmission(signed.value)).toEqual(out);
     const after = await device.service.getBalances();
     expect(after.feeLocked - before.feeLocked).toBe(BASE_RESERVE);
     expect(after.fee).toBe(before.fee - BASE_RESERVE - out.fee);
@@ -161,7 +161,7 @@ describe('a listed asset in the wallet', () => {
     const result = await service.waitForSubmission(signed.value, (step) => steps.push(step));
     expect(result).toEqual({ status: 'failed', atRelay: true });
     expect(steps).toEqual(['wallet', 'payment']);
-    expect(await service.resubmit(signed.value)).toEqual(result);
+    expect(await service.waitForSubmission(signed.value)).toEqual(result);
     const stuck = await service.getBalances();
     expect(stuck.assets[0]?.balance).toBe(before.assets[0]!.balance - 2n * XLM);
     expect(stuck.feeAssets[0]?.balance).toBe(2n * XLM);

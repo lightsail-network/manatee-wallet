@@ -64,7 +64,7 @@ export function RenameSheet({ passkey, onClose, onDone, autoStart = false }: { p
 
   // The same signed rename again; once its authorisation has expired, the rename starts over from Save.
   async function retry(pending: { ticket: SubmissionTicket; name: string }) {
-    const outcome = await service.resubmit(pending.ticket);
+    const outcome = await service.waitForSubmission(pending.ticket);
     if (outcome.status === 'confirmed') onDone(pending.name);
     else if (outcome.status === 'failed') {
       setUnanswered(null);

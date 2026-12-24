@@ -105,7 +105,7 @@ export function Protection() {
 
   // The same signed step again; once its authorisation has expired, the step starts over from its button.
   async function retry(pending: { step: 'step1' | 'step2' | 'undo'; ticket: SubmissionTicket }) {
-    const outcome = await service.resubmit(pending.ticket);
+    const outcome = await service.waitForSubmission(pending.ticket);
     if (outcome.status === 'confirmed') return landed(pending.step);
     if (outcome.status === 'no-answer') return;
     setUnanswered(null);
