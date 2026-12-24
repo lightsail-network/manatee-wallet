@@ -29,15 +29,12 @@ button.scanner { border: 0; padding: 0; font: inherit; color: inherit; cursor: p
 a[target="_blank"] { text-underline-offset: 4px; }
 
 /* Spacing the design set inline. */
-.stack.or-gap { margin-top: 14px; }
 .hint.show-again { margin-top: 28px; }
 .stack.tight { margin-top: 14px; }
 .field.spaced { margin-top: 28px; }
 .notice.spaced { margin-top: 24px; }
 .para.spaced { margin-top: 18px; }
 .para.after-level { margin-top: 20px; }
-.note.addr-label { margin-top: 22px; }
-.addr.under-label { margin-top: 8px; }
 .acts.under-addr { padding-top: 12px; }
 .copy-under { margin-top: 14px; }
 .hint.first-link { margin-top: 22px; }
@@ -45,7 +42,6 @@ a[target="_blank"] { text-underline-offset: 4px; }
 .hint.under-min { margin-top: 10px; }
 .hint.under-kv { margin-top: 8px; }
 .network-form { margin-top: 22px; }
-.manatee.small-float { display: block; width: 250px; margin: 8px 0 0 auto; }
 
 /* Chinese: avoid a single character left alone on the last line. */
 :lang(zh) :is(.title, .lead, .error, .hint, .notice, .para, .note) { text-wrap: pretty; }

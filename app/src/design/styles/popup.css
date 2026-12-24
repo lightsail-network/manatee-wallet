@@ -172,7 +172,6 @@
 
 :where(.ui-popup) .notice { margin-top: 14px; }
 :where(.ui-popup) .decide .notice { margin: 0 0 14px; }
-:where(.ui-popup) .facts { margin-top: 14px; padding: 0 18px; font-size: 15px; }
 :where(.ui-popup) .callcard.slim { padding: 4px 18px; }
 :where(.ui-popup) .fact { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 10px 0 11px; font-size: 15px; }
 :where(.ui-popup) .fact span { color: var(--ink-soft); }

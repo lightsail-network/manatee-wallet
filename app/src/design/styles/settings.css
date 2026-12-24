@@ -16,7 +16,6 @@
 :where(.ui-settings) .bed .para { color: var(--on-bed); }
 :where(.ui-settings) .note { margin-top: 8px; font-size: 14px; color: var(--on-bed-soft); max-width: 32em; }
 :where(.ui-settings) .bed strong { font-weight: 700; color: var(--on-bed); }
-:where(.ui-settings) .bed a.inline { font-weight: 700; }
 
 /* Overall level at the top of settings */
 :where(.ui-settings) .overall { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 22px; padding: 16px 18px; border-radius: 22px; box-shadow: inset 0 0 0 1.5px rgba(241,251,244,.34); }
@@ -41,7 +40,6 @@
 /* Passkey cards on settings */
 :where(.ui-settings) .card .acts .link { color: var(--on-bed); font-size: 15px; }
 :where(.ui-settings) .card .opt .hint { font-size: 13px; }
-:where(.ui-settings) .card.gone { display: none; }
 :where(.ui-settings) .card .name { font-weight: 500; }
 /* The passkey's algorithm, under its name. */
 :where(.ui-settings) .card .alg { display: block; font-size: 13px; color: var(--on-bed-soft); }
@@ -49,7 +47,6 @@
 
 
 /* ---------- Buttons on the bed ---------- */
-:where(.ui-settings) .bed .btn.sun { background: var(--sun); color: var(--ink); }
 :where(.ui-settings) .bed .center { text-align: center; }
 :where(.ui-settings) .bed .link { color: var(--on-bed); }
 :where(.ui-settings) .stack .link { justify-self: center; }
@@ -92,7 +89,6 @@
 
 /* Fee account address: the bed is dark, so the tile itself is the quiet zone (4+ modules) */
 :where(.ui-settings) .fee-qr { width: 220px; padding: 22px; margin-top: 12px; }
-:where(.ui-settings) .code-text { margin-top: 10px; font-size: 13px; color: var(--on-bed-soft); overflow-wrap: anywhere; }
 
 /* ---------- Done ---------- */
 :where(.ui-settings) .done-mark { width: 64px; height: 64px; border-radius: 50%; background: var(--sun); display: grid; place-items: center; margin-bottom: 20px; }
@@ -100,13 +96,6 @@
 :where(.ui-settings) .level-change { display: flex; align-items: center; gap: 10px; margin-top: 18px; font-size: 15px; color: var(--on-bed-soft); }
 :where(.ui-settings) .level-change .tag { font-size: 15px; padding: 4px 14px; }
 :where(.ui-settings) .level-change .old { text-decoration: line-through; opacity: .8; }
-
-/* ---------- Protection facts ---------- */
-:where(.ui-settings) .facts { list-style: none; padding: 0; margin-top: 22px; }
-:where(.ui-settings) .facts li { padding: 14px 0; border-top: 1.5px dashed rgba(241,251,244,.26); }
-:where(.ui-settings) .facts li:first-child { border-top: 0; padding-top: 0; }
-:where(.ui-settings) .facts b { display: block; font-size: 17px; }
-:where(.ui-settings) .facts span { display: block; margin-top: 4px; font-size: 15px; color: var(--on-bed-soft); }
 
 /* Two-step track on protection pages */
 :where(.ui-settings) .track { display: flex; gap: 8px; margin: 4px 0 18px; }

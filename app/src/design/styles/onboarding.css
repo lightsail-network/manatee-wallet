@@ -42,18 +42,6 @@
 :where(.ui-onboarding) .agree input:focus-visible + .box { outline: 3px solid var(--sun); outline-offset: 3px; }
 :where(.ui-onboarding) .agree a { font-weight: 700; text-decoration: underline; text-underline-offset: 4px; }
 
-/* ---------- Two confirmations, in order ---------- */
-
-:where(.ui-onboarding) .pair { list-style: none; padding: 0; margin-top: 26px; display: grid; gap: 0; counter-reset: pair; }
-:where(.ui-onboarding) .pair li { counter-increment: pair; position: relative; display: grid; grid-template-columns: 36px 1fr; column-gap: 14px; padding-bottom: 20px; }
-:where(.ui-onboarding) .pair li::before { content: counter(pair); grid-row: span 2; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: rgba(255,255,255,.72); font-weight: 800; font-size: 16px; }
-:where(.ui-onboarding) .pair li:not(:last-child)::after { content: ""; position: absolute; left: 17px; top: 42px; bottom: 4px; border-left: 2px dashed rgba(15,76,92,.28); }
-:where(.ui-onboarding) .pair li b { font-size: 17px; line-height: 36px; }
-:where(.ui-onboarding) .pair li span { font-size: 15px; color: var(--ink-soft); }
-:where(.ui-onboarding) .pair li.done::before { content: ""; background: var(--ink) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%23fff' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 18px no-repeat; }
-:where(.ui-onboarding) .pair li.now::before { background: var(--sun); }
-:where(.ui-onboarding) .pair li.later { opacity: .62; }
-
 :where(.ui-onboarding) .center { text-align: center; }
 :where(.ui-onboarding) .center .stack { justify-items: center; }
 
@@ -68,11 +56,6 @@
 :where(.ui-onboarding) .wordbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; }
 :where(.ui-onboarding) .wordbar .hint { flex: 1; }
 
-:where(.ui-onboarding) .facts { margin-top: 26px; }
-:where(.ui-onboarding) .facts .item { display: block; }
-:where(.ui-onboarding) .facts .item b { display: block; font-size: 16px; }
-:where(.ui-onboarding) .facts .item span { display: block; font-size: 15px; color: var(--ink-soft); margin-top: 2px; }
-
 /* ---------- Verify ---------- */
 
 :where(.ui-onboarding) .picks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 22px; }
@@ -80,8 +63,6 @@
 :where(.ui-onboarding) .picks .input { padding: 13px 12px; text-align: center; }
 :where(.ui-onboarding) .picks .input[aria-invalid="true"] { box-shadow: inset 0 0 0 2px var(--coral); }
 :where(.ui-onboarding) .verify .error { margin-top: 12px; }
-:where(.ui-onboarding) .or { display: flex; align-items: center; gap: 12px; margin-top: 26px; font-size: 14px; color: var(--ink-soft); }
-:where(.ui-onboarding) .or::before, :where(.ui-onboarding) .or::after { content: ""; flex: 1; border-top: 1.5px dashed rgba(15,76,92,.25); }
 
 /* ---------- Activate ---------- */
 
@@ -100,10 +81,6 @@
 :where(.ui-onboarding) .fee-addr .btn { margin-top: 12px; }
 :where(.ui-onboarding) .min { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-top: 22px; padding-top: 14px; border-top: 1.5px dashed rgba(15,76,92,.22); }
 :where(.ui-onboarding) .min b { font-size: 20px; font-weight: 800; white-space: nowrap; }
-
-:where(.ui-onboarding) .away { margin-top: 26px; padding: 18px 18px 18px 18px; border-radius: 22px; background: var(--sand); }
-:where(.ui-onboarding) .away b { display: block; margin-bottom: 4px; }
-:where(.ui-onboarding) .away p { font-size: 15px; }
 
 /* ---------- Setting up ---------- */
 
