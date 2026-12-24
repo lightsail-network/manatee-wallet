@@ -139,11 +139,11 @@ export type PasskeyAction =
 
 /**
  * preparing: not yet; ready: a tap starts the prompt; unavailable: the network
- * did not answer (offer "Try again"); fee-short: the fee account cannot pay
- * for it (an idle wallet's first transaction also restores archived entries),
- * so offer the top-up first.
+ * did not answer (offer "Try again"); refused: the network (or the wallet)
+ * will not build it; fee-short: the fee account cannot pay for it (an idle
+ * wallet's first transaction also restores archived entries), so offer the
+ * top-up first.
  */
-/** `unavailable`: the network could not be reached; `refused`: the network (or the wallet) will not build it. */
 export type PreparationState = 'preparing' | 'ready' | 'unavailable' | 'refused' | 'fee-short';
 
 /**
@@ -235,8 +235,8 @@ export type ActivationStatus =
   | { state: 'waiting' | 'partial'; feeAccount: AccountAddress; minimum: Stroops; received: Stroops }
   /**
    * intoWallet is an estimate (≈): less what the fee account keeps and the creation's fee.
-   * setupNeedsYou: the passkey's pre-signed check expired or is missing, so setup asks for the passkey
-   * or the recovery code; otherwise setup starts by itself.
+   * setupNeedsYou: the passkey's pre-signed check expired or is missing, so setup asks for the passkey;
+   * otherwise setup starts by itself.
    */
   | { state: 'arrived'; feeAccount: AccountAddress; minimum: Stroops; received: Stroops; intoWallet: Stroops; arrivedAt: number; setupNeedsYou: boolean };
 
@@ -358,8 +358,10 @@ export interface SendReview {
 
 export type SendPreparation = { ok: true; review: SendReview } | { ok: false; errors: SendFieldError[] };
 
-/** The send is tried out before the passkey is asked for. */
-/** `cannot-receive`: another asset than XLM to a G or M account without an authorised trustline for it. */
+/**
+ * The send is tried out before the passkey is asked for. `cannot-receive`:
+ * another asset than XLM to a G or M account without an authorised trustline for it.
+ */
 export type SendCheck = { ok: true } | { ok: false; reason: 'new-account-minimum' | 'cannot-receive' };
 
 /** What a swap is asked for: two assets, by id (NATIVE for XLM), and how much of the first goes in. */

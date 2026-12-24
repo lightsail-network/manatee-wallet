@@ -185,7 +185,10 @@ export interface WalletService {
   prepareSend(draft: SendDraft): Promise<SendPreparation>;
   /** Tries the send out, before any passkey. */
   checkSend(review: SendReview): Promise<SendCheck>;
-  /** Passkey. Signs, stores the ticket, submits. */
+  /**
+   * Passkey. Signs and stores the ticket; waitForSubmission sends it. A send
+   * for which the Relay account must add the asset first is stored there too.
+   */
   confirmSend(review: SendReview): Promise<PasskeyResult<SubmissionTicket>>;
   /** Whether assets can be swapped on this network. The methods below are only for where they can. */
   readonly canSwap: boolean;
@@ -207,13 +210,13 @@ export interface WalletService {
    * after it the next one is a new swap.
    */
   earlierSwapSeen(): void;
-  /** Passkey. Signs, stores the ticket, submits. */
+  /** Passkey. Signs and stores the ticket; waitForSubmission sends it. */
   confirmSwap(order: SwapOrder): Promise<SwapConfirmation>;
   /** `need`: of the transaction the fee account was found short for, from whose page it is opened; null for a plain one. */
   getTopUpQuote(need: FeeNeed | null): Promise<TopUpQuote>;
-  /** Passkey. Moves XLM from the wallet to the fee account. */
+  /** Passkey. Signs moving XLM from the wallet to the fee account, and stores the ticket; waitForSubmission sends it. */
   confirmTopUp(quote: TopUpQuote): Promise<PasskeyResult<SubmissionTicket>>;
-  /** Waits for a submitted transaction, also one found after a reload. */
+  /** Submits a signed transaction and waits for how it ends, also for one found after a reload. */
   waitForSubmission(ticket: SubmissionTicket, progress?: RelayProgress): Promise<SubmissionOutcome>;
   /**
    * Submits the same signed transaction again (a send, a swap, a top-up or an

@@ -264,7 +264,6 @@ const FEE_ACCOUNT_ROUNDS = 6;
 /** Ledgers setup may take before its checks run. */
 const SETUP_LEDGERS = 60;
 
-/** Stops a preparation once the entries are restored, before anyone is asked to sign. */
 /** A rule's passkey fields as core builds key data from them; protection exists for P-256 passkeys only. */
 function p256Fields(passkey: PasskeyKeyData): PasskeyPublicKeys {
   if (passkey.algorithm !== 'P-256') throw new Error('post-quantum protection is for P-256 passkeys');
@@ -421,9 +420,9 @@ export class RealWalletService implements WalletService {
   private joining: (CreationKey & { contractId: Uint8Array; publicKey: PasskeyPublicKey }) | null = null;
   /** A passkey made to add on this device; a P-256 one with its hardening key, to be added hardened. */
   private additional: { name: string; passkey: PasskeyPublicKeys; hardeningKeyHash: Uint8Array | null } | null = null;
-  /** The new recovery code while it is replaced; `publicKeys` once its batch is built (public keys only, hex). */
   /** The name a passkey made by joining will most likely get, from the account read with the pairing code. */
   private joinName: { account: string; name: string } | null = null;
+  /** The new recovery code while it is replaced; `publicKeys` once its batch is built (public keys only, hex). */
   private replacement: { words: string[]; positions: number[]; publicKeys?: { publicKey: string; backupFeeSignerPublicKey: string }; approved?: boolean } | null = null;
   /** The pairing code shown: good for one request, for 10 minutes, for this session's wallet. */
   private pairing: { code: PairingCode; account: string; madeAt: number; used: boolean } | null = null;
@@ -2129,27 +2128,25 @@ export class RealWalletService implements WalletService {
     const expiresAt = (await cfg.rpc.getLatestLedger()).sequence + 60;
     const simulate = async (check: PresignedCheck) =>
       simulateSignedCall(cfg, { source: plan.feeAccount, call: { contract: plan.account, fn: 'batch', args: batchArgs([], check.ruleId) }, entries: [decodeEntry(check.entry)] });
-    {
-      const creationKey = storedKey(creation.passkey);
-      const signer = passkeySigner(walletContracts(cfg), { publicKey: creationKey, feePublicKey: key.feeKey.publicKey, credentialId: key.credentialId });
-      const hardening = plannedHardening(plan);
-      const contractId = decodeContractAddress(plan.account);
-      const sign: AccountSigner = async (request) => {
-        const a = await this.assertion('auto', request.digest, [key.credentialId], 'creation check');
-        try {
-          const signatures = [passkeySignature(signer, a, creationKey)];
-          if (hardening) signatures.push(hardeningSignature(hardening, a.prf, contractId, request.digest));
-          return signatures;
-        } finally {
-          wipe(a.prf);
-        }
-      };
+    const creationKey = storedKey(creation.passkey);
+    const signer = passkeySigner(walletContracts(cfg), { publicKey: creationKey, feePublicKey: key.feeKey.publicKey, credentialId: key.credentialId });
+    const hardening = plannedHardening(plan);
+    const contractId = decodeContractAddress(plan.account);
+    const sign: AccountSigner = async (request) => {
+      const a = await this.assertion('auto', request.digest, [key.credentialId], 'creation check');
       try {
-        await simulate(await presignCheck(cfg, { account: plan.account, ruleId: 0, expiresAt, sign }));
-      } catch (error) {
-        if (error instanceof CeremonyStopped) return 'failed';
-        throw error;
+        const signatures = [passkeySignature(signer, a, creationKey)];
+        if (hardening) signatures.push(hardeningSignature(hardening, a.prf, contractId, request.digest));
+        return signatures;
+      } finally {
+        wipe(a.prf);
       }
+    };
+    try {
+      await simulate(await presignCheck(cfg, { account: plan.account, ruleId: 0, expiresAt, sign }));
+    } catch (error) {
+      if (error instanceof CeremonyStopped) return 'failed';
+      throw error;
     }
     return 'ok';
   }
@@ -3110,7 +3107,6 @@ function ceremonyUnsupported(result: Exclude<CeremonyResult<unknown>, { ok: true
   return result.reason === 'prf-unavailable' || (result.reason === 'failed' && (result.problem === 'not-supported' || result.problem === 'user-not-verified'));
 }
 
-/** What can leave an account that stays open: its balance less what is locked and one transaction's fee. */
 /** What a move out can send: all but the locked reserve and the move's own fee. */
 function movableOf(account: ClassicAccount, fee: bigint): bigint {
   const movable = account.balance - account.locked - fee;
