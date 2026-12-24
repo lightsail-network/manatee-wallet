@@ -31,19 +31,13 @@
 :where(.ui-wallet) .result .save-address .link { padding: 0; }
 :where(.ui-wallet) .result .saved-as-done { margin-top: 14px; }
 
-/* The add and edit sheet, on Send's sheets and on settings' alike: fields on mist, Send's switch line. */
+/* The add and edit sheet, on Send's sheets and on settings' alike: fields on mist. Send's switch line is in relay.css. */
 .contact-sheet { max-height: 92vh; overflow-y: auto; }
 .contact-sheet h2 + .field { margin-top: 14px; }
 .contact-sheet .field > label { color: var(--ink); }
 .contact-sheet .input { background: var(--foam); box-shadow: inset 0 0 0 1.5px rgba(15,76,92,.25); }
 .contact-sheet .invalid .input { box-shadow: inset 0 0 0 2px var(--coral); }
 .contact-sheet textarea.input { min-height: 0; resize: none; overflow: hidden; letter-spacing: .03em; line-height: 1.45; overflow-wrap: anywhere; }
-.contact-sheet .ask > .askrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; }
-.contact-sheet .ask .q { font-size: 15px; font-weight: 700; }
-.contact-sheet .info { display: inline-grid; place-items: center; width: 36px; height: 36px; margin: -9px -8px -9px -4px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ink-soft); vertical-align: middle; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.contact-sheet .info svg { width: 20px; height: 20px; }
-.contact-sheet .info[aria-expanded="true"] { color: var(--ink); }
-.contact-sheet .info-text { margin-top: 2px; }
 .contact-sheet .link { color: var(--ink); }
 .contact-sheet .link.danger { color: var(--coral); }
 .contact-sheet .stack > .link { justify-self: center; }

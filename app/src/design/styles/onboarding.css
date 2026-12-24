@@ -53,7 +53,6 @@
 :where(.ui-onboarding) .cover .reveal .btn { width: auto; padding: 13px 26px; }
 :where(.ui-onboarding) .cover .reveal p { font-size: 14px; font-weight: 500; background: rgba(201,238,231,.92); padding: 2px 12px; border-radius: 999px; }
 :where(.ui-onboarding) .words li { font-size: 16px; padding: 8px 14px; }
-:where(.ui-onboarding) .wordbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; }
 :where(.ui-onboarding) .wordbar .hint { flex: 1; }
 
 /* ---------- Verify ---------- */
