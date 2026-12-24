@@ -26,8 +26,6 @@ export interface KnownVerifiers {
   readonly mlDsaPasskey?: string;
 }
 
-export type RuleKind = 'p256' | 'p256-hardened' | 'ml-dsa-passkey' | 'recovery' | 'custom';
-
 /** Why a rule is custom: the first check it failed. */
 export type CustomReason =
   | 'context-type'

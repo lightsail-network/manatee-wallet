@@ -501,7 +501,6 @@ export async function lookupRecoveryIndex(cfg: ChainConfig, lookupPublicKey: Uin
 
 /** Stellar's base reserve, 0.5 XLM, in stroops. */
 export const BASE_RESERVE = 5_000_000n;
-export const STROOPS_PER_XLM = 10_000_000n;
 
 export interface ClassicSigner {
   readonly publicKey: Uint8Array;

@@ -237,9 +237,9 @@ Every export of `src/index.ts`, grouped by task. `test/api.test.ts` fails if thi
 - `UserId`, `PasskeyKeyData`, `P256PasskeyKeyData`, `MlDsaPasskeyKeyData`, `PasskeyKeyFields`, `MlDsaKeyDataFields`, `ParsedMlDsaKeyData` — encodings. `PasskeyKeyData` is now the union of the two passkey layouts.
 - `PasskeyAlgorithm`, `PasskeyPublicKey` — `{ algorithm: 'P-256' | 'ML-DSA-44' | 'ML-DSA-65' | 'ML-DSA-87'; bytes }`.
 - `Signer`, `ContextRuleType`, `ContextRule`, `RulePage`, `PolicyInstall`, `Op`, `OpResult` — section 9.
-- `KnownVerifiers`, `RuleKind`, `CustomReason`, `ClassifiedRule`, `PasskeyRule`, `RecoveryRule`, `CustomRule`, `ProtectionLevel`, `AccountView` — account view. `KnownVerifiers` has an optional `mlDsaPasskey`; `RuleKind` adds `ml-dsa-passkey`, which `PasskeyRule` includes (its `passkey` holds `publicKeyHash`, not the key).
+- `KnownVerifiers`, `CustomReason`, `ClassifiedRule`, `PasskeyRule`, `RecoveryRule`, `CustomRule`, `ProtectionLevel`, `AccountView` — account view. `KnownVerifiers` has an optional `mlDsaPasskey`; `PasskeyRule` includes the kind `ml-dsa-passkey` (its `passkey` holds `publicKeyHash`, not the key).
 - `WalletContracts`, `PasskeyPublicKeys`, `RecoveryPublicKeys`, `WalletDeployment`, `DeployParams`, `RecoveryIndexRegistration` — batches and creation. `WalletContracts` has optional `mlDsaPasskeyVerifier` and `keyRegistry`; `PasskeyPublicKeys.publicKey` is now a `PasskeyPublicKey`.
-- `AuthEntry`, `AuthCredentials`, `AddressCredentials`, `AddressCredentialType`, `AuthorizedInvocation`, `AuthorizedFunction`, `ContractIdPreimage`, `Asset`, `PreparedAuthEntry`, `SignerSignature` — authorisation.
+- `AuthEntry`, `AuthCredentials`, `AddressCredentials`, `AuthorizedInvocation`, `AuthorizedFunction`, `ContractIdPreimage`, `Asset`, `PreparedAuthEntry`, `SignerSignature` — authorisation.
 - `WebAuthnAssertion`, `AssertionCheck`, `AssertionProblem` — assertions.
 - `PairingCode`, `NewPasskey`, `AddRequest`, `AddRequestProblem`, `AddRequestCheck` — section 14. `NewPasskey` is a P-256 key with its `hardeningKeyHash`, or an ML-DSA key without one.
 - `Destination`, `DecodedAddress`, `ScAddress`, `ScVal`, `ScValType`, `ScMapEntry`, `ContractExecutable` — addresses and values.

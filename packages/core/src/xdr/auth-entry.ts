@@ -68,8 +68,6 @@ export type AuthCredentials =
   /** `SOROBAN_CREDENTIALS_ADDRESS_V2` (2): the payload names the address. */
   | ({ readonly type: 'addressV2' } & AddressCredentials);
 
-export type AddressCredentialType = 'address' | 'addressV2';
-
 export interface AuthEntry {
   readonly credentials: AuthCredentials;
   readonly rootInvocation: AuthorizedInvocation;

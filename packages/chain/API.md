@@ -58,7 +58,7 @@ Every export of `src/index.ts`, grouped by task. `test/unit/api.test.ts` fails i
 - `entryFor(entries, key): LedgerEntryResult | null` — of the entries an RPC returned, the one for exactly `key` (compared as XDR).
 - `classicAccountFromEntry(address, entryXdr): ClassicAccount` — a classic account from its `LedgerEntryData`, checked as `readClassicAccount` does.
 - `isOverNetworkLimit(error): boolean` — a simulation refused for a network limit (entries, footprint, budget), not by the contract.
-- `BASE_RESERVE`, `STROOPS_PER_XLM` — 0.5 XLM and 1 XLM in stroops.
+- `BASE_RESERVE` — 0.5 XLM in stroops.
 - `EntryState<T>` — `missing`, `live` or `archived`. RPC 30 returns an archived entry with its value and `liveUntilLedgerSeq` 0.
 - `WalletAccount`, `ReadResult`, `ContractInstance`, `ClassicAccount`, `ClassicSigner`, `EventError` — types.
 
@@ -101,10 +101,7 @@ What a simulated call does inside, from the simulation's own diagnostic events; 
 
 ## Network limits
 
-- `readTransactionLimits(cfg): Promise<TransactionLimits>` — one transaction's limits from the network's configuration entries, in one request.
 - `readMinTemporaryTtl(cfg): Promise<number>` — the network's minimum lifetime of a temporary entry, in ledgers (`minTemporaryTTL` of the state archival setting), in one request: a used nonce entry stays readable at least this long. An answer without it is a `NetworkError`.
-- `withinLimits(record, limits): boolean` — a prepared transaction's size, instructions, disk reads, writes and footprint stay within them.
-- `TransactionLimits` — type.
 
 ## Fee payers and records
 
@@ -274,7 +271,6 @@ One token for another through the Aquarius AMM, in one call the wallet authorise
 
 - `signInData(cfg, { contractId; credentialId; feePublicKey? }): Promise<SignInData>` — the credential's rules, its `publicKey` (new: P-256 from `key_data`, ML-DSA from the key registry, checked against the rule's hash; null with no rule), the Relay account, whether this fee key signs, pending signer changes, excess, top-up. New state `key-unavailable` (`reason`: `not-registered` or `different-key`) when an ML-DSA rule's key cannot be read: the passkey is still on the account, never report it as removed.
 - `passkeyKeyOf(cfg, rules: PasskeyRule[])` — the key of a credential's rules, as `signInData` reads it: `{ state: 'ok'; publicKey }`, `not-registered` or `different-key`.
-- `ruleIdsOf(rules: PasskeyRule[]): number[]` — rule ids of a credential.
 - `SignInData` — `no-account`, `key-unavailable` or `ready`.
 
 ## Recovery tool
@@ -288,4 +284,3 @@ One token for another through the Aquarius AMM, in one call the wallet authorise
 ## With `@stellar/stellar-sdk`
 
 - `toSdkScVal(v: ScVal): xdr.ScVal`, `fromSdkScVal(v: xdr.ScVal): ScVal` — through XDR bytes.
-- `toSdkAuthEntry(e: AuthEntry): xdr.SorobanAuthorizationEntry`, `fromSdkAuthEntry(e): AuthEntry` — through XDR bytes.

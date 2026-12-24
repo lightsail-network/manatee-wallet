@@ -2,7 +2,6 @@
  * What signing in needs, from a contract id and a credential id.
  */
 import {
-  type ContextRule,
   type PasskeyPublicKey,
   type PasskeyRule,
   ManateeError,
@@ -147,9 +146,4 @@ export async function passkeyKeyOf(
     if (e instanceof RegistryKeyMismatchError || e instanceof ManateeError) return { state: 'different-key' };
     throw e;
   }
-}
-
-/** The rule ids a credential signs with: the plain rule, or (mid-switch) both. */
-export function ruleIdsOf(rules: readonly PasskeyRule[]): number[] {
-  return rules.map((r) => (r.rule as ContextRule).id);
 }
