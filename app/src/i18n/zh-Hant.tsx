@@ -76,7 +76,7 @@ export const zhHant: Messages = {
     lead: '每筆轉帳都用 Face ID、指紋或裝置密碼確認。',
     create: '建立錢包',
     signIn: '用通行密鑰登入',
-    join: '將這台裝置加入錢包',
+    join: '我在另一台裝置上有錢包',
     recoveryTool: (link: Link) => <>通行密鑰全部遺失了？{link('復原工具')}</>,
     resumeNotice: '這台裝置上有一個錢包等待啟用',
     continueSetup: '繼續設定',
@@ -475,7 +475,7 @@ export const zhHant: Messages = {
   pair: {
     back: '新增通行密鑰',
     codeTitle: '用新裝置掃描配對碼',
-    codeLead: '在新裝置上選擇「將這台裝置加入錢包」，再掃描。',
+    codeLead: '在新裝置上選擇「我在另一台裝置上有錢包」，再掃描。',
     copyCode: '複製配對碼',
     scanRequest: '掃描請求',
     scanTitle: '掃描新裝置上的請求',

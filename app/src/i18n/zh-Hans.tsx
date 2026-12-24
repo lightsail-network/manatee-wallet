@@ -76,7 +76,7 @@ export const zhHans: Messages = {
     lead: '每笔转账都用面容 ID、指纹或设备密码确认。',
     create: '创建钱包',
     signIn: '用通行密钥登录',
-    join: '把这台设备加入钱包',
+    join: '我在另一台设备上有钱包',
     recoveryTool: (link: Link) => <>通行密钥全丢了？{link('恢复工具')}</>,
     resumeNotice: '这台设备上有一个钱包等待激活',
     continueSetup: '继续设置',
@@ -475,7 +475,7 @@ export const zhHans: Messages = {
   pair: {
     back: '添加通行密钥',
     codeTitle: '用新设备扫描配对码',
-    codeLead: '在新设备上选择“把这台设备加入钱包”，再扫码。',
+    codeLead: '在新设备上选择“我在另一台设备上有钱包”，再扫码。',
     copyCode: '复制配对码',
     scanRequest: '扫描请求',
     scanTitle: '扫描新设备上的请求',
