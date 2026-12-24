@@ -23,6 +23,9 @@ function refusing(name: 'NotSupportedError' | 'NotAllowedError') {
   return { requests, credentials };
 }
 
+/** The key of the passkey made for a wallet not confirmed yet. */
+const draftKey = (service: RealWalletService) => service['creation']['draft']?.publicKey.algorithm;
+
 function walletOn(network: NetworkConfig, credentials: Pick<CredentialsContainer, 'create' | 'get'>) {
   return new RealWalletService({ network, passkeys: newPasskeys(network, credentials), store: createDeviceStore(memoryBackend({}), network.id) });
 }
@@ -75,8 +78,7 @@ describe('the algorithms a new wallet asks for', () => {
       const service = new RealWalletService({ network: TESTNET, passkeys, store: createDeviceStore(memoryBackend({}), 'testnet') });
       expect(await service.createPasskey('ML-DSA-87')).toEqual({ ok: true });
       expect(passkeys.offered).toEqual([[...PASSKEY_ALGORITHMS_OFFERED.withMlDsa]]);
-      const draft = (service as unknown as { draft: { publicKey: { algorithm: string } } | null }).draft;
-      expect(draft?.publicKey.algorithm).toBe(makes);
+      expect(draftKey(service)).toBe(makes);
     }
   });
 
@@ -87,8 +89,7 @@ describe('the algorithms a new wallet asks for', () => {
     const service = new RealWalletService({ network: TESTNET, passkeys, store: createDeviceStore(memoryBackend({}), 'testnet') });
     expect(await service.createPasskey('ML-DSA-87')).toEqual({ ok: true });
     expect(passkeys.offered).toEqual([[COSE_ALGORITHM['ML-DSA-44']]]);
-    const draft = (service as unknown as { draft: { publicKey: { algorithm: string } } | null }).draft;
-    expect(draft?.publicKey.algorithm).toBe('ML-DSA-44');
+    expect(draftKey(service)).toBe('ML-DSA-44');
     expect(formatLog()).toContain('new passkey: ML-DSA-44 alone (?mldsa)');
     // P-256 asked for is still P-256 alone.
     await service.createPasskey('P-256');

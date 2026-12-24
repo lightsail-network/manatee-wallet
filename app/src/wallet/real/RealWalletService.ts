@@ -1,7 +1,8 @@
 // The wallet on a real network: passkeys through a PasskeyProvider, the
 // network through @manatee/chain, what must survive a reload in the
-// DeviceStore. Implements creating a wallet, signing in, sending, settings
-// and the recovery code behind the WalletService the screens already use.
+// DeviceStore. Implements creating a wallet (in creation.ts), signing in,
+// sending, settings and the recovery code behind the WalletService the
+// screens already use.
 //
 // Secrets:
 // - a PRF output is used and wiped in the task that received it;
@@ -16,7 +17,6 @@
 // operation's remaining steps before the first one runs.
 
 import {
-  type AccountSigner,
   type ChainConfig,
   type BalanceRead,
   BASE_RESERVE,
@@ -25,18 +25,12 @@ import {
   type ContractCall,
   type Outcome,
   type PreparedCall,
-  type PresignedCheck,
   type SubmitOptions,
   type TxRecord,
-  ContractCallError,
   FEE_RULES,
   PRESIGNED_CHECK_LEDGERS,
-  ArchivedEntriesError,
   AuthorizationExpiredError,
-  AuthorizationMismatchError,
-  FeeAccountMissingError,
   FeeTooHighError,
-  SharedCodeArchivedError,
   inclusionFee,
   nonceAlreadyUsed,
   nonceState,
@@ -54,26 +48,16 @@ import {
   recordContractCall,
   transferCall,
   checkSend as chainCheckSend,
-  creationAddress,
   priceImpact,
-  externalFeePayer,
   feeAccountStatus,
   feeSignerHousekeeping,
-  lookupRecoveryIndex,
   passkeySignature,
-  planOps,
-  planWalletCreation,
-  type CreationPlan,
-  prepareAddBackupSigner,
   prepareRemoveBackupSigner,
-  prepareDeployment,
   prepareFeeSignerChange,
-  prepareMoveExcess,
   prepareClassic,
   createAccountOp,
   checkRecord,
   paymentOp,
-  presignCheck,
   readBalances,
   readClassicAccount,
   readMemoRequired,
@@ -82,14 +66,11 @@ import {
   byOrder,
   canReceiveAsset,
   type ListedAsset,
-  runPresignedChecks,
   checkPasskeyRule,
   supportsMlDsaPasskeys,
   checkRecoveryRule,
   signInData,
-  simulateSignedCall,
   submitRecord,
-  verifyCreation,
   walletContracts,
 } from '@manatee/chain';
 import {
@@ -104,23 +85,16 @@ import {
   type SignerSignature,
   addPasskeyOps,
   addRequestChallenge,
-  base64Decode,
-  batchArgs,
   buildAddRequest,
   buildUserId,
   bytesToHex,
   classifyDestination,
   decodeAccountAddress,
-  decodeAuthEntry,
   decodeContractAddress,
   deriveFeeSeed,
-  deriveHardeningKeyPair,
-  deriveRecoveryKeys,
-  ed25519KeyPairFromSeed,
   encodeAccountAddress,
   encodeContractAddress,
   equalBytes,
-  generateEphemeralKeyPair,
   generateRecoveryCode,
   hexToBytes,
   makePairingCode,
@@ -135,7 +109,6 @@ import {
   protectionOffStep2Ops,
   protectionOnStep1Ops,
   protectionOnStep2Ops,
-  recoveryCodeToSeed64,
   removeRuleOps,
   renameRuleOps,
   replaceRecoveryOps,
@@ -143,8 +116,6 @@ import {
   ruleProtection,
   secureRandomBytes,
   wipe,
-  type Ed25519KeyPair,
-  type RecoveryKeys,
   selfCheckRecoveryKeys,
   verifyPasskeyAssertion,
   type PasskeyKeyData,
@@ -160,7 +131,7 @@ import { checkRpcUrl } from '../../lib/rpc';
 import { DEFAULT_SWAP_MARGIN, type SwapMargin } from '../../lib/swapMargin';
 import type { NetworkConfig } from '../../config/networks';
 import { BalanceCache } from '../BalanceCache';
-import { actionKey, checkRecoveryInput, firstTicket, type OperationStep, prepareSendDraft, PROTECTION_TICKETS, randomCheckPositions, readPairingText, sortAddRequestCheck } from '../common';
+import { actionKey, firstTicket, type OperationStep, prepareSendDraft, PROTECTION_TICKETS, randomCheckPositions, readPairingText, sortAddRequestCheck } from '../common';
 import { NetworkUnavailable } from '../errors';
 import type { WalletService } from '../WalletService';
 import type {
@@ -229,17 +200,22 @@ import type {
   UnfinishedOperation,
   WalletSession,
 } from '../types';
-import { ADD_STEPS, REMOVE_STEPS, REPLACE_STEPS, SETUP_STEPS } from '../types';
+import { ADD_STEPS, REMOVE_STEPS, REPLACE_STEPS } from '../types';
 import { topUpQuote } from '../topUp';
 import { chainConfigFor, isNetworkFailure, reading } from './chainConfig';
-import { debugNote, debugOn } from '../../debug/passkeyLog';
+import { debugNote } from '../../debug/passkeyLog';
 import { mlDsaAlgorithmsOffered, mlDsaPin } from '../../debug/mlDsaPin';
 import { CeremonyPrompt, type CeremonyStart } from './CeremonyPrompt';
+import { type CreationKey, WalletCreation, plannedHardening } from './creation';
 import { type FeeKey, holdFeeKey } from './feeKey';
+import {
+  CeremonyStopped, PrfMismatch, type SessionStart, diagnose, feePublicKeyFromSeed, feePublicKeyOf, hardeningKeyHashOf, passkeyUserName, randomBelow, recoveryKeysOf,
+  stoppableChainError, storedKey, wipeRecoveryKeys,
+} from './helpers';
 import { type Built, PreparationRefused, Preparations } from './preparations';
 import type { CeremonyResult, CreatedPasskey, PasskeyAssertion, PasskeyProvider } from './passkeys/PasskeyProvider';
 import { addAsset, canAddAsset, moveReceipts, relayIdle, removeAsset, type RelayAccount } from './relay';
-import { hardeningSignature, lateAssertion, signaturesFor, signersOf } from './signatures';
+import { lateAssertion, signaturesFor, signersOf } from './signatures';
 import { bestQuote, priceMovedAt, quoteAt, quoteBy, receivedAt, recordAt, swapProblem, type VenueQuote } from './swapVenues';
 import type { DeviceStore } from './storage/DeviceStore';
 import type { Contact } from '../../lib/contacts';
@@ -262,8 +238,6 @@ const JOIN_POLL_MS = 3_000;
 const FEE_KEY_STEPS: ReadonlySet<string> = new Set(['fee-account', 'old-backup']);
 /** At most this many fee account transactions in one fee account step: each makes one signer change. */
 const FEE_ACCOUNT_ROUNDS = 6;
-/** Ledgers setup may take before its checks run. */
-const SETUP_LEDGERS = 60;
 
 /** A rule's passkey fields as core builds key data from them; protection exists for P-256 passkeys only. */
 function p256Fields(passkey: PasskeyKeyData): PasskeyPublicKeys {
@@ -271,43 +245,10 @@ function p256Fields(passkey: PasskeyKeyData): PasskeyPublicKeys {
   return { publicKey: { algorithm: 'P-256', bytes: passkey.publicKey }, feePublicKey: passkey.feePublicKey, credentialId: passkey.credentialId };
 }
 
-/** A stored passkey key: hex bytes and its algorithm; records from before ML-DSA passkeys are P-256. */
-function storedKey(stored: { publicKey: string; algorithm?: PasskeyPublicKey['algorithm'] }): PasskeyPublicKey {
-  return { algorithm: stored.algorithm ?? 'P-256', bytes: hexToBytes(stored.publicKey) };
-}
-
 /** The settings label of a passkey's key. */
 function keyLabel(algorithm: PasskeyPublicKey['algorithm']): PasskeyInfo['key'] {
   return algorithm === 'ML-DSA-87' ? 'ml-dsa-87' : algorithm === 'ML-DSA-65' ? 'ml-dsa-65' : algorithm === 'ML-DSA-44' ? 'ml-dsa-44' : 'p256';
 }
-
-/** The first passkey's rule name. */
-const FIRST_PASSKEY_NAME = 'manatee#01';
-
-/**
- * What a password manager shows as the passkey's username: the short wallet
- * address and the passkey's rule name, as "CDLV…JBFJ manatee#01". No wallet
- * or network name: the password manager titles the item with the site, which
- * says both.
- */
-export function passkeyUserName(account: string, ruleName: string): string {
-  return `${shortAddress(account)} ${ruleName}`;
-}
-
-/** Chain errors after which a step is stopped and can be tried again later (not a bug). */
-function stoppableChainError(error: unknown): boolean {
-  return (
-    isNetworkFailure(error) ||
-    error instanceof ContractCallError ||
-    error instanceof FeeAccountMissingError ||
-    error instanceof FeeTooHighError ||
-    error instanceof SharedCodeArchivedError ||
-    error instanceof AuthorizationMismatchError ||
-    error instanceof ArchivedEntriesError ||
-    error instanceof AuthorizationExpiredError
-  );
-}
-
 
 /** A prepared call after its tap: signed and assembled, or why not. */
 type Signed = { ok: true; prepared: PreparedCall } | { ok: false; reason: 'cancelled' | 'network' | 'mismatch'; unsent?: Unsent };
@@ -323,27 +264,11 @@ function notSigned({ reason }: Extract<Signed, { ok: false }>): { ok: false; rea
   return { ok: false, reason: reason === 'network' ? 'network' : 'cancelled' };
 }
 
-/** A ceremony that did not give an assertion: cancelled, or no PRF here. */
-class CeremonyStopped extends Error {
-  constructor(readonly reason: 'cancelled' | 'unsupported') {
-    super(`passkey ceremony ${reason}`);
-    this.name = 'CeremonyStopped';
-  }
-}
-
 /** A signed step of an operation can no longer land: its authorisation expired or the network refused it. */
 class SignedStepLost extends Error {
   constructor() {
     super('a signed step can no longer land');
     this.name = 'SignedStepLost';
-  }
-}
-
-/** The PRF output of this confirmation does not give the keys it gave before. */
-class PrfMismatch extends Error {
-  constructor() {
-    super('the passkey gave a different PRF output');
-    this.name = 'PrfMismatch';
   }
 }
 
@@ -363,32 +288,6 @@ interface Session {
   view: AccountView;
 }
 
-/** A creation up to its recovery code, before the request is signed, in memory only. */
-interface Draft {
-  ephemeral: Ed25519KeyPair;
-  account: string;
-  contractId: Uint8Array;
-  credentialId: Uint8Array;
-  publicKey: PasskeyPublicKey;
-  /** The user.id the passkey was made with. */
-  userId: Uint8Array;
-  /** The fee key's public key from the PRF output at creation, to compare at the confirmation. */
-  feeAtCreation: Uint8Array | null;
-  confirmed: { feeKey: FeeKey; feePublicKey: Uint8Array; hardeningKeyHash: Uint8Array; check: PresignedCheck } | null;
-  words: string[] | null;
-  positions: number[];
-}
-
-/** The fee key of a wallet being created, after the confirmation or after signing in to continue. */
-interface CreationKey {
-  account: string;
-  credentialId: Uint8Array;
-  feeKey: FeeKey;
-  hardeningKeyHash: Uint8Array;
-  /** The passkey's user.id (null when the browser did not say): what renaming it in the password manager names. */
-  userHandle: Uint8Array | null;
-}
-
 export interface RealWalletOptions {
   network: NetworkConfig;
   passkeys: PasskeyProvider;
@@ -402,7 +301,6 @@ export class RealWalletService implements WalletService {
   private readonly network: NetworkConfig;
   private readonly passkeys: PasskeyProvider;
   private readonly store: DeviceStore;
-  private readonly checkValidForLedgers: number;
   private chainConfig: ChainConfig | null;
   private rpcChoice: RpcChoice = { mode: 'default' };
   /** Counts endpoint saves, so only the latest applies. */
@@ -413,14 +311,7 @@ export class RealWalletService implements WalletService {
   private margin: SwapMargin | null = null;
   private session: Session | null = null;
   readonly balanceSource = new BalanceCache();
-  private draft: Draft | null = null;
-  private creationKey: CreationKey | null = null;
-  /** The stored creation as last read or written: sign-in needs it before its first await. */
-  private creationCache: UnfinishedCreation | null = null;
-  private readonly creationLoaded: Promise<UnfinishedCreation | null>;
-  private creationKnown = false;
-  private funded = false;
-  private arrivedAt: number | null = null;
+  private readonly creation: WalletCreation;
   /** A fee key whose account holds XLM of a creation that cannot finish here. */
   private orphan: { feeKey: FeeKey; feeAccount: string } | null = null;
   private joining: (CreationKey & { contractId: Uint8Array; publicKey: PasskeyPublicKey }) | null = null;
@@ -450,8 +341,6 @@ export class RealWalletService implements WalletService {
     maxFee: bigint;
     signatures: SignerSignature[];
   } | null = null;
-  /** The creation transaction's fee, estimated once the XLM has arrived. */
-  private creationFee: bigint | null = null;
   /** Actions signed and not sent, by wallet and action key: whose authorisation, its nonce, and the ledger it is valid until. */
   private readonly held = new Map<string, { account: string; nonce: bigint | null; expirationLedger: number }>();
   private readonly signedSwaps: SignedSwaps;
@@ -464,10 +353,18 @@ export class RealWalletService implements WalletService {
     this.store = options.store;
     this.signedSwaps = new SignedSwaps(options.store);
     this.work = new UnfinishedWork(options.store);
-    this.checkValidForLedgers = options.checkValidForLedgers ?? PRESIGNED_CHECK_LEDGERS;
     this.chainConfig = chainConfigFor(this.network, this.network.rpcUrl);
     this.rpcLoaded = this.loadRpcChoice();
-    this.creationLoaded = this.loadCreation();
+    this.creation = new WalletCreation({
+      network: this.network,
+      passkeys: this.passkeys,
+      passkeyPrompt: this.passkeyPrompt,
+      store: this.store,
+      checkValidForLedgers: options.checkValidForLedgers ?? PRESIGNED_CHECK_LEDGERS,
+      assertion: (how, challenge, credentialIds, purpose) => this.assertion(how, challenge, credentialIds, purpose),
+      lateCreation: (late) => this.lateCreation(late),
+      submit: (record, payer, onRecord) => this.submit(record, payer, onRecord),
+    });
   }
 
   // ---------- State ----------
@@ -490,13 +387,8 @@ export class RealWalletService implements WalletService {
     return { address: s.account, feeAccount: s.feeAccount, passkey: this.sessionPasskeyInfo(s), unknownCode: s.unknownCode };
   }
 
-  async getCreation(): Promise<CreationState | null> {
-    if (this.draft?.confirmed) return { stage: 'recovery-code' };
-    const stored = await this.loadCreation();
-    if (!stored) return null;
-    if (!this.creationKey || this.creationKey.account !== stored.plan.account) return { stage: 'resume' };
-    if (stored.stage === 'deployed' || this.funded) return { stage: 'setup' };
-    return { stage: 'activate' };
+  getCreation(): Promise<CreationState | null> {
+    return this.creation.getCreation();
   }
 
   async getPendingSubmission<K extends SubmissionKind = SubmissionKind>(kind?: K): Promise<TicketOf<K> | null> {
@@ -535,325 +427,49 @@ export class RealWalletService implements WalletService {
     if (!cfg) return { ok: false, reason: 'unsupported' };
     const algorithms = this.algorithmsFor(type);
     if (algorithms === null) return { ok: false, reason: 'unsupported' };
-    // The one-time deploy key gives the address. Nothing awaits
-    // before the ceremony starts, so it keeps the tap's user activation.
-    const ephemeral = generateEphemeralKeyPair();
-    const account = creationAddress(cfg, ephemeral.secretKey);
-    const contractId = decodeContractAddress(account);
-    this.forgetDraft();
-    const userId = buildUserId(contractId);
-    const result = await this.passkeyPrompt.run(
-      'now',
-      (signal) =>
-        this.passkeys.create({
-          userId,
-          userName: passkeyUserName(account, FIRST_PASSKEY_NAME),
-          challenge: secureRandomBytes(32),
-          ...(algorithms ? { algorithms } : {}),
-          signal,
-          purpose: 'create wallet',
-          start: 'now',
-        }),
-      (late) => this.lateCreation(late),
-    );
-    if (result === 'cancelled' || !result.ok) {
-      wipe(ephemeral.secretKey);
-      if (result !== 'cancelled') diagnose('creating the passkey', result);
-      if (result !== 'cancelled' && result.reason === 'failed' && result.problem === 'not-supported') return { ok: false, reason: 'unsupported' };
-      return { ok: false, reason: 'cancelled' };
-    }
-    const created = result.value;
-    let feeAtCreation: Uint8Array | null = null;
-    if (created.prf) {
-      feeAtCreation = feePublicKeyOf(created.prf, contractId);
-      wipe(created.prf);
-    }
-    this.draft = {
-      ephemeral,
-      account,
-      contractId,
-      credentialId: created.credentialId,
-      publicKey: created.publicKey,
-      userId,
-      feeAtCreation,
-      confirmed: null,
-      words: null,
-      positions: [],
-    };
-    return { ok: true };
+    return this.creation.createPasskey(cfg, algorithms);
   }
 
   async confirmNewPasskey(): Promise<CeremonyOutcome> {
-    const cfg = this.requireChain();
-    const d = this.draft;
-    if (!d) return { ok: false, reason: 'cancelled' };
-    // Confirmed already, and only the recovery index check waited for the network: no second confirmation.
-    if (d.confirmed) return this.draftRecoveryCode(cfg, d);
-    let expiresAt: number;
-    try {
-      expiresAt = (await cfg.rpc.getLatestLedger()).sequence + this.checkValidForLedgers;
-    } catch (error) {
-      // The passkey exists; its check waits for the network ("Try again").
-      if (isNetworkFailure(error)) return { ok: false, reason: 'network' };
-      throw error;
-    }
-    let confirmed: Omit<NonNullable<Draft['confirmed']>, 'check'> | null = null;
-    // The confirmation: one that gives the PRF output, checks it against
-    // creation's, checks the signature locally, and signs the passkey's check.
-    // Which PRF value counts: sign-in gives a get() value, so a confirmation's.
-    // - creation gave a value and the confirmation matches it: done;
-    // - creation gave none: the confirmation's value is used;
-    // - creation gave one that differs: one more confirmation (a tap on the
-    //   panel), and the two confirmations must agree, else this passkey stops.
-    const sign: AccountSigner = async (request) => {
-      const a = await this.assertion('auto', request.digest, [d.credentialId], 'creation confirm');
-      const feeSeed = deriveFeeSeed(a.prf, d.contractId);
-      let held = false;
-      try {
-        const feePublicKey = feePublicKeyFromSeed(feeSeed);
-        if (!d.feeAtCreation) {
-          diagnose('confirming the new passkey', 'no PRF value at creation; the confirmation’s value is used');
-        } else if (equalBytes(d.feeAtCreation, feePublicKey)) {
-          diagnose('confirming the new passkey', 'the PRF values at creation and confirmation agree');
-        } else {
-          const again = await this.assertion('auto', secureRandomBytes(32), [d.credentialId], 'creation confirm again');
-          const agree = equalBytes(feePublicKeyOf(again.prf, d.contractId), feePublicKey);
-          wipe(again.prf);
-          diagnose(
-            'confirming the new passkey',
-            agree ? 'the PRF value at creation differed; two confirmations agree, their value is used' : 'the PRF values of two confirmations differ',
-          );
-          if (!agree) throw new PrfMismatch();
-        }
-        const hardeningKeyHash = hardeningKeyHashOf(a.prf, d.contractId);
-        // The signature first: a passkey whose signature does not check never gets a fee key held.
-        const signer = passkeySigner(walletContracts(cfg), { publicKey: d.publicKey, feePublicKey, credentialId: d.credentialId });
-        const signatures = [passkeySignature(signer, a, d.publicKey)];
-        // A P-256 passkey's rule 0 is hardened from the start: its check carries the hardening key's signature too.
-        if (d.publicKey.algorithm === 'P-256') signatures.push(hardeningSignature(hardeningSigner(walletContracts(cfg), hardeningKeyHash), a.prf, d.contractId, request.digest));
-        held = true;
-        const feeKey = await holdFeeKey(feeSeed);
-        confirmed = { feeKey, feePublicKey, hardeningKeyHash };
-        return signatures;
-      } finally {
-        wipe(a.prf);
-        if (!held) wipe(feeSeed);
-      }
-    };
-    let check: PresignedCheck;
-    try {
-      check = await presignCheck(cfg, { account: d.account, ruleId: 0, expiresAt, sign });
-    } catch (error) {
-      if (error instanceof CeremonyStopped && error.reason === 'cancelled') return { ok: false, reason: 'cancelled' };
-      if (error instanceof CeremonyStopped || error instanceof PrfMismatch || error instanceof SignerMismatchError) {
-        // No usable PRF, or a signature that does not check: no wallet with this passkey. It is cleaned up.
-        // forgetDraft tells the password manager.
-        this.forgetDraft();
-        return { ok: false, reason: 'unsupported' };
-      }
-      throw error;
-    }
-    const done = confirmed as Omit<NonNullable<Draft['confirmed']>, 'check'> | null;
-    if (!done) return { ok: false, reason: 'cancelled' };
-    d.confirmed = { ...done, check };
-    return this.draftRecoveryCode(cfg, d);
+    return this.creation.confirmNewPasskey(this.requireChain());
   }
 
-  /** The recovery code, checked against the recovery index first. */
-  private async draftRecoveryCode(cfg: ChainConfig, d: Draft): Promise<CeremonyOutcome> {
-    try {
-      d.words = await this.freshRecoveryCode(cfg);
-    } catch (error) {
-      if (isNetworkFailure(error)) return { ok: false, reason: 'network' };
-      throw error;
-    }
-    d.positions = randomCheckPositions(randomBelow);
-    return { ok: true };
+  getCreationAddress(): Promise<string | null> {
+    return this.creation.getCreationAddress();
   }
 
-  async getCreationAddress(): Promise<string | null> {
-    return this.draft?.account ?? null;
+  getRecoveryCode(): Promise<readonly string[]> {
+    return this.creation.getRecoveryCode();
   }
 
-  async getRecoveryCode(): Promise<readonly string[]> {
-    return this.draft?.words ?? [];
-  }
-
-  async getRecoveryCheckPositions(): Promise<readonly number[]> {
-    return this.draft?.positions ?? [];
+  getRecoveryCheckPositions(): Promise<readonly number[]> {
+    return this.creation.getRecoveryCheckPositions();
   }
 
   async checkRecoveryCode(entries: WordEntry[]): Promise<RecoveryCheck> {
-    const cfg = this.requireChain();
-    const d = this.draft;
-    if (!d?.words || !d.confirmed) return { ok: false, reason: 'mismatch', position: 1, invalid: [1] };
-    const result = checkRecoveryInput(d.words, d.positions, entries);
-    if (!result.ok) return result;
-
-    // Sign the creation request with the one-time key; store the plan; then forget the key and words.
-    // The recovery code signs nothing the network sees (its signature would carry its ML-DSA public key):
-    // its keys are checked here, locally, while the words are in memory.
-    const keys = recoveryKeysOf(d.words);
-    const { feeKey, feePublicKey, hardeningKeyHash, check } = d.confirmed;
-    try {
-      if (!selfCheckRecoveryKeys(keys)) throw new Error('the recovery code does not sign and verify');
-      const plan = await planWalletCreation(cfg, {
-        ephemeralSecretKey: d.ephemeral.secretKey,
-        passkey: { publicKey: d.publicKey, feePublicKey, credentialId: d.credentialId },
-        // P-256: rule 0 is the two-signer rule, post-quantum from the start. An ML-DSA passkey is already.
-        ...(d.publicKey.algorithm === 'P-256' ? { hardeningKeyHash } : {}),
-        recovery: {
-          publicKey: keys.signing.publicKey,
-          backupFeeSignerPublicKey: keys.backupFeeSigner.publicKey,
-          lookupSecretKey: keys.lookup.secretKey,
-          lookupPublicKey: keys.lookup.publicKey,
-        },
-        signPasskeyCheck: check,
-      });
-      await this.saveCreation({
-        stage: 'awaiting-funds',
-        plan,
-        passkey: { credentialId: toBase64Url(d.credentialId), publicKey: bytesToHex(d.publicKey.bytes), algorithm: d.publicKey.algorithm, name: FIRST_PASSKEY_NAME },
-        pending: null,
-        setupDone: [],
-        startedAt: Date.now(),
-      });
-    } finally {
-      wipeRecoveryKeys(keys);
-    }
-    // Only once the plan is stored: if storing failed, the check can be made again with the same key.
-    wipe(d.ephemeral.secretKey);
-    this.creationKey = { account: d.account, credentialId: d.credentialId, feeKey, hardeningKeyHash, userHandle: d.userId };
-    this.funded = false;
-    this.arrivedAt = null;
-    d.confirmed = null;
-    this.draft = null;
-    return { ok: true };
+    return this.creation.checkRecoveryCode(this.requireChain(), entries);
   }
 
   async getActivation(): Promise<ActivationStatus> {
-    const cfg = this.requireChain();
-    const creation = await this.loadCreation();
-    if (!creation) throw new Error('no wallet is being created');
-    const feeAccount = creation.plan.feeAccount;
-    const minimum = this.network.amounts.activationMinimum;
-    const fee = await reading(() => readClassicAccount(cfg, feeAccount));
-    const received = fee.state === 'live' ? fee.value.balance : 0n;
-    if (received < minimum && creation.stage !== 'deployed') {
-      return { state: received === 0n ? 'waiting' : 'partial', feeAccount, minimum, received };
-    }
-    this.funded = true;
-    this.arrivedAt ??= Date.now();
-    // An estimate: what the fee account keeps and the creation transaction's fee, from simulating it.
-    if (this.creationFee === null && creation.stage !== 'deployed') {
-      try {
-        const deploy = await prepareDeployment(cfg, creation.plan, externalFeePayer(feeAccount));
-        // The inclusion fee follows the network now (baseFee is only its floor).
-        this.creationFee = deploy.resourceFee + (await inclusionFee(cfg, { soroban: true, operations: 1 }));
-      } catch (error) {
-        if (!stoppableChainError(error)) throw error;
-      }
-    }
-    const into = received - this.network.amounts.feeAccountKeeps - (this.creationFee ?? 0n);
-    return { state: 'arrived', feeAccount, minimum, received, intoWallet: into > 0n ? into : 0n, arrivedAt: this.arrivedAt, setupNeedsYou: await this.setupNeedsYou(cfg, creation) };
+    return this.creation.getActivation(this.requireChain());
   }
 
   get canGetTestXlm(): boolean {
     return this.network.id !== 'mainnet' && this.network.friendbotUrl !== null;
   }
 
-  async getTestXlm(): Promise<{ ok: boolean }> {
-    const creation = await this.loadCreation();
-    const friendbot = this.network.friendbotUrl;
-    if (!creation || !friendbot || this.network.id === 'mainnet') return { ok: false };
-    try {
-      const response = await fetch(`${friendbot}?addr=${encodeURIComponent(creation.plan.feeAccount)}`);
-      return { ok: response.ok };
-    } catch {
-      return { ok: false };
-    }
-  }
-
-  /** Whether setup will ask for the passkey: its pre-signed check expired, or is missing. */
-  private async setupNeedsYou(cfg: ChainConfig, creation: UnfinishedCreation): Promise<boolean> {
-    if (creation.setupDone.includes('check')) return false;
-    const { checks, checksExpireAt } = creation.plan;
-    // Only the passkey has a check (the recovery code signs none; its rule is compared with the plan).
-    if (!checks?.passkey) return true;
-    // Setup's first step takes a few ledgers before the checks run.
-    const latest = await reading(() => cfg.rpc.getLatestLedger());
-    return latest.sequence + SETUP_LEDGERS > checksExpireAt;
+  getTestXlm(): Promise<{ ok: boolean }> {
+    return this.creation.getTestXlm();
   }
 
   async runSetup(onStep: (running: SetupStep) => void): Promise<SetupOutcome> {
-    const cfg = this.requireChain();
-    const key = this.creationKey;
-    let creation = await this.loadCreation();
-    if (!creation || !key || key.account !== creation.plan.account) return { ok: false, stoppedAt: 'account' };
-    const payer = key.feeKey.payer(creation.plan.feeAccount);
-    const plan = creation.plan;
-
-    for (const step of SETUP_STEPS) {
-      if (creation.setupDone.includes(step)) continue;
-      onStep(step);
-      let ok = false;
-      try {
-        if (step === 'account') {
-          // Deploy, then read the chain whatever the outcome said.
-          if ((await verifyCreation(cfg, plan)).state !== 'created') {
-            if (creation.pending?.label !== 'create-wallet') {
-              const prepared = await prepareDeployment(cfg, plan, payer);
-              creation = await this.saveCreation({ ...creation, pending: prepared.record });
-            }
-            if (creation.pending) {
-              const outcome = await this.submit(creation.pending, payer, (r) => this.saveCreation({ ...this.requireCreation(), pending: r }).then(() => undefined));
-              // Expired or refused: it never lands, so Try again builds a new one instead of asking about this one forever.
-              if (outcome.status === 'expired' || outcome.status === 'failed') creation = await this.saveCreation({ ...this.requireCreation(), pending: null });
-            }
-          }
-          ok = (await verifyCreation(cfg, plan)).state === 'created';
-          if (ok) creation = await this.saveCreation({ ...this.requireCreation(), stage: 'deployed', pending: null });
-        } else if (step === 'check') {
-          ok = (await this.checkCreation(cfg, creation, key)) === 'ok';
-        } else if (step === 'fee-account') {
-          ok = await this.runCreationTransaction(creation, 'fee-account-backup-signer', () => prepareAddBackupSigner(cfg, plan, payer), payer);
-        } else {
-          ok = await this.runCreationTransaction(creation, 'move-excess', async () => (await prepareMoveExcess(cfg, { feePayer: payer, wallet: plan.account }))?.record ?? null, payer);
-        }
-      } catch (error) {
-        if (!stoppableChainError(error)) throw error;
-        ok = false;
-      }
-      if (!ok) return { ok: false, stoppedAt: step };
-      creation = await this.saveCreation({ ...this.requireCreation(), setupDone: [...this.requireCreation().setupDone, step], pending: null });
-    }
-
-    // Set up: this device is signed in with the new wallet.
-    const contractId = decodeContractAddress(plan.account);
-    let data: Awaited<ReturnType<typeof signInData>>;
-    try {
-      data = await reading(() => signInData(cfg, { contractId, credentialId: key.credentialId, feePublicKey: key.feeKey.publicKey }));
-    } catch (error) {
-      // Every step is done; only reading the wallet back waits for the network ("Try again").
-      if (error instanceof NetworkUnavailable || isNetworkFailure(error)) return { ok: false, stoppedAt: 'move' };
-      throw error;
-    }
-    if (data.state !== 'ready') return { ok: false, stoppedAt: 'account' };
-    this.openSession({
-      account: plan.account,
-      contractId,
-      credentialId: key.credentialId,
-      feeKey: key.feeKey,
-      hardeningKeyHash: key.hardeningKeyHash,
-      passkeyKey: data.publicKey ?? storedKey(creation.passkey),
-      userHandle: key.userHandle,
-      view: data.wallet.view,
-      unknownCode: !data.knownCode,
-    });
-    await this.rememberAccount({ walletAddress: plan.account, credentialId: toBase64Url(key.credentialId), usedAt: Date.now() });
-    await this.store.remove('creation');
-    this.creationCache = null;
-    this.creationKey = null;
+    const setup = await this.creation.runSetup(this.requireChain(), onStep);
+    if (!setup.ok) return setup;
+    const { wallet } = setup;
+    this.openSession(wallet);
+    await this.rememberAccount({ walletAddress: wallet.account, credentialId: toBase64Url(wallet.credentialId), usedAt: Date.now() });
+    await this.creation.removeCreation();
+    this.creation.creationKey = null;
     return { ok: true };
   }
 
@@ -865,7 +481,7 @@ export class RealWalletService implements WalletService {
     // The stored creation is read at start-up, long before anyone taps. Nothing
     // is awaited before the prompt (that would cost the tap's user activation):
     // if it is not read yet, any passkey of this site is offered.
-    const known = this.creationCache;
+    const known = this.creation.creationCache;
     const creationCredential = known ? fromBase64Url(known.passkey.credentialId) : null;
     const credentialIds = options.credential === 'pending-creation' && creationCredential ? [creationCredential] : [];
     // The assertion, started before anything awaits.
@@ -877,7 +493,7 @@ export class RealWalletService implements WalletService {
     }
     const a = result.value;
     try {
-      const creation = this.creationKnown ? this.creationCache : await this.creationLoaded;
+      const creation = this.creation.creationKnown ? this.creation.creationCache : await this.creation.creationLoaded;
       return await reading(() => this.signInWith(cfg, a, creation));
     } finally {
       wipe(a.prf);
@@ -910,10 +526,7 @@ export class RealWalletService implements WalletService {
     }
     orphan.feeKey.forget();
     this.orphan = null;
-    if (this.creationCache?.plan.feeAccount === orphan.feeAccount) {
-      await this.store.remove('creation');
-      this.creationCache = null;
-    }
+    if (this.creation.creationCache?.plan.feeAccount === orphan.feeAccount) await this.creation.removeCreation();
     return { ok: true };
   }
 
@@ -1954,8 +1567,8 @@ export class RealWalletService implements WalletService {
           wipe(feeSeed);
           return { kind: 'unsupported' };
         }
-        this.creationKey?.feeKey.forget();
-        this.creationKey = { account, credentialId: a.credentialId, feeKey: await hold(), hardeningKeyHash, userHandle: a.userHandle ?? null };
+        this.creation.creationKey?.feeKey.forget();
+        this.creation.creationKey = { account, credentialId: a.credentialId, feeKey: await hold(), hardeningKeyHash, userHandle: a.userHandle ?? null };
         const fee = await readClassicAccount(cfg, creation.plan.feeAccount);
         const received = fee.state === 'live' ? fee.value.balance : 0n;
         return { kind: 'unfinished', feeAccount: creation.plan.feeAccount, received, minimum: this.network.amounts.activationMinimum };
@@ -2053,17 +1666,7 @@ export class RealWalletService implements WalletService {
     }
   }
 
-  private openSession(p: {
-    account: string;
-    contractId: Uint8Array;
-    credentialId: Uint8Array;
-    feeKey: FeeKey;
-    hardeningKeyHash: Uint8Array;
-    passkeyKey: PasskeyPublicKey;
-    userHandle: Uint8Array | null;
-    view: AccountView;
-    unknownCode: boolean;
-  }): Session {
+  private openSession(p: SessionStart): Session {
     if (this.session && this.session.feeKey !== p.feeKey) this.session.feeKey.forget();
     // Nothing of an earlier session carries over: its operations, outcomes, preparations and
     // what it was adding, replacing or pairing belong to that session's wallet.
@@ -2091,105 +1694,6 @@ export class RealWalletService implements WalletService {
     };
     this.balanceSource.reset();
     return this.session;
-  }
-
-  // ---------- Creation helpers ----------
-
-  /**
-   * The final check: the passkey's pre-signed check simulated, signed again
-   * with one more confirmation when it expired or is missing. The recovery
-   * code signs nothing: its side rests on the account step's verifyCreation,
-   * which compares every rule with the plan byte for byte (the recovery
-   * signer's key data included) and the code's lookup key with the index.
-   */
-  private async checkCreation(cfg: ChainConfig, creation: UnfinishedCreation, key: CreationKey): Promise<'ok' | 'failed'> {
-    const plan = creation.plan;
-    const result = await runPresignedChecks(cfg, plan);
-    if (result.passkey.ok) return 'ok';
-    const expiresAt = (await cfg.rpc.getLatestLedger()).sequence + 60;
-    const simulate = async (check: PresignedCheck) =>
-      simulateSignedCall(cfg, { source: plan.feeAccount, call: { contract: plan.account, fn: 'batch', args: batchArgs([], check.ruleId) }, entries: [decodeEntry(check.entry)] });
-    const creationKey = storedKey(creation.passkey);
-    const signer = passkeySigner(walletContracts(cfg), { publicKey: creationKey, feePublicKey: key.feeKey.publicKey, credentialId: key.credentialId });
-    const hardening = plannedHardening(plan);
-    const contractId = decodeContractAddress(plan.account);
-    const sign: AccountSigner = async (request) => {
-      const a = await this.assertion('auto', request.digest, [key.credentialId], 'creation check');
-      try {
-        const signatures = [passkeySignature(signer, a, creationKey)];
-        if (hardening) signatures.push(hardeningSignature(hardening, a.prf, contractId, request.digest));
-        return signatures;
-      } finally {
-        wipe(a.prf);
-      }
-    };
-    try {
-      await simulate(await presignCheck(cfg, { account: plan.account, ruleId: 0, expiresAt, sign }));
-    } catch (error) {
-      if (error instanceof CeremonyStopped) return 'failed';
-      throw error;
-    }
-    return 'ok';
-  }
-
-  /** A setup step that is one fee account transaction: stored, submitted, confirmed. */
-  private async runCreationTransaction(creation: UnfinishedCreation, label: string, prepare: () => Promise<TxRecord | null>, payer: ReturnType<FeeKey['payer']>): Promise<boolean> {
-    let pending = creation.pending?.label === label ? creation.pending : null;
-    if (!pending) {
-      pending = await prepare();
-      if (!pending) return true;
-      await this.saveCreation({ ...creation, pending });
-    }
-    const outcome = await this.submit(pending, payer, (r) => this.saveCreation({ ...this.requireCreation(), pending: r }).then(() => undefined));
-    // Expired or refused: it never lands, so the next run prepares a new one.
-    if (outcome.status === 'expired' || outcome.status === 'failed') await this.saveCreation({ ...this.requireCreation(), pending: null });
-    return outcome.status === 'confirmed';
-  }
-
-  /** 24 words that are not registered in the recovery index yet. */
-  private async freshRecoveryCode(cfg: ChainConfig): Promise<string[]> {
-    for (;;) {
-      const words = generateRecoveryCode().split(' ');
-      const keys = recoveryKeysOf(words);
-      const lookup = keys.lookup.publicKey.slice();
-      wipeRecoveryKeys(keys);
-      if ((await reading(() => lookupRecoveryIndex(cfg, lookup))) === null) return words;
-    }
-  }
-
-  /** A creation given up before its plan was stored: its passkey belongs to no wallet, so the password manager is told. */
-  private forgetDraft(): void {
-    const d = this.draft;
-    if (!d) return;
-    wipe(d.ephemeral.secretKey);
-    d.confirmed?.feeKey.forget();
-    this.draft = null;
-    void this.passkeys.signalUnknown(d.credentialId).catch(() => undefined);
-  }
-
-  private async loadCreation(): Promise<UnfinishedCreation | null> {
-    let stored = await this.store.read('creation');
-    // An older plan holds the recovery code's pre-signed check: a signature, which carries the code's
-    // public key. It is never used, so it goes.
-    if (stored?.plan.checks.recovery) {
-      const { passkey } = stored.plan.checks;
-      stored = { ...stored, plan: { ...stored.plan, checks: { passkey } } };
-      await this.store.write('creation', stored);
-    }
-    this.creationCache = stored;
-    this.creationKnown = true;
-    return stored;
-  }
-
-  private async saveCreation(creation: UnfinishedCreation): Promise<UnfinishedCreation> {
-    await this.store.write('creation', creation);
-    this.creationCache = creation;
-    return creation;
-  }
-
-  private requireCreation(): UnfinishedCreation {
-    if (!this.creationCache) throw new Error('no wallet is being created');
-    return this.creationCache;
   }
 
   // ---------- Passkeys ----------
@@ -2957,26 +2461,6 @@ export class RealWalletService implements WalletService {
 
 // ---------- Helpers ----------
 
-/**
- * Development builds only: why a passkey ceremony ended as it did, in the
- * console, for whoever is testing a browser. Never anything secret: the
- * outcome's reason and problem only.
- */
-function diagnose(what: string, outcome: Exclude<CeremonyResult<unknown>, { ok: true }> | string): void {
-  const dev = import.meta.env.DEV && import.meta.env.MODE !== 'test';
-  if (!dev && !debugOn()) return;
-  const reason =
-    typeof outcome === 'string'
-      ? outcome
-      : outcome.reason === 'failed'
-        ? `${outcome.problem}: ${outcome.message}`
-        : outcome.reason === 'prf-unavailable' && outcome.detail
-          ? `prf-unavailable (${outcome.detail})`
-          : outcome.reason;
-  debugNote(`${what} ended: ${reason}`);
-  if (dev) console.warn(`Manatee Wallet: ${what} ended: ${reason}`);
-}
-
 /** What a prepared confirmation is for, in the debug log. */
 function actionLabel(action: PasskeyAction | OperationStep): string {
   switch (action.kind) {
@@ -2989,20 +2473,6 @@ function actionLabel(action: PasskeyAction | OperationStep): string {
   }
 }
 
-/** The fee key's public key; the private key copy the derivation makes is wiped at once. */
-function feePublicKeyFromSeed(seed: Uint8Array): Uint8Array {
-  const pair = ed25519KeyPairFromSeed(seed);
-  wipe(pair.secretKey);
-  return pair.publicKey;
-}
-
-function feePublicKeyOf(prf: Uint8Array, contractId: Uint8Array): Uint8Array {
-  const seed = deriveFeeSeed(prf, contractId);
-  const pair = ed25519KeyPairFromSeed(seed);
-  wipe(seed, pair.secretKey);
-  return pair.publicKey;
-}
-
 /**
  * A stored add operation's hardening hash: none for a passkey added plain.
  * Operations stored before the hash was kept hold the key itself.
@@ -3012,36 +2482,9 @@ export function storedHardeningHash(op: Extract<StoredOperation, { kind: 'add-pa
   return op.hardeningPublicKey ? mlDsaPublicKeyHash(hexToBytes(op.hardeningPublicKey)) : undefined;
 }
 
-/** The SHA-256 of the hardening key from a PRF output: all its signer's key_data and an add request hold of it. */
-function hardeningKeyHashOf(prf: Uint8Array, contractId: Uint8Array): Uint8Array {
-  const pair = deriveHardeningKeyPair(prf, contractId);
-  wipe(pair.secretKey);
-  return mlDsaPublicKeyHash(pair.publicKey);
-}
-
-function recoveryKeysOf(words: readonly string[]): RecoveryKeys {
-  const seed = recoveryCodeToSeed64(words.join(' '));
-  try {
-    return deriveRecoveryKeys(seed);
-  } finally {
-    wipe(seed);
-  }
-}
-
-function wipeRecoveryKeys(keys: RecoveryKeys): void {
-  wipe(keys.signing.secretKey, keys.lookup.secretKey, keys.backupFeeSigner.secretKey);
-}
-
 /** Waits `ms` (the 1Password hack between creating a passkey and confirming it, see CONFIRM_AFTER_CREATE_MS). */
 function pause(ms: number | undefined): Promise<void> {
   return ms && ms > 0 ? new Promise((resolve) => setTimeout(resolve, ms)) : Promise.resolve();
-}
-
-/** Rule 0's hardening signer in a creation plan: the second signer of its first rule, if it has one. */
-function plannedHardening(plan: CreationPlan): Extract<Signer, { type: 'External' }> | null {
-  const first = planOps(plan).find((op) => op.op === 'AddRule');
-  const second = first?.op === 'AddRule' ? first.signers[1] : undefined;
-  return second?.type === 'External' ? second : null;
 }
 
 function signsAs(signer: Signer, a: PasskeyAssertion, publicKey?: PasskeyPublicKey): boolean {
@@ -3081,17 +2524,8 @@ function authExpiry(record: TxRecord): number {
   return record.authExpirationLedger ?? record.maxLedger;
 }
 
-function decodeEntry(entry: string) {
-  return decodeAuthEntry(base64Decode(entry));
-}
-
 function newId(): string {
   return toBase64Url(secureRandomBytes(9));
-}
-
-function randomBelow(n: number): number {
-  const [x = 0] = crypto.getRandomValues(new Uint32Array(1));
-  return x % n;
 }
 
 function abortableSleep(ms: number, signal: AbortSignal): Promise<void> {
