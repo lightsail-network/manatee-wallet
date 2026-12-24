@@ -48,16 +48,23 @@ cargo test -p manatee-integration-tests lifetimes -- --nocapture
 
 ## Deploying, and keeping the contracts alive
 
-`scripts/deploy.sh <network> --source <identity>` deploys to testnet or mainnet: it shows what it will publish and where, asks for the network's name as confirmation, deploys, reads the code back to check it, writes `deployments/<network>.json`, and extends the lifetime of everything the wallet depends on as far as the network allows. It stops with an error if any step fails.
+The contracts have no administrator. The account that deploys them only pays: it gets no power over them.
+
+`scripts/deploy.sh <network> --source <identity>` deploys to testnet or mainnet, from a clean checkout (it refuses uncommitted changes under `contracts/`): it shows what it will publish and where, asks for the network's name as confirmation, deploys, reads the code back to check it, writes `deployments/<network>.json`, and extends the lifetime of everything the wallet depends on as far as the network allows. It stops with an error if any step fails.
 
 Addresses are fixed: each contract's address follows from the paying identity and a salt made from the contract's name and a generation number (`--generation`, default 1). The same identity and generation always give the same addresses, and a contract already at its address with the expected code is left alone. So:
 
 ```
 stellar keys add manatee-testnet --secure-store      # once: type the 24 words; kept in the macOS Keychain
+stellar keys address manatee-testnet                 # the account that will pay
 scripts/deploy.sh testnet --source manatee-testnet   # deploy; after a testnet reset, the same again
 ```
 
+The words do not end up in your shell history. If the phrase's account is not the first one, add `--hd-path <n>`. On testnet a deploy takes a few minutes and costs only test XLM. On mainnet it costs about 150 XLM at the rent of December 2026.
+
 After a reset the faucet funds the account and everything comes back at the same addresses, so the wallet's configuration does not change. New contract code is deployed with a higher `--generation`, which gives new addresses. On testnet the P-256 passkey verifier is a copy of OpenZeppelin's code at a fixed address of our own; on mainnet it is OpenZeppelin's instance. Keep the testnet and mainnet identities apart, and keep the mainnet one offline (a Ledger works: `stellar keys add <name> --ledger`).
+
+If the addresses changed, point the wallet at them: the table in `packages/chain/src/networks.ts`, which both the app and the recovery tool read, and section 12 of `spec/formats.md`. The table takes the P-256 passkey verifier from `P256_VERIFIER` in `packages/core/src/constants.ts`. A test in `packages/chain` compares both networks with `deployments/`.
 
 That is not the end of it. Entries on the network live 180 days at most, and nothing extends these by itself:
 
@@ -75,7 +82,7 @@ All of them: about 269 XLM a year. The figures are at mainnet's rent of December
 
 If one of these is archived, wallets will not pay to restore it, since that would be paying for every wallet, so whatever needs it stops working until somebody restores the entry. No money is lost, and nobody needs permission to restore or extend: any account can pay.
 
-So somebody has to run this for as long as wallets exist:
+So somebody has to run this for as long as wallets exist, checking every day and extending every month or two:
 
 ```
 scripts/renew.sh mainnet                      # the days each entry has left
