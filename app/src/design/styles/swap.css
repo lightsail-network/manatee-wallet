@@ -1,4 +1,5 @@
-/* Swapping: the third action on home, the form's card, and the review's two sides. */
+/* Swapping: the third action on home, the form's card, and the review's two sides.
+   Used by the wallet only. */
 
 /* ---------- Home: three actions ----------
    Equal thirds; less side padding, so the longest label (French "Échanger") fits at 320 px. */

@@ -1,5 +1,5 @@
 /* The blank recovery card (RecoveryCard.tsx), and what prints on the screens
-   that show recovery words.
+   that show recovery words. Used by the wallet only.
 
    Never the words on paper: a screen that shows or takes them marks <html>
    with .print-nothing, and then prints a blank page. The card is printed from

@@ -2,7 +2,8 @@
    do not reach the other groups. */
 /* Settings, passkeys, protection, recovery and fee account pages.
    All of these are bed pages: .dive strip with a back link, then .bed.
-   Loaded after manatee.css. */
+   Loaded after manatee.css.
+   Used by the wallet and the recovery tool. */
 
 /* ---------- Bed text ---------- */
 

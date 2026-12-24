@@ -1,7 +1,8 @@
 /* Scoped to .ui-onboarding (zero specificity), so this group's page styles
    do not reach the other groups. */
 /* Getting into the wallet: welcome, create, recovery code, activate, set up,
-   ready, sign in. Water pages only. Builds on manatee.css. */
+   ready, sign in. Water pages only. Builds on manatee.css.
+   Used by the wallet and the recovery tool. */
 
 /* ---------- Shore: step trail ---------- */
 

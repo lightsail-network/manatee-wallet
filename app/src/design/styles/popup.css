@@ -8,7 +8,9 @@
             the app, so the passkey button sits there too.
    Sand marks what comes from outside the wallet: the asking site's pill.
 
-   The window is 420 x 720 (the size a site opens); on a phone the page fills the tab. */
+   The window is 420 x 720 (the size a site opens); on a phone the page fills the tab.
+
+   Used by the authorisation popup only. */
 
 
 :where(.ui-popup) .app { overflow: clip; }

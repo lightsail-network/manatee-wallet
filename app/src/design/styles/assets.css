@@ -1,7 +1,8 @@
 /* The parts multi-asset support adds to the wallet screens: an asset's mark
    and name, the held assets on home, the asset field and its sheet on Send,
    the asset under the amount on review, and the supported list on Receive.
-   The Relay account in Settings shares the asset rows, fold and picker. */
+   The Relay account in Settings shares the asset rows, fold and picker.
+   Used by the wallet, the authorisation popup and the recovery tool. */
 
 /* ---------- Asset mark ----------
    The issuer's icon, round-cropped. An asset without one gets a circle with

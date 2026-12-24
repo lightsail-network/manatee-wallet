@@ -1,3 +1,5 @@
+/* The Relay account on the wallet screens and in Settings. Used by the wallet only. */
+
 /* The line with the switch, as on Send: the words and the "i" on the left, the switch on the right. */
 :where(.ui-wallet) .ask > .askrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; }
 :where(.ui-wallet) .ask .q { font-size: 15px; font-weight: 700; }

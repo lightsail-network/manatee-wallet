@@ -5,7 +5,7 @@
 
    This file holds the tokens and the shared components. Page-specific styles
    go in the page's own stylesheet.
-   The website and the recovery tool are built with this file too. */
+   Used by the wallet, the authorisation popup, the recovery tool and the website. */
 
 @font-face { font-family: "M PLUS Rounded 1c"; font-weight: 400; font-display: swap; src: url("../fonts/mplus-rounded-1c-400.woff2") format("woff2"); }
 @font-face { font-family: "M PLUS Rounded 1c"; font-weight: 500; font-display: swap; src: url("../fonts/mplus-rounded-1c-500.woff2") format("woff2"); }

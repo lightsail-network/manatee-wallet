@@ -3,7 +3,8 @@
 /* Manatee Wallet: the everyday wallet screens.
    Home, send, send review, send status, receive and top-up.
    Builds on manatee.css. Only page-level layout and the few parts
-   these screens need that are not shared yet. */
+   these screens need that are not shared yet.
+   Used by the wallet, the authorisation popup and the recovery tool. */
 
 :where(.ui-wallet) .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 

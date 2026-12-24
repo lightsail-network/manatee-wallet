@@ -1,5 +1,8 @@
 /* The design system, in order: shared tokens and components, the three page
-   groups (each scoped to its own screens), then the app's additions. */
+   groups (each scoped to its own screens), then the app's additions.
+   Used by the wallet. The authorisation popup (connect/main.tsx), the
+   recovery tool (recovery/build.ts) and the website (site/build.mjs) each
+   take some of these files by name, so an edit reaches them too. */
 @import './manatee.css';
 @import './onboarding.css';
 @import './wallet.css';

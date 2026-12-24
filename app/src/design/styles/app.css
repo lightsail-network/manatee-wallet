@@ -1,4 +1,6 @@
-/* Additions for the app on top of manatee.css and the three page groups. */
+/* Additions for the app on top of manatee.css and the three page groups.
+   Used by the wallet, the authorisation popup and the recovery tool (there
+   before the page groups, not after them). */
 
 /* Titles take focus on each new screen or step; no ring for that. */
 [data-page-title]:focus { outline: none; }
