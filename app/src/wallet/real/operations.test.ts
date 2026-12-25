@@ -14,7 +14,7 @@ import { unwatch, watch } from '../../../test/realWallet';
 import { TESTNET } from '../../config/networks';
 import { fromBase64Url } from '../../lib/base64url';
 import { SAMPLE_CONTRACT, WALLET_ADDRESS } from '../mock/fixtures';
-import type { PendingOperation, PreparedAction, StepOutcome } from '../types';
+import type { PendingOperation, PreparedAction, PromptWhat, StepOutcome } from '../types';
 import { SoftPasskeyProvider } from './passkeys/SoftPasskeyProvider';
 import { RealWalletService } from './RealWalletService';
 import { createDeviceStore, memoryBackend } from './storage/DeviceStore';
@@ -580,6 +580,58 @@ describe('the passkey', () => {
       unwatch();
       await answer;
     }
+  });
+
+  /** What the panel is told of each prompt from here on, in order: null where it is told nothing. */
+  function told({ passkeyPrompt }: RealWalletService) {
+    const seen: (PromptWhat | null)[] = [];
+    passkeyPrompt.subscribe(() => {
+      const state = passkeyPrompt.state();
+      if (state.waiting) seen.push(state.what ?? null);
+    });
+    return seen;
+  }
+  const NEW = { kind: 'confirm', passkey: 'new', name: 'manatee#02' };
+  const CURRENT = { kind: 'confirm', passkey: 'current', name: 'manatee#01' };
+
+  it('is told apart when one is added on this device: the new one made, confirming, then the one signed in with', async () => {
+    const wallet = await opened();
+    const seen = told(wallet.service);
+    await adding(wallet);
+    expect(seen).toEqual([{ kind: 'create', name: 'manatee#02' }, NEW, CURRENT]);
+  });
+
+  it('is the new one again when it must confirm twice', async () => {
+    const wallet = await opened();
+    const seen = told(wallet.service);
+    wallet.device.passkeys.twistCreationPrfOnce();
+    await adding(wallet);
+    expect(seen).toEqual([{ kind: 'create', name: 'manatee#02' }, NEW, NEW, CURRENT]);
+  });
+
+  it('is the one signed in with when a passkey of another device is added', async () => {
+    const { service } = await opened();
+    const relyingParty = { id: TESTNET.rpId, name: 'Manatee Wallet', origin: TESTNET.origin };
+    const code = await service.createPairingCode();
+    const tablet = new RealWalletService({ network: TESTNET, passkeys: new SoftPasskeyProvider({ relyingParty, seed: new Uint8Array(32).fill(5) }), store: createDeviceStore(memoryBackend(), TESTNET.id) });
+    const made = await tablet.createJoinRequest({ code, walletAddress: WALLET_ADDRESS }, 'P-256');
+    if (!made.ok) throw new Error(made.reason);
+    await service.checkAddRequest(code, made.request);
+    const seen = told(service);
+    approvedOf(await tap(service.prepare({ kind: 'approve-request', request: made.request, name: 'tablet' }), () => service.approveAddRequest(made.request, 'tablet')));
+    expect(seen).toEqual([CURRENT]);
+  });
+
+  it('is not named for anything else', async () => {
+    const wallet = await opened('manatee#02');
+    const { service, device, ids } = wallet;
+    const seen = told(service);
+    await tap(service.prepare({ kind: 'rename', passkeyId: ids[1]!, name: 'laptop' }), () => service.renamePasskey(ids[1]!, 'laptop'));
+    await removing(wallet, ids[1]!);
+    await replacing(wallet);
+    await tap(service.prepare({ kind: 'protection', step: 'step1', passkeyId: ids[0]!, change: 'on' }), () => service.protectionStep('step1', ids[0]!, 'on'));
+    await device.signIn(service, ids[0]!);
+    expect(seen).toEqual([null, null, null, null, null]);
   });
 
   it('dismissed, or not asked for because nothing was prepared: no change begins', async () => {

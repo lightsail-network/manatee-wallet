@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fireEvent, screen, within } from '@testing-library/react';
 import { NEW_RECOVERY_CODE, SAMPLE_ACCOUNT } from '../../src/wallet/mock/fixtures';
-import { click, heading, renderApp, tapPasskey, type } from '../renderApp';
+import { click, createAndConfirm, heading, renderApp, tapPasskey, type } from '../renderApp';
 
 const SIGNED_IN = { signedIn: true } as const;
 const PROBLEM = 'Could not reach the network.';
@@ -108,10 +108,10 @@ describe('after a reload', () => {
     await click(/On this device/);
     type('Name', 'laptop key');
     await click('Create passkey');
-    await tapPasskey();
+    await createAndConfirm('laptop key');
     await heading('Confirm adding laptop key');
     await click('Confirm with passkey');
-    await tapPasskey();
+    await tapPasskey('Confirm with manatee#01');
     await heading('Adding laptop key did not finish');
     first.unmount();
 

@@ -83,7 +83,17 @@ export type PasskeyResult<T> = { ok: true; value: T } | { ok: false; reason: 'ca
  * for a tap on the panel (needsTap true), as any other further ceremony in
  * the same action does. The mock needs a tap every time.
  */
-export type PromptState = { waiting: false } | { waiting: true; needsTap: boolean };
+export type PromptState = { waiting: false } | { waiting: true; needsTap: boolean; what?: PromptWhat };
+
+/**
+ * Which passkey a ceremony is for, while one is added: the prompts that follow
+ * each other are for two passkeys, which may be in different places. A new
+ * passkey's name is null where it is not chosen yet.
+ */
+export type PromptWhat =
+  | { kind: 'create'; name: string | null }
+  | { kind: 'confirm'; passkey: 'new'; name: string | null }
+  | { kind: 'confirm'; passkey: 'current'; name: string };
 
 /** How the panel talks to the service. */
 export interface PasskeyPromptControl {

@@ -35,7 +35,7 @@ import {
   PASSKEY_ALGORITHMS_OFFERED,
 } from '@manatee/core';
 import { BalanceCache } from '../BalanceCache';
-import { actionKey, checkRecoveryInput, firstTicket, prepareSendDraft, PROTECTION_TICKETS, readPairingText, sortAddRequestCheck } from '../common';
+import { actionKey, checkRecoveryInput, confirmationWhat, firstTicket, prepareSendDraft, PROTECTION_TICKETS, readPairingText, sortAddRequestCheck } from '../common';
 import { topUpQuote } from '../topUp';
 import { MAINNET, type NetworkConfig } from '../../config/networks';
 import { SoftPasskeyProvider } from '../real/passkeys/SoftPasskeyProvider';
@@ -706,10 +706,10 @@ export class MockWalletService implements WalletService {
   async createJoinRequest(pairing: PairingInfo, type?: NewPasskeyType, options: NewPasskeyOptions = {}): Promise<JoinRequestOutcome> {
     if (type === 'ML-DSA-87' && !this.mlDsaPasskeysAvailable()) return { ok: false, reason: 'unsupported' };
     this.newPasskeyRequests.push(type);
-    if ((await this.passkeyPrompt.wait()) === 'cancelled') return { ok: false, reason: 'cancelled' };
+    if ((await this.passkeyPrompt.wait({ kind: 'create', name: null })) === 'cancelled') return { ok: false, reason: 'cancelled' };
     await pause(options.confirmAfterMs);
     if (this.takeFlag('newPasskeyUnsupportedOnce') || !this.flags.prfAfterCreate) return { ok: false, reason: 'unsupported' };
-    if ((await this.passkeyPrompt.wait()) === 'cancelled') return { ok: false, reason: 'cancelled' };
+    if ((await this.passkeyPrompt.wait({ kind: 'confirm', passkey: 'new', name: null })) === 'cancelled') return { ok: false, reason: 'cancelled' };
     this.joinMlDsa = type === 'ML-DSA-87' && !this.flags.mlDsaRefused;
     this.thisDevice.makeKeys(this.joinMlDsa ? 'ML-DSA-87' : 'P-256');
     const request = await addRequestFrom(this.thisDevice, parsePairingCode(pairing.code));
@@ -1028,15 +1028,17 @@ export class MockWalletService implements WalletService {
     return { ok: true, value: operation };
   }
 
+  /** Two ceremonies, as the real wallet: create the passkey, then confirm with it. */
   async createAdditionalPasskey(name: string, type?: NewPasskeyType, options: NewPasskeyOptions = {}): Promise<NewPasskeyOutcome> {
     const check = checkPasskeyName(name);
     if (!check.ok) return { ok: false, reason: check.reason === 'empty' ? 'name-empty' : 'name-too-long' };
     if (type === 'ML-DSA-87' && !this.mlDsaPasskeysAvailable()) return { ok: false, reason: 'unsupported' };
     this.newPasskeyRequests.push(type);
-    if ((await this.passkeyPrompt.wait()) === 'cancelled') return { ok: false, reason: 'cancelled' };
+    if ((await this.passkeyPrompt.wait({ kind: 'create', name: check.name })) === 'cancelled') return { ok: false, reason: 'cancelled' };
     await pause(options.confirmAfterMs);
     if (this.takeFlag('newPasskeyUnsupportedOnce')) return { ok: false, reason: 'unsupported' };
     if (this.takeFlag('newPasskeyExistsOnce')) return { ok: false, reason: 'exists' };
+    if ((await this.passkeyPrompt.wait({ kind: 'confirm', passkey: 'new', name: check.name })) === 'cancelled') return { ok: false, reason: 'cancelled' };
     this.additionalName = check.name;
     // ML-DSA-87 stands for the list: the password manager picks what it makes.
     this.additionalMlDsa = type === 'ML-DSA-87' && !this.flags.mlDsaRefused;
@@ -1195,7 +1197,7 @@ export class MockWalletService implements WalletService {
   private confirmPrepared(action: PasskeyAction): Promise<TapResult> {
     const key = actionKey(action);
     const ready = [...this.preparations].some((held) => held.key === key && held.state() === 'ready');
-    return ready ? this.passkeyPrompt.wait() : Promise.resolve('cancelled');
+    return ready ? this.passkeyPrompt.wait(confirmationWhat(action, this.sessionPasskey()?.name ?? '')) : Promise.resolve('cancelled');
   }
 
   /** The Relay account does not hold the asset yet: it is added first. */

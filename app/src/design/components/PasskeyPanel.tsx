@@ -1,8 +1,15 @@
-import { useEffect, useRef, useSyncExternalStore } from 'react';
-import { useMessages } from '../../i18n';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useMessages, type Messages } from '../../i18n';
 import { useOptionalWalletService } from '../../wallet/context';
-import type { PasskeyPromptControl } from '../../wallet/types';
+import type { PasskeyPromptControl, PromptWhat } from '../../wallet/types';
 import { Bubbles } from './Icons';
+
+/** What the panel says: which passkey, and what for, where the wallet tells. */
+function textFor({ passkey: m }: Messages, what: PromptWhat | undefined): { title: string; line: string } {
+  if (!what) return { title: m.panelTitle, line: m.panelLine };
+  if (what.kind === 'create') return { title: what.name === null ? m.createNew : m.createNamed(what.name), line: m.createLine };
+  return { title: what.name === null ? m.confirmNew : m.confirmNamed(what.name), line: what.passkey === 'new' ? m.newLine : m.currentLine };
+}
 
 /**
  * "Confirm with your passkey": the app's own waiting state while a passkey
@@ -21,6 +28,10 @@ export function PasskeyPanel({ autoFocus = true, control }: { autoFocus?: boolea
   );
   // Tappable only when this ceremony waits for a tap on the panel.
   const tappable = prompt.waiting && prompt.needsTap;
+  // Between two ceremonies, and while the last one is finished off, it goes on saying what it said.
+  const [what, setWhat] = useState<PromptWhat>();
+  if (prompt.waiting && prompt.what !== what) setWhat(prompt.what);
+  const text = textFor(m, what);
   const ref = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     // No focus ring for focus the person did not move themselves.
@@ -46,8 +57,8 @@ export function PasskeyPanel({ autoFocus = true, control }: { autoFocus?: boolea
         </svg>
         <Bubbles />
       </span>
-      <b>{m.passkey.panelTitle}</b>
-      <span className="line">{m.passkey.panelLine}</span>
+      <b>{text.title}</b>
+      <span className="line">{text.line}</span>
       {tappable && <span className="tap">{m.passkey.tapToContinue}</span>}
     </button>
   );

@@ -115,8 +115,11 @@ describe('the same wait when adding a passkey and joining', () => {
     await waitFor(() => expect(service.passkeyPrompt.state().waiting).toBe(true));
     const tapped = performance.now();
     service.passkeyPrompt.activate();
-    expect(await adding).toMatchObject({ ok: true });
+    expect(service.passkeyPrompt.state().waiting).toBe(false);
+    await waitFor(() => expect(service.passkeyPrompt.state().waiting).toBe(true));
     expect(performance.now() - tapped).toBeGreaterThanOrEqual(190);
+    service.passkeyPrompt.activate();
+    expect(await adding).toMatchObject({ ok: true });
   });
 });
 

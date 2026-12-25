@@ -32,6 +32,21 @@ describe('the ceremony prompt', () => {
     expect(calls).toEqual([true, false]);
   });
 
+  it('says what it is for as long as it waits, also once refused without a tap, and nothing after', async () => {
+    const prompt = new CeremonyPrompt();
+    const what = { kind: 'confirm', passkey: 'new', name: 'manatee#03' } as const;
+    let calls = 0;
+    const done = prompt.run<Result>('auto', () => Promise.resolve((calls += 1) === 1 ? { ok: false, reason: 'cancelled' } : { ok: true, value: 'signed' }), undefined, what);
+    expect(prompt.state()).toEqual({ waiting: true, needsTap: false, what });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(prompt.state()).toEqual({ waiting: true, needsTap: true, what });
+    prompt.activate();
+    expect(prompt.state()).toEqual({ waiting: true, needsTap: false, what });
+    await done;
+    expect(prompt.state()).toEqual({ waiting: false });
+  });
+
   it('gives up when the tapped ceremony is refused too', async () => {
     const prompt = new CeremonyPrompt();
     const done = prompt.run<Result>('auto', () => Promise.resolve({ ok: false, reason: 'cancelled' }));

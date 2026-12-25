@@ -18,7 +18,7 @@ import { parseXlm, type Stroops } from '../lib/amount';
 import type { AssetInfo } from '../lib/assets';
 import { exchangeDeposit } from '../lib/exchanges';
 import { checkAskedWords, type WordEntry } from '../lib/recovery';
-import type { AccountChange, PairingCodeCheck, PasskeyAction, ProtectionStep, RecoveryCheck, RequestCheckItem, SendDraft, SendFieldError, SendPreparation, SubmissionKind, SubmissionTicket, SwapPath, TicketOf } from './types';
+import type { AccountChange, PairingCodeCheck, PasskeyAction, PromptWhat, ProtectionStep, RecoveryCheck, RequestCheckItem, SendDraft, SendFieldError, SendPreparation, SubmissionKind, SubmissionTicket, SwapPath, TicketOf } from './types';
 
 /** The recovery code typed back: the words at the asked positions, every one of them. */
 export function checkRecoveryInput(code: readonly string[], asked: readonly number[], entries: readonly WordEntry[]): RecoveryCheck {
@@ -167,6 +167,11 @@ export function actionKey(action: PasskeyAction | OperationStep): string {
   if (action.kind === 'swap') return JSON.stringify(canonical({ ...action, order: { ...action.order, path: pathKey(action.order.path) } }));
   if (action.kind === 'send') return JSON.stringify(canonical({ ...action, review: { ...action.review, walletAfter: null } }));
   return JSON.stringify(canonical(action));
+}
+
+/** What the panel is told of a prepared action's confirmation: where it adds a passkey, that the one signed in with, `name`, confirms. */
+export function confirmationWhat(action: PasskeyAction | OperationStep, name: string): PromptWhat | undefined {
+  return action.kind === 'approve-passkey' || action.kind === 'approve-request' ? { kind: 'confirm', passkey: 'current', name } : undefined;
 }
 
 /** The first ticket of `kind`, or of any kind a screen follows by its ticket. */

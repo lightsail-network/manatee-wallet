@@ -1,11 +1,6 @@
-import type { PasskeyPromptControl, PromptState } from '../types';
+import type { PasskeyPromptControl, PromptState, PromptWhat } from '../types';
 
 export type TapResult = 'confirmed' | 'cancelled';
-
-// Shared objects, so useSyncExternalStore sees a stable snapshot.
-const WAITING_FOR_TAP: PromptState = { waiting: true, needsTap: true };
-const WAITING: PromptState = { waiting: true, needsTap: false };
-const IDLE: PromptState = { waiting: false };
 
 /**
  * The mock's stand-in for the operating system's passkey prompt: every
@@ -13,6 +8,8 @@ const IDLE: PromptState = { waiting: false };
  */
 export class TapPrompt implements PasskeyPromptControl {
   private pending: ((result: TapResult) => void) | null = null;
+  // Kept, not made when asked for: useSyncExternalStore needs a stable snapshot.
+  private snapshot: PromptState = { waiting: false };
   private readonly listeners = new Set<() => void>();
   private autoConfirmed = 0;
 
@@ -28,7 +25,7 @@ export class TapPrompt implements PasskeyPromptControl {
   constructor(private readonly needsTap = true) {}
 
   state(): PromptState {
-    return this.pending ? (this.needsTap ? WAITING_FOR_TAP : WAITING) : IDLE;
+    return this.snapshot;
   }
 
   subscribe(listener: () => void): () => void {
@@ -37,7 +34,7 @@ export class TapPrompt implements PasskeyPromptControl {
   }
 
   /** Called by the mock service where the real one would call WebAuthn. */
-  wait(): Promise<TapResult> {
+  wait(what?: PromptWhat): Promise<TapResult> {
     // A ceremony left waiting by a screen that went away is cancelled.
     this.settle('cancelled');
     if (this.autoConfirmed > 0) {
@@ -46,7 +43,7 @@ export class TapPrompt implements PasskeyPromptControl {
     }
     return new Promise<TapResult>((resolve) => {
       this.pending = resolve;
-      this.emit();
+      this.set({ waiting: true, needsTap: this.needsTap, what });
     });
   }
 
@@ -63,10 +60,11 @@ export class TapPrompt implements PasskeyPromptControl {
     if (!resolve) return;
     this.pending = null;
     resolve(result);
-    this.emit();
+    this.set({ waiting: false });
   }
 
-  private emit(): void {
+  private set(snapshot: PromptState): void {
+    this.snapshot = snapshot;
     for (const listener of this.listeners) listener();
   }
 }

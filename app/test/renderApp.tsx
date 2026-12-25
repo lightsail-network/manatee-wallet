@@ -43,14 +43,19 @@ function History() {
   return null;
 }
 
-const PANEL = /Confirm with your passkey/;
-
-/** Taps the "Confirm with your passkey" panel once the wallet is waiting for it. */
-export async function tapPasskey(): Promise<void> {
+/** Taps the passkey panel once the wallet is waiting for it. `title`: what it says, where it names the passkey. */
+export async function tapPasskey(title = 'Confirm with your passkey'): Promise<void> {
+  const panel = { name: (name: string) => name.startsWith(title) };
   await waitFor(() => {
-    if (screen.getByRole('button', { name: PANEL }).getAttribute('aria-disabled') !== 'false') throw new Error('not waiting yet');
+    if (screen.getByRole('button', panel).getAttribute('aria-disabled') !== 'false') throw new Error('not waiting yet');
   });
-  fireEvent.click(screen.getByRole('button', { name: PANEL }));
+  fireEvent.click(screen.getByRole('button', panel));
+}
+
+/** Adding a passkey on this device: the new one is made, and confirms once. */
+export async function createAndConfirm(name: string): Promise<void> {
+  await tapPasskey(`Create ${name}`);
+  await tapPasskey(`Confirm with ${name}`);
 }
 
 export const heading = (name: string | RegExp) => screen.findByRole('heading', { name }, { timeout: 3000 });

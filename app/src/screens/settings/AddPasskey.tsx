@@ -231,7 +231,7 @@ export function AddPasskey() {
               </li>
               <li className="todo">
                 <span>
-                  <b>{m.addPasskey.addToWallet}</b>
+                  <b>{m.addPasskey.addToWallet(session.passkey.name)}</b>
                 </span>
               </li>
             </ul>

@@ -78,7 +78,7 @@ describe('outcomes without a passkey prompt to blame', () => {
     await click(/On this device/);
     type('Name', 'laptop key');
     await click('Create passkey');
-    await tapPasskey();
+    await tapPasskey('Create laptop key');
     expect((await screen.findByRole('alert')).textContent).toBe('This password manager already has a passkey for this wallet.');
   });
 

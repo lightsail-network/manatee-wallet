@@ -131,7 +131,7 @@ import { checkRpcUrl } from '../../lib/rpc';
 import { DEFAULT_SWAP_MARGIN, type SwapMargin } from '../../lib/swapMargin';
 import type { NetworkConfig } from '../../config/networks';
 import { BalanceCache } from '../BalanceCache';
-import { actionKey, firstTicket, type OperationStep, prepareSendDraft, PROTECTION_TICKETS, randomCheckPositions, readPairingText, sortAddRequestCheck } from '../common';
+import { actionKey, confirmationWhat, firstTicket, type OperationStep, prepareSendDraft, PROTECTION_TICKETS, randomCheckPositions, readPairingText, sortAddRequestCheck } from '../common';
 import { NetworkUnavailable } from '../errors';
 import type { WalletService } from '../WalletService';
 import type {
@@ -162,6 +162,7 @@ import type {
   PasskeyResult,
   PreparedAction,
   PendingOperation,
+  PromptWhat,
   ProtectionChange,
   ProtectionLevel,
   ProtectionStep,
@@ -598,18 +599,21 @@ export class RealWalletService implements WalletService {
           start: 'now',
         }),
       (late) => this.lateCreation(late),
+      { kind: 'create', name: null },
     );
     if (created === 'cancelled' || !created.ok) {
       return created !== 'cancelled' && created.reason === 'failed' && created.problem === 'not-supported' ? { ok: false, reason: 'unsupported' } : { ok: false, reason: 'cancelled' };
     }
     const { credentialId, publicKey } = created.value;
+    // Its name is chosen on the other device, once this one is done.
+    const what: PromptWhat = { kind: 'confirm', passkey: 'new', name: null };
     await pause(options.confirmAfterMs);
     try {
       // The fee key and the hardening key need the PRF output: from creation where the browser gives it, else from
       // one more confirmation. As at creation, a confirmation's value is what counts: if creation's differs from the
       // signing confirmation's, the request is signed again with the confirmation's value, and the two must agree.
       const fromCreation = created.value.prf !== null;
-      let prf = created.value.prf ?? (await this.assertion('auto', secureRandomBytes(32), [credentialId], 'join prf')).prf;
+      let prf = created.value.prf ?? (await this.assertion('auto', secureRandomBytes(32), [credentialId], 'join prf', what)).prf;
       for (let attempt = 0; ; attempt += 1) {
         const feeSeed = deriveFeeSeed(prf, code.contractId);
         const feePublicKey = feePublicKeyFromSeed(feeSeed);
@@ -620,7 +624,7 @@ export class RealWalletService implements WalletService {
           publicKey.algorithm === 'P-256' ? { publicKey, hardeningKeyHash, credentialId, feePublicKey } : { publicKey, credentialId, feePublicKey };
         let signed: PasskeyAssertion;
         try {
-          signed = await this.assertion('auto', addRequestChallenge(code, passkey), [credentialId], 'join sign request');
+          signed = await this.assertion('auto', addRequestChallenge(code, passkey), [credentialId], 'join sign request', what);
         } catch (error) {
           wipe(feeSeed);
           throw error;
@@ -1288,12 +1292,14 @@ export class RealWalletService implements WalletService {
       'now',
       (signal) => this.passkeys.create({ userId: buildUserId(s.contractId), userName: passkeyUserName(s.account, check.name), challenge: secureRandomBytes(32), excludeCredentialIds: exclude, ...(algorithms ? { algorithms } : {}), signal, purpose: 'add create', start: 'now' }),
       (late) => this.lateCreation(late),
+      { kind: 'create', name: check.name },
     );
     if (created === 'cancelled' || !created.ok) {
       if (created !== 'cancelled' && created.reason === 'failed' && created.problem === 'exists') return { ok: false, reason: 'exists' };
       return created !== 'cancelled' && created.reason === 'failed' && created.problem === 'not-supported' ? { ok: false, reason: 'unsupported' } : { ok: false, reason: 'cancelled' };
     }
     const { credentialId, publicKey } = created.value;
+    const what: PromptWhat = { kind: 'confirm', passkey: 'new', name: check.name };
     await pause(options.confirmAfterMs);
     try {
       // As at creation: a confirmation's PRF value is what sign-in will reproduce, so it counts.
@@ -1301,14 +1307,14 @@ export class RealWalletService implements WalletService {
       const fromCreation = created.value.prf;
       let confirmed: Uint8Array | null = null;
       try {
-        const confirmation = await this.assertion('auto', secureRandomBytes(32), [credentialId], 'add confirm');
+        const confirmation = await this.assertion('auto', secureRandomBytes(32), [credentialId], 'add confirm', what);
         confirmed = confirmation.prf;
         const feePublicKey = feePublicKeyOf(confirmed, s.contractId);
         // The new passkey really signs with the key it was created with, as its rule will expect.
         if (!equalBytes(confirmation.credentialId, credentialId)) throw new SignerMismatchError('another passkey answered');
         if (!verifyPasskeyAssertion(publicKey, confirmation)) throw new SignerMismatchError('the new passkey did not sign with its key');
         if (fromCreation && !equalBytes(feePublicKeyOf(fromCreation, s.contractId), feePublicKey)) {
-          const again = (await this.assertion('auto', secureRandomBytes(32), [credentialId], 'add confirm again')).prf;
+          const again = (await this.assertion('auto', secureRandomBytes(32), [credentialId], 'add confirm again', what)).prf;
           const agree = equalBytes(feePublicKeyOf(again, s.contractId), feePublicKey);
           wipe(again);
           diagnose('confirming the added passkey', agree ? 'the PRF value at creation differed; two confirmations agree' : 'the PRF values of two confirmations differ');
@@ -1734,8 +1740,8 @@ export class RealWalletService implements WalletService {
   }
 
   /** One assertion through the prompt; throws CeremonyStopped when there is none. */
-  private async assertion(how: CeremonyStart, challenge: Uint8Array, credentialIds: readonly Uint8Array[], purpose: string): Promise<PasskeyAssertion> {
-    const result = await this.passkeyPrompt.run(how, (signal) => this.passkeys.get({ challenge, credentialIds, signal, purpose, start: how }), lateAssertion);
+  private async assertion(how: CeremonyStart, challenge: Uint8Array, credentialIds: readonly Uint8Array[], purpose: string, what?: PromptWhat): Promise<PasskeyAssertion> {
+    const result = await this.passkeyPrompt.run(how, (signal) => this.passkeys.get({ challenge, credentialIds, signal, purpose, start: how }), lateAssertion, what);
     if (result === 'cancelled') throw new CeremonyStopped('cancelled');
     if (!result.ok) {
       diagnose('passkey confirmation', result);
@@ -2081,7 +2087,7 @@ export class RealWalletService implements WalletService {
 
   private startAssertion(action: PasskeyAction | OperationStep, built: Extract<Built, { kind: 'call' }>) {
     const { unsigned, rule } = built;
-    return this.passkeyPrompt.run('now', (signal) => this.passkeys.get({ challenge: unsigned.digest, credentialIds: [rule.passkey.credentialId], signal, purpose: actionLabel(action), start: 'now' }), lateAssertion);
+    return this.passkeyPrompt.run('now', (signal) => this.passkeys.get({ challenge: unsigned.digest, credentialIds: [rule.passkey.credentialId], signal, purpose: actionLabel(action), start: 'now' }), lateAssertion, confirmationWhat(action, rule.rule.name));
   }
 
   private async verifiedSignatures(

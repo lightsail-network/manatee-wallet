@@ -4,7 +4,7 @@ import { decodeContractAddress, makePairingCode, parsePairingCode } from '@manat
 import { WALLET_ADDRESS } from '../../src/wallet/mock/fixtures';
 import { MockWalletService, type MockSetup } from '../../src/wallet/mock/MockWalletService';
 import { TESTNET } from '../../src/config/networks';
-import { click, heading, history, renderApp, tapPasskey, type } from '../renderApp';
+import { click, createAndConfirm, heading, history, renderApp, tapPasskey, type } from '../renderApp';
 
 const SIGNED_IN = { signedIn: true } as const;
 
@@ -22,7 +22,7 @@ describe('adding another device', () => {
     // The new device's P-256 passkey comes with its hardening key: it is added post-quantum.
     expect(screen.getByText('Post-quantum')).toBeTruthy();
     await click('Confirm with passkey');
-    await tapPasskey();
+    await tapPasskey('Confirm with manatee#01');
     await heading('manatee#03 added');
     await click('Back to settings', 'link');
     await heading('Settings');
@@ -104,9 +104,9 @@ describe('adding another device', () => {
     // No choice of type: ML-DSA first, the password manager picks.
     expect(screen.queryByRole('radio')).toBeNull();
     await click('Create passkey');
-    // Two ceremonies: create the passkey, then sign the add request with it.
-    await tapPasskey();
-    await tapPasskey();
+    // Two ceremonies: create the passkey, then sign the add request with it. It has no name yet.
+    await tapPasskey('Create your new passkey');
+    await tapPasskey('Confirm with your new passkey');
     await heading('Scan this with your other device');
     expect(service.newPasskeyRequests).toEqual(['ML-DSA-87']);
     await heading('This device is added');
@@ -125,11 +125,11 @@ describe('joining with a passkey that cannot be used', () => {
     await click('Point the camera at the pairing code');
     await heading('Create a passkey on this device');
     await click('Create passkey');
-    await tapPasskey();
+    await tapPasskey('Create your new passkey');
     // ML-DSA first made nothing usable: P-256 is offered first, then the problem is said.
     await screen.findByText('No post-quantum passkey was created.');
     await click('Use a standard passkey instead');
-    await tapPasskey();
+    await tapPasskey('Create your new passkey');
     await heading('This passkey cannot be used');
     expect(
       screen.getByText('The password manager where you saved it does not support what the wallet needs. Create a new passkey in another password manager.'),
@@ -147,8 +147,8 @@ describe('joining with an ML-DSA passkey', () => {
     // The password manager makes ML-DSA-87 from the list. The other device takes its time: the request stays on screen.
     service.setSpeed(1000);
     await click('Create passkey');
-    await tapPasskey();
-    await tapPasskey();
+    await tapPasskey('Create your new passkey');
+    await tapPasskey('Confirm with your new passkey');
     // The same as for a P-256 passkey: the code, with Copy request under it.
     await heading('Scan this with your other device');
     const qr = screen.getByRole('img', { name: 'QR code' });
@@ -182,10 +182,12 @@ describe('adding a passkey on this device', () => {
     expect((await screen.findByRole('alert')).textContent).toBe('That name is too long: 20 plain letters or digits at most, fewer with accents or emoji.');
     type('Name', 'laptop key');
     await click('Create passkey');
-    await tapPasskey();
+    // Three ceremonies, and the panel tells them apart: the new passkey is made and confirms, then the one signed in with.
+    await createAndConfirm('laptop key');
     await heading('Confirm adding laptop key');
+    expect(screen.getByText('Add the new passkey to the wallet: confirm with manatee#01')).toBeTruthy();
     await click('Confirm with passkey');
-    await tapPasskey();
+    await tapPasskey('Confirm with manatee#01');
     await heading('Adding laptop key did not finish');
     await click('Try again');
     await heading('laptop key added');
@@ -204,10 +206,10 @@ describe('the type of a new passkey', () => {
   }
 
   async function addNamed(name: string): Promise<HTMLElement> {
-    await tapPasskey();
+    await createAndConfirm(name);
     await heading(`Confirm adding ${name}`);
     await click('Confirm with passkey');
-    await tapPasskey();
+    await tapPasskey('Confirm with manatee#01');
     await heading(`${name} added`);
     await click('Back to settings', 'link');
     await heading('Settings');
@@ -282,12 +284,12 @@ describe('the type of a new passkey', () => {
     await heading('Create a passkey on this device');
     await click('Create passkey');
     // The password manager dismisses the request.
-    await screen.findByRole('button', { name: /Confirm with your passkey/ });
+    await screen.findByRole('button', { name: /Create your new passkey/ });
     act(() => service.passkeyPrompt.cancel());
     await screen.findByText('No post-quantum passkey was created.');
     await click('Use a standard passkey instead');
-    await tapPasskey();
-    await tapPasskey();
+    await tapPasskey('Create your new passkey');
+    await tapPasskey('Confirm with your new passkey');
     // A P-256 request: small enough for a QR code.
     await heading('Scan this with your other device');
     expect(service.newPasskeyRequests).toEqual(['ML-DSA-87', 'P-256']);
@@ -301,10 +303,10 @@ describe('an operation that stopped', () => {
     await click(/On this device/);
     type('Name', 'laptop key');
     await click('Create passkey');
-    await tapPasskey();
+    await createAndConfirm('laptop key');
     await heading('Confirm adding laptop key');
     await click('Confirm with passkey');
-    await tapPasskey();
+    await tapPasskey('Confirm with manatee#01');
     await heading('Adding laptop key did not finish');
   }
 
@@ -322,9 +324,9 @@ describe('an operation that stopped', () => {
     await click(/On this device/);
     type('Name', 'laptop key');
     await click('Create passkey');
-    await tapPasskey();
+    await createAndConfirm('laptop key');
     await click('Confirm with passkey');
-    await tapPasskey();
+    await tapPasskey('Confirm with manatee#01');
     expect((await screen.findByRole('alert')).textContent).toBe('This change cannot finish. Start it again from settings.');
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
   });

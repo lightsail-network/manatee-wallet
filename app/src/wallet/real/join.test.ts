@@ -28,6 +28,19 @@ describe('the add request a new device makes', () => {
     expect(request.hardeningKeyHash).toEqual(mlDsaPublicKeyHash(deriveHardeningKeyPair(own.value.prf, contractId).publicKey));
   });
 
+  it('is made with prompts for the new passkey, which has no name yet', async () => {
+    const { service, pairing } = joiner();
+    const seen: unknown[] = [];
+    service.passkeyPrompt.subscribe(() => {
+      const state = service.passkeyPrompt.state();
+      if (state.waiting) seen.push(state.what);
+    });
+    expect((await service.createJoinRequest(pairing, 'P-256')).ok).toBe(true);
+    expect(seen[0]).toEqual({ kind: 'create', name: null });
+    expect(seen.length).toBeGreaterThan(1);
+    for (const what of seen.slice(1)) expect(what).toEqual({ kind: 'confirm', passkey: 'new', name: null });
+  });
+
   it('is not shown when the signing confirmation’s PRF output gives other keys', async () => {
     const { passkeys, service, pairing } = joiner();
     passkeys.varyPrfPerGet(true);

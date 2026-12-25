@@ -10,7 +10,7 @@
 // Cancel aborts the ceremony through its AbortSignal, or ends a ceremony
 // still waiting for its tap.
 
-import type { PasskeyPromptControl, PromptState } from '../types';
+import type { PasskeyPromptControl, PromptState, PromptWhat } from '../types';
 
 type Ceremony<T> = (signal: AbortSignal) => Promise<T>;
 
@@ -18,6 +18,7 @@ export type CeremonyStart = 'now' | 'auto' | 'tap';
 
 interface Current {
   needsTap: boolean;
+  what: PromptWhat | undefined;
   controller: AbortController;
   start: (() => void) | null;
   stop: () => void;
@@ -70,9 +71,10 @@ export class CeremonyPrompt implements PasskeyPromptControl {
    * Resolves "cancelled" when cancelled before it started, or at once when
    * cancelled while it runs. A ceremony that still ends after its cancel
    * (the browser was already done) goes to `late`, so what it made can be
-   * cleaned up instead of lost.
+   * cleaned up instead of lost. `what`: said on the panel, where it is not
+   * plain which passkey this one is for.
    */
-  run<T>(how: CeremonyStart, ceremony: Ceremony<T>, late?: (value: T) => void): Promise<T | 'cancelled'> {
+  run<T>(how: CeremonyStart, ceremony: Ceremony<T>, late?: (value: T) => void, what?: PromptWhat): Promise<T | 'cancelled'> {
     this.cancel();
     const controller = new AbortController();
     return new Promise<T | 'cancelled'>((resolve, reject) => {
@@ -103,7 +105,7 @@ export class CeremonyPrompt implements PasskeyPromptControl {
           (error: unknown) => finish(error instanceof Error ? error : new Error(String(error))),
         );
       };
-      const current: Current = { needsTap: how === 'tap', controller, start: how === 'tap' ? () => start(false) : null, stop: () => finish('cancelled') };
+      const current: Current = { needsTap: how === 'tap', what, controller, start: how === 'tap' ? () => start(false) : null, stop: () => finish('cancelled') };
       this.set(current);
       if (how === 'now') start(false);
       if (how === 'auto') {
@@ -119,7 +121,7 @@ export class CeremonyPrompt implements PasskeyPromptControl {
 
   private set(current: Current | null): void {
     this.current = current;
-    this.snapshot = current ? { waiting: true, needsTap: current.needsTap } : { waiting: false };
+    this.snapshot = current ? { waiting: true, needsTap: current.needsTap, what: current.what } : { waiting: false };
     for (const listener of this.listeners) listener();
   }
 }
