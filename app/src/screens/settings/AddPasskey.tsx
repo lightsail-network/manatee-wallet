@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { FeeShort } from '../../app/FeeShort';
 import { Link } from 'react-router';
 import { checkPasskeyName, nextPasskeyName } from '../../lib/names';
@@ -105,9 +105,12 @@ export function AddPasskey() {
   // Tried once without a tap, if it could be prepared at the first go. Browsers may refuse that, and the person may
   // dismiss it; the page cannot tell which. From then on it takes the button.
   const [tried, setTried] = useState(false);
+  // Marked before the state follows: an effect that React runs twice in development still tries once.
+  const attempted = useRef(false);
   const settled = prepared.state !== null && prepared.state !== 'preparing';
   useEffect(() => {
-    if (phase !== 'confirm' || tried || !settled) return;
+    if (phase !== 'confirm' || attempted.current || !settled) return;
+    attempted.current = true;
     setTried(true);
     confirm({ untapped: true });
   });
