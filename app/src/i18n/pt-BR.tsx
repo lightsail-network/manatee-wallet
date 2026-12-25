@@ -554,7 +554,6 @@ export const ptBR: Messages = {
     move: (b: Link) => <>{b('Transfira seus ativos')} para outra carteira Stellar.</>,
     addPasskey: (b: Link) => <>{b('Adicione uma chave de acesso')} em um novo dispositivo.</>,
     useAt: (link: ReactNode) => <>Use em {link}</>,
-    onlyYou: 'Ele não está neste dispositivo, e nós não o temos.',
     replaceTitle: 'Substituir',
     replaceLead: 'Substitua-o se você o perdeu ou se alguém pode tê-lo visto. As palavras antigas deixam de funcionar.',
     replaceButton: 'Substituir código de recuperação',

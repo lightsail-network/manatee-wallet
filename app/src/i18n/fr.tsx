@@ -555,7 +555,6 @@ export const fr: Messages = {
     move: (b: Link) => <>{b('Transférez vos actifs')} vers un autre portefeuille Stellar.</>,
     addPasskey: (b: Link) => <>{b('Ajoutez une clé d’accès')} sur un nouvel appareil.</>,
     useAt: (link: ReactNode) => <>Utilisez-le sur {link}</>,
-    onlyYou: 'Il n’est pas sur cet appareil, et nous ne l’avons pas.',
     replaceTitle: 'Remplacer',
     replaceLead: 'Remplacez-le si vous l’avez perdu ou si quelqu’un a pu le voir. Les anciens mots cessent alors de fonctionner.',
     replaceButton: 'Remplacer le code de récupération',

@@ -553,7 +553,6 @@ export const es: Messages = {
     move: (b: Link) => <>{b('Mueve tus activos')} a otra billetera de Stellar.</>,
     addPasskey: (b: Link) => <>{b('Agrega una llave de acceso')} en un dispositivo nuevo.</>,
     useAt: (link: ReactNode) => <>Úsalo en {link}</>,
-    onlyYou: 'No está en este dispositivo y nosotros no lo tenemos.',
     replaceTitle: 'Reemplazar',
     replaceLead: 'Reemplázalo si lo perdiste o si alguien pudo verlo. Las palabras anteriores dejarán de funcionar.',
     replaceButton: 'Reemplazar código de recuperación',

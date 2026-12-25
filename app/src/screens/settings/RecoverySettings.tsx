@@ -84,7 +84,6 @@ export function RecoverySettings() {
                     </a>,
                   )}
                 </p>
-                <p className="rp-tool">{t.onlyYou}</p>
                 <PrintCardButton address={session.address} />
               </>
             )}

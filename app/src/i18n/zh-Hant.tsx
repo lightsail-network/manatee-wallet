@@ -549,7 +549,6 @@ export const zhHant: Messages = {
     move: (b: Link) => <>{b('轉出資產')}到另一個 Stellar 錢包。</>,
     addPasskey: (b: Link) => <>在新裝置上{b('新增通行密鑰')}。</>,
     useAt: (link: ReactNode) => <>在這裡使用：{link}</>,
-    onlyYou: '它不在這台裝置上，我們也沒有。',
     replaceTitle: '更換',
     replaceLead: '復原碼遺失或可能外洩時，請立即更換，舊的復原碼將會失效。',
     replaceButton: '更換復原碼',

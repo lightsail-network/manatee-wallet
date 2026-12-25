@@ -549,7 +549,6 @@ export const zhHans: Messages = {
     move: (b: Link) => <>{b('转出资产')}到另一个 Stellar 钱包。</>,
     addPasskey: (b: Link) => <>在新设备上{b('添加通行密钥')}。</>,
     useAt: (link: ReactNode) => <>在这里使用：{link}</>,
-    onlyYou: '它不在这台设备上，我们也没有。',
     replaceTitle: '更换',
     replaceLead: '恢复码丢失或可能泄露时，请及时更换，旧恢复码将失效。',
     replaceButton: '更换恢复码',

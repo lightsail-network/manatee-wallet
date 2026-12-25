@@ -573,7 +573,6 @@ export const en = {
     move: (b: Link) => <>{b('Move your assets')} to another Stellar wallet.</>,
     addPasskey: (b: Link) => <>{b('Add a passkey')} on a new device.</>,
     useAt: (link: ReactNode) => <>Use it at {link}</>,
-    onlyYou: 'It is not on this device, and we do not have it.',
     replaceTitle: 'Replace',
     replaceLead: 'Replace it if you lost it or someone may have seen it. The old words stop working.',
     replaceButton: 'Replace recovery code',
