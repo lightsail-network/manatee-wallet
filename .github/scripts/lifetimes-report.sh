@@ -25,9 +25,11 @@ else
 fi
 
 echo "$WHAT"
-echo
 # The lines that say which: the shortest lifetimes first, and anything that is not a row of the table.
+# In a code block, so the columns line up where the message is read.
+echo '```'
 {
   grep -E "archived|The network has no|Could not read" "$OUTPUT" || true
   grep -E " days " "$OUTPUT" | sort -t' ' -k1,1 | awk '{ for (i = 1; i <= NF; i++) if ($i == "days") print $(i - 1), $0 }' | sort -n | head -3 | cut -d' ' -f2-
 } | sed 's/^ *//' | cut -c1-160 | awk '!seen[$0]++' | head -8
+echo '```'

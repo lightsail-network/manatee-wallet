@@ -91,10 +91,14 @@ jobs:
       - name: Start a local network with the contracts on it
         id: network
         run: |
-          make -C contracts local
-          # A deploy right after the start can leave nothing behind: once more then.
-          [ -f app/local-network.json ] || contracts/scripts/local-network.sh deploy
-          [ -f app/local-network.json ]
+          make -C contracts build
+          # A network that has only just started refuses its first deployments: a few tries, a pause between them.
+          for attempt in 1 2 3 4 5; do
+            if contracts/scripts/local-network.sh up && [ -f app/local-network.json ]; then exit 0; fi
+            echo "Attempt $attempt did not deploy."
+            sleep 20
+          done
+          exit 1
       - name: The chain library against the network
         id: chain
         if: ${{ !cancelled() && steps.network.outcome == 'success' }}
