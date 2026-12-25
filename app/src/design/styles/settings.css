@@ -73,6 +73,8 @@
 :where(.ui-settings) .checks b { display: block; font-weight: 700; color: var(--on-bed); }
 :where(.ui-settings) .checks li > span > span { display: block; font-size: 14px; color: var(--on-bed-soft); overflow-wrap: anywhere; }
 :where(.ui-settings) .checks li.fail > span > span { color: var(--sun); }
+/* Goes to the next line as a whole when it does not fit after the colon. */
+:where(.ui-settings) .checks .whole { display: inline-block; }
 
 :where(.ui-settings) .or { display: flex; align-items: center; gap: 12px; margin: 24px 0 0; font-size: 14px; color: var(--on-bed-soft); }
 :where(.ui-settings) .or::before, :where(.ui-settings) .or::after { content: ""; flex: 1; border-top: 1.5px dashed rgba(241,251,244,.3); }

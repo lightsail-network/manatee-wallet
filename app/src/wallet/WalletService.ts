@@ -242,8 +242,12 @@ export interface WalletService {
    * for createPasskey. A P-256 one is added with post-quantum protection on.
    */
   createAdditionalPasskey(name: string, type?: NewPasskeyType, options?: NewPasskeyOptions): Promise<NewPasskeyOutcome>;
-  /** Passkey (the one in use). Adds the passkey made by createAdditionalPasskey. */
-  approveAdditionalPasskey(): Promise<PasskeyResult<PendingOperation<AddStep>>>;
+  /**
+   * Passkey (the one in use). Adds the passkey made by createAdditionalPasskey.
+   * `untapped`: tried without a tap; a browser that wants one refuses it, which
+   * is "cancelled" too.
+   */
+  approveAdditionalPasskey(options?: { untapped?: boolean }): Promise<PasskeyResult<PendingOperation<AddStep>>>;
 
   // ---------- Adding another device ----------
 

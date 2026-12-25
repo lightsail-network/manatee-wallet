@@ -493,7 +493,7 @@ export const en = {
     creatingTitle: 'Create the new passkey',
     confirmTitle: (name: string) => `Confirm adding ${name}`,
     created: (name: string) => `${name} created`,
-    addToWallet: (current: string) => `Add the new passkey to the wallet: confirm with ${current}`,
+    addToWallet: (current: string, whole: Link) => <>Add the new passkey to the wallet: {whole(`confirm with ${current}`)}</>,
     adding: (name: string) => `Adding ${name}`,
     stopped: (name: string) => `Adding ${name} did not finish`,
     added: (name: string) => `${name} added`,

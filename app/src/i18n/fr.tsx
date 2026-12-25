@@ -475,7 +475,7 @@ export const fr: Messages = {
     creatingTitle: 'Créez la nouvelle clé d’accès',
     confirmTitle: (name: string) => `Confirmez l’ajout de ${name}`,
     created: (name: string) => `${name} créée`,
-    addToWallet: (current: string) => `Ajoutez la nouvelle clé d’accès au portefeuille\u00a0: confirmez avec ${current}`,
+    addToWallet: (current: string, whole: Link) => <>Ajoutez la nouvelle clé d’accès au portefeuille&nbsp;: {whole(`confirmez avec ${current}`)}</>,
     adding: (name: string) => `Ajout de ${name}`,
     stopped: (name: string) => `L’ajout de ${name} n’a pas abouti`,
     added: (name: string) => `${name} ajoutée`,

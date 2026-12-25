@@ -9,7 +9,6 @@ import { ADD_STEPS, type AddStep, type NewPasskeyType, type PendingOperation } f
 import { PATHS } from '../../app/paths';
 import { usePage } from '../../app/usePage';
 import { useDevState } from '../../app/devState';
-import { useDevConfirm } from '../../app/useDevConfirm';
 import { useOnce } from '../../app/useOnce';
 import { useOperation } from './useOperation';
 import { OperationSteps } from './OperationSteps';
@@ -22,7 +21,8 @@ import { useConfirmAfterCreate } from '../../app/timing';
 type Phase = 'choose' | 'name' | 'creating' | 'confirm' | 'progress' | 'done' | 'unsupported';
 
 /**
- * Add a passkey on this device: create it, then confirm with the one in use.
+ * Add a passkey on this device: create it, then confirm with the one in use,
+ * which is asked for by itself first, and from a button if that did not go through.
  * Asked for with ML-DSA first where the network takes it (the password manager
  * picks); if that makes nothing, "Use P-256 instead" or "Try again", each from
  * its own tap. A P-256 passkey is added with post-quantum protection on.
@@ -67,7 +67,7 @@ export function AddPasskey() {
     });
   });
 
-  // Development: ?state=creating (creating-p256: P-256 alone) starts creating (the dev page confirms the later steps).
+  // Development: ?state=creating (creating-p256: P-256 alone) starts creating.
   useOnce(() => {
     if (dev === 'creating' || dev === 'creating-p256') {
       void service.listRules().then((list) => create(nextPasskeyName(passkeysOf(list).map((p) => p.name)), dev === 'creating-p256' ? 'P-256' : first));
@@ -98,16 +98,23 @@ export function AddPasskey() {
     setPhase('name');
   }
 
-  // Prepared while the confirmation shows; the tap starts the passkey prompt at once.
+  // Prepared while the confirmation shows; a tap starts the passkey prompt at once.
   const [approving, setApproving] = useState(false);
   const prepared = usePrepared(phase === 'confirm' && !approving ? { kind: 'approve-passkey' } : null);
 
-  // Development: ?state=creating goes on to the approval as soon as it is prepared.
-  useDevConfirm(phase === 'confirm' && prepared.ready, confirm, ['creating', 'creating-p256']);
+  // Tried once without a tap, if it could be prepared at the first go. Browsers may refuse that, and the person may
+  // dismiss it; the page cannot tell which. From then on it takes the button.
+  const [tried, setTried] = useState(false);
+  const settled = prepared.state !== null && prepared.state !== 'preparing';
+  useEffect(() => {
+    if (phase !== 'confirm' || tried || !settled) return;
+    setTried(true);
+    confirm({ untapped: true });
+  });
 
-  function confirm() {
+  function confirm(options?: { untapped: boolean }) {
     if (!prepared.ready) return;
-    const approving = service.approveAdditionalPasskey();
+    const approving = service.approveAdditionalPasskey(options);
     setApproving(true);
     void approving.then((approved) => {
       setApproving(false);
@@ -231,7 +238,7 @@ export function AddPasskey() {
               </li>
               <li className="todo">
                 <span>
-                  <b>{m.addPasskey.addToWallet(session.passkey.name)}</b>
+                  <b>{m.addPasskey.addToWallet(session.passkey.name, (text) => <span className="whole">{text}</span>)}</b>
                 </span>
               </li>
             </ul>
@@ -239,11 +246,11 @@ export function AddPasskey() {
               <FeeShort cost={prepared.cost} />
             ) : offline || prepared.failed ? (
               <ConfirmationProblem prepared={prepared} offline={offline} onRetry={() => setOffline(false)} />
-            ) : approving ? (
-              <PasskeyPanel />
+            ) : approving || !tried ? (
+              <PasskeyPanel ahead={{ kind: 'confirm', passkey: 'current', name: session.passkey.name }} />
             ) : (
               <div className="stack">
-                <ConfirmButton busy={!prepared.ready} onTap={confirm}>
+                <ConfirmButton busy={!prepared.ready} onTap={() => confirm()}>
                   {m.passkey.confirmButton}
                 </ConfirmButton>
               </div>

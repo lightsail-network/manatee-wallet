@@ -182,15 +182,107 @@ describe('adding a passkey on this device', () => {
     expect((await screen.findByRole('alert')).textContent).toBe('That name is too long: 20 plain letters or digits at most, fewer with accents or emoji.');
     type('Name', 'laptop key');
     await click('Create passkey');
-    // Three ceremonies, and the panel tells them apart: the new passkey is made and confirms, then the one signed in with.
     await createAndConfirm('laptop key');
-    await heading('Confirm adding laptop key');
-    expect(screen.getByText('Add the new passkey to the wallet: confirm with manatee#01')).toBeTruthy();
-    await click('Confirm with passkey');
-    await tapPasskey('Confirm with manatee#01');
     await heading('Adding laptop key did not finish');
     await click('Try again');
     await heading('laptop key added');
+  });
+});
+
+describe('the last confirmation of a passkey added on this device', () => {
+  const button = () => screen.queryByRole('button', { name: 'Confirm with passkey' });
+
+  /** To where the passkey signed in with is asked for, with every prompt and preparation counted from there. */
+  async function lastStep(setup: MockSetup = {}, slow = false) {
+    const view = renderApp('/settings/add-passkey?state=name', { ...SIGNED_IN, ...setup });
+    await heading('Add a passkey on this device');
+    type('Name', 'laptop key');
+    await click('Create passkey');
+    await tapPasskey('Create laptop key');
+    await screen.findByRole('button', { name: /^Confirm with laptop key/ });
+    const approve = vi.spyOn(view.service, 'approveAdditionalPasskey');
+    // The system prompt stays up until the test answers it.
+    if (slow) view.service.setSpeed(1000);
+    await tapPasskey('Confirm with laptop key');
+    return { ...view, approve };
+  }
+
+  it('is asked for by itself, and the button never shows', async () => {
+    let shown = false;
+    const watching = new MutationObserver(() => (shown ||= button() !== null));
+    watching.observe(document.body, { subtree: true, childList: true });
+    const { approve } = await lastStep();
+    await heading('laptop key added');
+    watching.disconnect();
+    expect(shown).toBe(false);
+    expect(approve.mock.calls).toEqual([[{ untapped: true }]]);
+  });
+
+  it('shows the checklist and the panel, with nothing to tap, while it is asked for', async () => {
+    const { service } = await lastStep({}, true);
+    await heading('Confirm adding laptop key');
+    const line = screen.getByText(/^Add the new passkey to the wallet:/);
+    expect(line.textContent).toBe('Add the new passkey to the wallet: confirm with manatee#01');
+    await waitFor(() => expect(service.passkeyPrompt.state().waiting).toBe(true));
+    const panel = screen.getByRole('button', { name: /^Confirm with manatee#01 ?The passkey you signed in with\.$/ });
+    expect(panel.getAttribute('aria-disabled')).toBe('true');
+    expect(button()).toBeNull();
+  });
+
+  it('refused without a tap: takes the button, which asks again and goes on', async () => {
+    const { service, approve } = await lastStep({ flags: { untappedRefused: true } });
+    await screen.findByRole('button', { name: 'Confirm with passkey' });
+    expect(approve).toHaveBeenCalledTimes(1);
+    await click('Confirm with passkey');
+    // Dismissed after a tap: the button again.
+    await screen.findByRole('button', { name: /^Confirm with manatee#01/ });
+    act(() => service.passkeyPrompt.cancel());
+    await click('Confirm with passkey');
+    await tapPasskey('Confirm with manatee#01');
+    await heading('laptop key added');
+    expect(approve.mock.calls).toEqual([[{ untapped: true }], [undefined], [undefined]]);
+  });
+
+  it('dismissed: takes the button, and is not asked for by itself again', async () => {
+    const { service, approve } = await lastStep({}, true);
+    await waitFor(() => expect(service.passkeyPrompt.state().waiting).toBe(true));
+    act(() => service.passkeyPrompt.cancel());
+    // Ready once more, and still waiting for the tap.
+    await waitFor(() => expect(button()?.getAttribute('aria-disabled')).not.toBe('true'));
+    expect(service.passkeyPrompt.state().waiting).toBe(false);
+    expect(approve).toHaveBeenCalledTimes(1);
+    await click('Confirm with passkey');
+    await screen.findByRole('button', { name: /^Confirm with manatee#01/ });
+    expect(approve).toHaveBeenCalledTimes(2);
+  });
+
+  it('is not asked for while the fee balance is short', async () => {
+    const { approve } = await lastStep({ flags: { networkFee: 60_800_000n } });
+    expect(await screen.findByText('Fee balance is too low')).toBeTruthy();
+    expect(button()).toBeNull();
+    expect(approve).not.toHaveBeenCalled();
+  });
+
+  it('takes the button once it is prepared after a Try again', async () => {
+    const { approve } = await lastStep({ flags: { preparationUnavailableOnce: true } });
+    expect((await screen.findByRole('alert')).textContent).toContain('Could not reach the network.');
+    expect(button()).toBeNull();
+    await click('Try again');
+    await screen.findByRole('button', { name: 'Confirm with passkey' });
+    expect(approve).not.toHaveBeenCalled();
+    await click('Confirm with passkey');
+    await tapPasskey('Confirm with manatee#01');
+    await heading('laptop key added');
+  });
+
+  it('takes the button after the network was lost once it was given', async () => {
+    const { approve } = await lastStep({ flags: { actionNetworkOnce: true } });
+    expect((await screen.findByRole('alert')).textContent).toContain('Could not reach the network.');
+    await click('Try again');
+    await click('Confirm with passkey');
+    await tapPasskey('Confirm with manatee#01');
+    await heading('laptop key added');
+    expect(approve).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -207,9 +299,6 @@ describe('the type of a new passkey', () => {
 
   async function addNamed(name: string): Promise<HTMLElement> {
     await createAndConfirm(name);
-    await heading(`Confirm adding ${name}`);
-    await click('Confirm with passkey');
-    await tapPasskey('Confirm with manatee#01');
     await heading(`${name} added`);
     await click('Back to settings', 'link');
     await heading('Settings');
@@ -304,9 +393,6 @@ describe('an operation that stopped', () => {
     type('Name', 'laptop key');
     await click('Create passkey');
     await createAndConfirm('laptop key');
-    await heading('Confirm adding laptop key');
-    await click('Confirm with passkey');
-    await tapPasskey('Confirm with manatee#01');
     await heading('Adding laptop key did not finish');
   }
 
@@ -325,8 +411,6 @@ describe('an operation that stopped', () => {
     type('Name', 'laptop key');
     await click('Create passkey');
     await createAndConfirm('laptop key');
-    await click('Confirm with passkey');
-    await tapPasskey('Confirm with manatee#01');
     expect((await screen.findByRole('alert')).textContent).toBe('This change cannot finish. Start it again from settings.');
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
   });

@@ -47,6 +47,21 @@ describe('the ceremony prompt', () => {
     expect(prompt.state()).toEqual({ waiting: false });
   });
 
+  it("starts a 'try' ceremony straight away too, and ends it when refused, with no tap to wait for", async () => {
+    const prompt = new CeremonyPrompt();
+    const states: unknown[] = [];
+    prompt.subscribe(() => states.push(prompt.state()));
+    let untapped = false;
+    const done = prompt.run<Result>('try', () => {
+      untapped = prompt.startingWithoutTap;
+      return Promise.resolve({ ok: false, reason: 'cancelled' });
+    });
+    expect(untapped).toBe(true);
+    expect(prompt.startingWithoutTap).toBe(false);
+    expect(await done).toEqual({ ok: false, reason: 'cancelled' });
+    expect(states).toEqual([{ waiting: true, needsTap: false }, { waiting: false }]);
+  });
+
   it('gives up when the tapped ceremony is refused too', async () => {
     const prompt = new CeremonyPrompt();
     const done = prompt.run<Result>('auto', () => Promise.resolve({ ok: false, reason: 'cancelled' }));

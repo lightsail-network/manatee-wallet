@@ -188,6 +188,8 @@ export interface MockFlags {
   submissionRefusedOnce: boolean;
   /** The password manager already holds a passkey for this wallet, once. */
   newPasskeyExistsOnce: boolean;
+  /** The browser refuses a passkey prompt that no tap started. */
+  untappedRefused: boolean;
   /** The next passkey action (or the second confirmation at creation) loses the network after the passkey. */
   actionNetworkOnce: boolean;
   /** The next preparation of a passkey action finds no network, until "Try again". */
@@ -243,6 +245,7 @@ const DEFAULT_FLAGS: MockFlags = {
   moveOutNoAnswerOnce: false,
   submissionRefusedOnce: false,
   newPasskeyExistsOnce: false,
+  untappedRefused: false,
   actionNetworkOnce: false,
   preparationUnavailableOnce: false,
   preparationRefusedOnce: false,
@@ -1045,8 +1048,8 @@ export class MockWalletService implements WalletService {
     return { ok: true, name: check.name };
   }
 
-  async approveAdditionalPasskey(): Promise<PasskeyResult<PendingOperation<AddStep>>> {
-    if ((await this.confirmPrepared({ kind: 'approve-passkey' })) === 'cancelled') return { ok: false, reason: 'cancelled' };
+  async approveAdditionalPasskey({ untapped = false } = {}): Promise<PasskeyResult<PendingOperation<AddStep>>> {
+    if ((await this.confirmPrepared({ kind: 'approve-passkey' }, untapped)) === 'cancelled') return { ok: false, reason: 'cancelled' };
     if (this.takeFlag('actionNetworkOnce')) return { ok: false, reason: 'network' };
     const name = this.additionalName ?? nextPasskeyName(this.wallet.passkeys.map((p) => p.name));
     return { ok: true, value: this.addOperation(name, this.additionalMlDsa ? 'ml-dsa-87' : 'p256-hardened') };
@@ -1194,10 +1197,12 @@ export class MockWalletService implements WalletService {
   }
 
   /** The tap: asks for the passkey only when this very action is prepared and ready. Else nothing starts ("cancelled"). */
-  private confirmPrepared(action: PasskeyAction): Promise<TapResult> {
+  private confirmPrepared(action: PasskeyAction, untapped = false): Promise<TapResult> {
     const key = actionKey(action);
     const ready = [...this.preparations].some((held) => held.key === key && held.state() === 'ready');
-    return ready ? this.passkeyPrompt.wait(confirmationWhat(action, this.sessionPasskey()?.name ?? '')) : Promise.resolve('cancelled');
+    if (!ready || (untapped && this.flags.untappedRefused)) return Promise.resolve('cancelled');
+    const what = confirmationWhat(action, this.sessionPasskey()?.name ?? '');
+    return untapped ? this.passkeyPrompt.waitUntapped(this.wait('step'), what) : this.passkeyPrompt.wait(what);
   }
 
   /** The Relay account does not hold the asset yet: it is added first. */

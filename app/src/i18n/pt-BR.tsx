@@ -474,7 +474,7 @@ export const ptBR: Messages = {
     creatingTitle: 'Crie a nova chave de acesso',
     confirmTitle: (name: string) => `Confirme a adição de ${name}`,
     created: (name: string) => `${name} criada`,
-    addToWallet: (current: string) => `Adicione a nova chave de acesso à carteira: confirme com ${current}`,
+    addToWallet: (current: string, whole: Link) => <>Adicione a nova chave de acesso à carteira: {whole(`confirme com ${current}`)}</>,
     adding: (name: string) => `Adicionando ${name}`,
     stopped: (name: string) => `A adição de ${name} não terminou`,
     added: (name: string) => `${name} adicionada`,

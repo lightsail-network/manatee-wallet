@@ -81,7 +81,8 @@ export type PasskeyResult<T> = { ok: true; value: T } | { ok: false; reason: 'ca
  * system prompt is already up). A further confirmation of a new passkey
  * starts by itself; if the browser refuses it without a fresh tap, it waits
  * for a tap on the panel (needsTap true), as any other further ceremony in
- * the same action does. The mock needs a tap every time.
+ * the same action does. One a screen tries without a tap ends when refused.
+ * The mock needs a tap every time but that one.
  */
 export type PromptState = { waiting: false } | { waiting: true; needsTap: boolean; what?: PromptWhat };
 

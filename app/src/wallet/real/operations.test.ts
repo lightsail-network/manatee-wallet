@@ -577,9 +577,29 @@ describe('the passkey', () => {
       device.asked.mockClear();
       const answer = handler();
       expect(device.asked, action.kind).toHaveBeenCalledTimes(1);
+      expect(device.asked.mock.calls[0]![0].start, action.kind).toBe('now');
       unwatch();
       await answer;
     }
+  });
+
+  it('is tried without a tap for one added on this device: refused, nothing begins or waits, and a tap goes on from there', async () => {
+    const { service, device, stored } = await opened();
+    device.passkeys.pickOtherAuthenticatorNext();
+    await service.createAdditionalPasskey('manatee#02');
+    device.asked.mockClear();
+    const asked: unknown[] = [];
+    service.passkeyPrompt.subscribe(() => asked.push(service.passkeyPrompt.state()));
+
+    device.passkeys.cancelNext();
+    expect(await tap(service.prepare({ kind: 'approve-passkey' }), () => service.approveAdditionalPasskey({ untapped: true }))).toEqual({ ok: false, reason: 'cancelled' });
+    expect(device.asked.mock.calls.map(([options]) => options.start)).toEqual(['try']);
+    expect(asked).toEqual([{ waiting: true, needsTap: false, what: { kind: 'confirm', passkey: 'current', name: 'manatee#01' } }, { waiting: false }]);
+    expect(stored()).toEqual([]);
+
+    approvedOf(await tap(service.prepare({ kind: 'approve-passkey' }), () => service.approveAdditionalPasskey()));
+    expect(device.asked.mock.calls.map(([options]) => options.start)).toEqual(['try', 'now']);
+    expect(stored()).toEqual([{ kind: 'add-passkey', done: [], signed: ['add'] }]);
   });
 
   /** What the panel is told of each prompt from here on, in order: null where it is told nothing. */

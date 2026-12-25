@@ -14,9 +14,10 @@ function textFor({ passkey: m }: Messages, what: PromptWhat | undefined): { titl
 /**
  * "Confirm with your passkey": the app's own waiting state while a passkey
  * ceremony runs. Never an imitation of the system dialog. With the mock
- * wallet, tapping it stands in for the passkey.
+ * wallet, tapping it stands in for the passkey. `ahead`: what it says until
+ * the first prompt is up.
  */
-export function PasskeyPanel({ autoFocus = true, control }: { autoFocus?: boolean; control?: PasskeyPromptControl }) {
+export function PasskeyPanel({ autoFocus = true, control, ahead }: { autoFocus?: boolean; control?: PasskeyPromptControl; ahead?: PromptWhat }) {
   const m = useMessages();
   const service = useOptionalWalletService();
   // The authorisation page has no wallet service of the app's: it passes its own prompt.
@@ -29,7 +30,7 @@ export function PasskeyPanel({ autoFocus = true, control }: { autoFocus?: boolea
   // Tappable only when this ceremony waits for a tap on the panel.
   const tappable = prompt.waiting && prompt.needsTap;
   // Between two ceremonies, and while the last one is finished off, it goes on saying what it said.
-  const [what, setWhat] = useState<PromptWhat>();
+  const [what, setWhat] = useState(ahead);
   if (prompt.waiting && prompt.what !== what) setWhat(prompt.what);
   const text = textFor(m, what);
   const ref = useRef<HTMLButtonElement>(null);

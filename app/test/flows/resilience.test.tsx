@@ -109,9 +109,6 @@ describe('after a reload', () => {
     type('Name', 'laptop key');
     await click('Create passkey');
     await createAndConfirm('laptop key');
-    await heading('Confirm adding laptop key');
-    await click('Confirm with passkey');
-    await tapPasskey('Confirm with manatee#01');
     await heading('Adding laptop key did not finish');
     first.unmount();
 

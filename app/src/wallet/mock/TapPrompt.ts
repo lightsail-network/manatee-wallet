@@ -4,7 +4,8 @@ export type TapResult = 'confirmed' | 'cancelled';
 
 /**
  * The mock's stand-in for the operating system's passkey prompt: every
- * ceremony waits until the app's "Confirm with your passkey" panel is tapped.
+ * ceremony waits until the app's "Confirm with your passkey" panel is tapped,
+ * but one no tap started (waitUntapped), where the panel is not to be tapped.
  */
 export class TapPrompt implements PasskeyPromptControl {
   private pending: ((result: TapResult) => void) | null = null;
@@ -34,7 +35,7 @@ export class TapPrompt implements PasskeyPromptControl {
   }
 
   /** Called by the mock service where the real one would call WebAuthn. */
-  wait(what?: PromptWhat): Promise<TapResult> {
+  wait(what?: PromptWhat, needsTap = this.needsTap): Promise<TapResult> {
     // A ceremony left waiting by a screen that went away is cancelled.
     this.settle('cancelled');
     if (this.autoConfirmed > 0) {
@@ -43,8 +44,18 @@ export class TapPrompt implements PasskeyPromptControl {
     }
     return new Promise<TapResult>((resolve) => {
       this.pending = resolve;
-      this.set({ waiting: true, needsTap: this.needsTap, what });
+      this.set({ waiting: true, needsTap, what });
     });
+  }
+
+  /** A ceremony no tap started: the system prompt is up already, and the person confirms there `after` this wait. */
+  waitUntapped(after: Promise<void>, what?: PromptWhat): Promise<TapResult> {
+    const result = this.wait(what, false);
+    const { pending } = this;
+    void after.then(() => {
+      if (pending !== null && this.pending === pending) this.settle('confirmed');
+    });
+    return result;
   }
 
   activate(): void {

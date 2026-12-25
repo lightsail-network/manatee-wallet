@@ -61,6 +61,16 @@ describe('what the passkey panel says', () => {
     expect(says()).toEqual([title, line]);
   });
 
+  it('says what comes before its prompt is up, where it is told', () => {
+    render(
+      <I18nProvider locale="en">
+        <PasskeyPanel control={new TapPrompt()} ahead={{ kind: 'confirm', passkey: 'current', name: 'manatee#01' }} />
+      </I18nProvider>,
+    );
+    expect(screen.getByText('Confirm with manatee#01')).toBeTruthy();
+    expect(screen.queryByText('Tap to continue')).toBeNull();
+  });
+
   it('stays as it was until the next prompt is up', () => {
     const { prompt, says } = panel();
     act(() => void prompt.wait({ kind: 'create', name: 'manatee#03' }));

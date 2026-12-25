@@ -469,7 +469,7 @@ export const zhHant: Messages = {
     creatingTitle: '建立新的通行密鑰',
     confirmTitle: (name: string) => `確認新增 ${name}`,
     created: (name: string) => `${name} 已建立`,
-    addToWallet: (current: string) => `將新建立的通行密鑰加入錢包：用 ${current} 確認`,
+    addToWallet: (current: string, whole: Link) => <>將新建立的通行密鑰加入錢包：{whole(`用 ${current} 確認`)}</>,
     adding: (name: string) => `正在新增 ${name}`,
     stopped: (name: string) => `新增 ${name} 未完成`,
     added: (name: string) => `已新增 ${name}`,

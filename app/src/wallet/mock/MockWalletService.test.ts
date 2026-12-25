@@ -63,6 +63,21 @@ describe('confirming', () => {
     expect((await service.renamePasskey('pk-2', 'phone')).ok).toBe(true);
   });
 
+  it('one no tap started needs none on the panel, unless the browser refuses it', async () => {
+    const service = signedIn();
+    const states: unknown[] = [];
+    service.passkeyPrompt.subscribe(() => states.push(service.passkeyPrompt.state()));
+    service.prepare({ kind: 'approve-passkey' });
+    expect((await service.approveAdditionalPasskey({ untapped: true })).ok).toBe(true);
+    expect(states).toMatchObject([{ waiting: true, needsTap: false }, { waiting: false }]);
+
+    const refusing = signedIn({ untappedRefused: true });
+    refusing.prepare({ kind: 'approve-passkey' });
+    expect(await refusing.approveAdditionalPasskey({ untapped: true })).toEqual(CANCELLED);
+    refusing.passkeyPrompt.autoConfirm(1);
+    expect((await refusing.approveAdditionalPasskey()).ok).toBe(true);
+  });
+
   it('refuses one whose preparation is not ready, until it is', async () => {
     const service = signedIn({ preparationUnavailableOnce: true });
     service.passkeyPrompt.autoConfirm(1);

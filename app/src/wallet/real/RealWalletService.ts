@@ -1345,9 +1345,9 @@ export class RealWalletService implements WalletService {
   }
 
 
-  async approveAdditionalPasskey(): Promise<PasskeyResult<PendingOperation<AddStep>>> {
+  async approveAdditionalPasskey({ untapped = false } = {}): Promise<PasskeyResult<PendingOperation<AddStep>>> {
     const a = this.additional;
-    const signing = this.confirmPrepared({ kind: 'approve-passkey' });
+    const signing = this.confirmPrepared({ kind: 'approve-passkey' }, untapped ? 'try' : 'now');
     if (!a) return { ok: false, reason: 'cancelled' };
     const result = await this.addPasskeyOperation(signing, a.name, a.passkey, a.hardeningKeyHash);
     if (result.ok) this.additional = null;
@@ -2069,9 +2069,10 @@ export class RealWalletService implements WalletService {
   /**
    * The tap: takes the prepared call and starts the passkey prompt before
    * anything else, then signs, simulates again and assembles. Without a
-   * fresh preparation, nothing starts ("cancelled").
+   * fresh preparation, nothing starts ("cancelled"). `how`: 'try' for one
+   * that no tap started.
    */
-  private confirmPrepared(action: PasskeyAction | OperationStep): Promise<Signed> {
+  private confirmPrepared(action: PasskeyAction | OperationStep, how: 'now' | 'try' = 'now'): Promise<Signed> {
     const s = this.session;
     const cfg = this.chainConfig;
     const key = actionKey(action);
@@ -2080,14 +2081,14 @@ export class RealWalletService implements WalletService {
     if (built.kind === 'key-first') return this.confirmKeyFirst(s, action, built.rule);
     if (built.kind === 'fee-short') return Promise.resolve({ ok: false, reason: 'cancelled' });
     const done = this.preparations.asking(key);
-    const ceremony = this.startAssertion(action, built);
+    const ceremony = this.startAssertion(action, built, how);
     void ceremony.then((result) => done(result !== 'cancelled' && result.ok), () => done(false));
     return this.finishPrepared(s, cfg, key, built, ceremony);
   }
 
-  private startAssertion(action: PasskeyAction | OperationStep, built: Extract<Built, { kind: 'call' }>) {
+  private startAssertion(action: PasskeyAction | OperationStep, built: Extract<Built, { kind: 'call' }>, how: 'now' | 'try' = 'now') {
     const { unsigned, rule } = built;
-    return this.passkeyPrompt.run('now', (signal) => this.passkeys.get({ challenge: unsigned.digest, credentialIds: [rule.passkey.credentialId], signal, purpose: actionLabel(action), start: 'now' }), lateAssertion, confirmationWhat(action, rule.rule.name));
+    return this.passkeyPrompt.run(how, (signal) => this.passkeys.get({ challenge: unsigned.digest, credentialIds: [rule.passkey.credentialId], signal, purpose: actionLabel(action), start: how }), lateAssertion, confirmationWhat(action, rule.rule.name));
   }
 
   private async verifiedSignatures(

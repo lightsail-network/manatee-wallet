@@ -1,11 +1,13 @@
 // The real wallet's side of the "Confirm with your passkey" panel. Each
-// ceremony is started by the service in one of three ways:
+// ceremony is started by the service in one of four ways:
 // - 'now': the first ceremony of an action, started straight away from the
 //   person's own tap on the action's button (the system prompt is up);
 // - 'auto': a further ceremony that follows one just finished, started
 //   straight away too. Most browsers show it; one that wants a fresh tap
 //   refuses it (NotAllowedError, the same error as a cancel), and the
 //   ceremony then waits for a tap on the panel, as 'tap' does;
+// - 'try': started straight away as 'auto' is, but one that is refused ends
+//   there: the screen has a button of its own for the next try;
 // - 'tap': a further ceremony started by a tap on the panel.
 // Cancel aborts the ceremony through its AbortSignal, or ends a ceremony
 // still waiting for its tap.
@@ -14,7 +16,7 @@ import type { PasskeyPromptControl, PromptState, PromptWhat } from '../types';
 
 type Ceremony<T> = (signal: AbortSignal) => Promise<T>;
 
-export type CeremonyStart = 'now' | 'auto' | 'tap';
+export type CeremonyStart = 'now' | 'auto' | 'try' | 'tap';
 
 interface Current {
   needsTap: boolean;
@@ -35,7 +37,7 @@ export class CeremonyPrompt implements PasskeyPromptControl {
   private current: Current | null = null;
   private snapshot: PromptState = { waiting: false };
   private readonly listeners = new Set<() => void>();
-  /** True while an 'auto' ceremony is being started, outside any tap. */
+  /** True while an 'auto' or 'try' ceremony is being started, outside any tap. */
   startingWithoutTap = false;
 
   state(): PromptState {
@@ -66,8 +68,8 @@ export class CeremonyPrompt implements PasskeyPromptControl {
   }
 
   /**
-   * Runs one ceremony. 'now' and 'auto' start it before this returns,
-   * keeping a tap's user activation if there is one; 'tap' on activate().
+   * Runs one ceremony. All but 'tap' start it before this returns, keeping a
+   * tap's user activation if there is one; 'tap' on activate().
    * Resolves "cancelled" when cancelled before it started, or at once when
    * cancelled while it runs. A ceremony that still ends after its cancel
    * (the browser was already done) goes to `late`, so what it made can be
@@ -108,10 +110,10 @@ export class CeremonyPrompt implements PasskeyPromptControl {
       const current: Current = { needsTap: how === 'tap', what, controller, start: how === 'tap' ? () => start(false) : null, stop: () => finish('cancelled') };
       this.set(current);
       if (how === 'now') start(false);
-      if (how === 'auto') {
+      if (how === 'auto' || how === 'try') {
         this.startingWithoutTap = true;
         try {
-          start(true);
+          start(how === 'auto');
         } finally {
           this.startingWithoutTap = false;
         }

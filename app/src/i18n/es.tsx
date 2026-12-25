@@ -473,7 +473,7 @@ export const es: Messages = {
     creatingTitle: 'Crea la nueva llave de acceso',
     confirmTitle: (name: string) => `Confirma que quieres agregar ${name}`,
     created: (name: string) => `Se creó ${name}`,
-    addToWallet: (current: string) => `Agrega la nueva llave de acceso a la billetera: confirma con ${current}`,
+    addToWallet: (current: string, whole: Link) => <>Agrega la nueva llave de acceso a la billetera: {whole(`confirma con ${current}`)}</>,
     adding: (name: string) => `Agregando ${name}`,
     stopped: (name: string) => `No se terminó de agregar ${name}`,
     added: (name: string) => `Se agregó ${name}`,
