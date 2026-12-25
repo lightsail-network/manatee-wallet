@@ -5,10 +5,11 @@
 // Without a page, as in operations.test.ts: a software passkey does not sign in jsdom.
 // @vitest-environment node
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as chain from '@manatee/chain';
 import * as core from '@manatee/core';
 import { TESTNET } from '../../config/networks';
+import { forgetDeployKey, setDeployKey, suppliedDeployKey } from '../../debug/deployKey';
 import { fromBase64Url } from '../../lib/base64url';
 import { SETUP_STEPS, type SetupStep } from '../types';
 import { chainConfigFor } from './chainConfig';
@@ -30,6 +31,8 @@ beforeEach(() => {
   vi.spyOn(chain.RpcClient.prototype, 'getLatestLedger').mockResolvedValue({ sequence: 1000 } as never);
   vi.spyOn(chain, 'lookupRecoveryIndex').mockResolvedValue(null);
 });
+
+afterEach(() => forgetDeployKey());
 
 /** A browser: its passkeys and its storage, and the secrets made on it. */
 function browser() {
@@ -99,6 +102,58 @@ describe('a wallet being created', () => {
     const secrets = await otherSecrets();
     expect(secrets.length).toBeGreaterThan(0);
     expect(secrets.every(wiped)).toBe(true);
+  });
+
+  it('takes a supplied deploy key for its address, once', async () => {
+    const { store, load, deployKeys } = browser();
+    const service = load();
+    const key = new Uint8Array(32).fill(9);
+    setDeployKey(key);
+    const free = vi.spyOn(chain, 'readContract').mockResolvedValue({ state: 'missing' });
+    const { entries } = await toRecoveryCode(service);
+    const address = chain.creationAddress(cfg, key);
+    expect(await service.getCreationAddress()).toBe(address);
+    expect(free).toHaveBeenCalledWith(expect.anything(), address);
+    // None was made here, and the supplied one stays until the plan is stored.
+    expect(deployKeys()).toEqual([]);
+    expect(suppliedDeployKey()).toEqual(key);
+
+    vi.spyOn(chain, 'readClassicAccount').mockResolvedValue({ state: 'missing' });
+    expect(await service.checkRecoveryCode(entries)).toEqual({ ok: true });
+    expect(store.readNow('creation')?.plan.account).toBe(address);
+    expect(suppliedDeployKey()).toBeNull();
+    // The next wallet in this tab gets a key of its own.
+    expect(await service.createPasskey('P-256')).toEqual({ ok: true });
+    expect(await service.getCreationAddress()).not.toBe(address);
+    expect(deployKeys()).toHaveLength(1);
+  });
+
+  it('makes no wallet with a supplied deploy key whose address has one already', async () => {
+    const { passkeys, load, otherSecrets } = browser();
+    const service = load();
+    setDeployKey(new Uint8Array(32).fill(9));
+    vi.spyOn(chain, 'readContract').mockResolvedValue({ state: 'live', value: {} as never, liveUntilLedger: null });
+    expect(await service.createPasskey('P-256')).toEqual({ ok: true });
+    const [made] = passkeys.credentialIds();
+    expect(await service.confirmNewPasskey()).toEqual({ ok: false, reason: 'unsupported' });
+    // Before the recovery code, and before any address to send XLM to.
+    expect(passkeys.signalled()).toEqual([made]);
+    expect(await service.getCreationAddress()).toBeNull();
+    expect(await service.getRecoveryCode()).toEqual([]);
+    expect(suppliedDeployKey()).toBeNull();
+    expect((await otherSecrets()).every(wiped)).toBe(true);
+  });
+
+  it('waits for the network to say whether a supplied deploy key’s address is free', async () => {
+    const { load } = browser();
+    const service = load();
+    const key = new Uint8Array(32).fill(9);
+    setDeployKey(key);
+    vi.spyOn(chain, 'readContract').mockRejectedValueOnce(new chain.NetworkError('offline')).mockResolvedValue({ state: 'missing' });
+    expect(await service.createPasskey('P-256')).toEqual({ ok: true });
+    expect(await service.confirmNewPasskey()).toEqual({ ok: false, reason: 'network' });
+    expect(await service.confirmNewPasskey()).toEqual({ ok: true });
+    expect(await service.getCreationAddress()).toBe(chain.creationAddress(cfg, key));
   });
 
   it('given up for another one: its deploy key goes, and the password manager forgets its passkey', async () => {

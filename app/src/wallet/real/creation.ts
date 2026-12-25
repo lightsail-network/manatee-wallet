@@ -24,6 +24,7 @@ import {
   prepareMoveExcess,
   presignCheck,
   readClassicAccount,
+  readContract,
   runPresignedChecks,
   signInData,
   simulateSignedCall,
@@ -41,6 +42,7 @@ import {
   decodeAuthEntry,
   decodeContractAddress,
   deriveFeeSeed,
+  ed25519KeyPairFromSeed,
   equalBytes,
   generateEphemeralKeyPair,
   generateRecoveryCode,
@@ -51,6 +53,7 @@ import {
   wipe,
 } from '@manatee/core';
 import type { NetworkConfig } from '../../config/networks';
+import { forgetDeployKey, suppliedDeployKey } from '../../debug/deployKey';
 import { toBase64Url } from '../../lib/base64url';
 import type { WordEntry } from '../../lib/recovery';
 import { checkRecoveryInput, randomCheckPositions } from '../common';
@@ -78,6 +81,8 @@ const FIRST_PASSKEY_NAME = 'manatee#01';
 /** A creation up to its recovery code, before the request is signed, in memory only. */
 interface Draft {
   ephemeral: Ed25519KeyPair;
+  /** The deploy key was supplied (#deploykey), not made here: its address may be taken already. */
+  supplied: boolean;
   account: string;
   contractId: Uint8Array;
   credentialId: Uint8Array;
@@ -162,9 +167,11 @@ export class WalletCreation {
 
   /** `algorithms`: the COSE list to ask for (undefined: the provider's own). */
   async createPasskey(cfg: ChainConfig, algorithms: readonly number[] | undefined): Promise<CeremonyOutcome> {
-    // The one-time deploy key gives the address. Nothing awaits
-    // before the ceremony starts, so it keeps the tap's user activation.
-    const ephemeral = generateEphemeralKeyPair();
+    // The one-time deploy key gives the address: a new one, or the one supplied for its address.
+    // Nothing awaits before the ceremony starts, so it keeps the tap's user activation.
+    const supplied = suppliedDeployKey();
+    const ephemeral = supplied ? ed25519KeyPairFromSeed(supplied) : generateEphemeralKeyPair();
+    if (supplied) wipe(supplied);
     const account = creationAddress(cfg, ephemeral.secretKey);
     const contractId = decodeContractAddress(account);
     this.forgetDraft();
@@ -197,6 +204,7 @@ export class WalletCreation {
     }
     this.draft = {
       ephemeral,
+      supplied: supplied !== null,
       account,
       contractId,
       credentialId: created.credentialId,
@@ -216,12 +224,22 @@ export class WalletCreation {
     // Confirmed already, and only the recovery index check waited for the network: no second confirmation.
     if (d.confirmed) return this.draftRecoveryCode(cfg, d);
     let expiresAt: number;
+    let taken = false;
     try {
       expiresAt = (await cfg.rpc.getLatestLedger()).sequence + this.checkValidForLedgers;
+      // A supplied deploy key gives its address again every time it is used.
+      if (d.supplied) taken = (await readContract(cfg, d.account)).state !== 'missing';
     } catch (error) {
       // The passkey exists; its check waits for the network ("Try again").
       if (isNetworkFailure(error)) return { ok: false, reason: 'network' };
       throw error;
+    }
+    if (taken) {
+      // A wallet is there already: this one could never be deployed, so it stops before anyone pays for it.
+      diagnose('confirming the new passkey', 'the supplied deploy key’s address already has a wallet');
+      forgetDeployKey();
+      this.forgetDraft();
+      return { ok: false, reason: 'unsupported' };
     }
     let confirmed: Omit<NonNullable<Draft['confirmed']>, 'check'> | null = null;
     // The confirmation: one that gives the PRF output, checks it against
@@ -348,6 +366,7 @@ export class WalletCreation {
     }
     // Only once the plan is stored: if storing failed, the check can be made again with the same key.
     wipe(d.ephemeral.secretKey);
+    if (d.supplied) forgetDeployKey();
     this.creationKey = { account: d.account, credentialId: d.credentialId, feeKey, hardeningKeyHash, userHandle: d.userId };
     this.funded = false;
     this.arrivedAt = null;
