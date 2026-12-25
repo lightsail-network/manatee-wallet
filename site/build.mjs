@@ -176,6 +176,17 @@ function keyring(t) {
       </figure>`;
 }
 
+function communityBanner(copy) {
+  return `<aside class="community">
+  <span class="peek" aria-hidden="true">
+    <img src="/icons/icon-small.svg" width="76" height="76" alt="">
+    <svg viewBox="0 0 120 20"><path d="M0 10Q16 2 30 7T60 8T90 7T120 10V22H0" fill="#96dad0" stroke="white" stroke-width="2.5"/></svg>
+  </span>
+  <p><span class="full">${esc(copy.message)}</span><span class="brief">${esc(copy.short)}</span></p>
+  <a class="btn" href="${LINKS.discord}" target="_blank" rel="noopener noreferrer"><img src="/icons/discord.svg" width="21" height="21" alt="">${esc(copy.action)}</a>
+</aside>`;
+}
+
 function goButtons(t, className) {
   return `<div class="${className}">
       <a class="btn" href="${LINKS.app}">${esc(t.openWallet)}</a>
@@ -196,7 +207,7 @@ export function page(t) {
   // Only the English page at / sends readers of another language on (lang.js); the others send no one back.
   return `${head(t, { title: t.title, description: t.description, path: t.path, languageRedirect: t.path === '/' })}
 <body class="site">
-
+${communityBanner(t.community)}
 <header class="beach">
   ${topBar(t)}
 

@@ -15,6 +15,52 @@
 .site > .deep { flex: 1; }
 .wrap { width: 100%; max-width: 1120px; margin: 0 auto; padding: 0 var(--pad); }
 
+/* ---------- Community invitation above the beach ---------- */
+
+.community {
+  display: flex; align-items: center; justify-content: center; gap: 24px; overflow: hidden;
+  padding: 14px var(--pad); background: var(--surface); font-weight: 700; line-height: 1.3;
+}
+.community p { text-wrap: balance; }
+.community .brief { display: none; }
+.community .btn { display: inline-flex; align-items: center; gap: 9px; width: auto; padding: 10px 18px; font-size: 15px; white-space: nowrap; }
+.community .btn:hover { background: #19687a; }
+@media (prefers-reduced-motion: no-preference) {
+  .community .btn { transition: background .18s, transform .18s; }
+  .community .btn:hover:not(:active) { transform: translateY(-2px); }
+}
+
+/* The small wallet icon peeks over a ripple at the bottom of the strip. */
+.peek { position: relative; flex: none; align-self: stretch; width: 108px; margin: -14px -14px -14px 0; }
+.peek img { position: absolute; bottom: -7px; left: 16px; transform: rotate(-8deg); }
+.peek svg { position: absolute; bottom: -4px; left: 0; width: 100%; mask-image: linear-gradient(to right, transparent, black 17%, black 83%, transparent); }
+.peek::before, .peek::after { content: ""; position: absolute; z-index: 1; top: 16px; left: 8px; width: 7px; height: 7px; border: 2px solid white; border-radius: 50%; }
+.peek::after { top: 31px; left: 0; width: 4px; height: 4px; }
+
+@media (max-width: 750px) {
+  .community { gap: 14px; font-size: 15px; }
+}
+@media (max-width: 680px) {
+  .community { padding: 11px 18px; gap: 10px; font-size: 14px; }
+  .community .btn { padding: 10px 14px; gap: 7px; font-size: 14px; }
+  .community .btn img { width: 19px; height: 19px; }
+  .peek { width: 61px; margin: -11px -4px -11px -6px; }
+  .peek img { width: 58px; height: 58px; bottom: 0; left: 2px; }
+  .peek svg { width: 76px; bottom: -1px; left: -7px; }
+  .peek::before, .peek::after { display: none; }
+}
+@media (max-width: 520px) {
+  .community .full { display: none; }
+  .community .brief { display: inline; }
+}
+@media (max-width: 380px) {
+  .community { padding-inline: 12px; gap: 7px; font-size: 13px; }
+  .community .btn { padding-inline: 11px; font-size: 13px; }
+  .peek { width: 46px; }
+  .peek img { width: 48px; height: 48px; left: 0; }
+  .peek svg { width: 56px; bottom: 0; }
+}
+
 /* ---------- Beach: brand, headline, the one action ---------- */
 
 .beach { background: var(--sand); }
@@ -130,6 +176,8 @@
 
 @media (max-width: 370px) {
   :root { --pad: 18px; }
+  .top { gap: 8px; }
+  .top .brand { font-size: 17px; gap: 6px; }
   .hero-title { font-size: 34px; }
 }
 

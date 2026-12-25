@@ -111,6 +111,19 @@ test('only the English page loads lang.js, in <head>; no page has a language lin
   }
 });
 
+test('every landing page has one localized Discord invitation above the navigation', () => {
+  for (const t of Object.values(COPY)) {
+    const html = page(t);
+    const banner = html.split('<nav')[0].match(/<aside class="community">([\s\S]*?)<\/aside>/)?.[1] ?? '';
+    const { message, short, action } = t.community;
+    assert.ok(banner.includes(`<span class="full">${message}</span>`), t.lang);
+    assert.ok(banner.includes(`<span class="brief">${short}</span>`), t.lang);
+    assert.ok(banner.includes(`href="${LINKS.discord}" target="_blank" rel="noopener noreferrer"`), t.lang);
+    assert.ok(banner.includes(`${action}</a>`), t.lang);
+    assert.equal(html.split(LINKS.discord).length - 1, 1, t.lang);
+  }
+});
+
 test('the footer names every language in itself; the page’s own is not a link', () => {
   for (const t of Object.values(COPY)) {
     const row = /<p class="langs">([\s\S]*?)<\/p>/.exec(page(t))?.[1] ?? '';
