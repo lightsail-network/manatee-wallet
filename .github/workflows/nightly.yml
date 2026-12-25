@@ -1,0 +1,139 @@
+name: Nightly
+
+# Every night, and by hand before a release: what needs a network, which CI
+# does not have.
+# - The lifetimes of the contracts the wallet depends on, on mainnet and on
+#   testnet. Nothing extends them by itself, and a testnet reset removes them.
+# - The tests that run against a local network with the contracts on it.
+# A failure is reported to Slack, where SLACK_WEBHOOK_URL is set.
+
+on:
+  schedule:
+    # 03:00 in Taipei.
+    - cron: '0 19 * * *'
+  workflow_dispatch:
+    inputs:
+      days:
+        description: Fail the lifetime check below this many days (a high number tries the warning out)
+        default: '30'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+jobs:
+  lifetimes:
+    name: Contract lifetimes on ${{ matrix.network }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        network: [mainnet, testnet]
+    env:
+      NETWORK: ${{ matrix.network }}
+      DAYS: ${{ inputs.days || '30' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: stellar/stellar-cli@f2a7b74175c34585f3b30a1abf42a2d41cbcc390 # v30.0.1
+        with:
+          version: '30.0.1'
+      - name: Check that every contract has enough days left
+        working-directory: contracts
+        run: |
+          # Once more after a minute before it counts: an RPC server that does not answer is not a contract gone.
+          for attempt in 1 2; do
+            if scripts/renew.sh "$NETWORK" --check --days "$DAYS" > "$RUNNER_TEMP/lifetimes.txt" 2>&1; then
+              cat "$RUNNER_TEMP/lifetimes.txt"
+              exit 0
+            fi
+            cat "$RUNNER_TEMP/lifetimes.txt"
+            [ "$attempt" = 2 ] || sleep 60
+          done
+          exit 1
+      - name: Tell Slack
+        if: failure()
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -z "$SLACK_WEBHOOK_URL" ]; then echo "No SLACK_WEBHOOK_URL: not reported."; exit 0; fi
+          touch "$RUNNER_TEMP/lifetimes.txt"
+          report="$(.github/scripts/lifetimes-report.sh "$NETWORK" "$RUNNER_TEMP/lifetimes.txt")"
+          text="$(printf ':warning: *Manatee Wallet, nightly*\n%s\n%s' "$report" "$RUN_URL")"
+          jq -n --arg text "$text" '{text: $text}' | curl -sS -m 30 --fail-with-body -H 'Content-Type: application/json' -d @- "$SLACK_WEBHOOK_URL"
+
+  local-network:
+    name: Tests against a local network
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26.14.0'
+          package-manager-cache: false
+      - uses: stellar/stellar-cli@f2a7b74175c34585f3b30a1abf42a2d41cbcc390 # v30.0.1
+        with:
+          version: '30.0.1'
+      - name: Install dependencies
+        run: |
+          for dir in packages/core packages/chain packages/sdk app recovery; do
+            (cd "$dir" && npm ci --ignore-scripts --no-audit --no-fund)
+          done
+      - name: Start a local network with the contracts on it
+        id: network
+        run: |
+          make -C contracts local
+          # A deploy right after the start can leave nothing behind: once more then.
+          [ -f app/local-network.json ] || contracts/scripts/local-network.sh deploy
+          [ -f app/local-network.json ]
+      - name: The chain library against the network
+        id: chain
+        if: ${{ !cancelled() && steps.network.outcome == 'success' }}
+        working-directory: packages/chain
+        run: npm run test:e2e
+      - name: The wallet's code against the network
+        id: wallet
+        if: ${{ !cancelled() && steps.network.outcome == 'success' }}
+        working-directory: app
+        run: npm run test:e2e
+      - name: The wallet in Chrome against the network
+        id: browser
+        if: ${{ !cancelled() && steps.network.outcome == 'success' }}
+        working-directory: app
+        run: npm run test:browser:local
+      - name: The recovery tool in Chrome against the network
+        id: recovery
+        if: ${{ !cancelled() && steps.network.outcome == 'success' }}
+        working-directory: recovery
+        run: npm run test:browser
+      - name: Tell Slack
+        if: failure()
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          NETWORK_OUTCOME: ${{ steps.network.outcome }}
+          CHAIN_OUTCOME: ${{ steps.chain.outcome }}
+          WALLET_OUTCOME: ${{ steps.wallet.outcome }}
+          BROWSER_OUTCOME: ${{ steps.browser.outcome }}
+          RECOVERY_OUTCOME: ${{ steps.recovery.outcome }}
+        run: |
+          if [ -z "$SLACK_WEBHOOK_URL" ]; then echo "No SLACK_WEBHOOK_URL: not reported."; exit 0; fi
+          failed=""
+          add() { if [ "$1" = failure ]; then failed="$failed\n• $2"; fi; }
+          add "$NETWORK_OUTCOME" "starting the local network"
+          add "$CHAIN_OUTCOME" "the chain library"
+          add "$WALLET_OUTCOME" "the wallet's code"
+          add "$BROWSER_OUTCOME" "the wallet in Chrome"
+          add "$RECOVERY_OUTCOME" "the recovery tool in Chrome"
+          [ -n "$failed" ] || failed="\n• setting up, before any test ran"
+          text="$(printf ':x: *Manatee Wallet, nightly*\nThe tests against a local network failed:'"$failed"'\n%s' "$RUN_URL")"
+          jq -n --arg text "$text" '{text: $text}' | curl -sS -m 30 --fail-with-body -H 'Content-Type: application/json' -d @- "$SLACK_WEBHOOK_URL"
