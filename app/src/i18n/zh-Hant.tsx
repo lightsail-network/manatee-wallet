@@ -436,6 +436,7 @@ export const zhHant: Messages = {
     about: '關於',
     build: '建置版本',
     localBuild: '本機',
+    verifyBuild: '核對建置版本',
     renameTitle: (name: string) => `重新命名 ${name}`,
     nameLabel: '名稱',
     saveName: '儲存名稱',

@@ -442,6 +442,7 @@ export const fr: Messages = {
     about: 'À propos',
     build: 'Version',
     localBuild: 'Locale',
+    verifyBuild: 'Vérifier cette version',
     renameTitle: (name: string) => `Renommer ${name}`,
     nameLabel: 'Nom',
     saveName: 'Enregistrer le nom',

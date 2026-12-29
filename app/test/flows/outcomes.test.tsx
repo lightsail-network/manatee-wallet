@@ -4,8 +4,10 @@
 // whose fee key does not sign for the fee account, and a preparation that
 // cannot reach the network.
 
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, screen, within } from '@testing-library/react';
+import development from '../../../DEVELOPMENT.md?raw';
+import { VERIFY_BUILD_URL } from '../../src/app/paths';
 import { SAMPLE_ACCOUNT } from '../../src/wallet/mock/fixtures';
 import { xlm as xlmOf } from '../../src/lib/amount';
 import type { TopUpState } from '../../src/app/paths';
@@ -248,8 +250,42 @@ describe('settings', () => {
     expect(terms.getAttribute('href')).toBe('https://manateewallet.com/terms');
     expect(terms.getAttribute('target')).toBe('_blank');
     expect(terms.getAttribute('rel')).toBe('noopener noreferrer');
+    // A local build is not signed: nothing to check.
+    expect(about.queryByRole('link', { name: 'Verify this build' })).toBeNull();
     await click('OK');
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+describe('the link to check the build, under About', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  async function about(network: 'mainnet' | 'testnet') {
+    vi.stubEnv('VITE_BUILD_COMMIT', '839962e'.padEnd(40, '0'));
+    renderApp('/settings', SIGNED_IN, 'en', undefined, network);
+    await heading('Settings');
+    await click('About');
+    const sheet = within(await screen.findByRole('dialog', { name: 'About' }));
+    expect(sheet.getByText('Build').nextElementSibling?.textContent).toBe('839962e');
+    return sheet;
+  }
+
+  it('is there in a released mainnet wallet', async () => {
+    const link = (await about('mainnet')).getByRole('link', { name: 'Verify this build' });
+    expect(link.getAttribute('href')).toBe(VERIFY_BUILD_URL);
+    expect(link.getAttribute('target')).toBe('_blank');
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+  });
+
+  it('is not there in a testnet wallet, whose builds are not signed', async () => {
+    expect((await about('testnet')).queryByRole('link', { name: 'Verify this build' })).toBeNull();
+  });
+
+  it('leads to a section DEVELOPMENT.md has', () => {
+    const anchors = [...development.matchAll(/^#+ (.+)$/gm)].map(([, title = '']) => title.toLowerCase().replaceAll(' ', '-'));
+    expect(anchors).toContain(new URL(VERIFY_BUILD_URL).hash.slice(1));
   });
 });
 

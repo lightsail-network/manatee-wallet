@@ -440,6 +440,7 @@ export const es: Messages = {
     about: 'Acerca de',
     build: 'Compilación',
     localBuild: 'Local',
+    verifyBuild: 'Verificar esta compilación',
     renameTitle: (name: string) => `Cambiar el nombre de ${name}`,
     nameLabel: 'Nombre',
     saveName: 'Guardar nombre',

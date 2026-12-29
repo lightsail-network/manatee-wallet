@@ -78,6 +78,9 @@ export const RECOVERY_TOOL_URL = 'https://recovery.manateewallet.com';
 /** The Terms of Use, on the website, the same for every network. */
 export const TERMS_URL = 'https://manateewallet.com/terms';
 
+/** How to check that the live wallet is the one built from the source: a section of DEVELOPMENT.md. */
+export const VERIFY_BUILD_URL = 'https://github.com/lightsail-network/manatee-wallet/blob/main/DEVELOPMENT.md#checking-a-release';
+
 /** StellarExpert's name for a network; a local network has no explorer. */
 const EXPLORER: Record<NetworkId, string | null> = { mainnet: 'public', testnet: 'testnet', local: null };
 export const explorerContract = (network: NetworkId, address: string): string | null =>

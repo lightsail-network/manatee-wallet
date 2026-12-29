@@ -458,6 +458,7 @@ export const en = {
     about: 'About',
     build: 'Build',
     localBuild: 'Local',
+    verifyBuild: 'Verify this build',
     renameTitle: (name: string) => `Rename ${name}`,
     nameLabel: 'Name',
     saveName: 'Save name',

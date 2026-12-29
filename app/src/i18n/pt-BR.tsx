@@ -441,6 +441,7 @@ export const ptBR: Messages = {
     about: 'Sobre',
     build: 'Versão',
     localBuild: 'Local',
+    verifyBuild: 'Verificar esta versão',
     renameTitle: (name: string) => `Renomear ${name}`,
     nameLabel: 'Nome',
     saveName: 'Salvar nome',

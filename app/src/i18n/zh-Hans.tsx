@@ -436,6 +436,7 @@ export const zhHans: Messages = {
     about: '关于',
     build: '构建版本',
     localBuild: '本地',
+    verifyBuild: '核对构建版本',
     renameTitle: (name: string) => `重命名 ${name}`,
     nameLabel: '名称',
     saveName: '保存名称',
