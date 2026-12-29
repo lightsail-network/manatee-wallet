@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
-import { alternates, fileFor, langScript, lostScript, lostStyles, page, sitemap } from '../build.mjs';
+import { alternates, ENGLISH, fileFor, langScript, lostScript, lostStyles, page, sitemap } from '../build.mjs';
 import { COPY, LINKS } from '../src/copy.mjs';
 
 /** Where lang.js sends a browser with these languages: the path, or null to stay. */
@@ -111,6 +111,18 @@ test('only the English page loads lang.js, in <head>; no page has a language lin
   }
 });
 
+test('English that a visitor chose is at /en/: the page at /, which sends no one on', () => {
+  assert.equal(ENGLISH, '/en/');
+  assert.equal(fileFor(ENGLISH), 'en/index.html');
+  const chosen = page(COPY.en, ENGLISH);
+  assert.doesNotMatch(chosen, /lang\.js/);
+  // Its own brand link, so the visitor stays in English; otherwise the page at /, which search engines are sent to.
+  assert.equal(chosen.replace('<a class="brand" href="/en/">', '<a class="brand" href="/">').replace('\n<script src="/lang.js"></script>', ''), page(COPY.en).replace('\n<script src="/lang.js"></script>', ''));
+  assert.match(chosen, /<a class="brand" href="\/en\/">/);
+  assert.match(chosen, new RegExp(`<link rel="canonical" href="${LINKS.site}/">`));
+  assert.doesNotMatch(sitemap(), /\/en\//);
+});
+
 test('every landing page has one localized Discord invitation above the navigation', () => {
   for (const t of Object.values(COPY)) {
     const html = page(t);
@@ -132,7 +144,7 @@ test('the footer names every language in itself; the page’s own is not a link'
       names,
       Object.values(COPY).map((other) => [other === t ? 'span' : 'a', other.languageName]),
     );
-    for (const other of Object.values(COPY)) if (other !== t) assert.match(row, new RegExp(`<a href="${other.path}" lang="${other.lang}" hreflang="${other.lang}">`));
+    for (const other of Object.values(COPY)) if (other !== t) assert.match(row, new RegExp(`<a href="${other === COPY.en ? '/en/' : other.path}" lang="${other.lang}" hreflang="${other.lang}">`));
   }
   assert.deepEqual(
     Object.values(COPY).map((t) => t.languageName),

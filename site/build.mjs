@@ -50,6 +50,13 @@ export const CSP = [
 /** Every language of the landing page, as [key, copy], in COPY's order. */
 const languages = (copy) => Object.entries(copy);
 
+/**
+ * English for a visitor who chose it: the page at /, without lang.js, so it
+ * sends no one on. The footers link here; / stays the address search
+ * engines get (this page's canonical).
+ */
+export const ENGLISH = '/en/';
+
 /** The page a language's path is built into, under dist/. */
 export const fileFor = (path) => join(...path.split('/').filter(Boolean), 'index.html');
 
@@ -148,9 +155,9 @@ ${alternates()
 </head>`;
 }
 
-function topBar(t) {
+function topBar(t, home = t.path) {
   return `<nav class="wrap top" aria-label="${esc(t.nav)}">
-    <a class="brand" href="${t.path}"><img class="brand-icon" src="/icons/icon-small.svg" width="32" height="32" alt="">${esc(t.brand)}</a>
+    <a class="brand" href="${home}"><img class="brand-icon" src="/icons/icon-small.svg" width="32" height="32" alt="">${esc(t.brand)}</a>
     <span class="top-links"><a href="${DEVELOPERS}">${esc(t.developers)}</a></span>
   </nav>`;
 }
@@ -194,22 +201,23 @@ function goButtons(t, className) {
     </div>`;
 }
 
-/** Every language by its own name: the others as links, this one not. */
+/** Every language by its own name: the others as links, this one not. English is linked at /en/, which stays English. */
 function languageRow(t) {
   const names = languages(COPY).map(([, other]) =>
-    other === t ? `<span lang="${other.lang}" aria-current="page">${esc(other.languageName)}</span>` : `<a href="${other.path}" lang="${other.lang}" hreflang="${other.lang}">${esc(other.languageName)}</a>`,
+    other === t ? `<span lang="${other.lang}" aria-current="page">${esc(other.languageName)}</span>` : `<a href="${other === COPY.en ? ENGLISH : other.path}" lang="${other.lang}" hreflang="${other.lang}">${esc(other.languageName)}</a>`,
   );
   return `<p class="langs">${names.join(' ')}</p>`;
 }
 
-export function page(t) {
+/** A language's page, as served at its path, or at another address (English at /en/). */
+export function page(t, at = t.path) {
   const githubLink = (label) => `<a href="${LINKS.github}">${esc(label)}</a>`;
-  // Only the English page at / sends readers of another language on (lang.js); the others send no one back.
-  return `${head(t, { title: t.title, description: t.description, path: t.path, languageRedirect: t.path === '/' })}
+  // Only / sends readers of another language on (lang.js); the others, /en/ too, send no one back.
+  return `${head(t, { title: t.title, description: t.description, path: t.path, languageRedirect: at === '/' })}
 <body class="site">
 ${communityBanner(t.community)}
 <header class="beach">
-  ${topBar(t)}
+  ${topBar(t, at)}
 
   <div class="wrap hero">
     <h1 class="hero-title">${esc(t.heroTitle)}</h1>
@@ -389,7 +397,7 @@ export function lostScript() {
  * lang.js, loaded by / only: a browser whose first language the site has
  * goes to that language's page. Loaded in <head>, before anything is drawn.
  * The other pages never send anyone back, so each stays reachable (and
- * indexable) for everyone.
+ * indexable) for everyone; English for those browsers is at /en/.
  */
 export function langScript() {
   const paths = Object.fromEntries(languages(COPY).map(([key, t]) => [key, t.path]));
@@ -456,6 +464,8 @@ async function build() {
     writeFileSync(file, page(t));
     sizes.push(readFileSync(file).length);
   }
+  mkdirSync(join(DIST, dirname(fileFor(ENGLISH))), { recursive: true });
+  writeFileSync(join(DIST, fileFor(ENGLISH)), page(COPY.en, ENGLISH));
   writeFileSync(join(DIST, '404.html'), notFound());
   writeFileSync(join(DIST, 'lost.js'), lostScript());
   writeFileSync(join(DIST, 'lost.css'), lostStyles());
