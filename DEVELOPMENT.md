@@ -56,3 +56,41 @@ Each site is static assets on its own Cloudflare Worker. The build and deploy co
 | Contracts | mainnet and testnet | `contracts/scripts/deploy.sh`, see [contracts/README.md](contracts/README.md) |
 
 **SDK.** Published to npm by hand: `npm run release` in `packages/sdk`, which type-checks, tests and builds it, then publishes. Not a bare `npm publish`: the package's `.npmrc` turns install and publish scripts off, so nothing would build it first. The developers page does not wait for a release: it is built from the SDK's source.
+
+### Checking a release
+
+On every push to `prod` or `recovery`, [GitHub Actions](.github/workflows/attest.yml) builds the mainnet wallet or the recovery tool a second time, apart from the build Cloudflare deploys, and signs the SHA-256 of every file as a [GitHub attestation](https://docs.github.com/en/actions/concepts/security/artifact-attestations). The build is reproducible, so the live site must match the signed list. The testnet wallet and the website are not signed. Right after a release, the signature can come a few minutes later than the site, or the other way round.
+
+To check a live site against the signed list, with `curl`, `jq` and the [GitHub CLI](https://cli.github.com), which must be logged in, to any GitHub account:
+
+```
+scripts/verify-live.sh mainnet
+scripts/verify-live.sh recovery
+```
+
+To check it against a build of your own instead, with Node 26 and no GitHub account:
+
+```
+git fetch origin
+
+git switch --detach origin/prod
+bash app/scripts/build-for-cloudflare.sh mainnet
+scripts/verify-live.sh mainnet --dist app/dist
+
+git switch --detach origin/recovery
+bash recovery/scripts/build-for-cloudflare.sh
+scripts/verify-live.sh recovery --dist recovery/dist/site
+```
+
+To check a single file, here the wallet's page:
+
+```
+curl -sS -o index.html https://app.manateewallet.com/
+gh attestation verify index.html --repo lightsail-network/manatee-wallet \
+  --signer-workflow lightsail-network/manatee-wallet/.github/workflows/attest.yml \
+  --source-ref refs/heads/prod
+```
+
+For a file of the recovery tool, the last line is `--source-ref refs/heads/recovery`.
+
+A check shows what the site served to you at that moment. It cannot stop a changed file from running, and it does not cover `_headers` and `_redirects`, which Cloudflare reads and does not serve.

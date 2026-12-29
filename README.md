@@ -24,7 +24,7 @@ A passkey-only smart-account wallet for the Stellar network.
 
 ## Development
 
-[DEVELOPMENT.md](DEVELOPMENT.md) says how to run everything locally, how dependencies and CI are set up, and how each part is released. Deploying the contracts and keeping them alive is in [contracts/README.md](contracts/README.md). How the wallet receives and sends through the Relay account is in [app/README.md](app/README.md).
+[DEVELOPMENT.md](DEVELOPMENT.md) says how to run everything locally, how dependencies and CI are set up, how each part is released, and how to check the live wallet and recovery tool against this source. Deploying the contracts and keeping them alive is in [contracts/README.md](contracts/README.md). How the wallet receives and sends through the Relay account is in [app/README.md](app/README.md).
 
 ## License
 
