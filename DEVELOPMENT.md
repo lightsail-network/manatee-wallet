@@ -93,4 +93,6 @@ gh attestation verify index.html --repo lightsail-network/manatee-wallet \
 
 For a file of the recovery tool, the last line is `--source-ref refs/heads/recovery`.
 
+The [nightly run](.github/workflows/nightly.yml) makes the first check for both sites and reports a mismatch to Slack.
+
 A check shows what the site served to you at that moment. It cannot stop a changed file from running, and it does not cover `_headers` and `_redirects`, which Cloudflare reads and does not serve.

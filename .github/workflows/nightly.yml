@@ -5,6 +5,8 @@ name: Nightly
 # - The lifetimes of the contracts the wallet depends on, on mainnet and on
 #   testnet. Nothing extends them by itself, and a testnet reset removes them.
 # - The tests that run against a local network with the contracts on it.
+# - The live mainnet wallet and recovery tool, file by file, against the list
+#   that was signed when each was released (attest.yml).
 # A failure is reported to Slack, where SLACK_WEBHOOK_URL is set.
 
 on:
@@ -140,4 +142,38 @@ jobs:
           add "$RECOVERY_OUTCOME" "the recovery tool in Chrome"
           [ -n "$failed" ] || failed="\n• setting up, before any test ran"
           text="$(printf ':x: *Manatee Wallet, nightly*\nThe tests against a local network failed:'"$failed"'\n%s' "$RUN_URL")"
+          jq -n --arg text "$text" '{text: $text}' | curl -sS -m 30 --fail-with-body -H 'Content-Type: application/json' -d @- "$SLACK_WEBHOOK_URL"
+
+  live:
+    name: The live ${{ matrix.site }} site against its signed build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      attestations: read
+    strategy:
+      fail-fast: false
+      matrix:
+        site: [mainnet, recovery]
+    env:
+      SITE: ${{ matrix.site }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check every file the site serves against the signed list
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          scripts/verify-live.sh "$SITE" 2>&1 | tee "$RUNNER_TEMP/live.txt"
+      - name: Tell Slack
+        if: failure()
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -z "$SLACK_WEBHOOK_URL" ]; then echo "No SLACK_WEBHOOK_URL: not reported."; exit 0; fi
+          touch "$RUNNER_TEMP/live.txt"
+          text="$(printf ':x: *Manatee Wallet, nightly*\nThe live %s site does not match its signed build:\n%s\n%s' "$SITE" "$(tail -n 20 "$RUNNER_TEMP/live.txt")" "$RUN_URL")"
           jq -n --arg text "$text" '{text: $text}' | curl -sS -m 30 --fail-with-body -H 'Content-Type: application/json' -d @- "$SLACK_WEBHOOK_URL"
