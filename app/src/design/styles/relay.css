@@ -44,3 +44,9 @@
 :where(.ui-settings) .fold .relay-assets li:first-child { padding-top: 12px; border-top: 1.5px dashed rgba(241,251,244,.26); }
 :where(.ui-settings) .fold-toggle { padding-bottom: 0; border-top-color: rgba(241,251,244,.26); color: var(--on-bed); }
 :where(.ui-settings) .bed .peek .coin { box-shadow: 0 0 0 2px var(--bed); }
+
+/* What the Relay account keeps: the row's amount beside its chevron, and the sheet's two lines. */
+:where(.ui-settings) .relay-account .keep { margin-top: 18px; }
+:where(.ui-settings) .keep .value { margin-left: auto; font-weight: 700; font-variant-numeric: tabular-nums; }
+.keep-sheet h2 + .lead { margin-top: 6px; }
+.keep-sheet .lead + .hint { margin-top: 8px; }

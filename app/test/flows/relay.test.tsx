@@ -401,3 +401,66 @@ describe('listed assets in the Relay account', () => {
     }
   });
 });
+
+describe('what the Relay account keeps', () => {
+  const page = '/settings/fee-account';
+  const pick = async (amount: string) => {
+    await click(/^Amount to keep/);
+    await heading('Amount to keep');
+    fireEvent.click(screen.getByRole('radio', { name: amount }));
+    await click('Save');
+  };
+
+  it('is raised without a passkey, then topped up to with one', async () => {
+    const { service } = renderApp(page, { signedIn: true });
+    const before = await service.getBalances();
+    const prompt = vi.spyOn(service.passkeyPrompt, 'wait');
+    await click(/^Amount to keep/);
+    expect(screen.getByRole('button', { name: 'Save' }).hasAttribute('disabled')).toBe(true);
+    await click('Close');
+    await pick('10 XLM');
+    await heading('Top up fee balance');
+    expect(screen.getByText('To keep 10 XLM.')).toBeTruthy();
+    expect(prompt).not.toHaveBeenCalled();
+    expect((await service.getBalances()).feeLocked).toBe(before.feeLocked + 5_000_000n);
+    await click('Confirm with passkey');
+    await tapPasskey();
+    await heading('Fee balance topped up');
+    await click('Back', 'link');
+    await screen.findByRole('button', { name: /^Amount to keep.*10 XLM/ });
+    expect((await service.getBalances()).fee).toBeGreaterThanOrEqual(100_000_000n);
+  });
+
+  it('stays chosen when the top-up is put off', async () => {
+    const { service } = renderApp(page, { signedIn: true });
+    await pick('5 XLM');
+    await heading('Top up fee balance');
+    await click('Not now', 'link');
+    await screen.findByRole('button', { name: /^Amount to keep.*5 XLM/ });
+    expect((await service.getBalances()).feeTarget).toBe(50_000_000n);
+  });
+
+  it('is lowered with no passkey, says what moves, and frees what the choice locked', async () => {
+    const { service } = renderApp(page, { signedIn: true, keep: 100_000_000n });
+    const before = await service.getBalances();
+    const prompt = vi.spyOn(service.passkeyPrompt, 'wait');
+    await pick('2 XLM');
+    await screen.findByText(/ XLM moves into your wallet in about 2 minutes\.$/);
+    const after = await service.getBalances();
+    expect(after.feeLocked).toBe(before.feeLocked - 5_000_000n);
+    expect(after.feeTarget).toBe(20_000_000n);
+    expect(prompt).not.toHaveBeenCalled();
+  });
+
+  it('retries a change that stopped, and says when the fee balance is too low for it', async () => {
+    const first = renderApp(page, { signedIn: true, keep: 100_000_000n, flags: { operationStopsOnce: true } });
+    await pick('5 XLM');
+    await heading('Changing to 5 XLM did not finish');
+    await click('Try again');
+    await screen.findByRole('button', { name: /^Amount to keep.*5 XLM/ });
+    first.unmount();
+    renderApp(page, { signedIn: true, fee: 'empty' });
+    await pick('5 XLM');
+    await heading('Fee balance is too low to change this');
+  });
+});

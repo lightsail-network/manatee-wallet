@@ -14,7 +14,7 @@ import {
   scvVoid,
 } from '@manatee/core';
 import { Address, Keypair, SorobanDataBuilder, TransactionBuilder, xdr } from '@stellar/stellar-sdk/base';
-import { type ChainConfig, type FeePayer, type FetchLike, RpcClient, softwareFeePayer, toSdkScVal } from '../../src/index.ts';
+import { type ChainConfig, type FeePayer, type FetchLike, KEEP_ENTRY, RpcClient, keepLedgerKey, softwareFeePayer, toSdkScVal } from '../../src/index.ts';
 
 export const PASSPHRASE = 'Test SDF Network ; September 2015';
 
@@ -24,6 +24,8 @@ export interface FakeAccount {
   masterWeight?: number;
   thresholds?: [number, number, number];
   signers?: { publicKey: Uint8Array; weight: number }[];
+  /** The value of its data entry with what it keeps. */
+  keep?: string;
   numSubEntries?: number;
   /** Written in the account's extensions when any is given (what a confused or malicious RPC could say). */
   selling?: bigint;
@@ -233,6 +235,12 @@ export function fakeChain(overrides: Partial<ChainConfig> = {}): FakeChain {
               },
             });
             return [{ key, xdr: entry.toXDR('base64'), lastModifiedLedgerSeq: 1, liveUntilLedgerSeq: chain.latest + 1000 }];
+          }
+          if (raw.type === 3) {
+            const [address, a] = [...chain.accounts].find(([at]) => keepLedgerKey(at) === key) ?? [];
+            if (address === undefined || a?.keep === undefined) return [];
+            const data = new xdr.DataEntry({ accountId: Keypair.fromPublicKey(address).xdrAccountId(), dataName: KEEP_ENTRY, dataValue: new TextEncoder().encode(a.keep), ext: xdr.DataEntryExt.v0() });
+            return [{ key, xdr: xdr.LedgerEntryData.data(data).toXDR('base64'), lastModifiedLedgerSeq: 1 }];
           }
           if (raw.type !== 0 || raw.account === undefined) return [];
           const address = encodeAccountAddress(new Uint8Array(raw.account.accountId.ed25519));

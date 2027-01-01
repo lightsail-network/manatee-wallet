@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Keypair } from '@stellar/stellar-sdk/base';
-import { type ClassicAccount, DEFAULT_FEE_LIMITS, DEFAULT_FEE_RULES, feeAccountStatus, feeLimits, feeRules, prepareMoveExcess, readClassicAccount, signerChangeOps, softwareFeePayer, stroopsToAmount } from '../../src/index.ts';
+import { type ClassicAccount, DEFAULT_FEE_LIMITS, DEFAULT_FEE_RULES, KEEP_CHOICES, feeAccountStatus, feeLimits, feeRules, keepOp, prepareMoveExcess, readBalances, readClassicAccount, signerChangeOps, softwareFeePayer, stroopsToAmount } from '../../src/index.ts';
 import { type FakeAccount, fakeChain, randomContract } from './fake-chain.ts';
 
 const XLM = 10_000_000n;
@@ -109,5 +109,44 @@ describe('what an RPC says about the fee account', () => {
     const sponsored = setup({ sponsored: 50 });
     const r = await readClassicAccount(sponsored.chain.cfg, sponsored.address);
     expect(r.state === 'live' && r.value.locked).toBe(0n);
+  });
+});
+
+describe('what a person has the fee account keep', () => {
+  const setup = (keep?: string) => {
+    const chain = fakeChain();
+    const fee = Keypair.random();
+    chain.accounts.set(fee.publicKey(), { balance: 115n * XLM / 10n, sequence: 1n, numSubEntries: 1, ...(keep === undefined ? {} : { keep }) });
+    return { chain, fee };
+  };
+  const read = async (keep?: string) => {
+    const { chain, fee } = setup(keep);
+    const one = await readClassicAccount(chain.cfg, fee.publicKey());
+    const { account } = await readBalances(chain.cfg, { holder: randomContract(), tokens: [], account: fee.publicKey() });
+    expect(account).toEqual(one);
+    if (one.state !== 'live') throw new Error('no account');
+    return feeAccountStatus(chain.cfg, one.value).keep - one.value.locked;
+  };
+
+  it('is read with the account; anything but a choice is the network’s amount', async () => {
+    for (const choice of KEEP_CHOICES) expect(await read(String(choice / XLM))).toBe(choice);
+    for (const other of [undefined, '', '0', '1', '010', '10.0', ' 10', '50', '-5', '1e1']) expect(await read(other)).toBe(2n * XLM);
+  });
+
+  it('stays when the excess moves', async () => {
+    const { chain, fee } = setup('10');
+    const move = () => prepareMoveExcess(chain.cfg, { feePayer: softwareFeePayer(fee.publicKey(), new Uint8Array(fee.rawSecretKey())), wallet: randomContract() });
+    // 1.5 locked and 10 to keep: nothing over. Without the choice, 8 XLM would go.
+    expect(await move()).toBeNull();
+    chain.accounts.set(fee.publicKey(), { balance: 115n * XLM / 10n, sequence: 1n, numSubEntries: 1 });
+    expect(await move()).not.toBeNull();
+  });
+
+  it('is written as SEP-18 names it, removed for the network’s amount, and bounded', () => {
+    const text = (op: ReturnType<typeof keepOp>) => new TextDecoder('latin1').decode(op.toXDR() as unknown as Uint8Array);
+    expect(text(keepOp(10n * XLM))).toContain('app.manateewallet_com.fee_balance');
+    expect(text(keepOp(10n * XLM))).toContain('10');
+    expect(text(keepOp(null))).not.toContain('10');
+    expect(() => keepOp(50n * XLM)).toThrow(RangeError);
   });
 });

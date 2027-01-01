@@ -61,7 +61,7 @@ export function feeLimits(cfg: ChainConfig): FeeLimits {
 
 /** The fee account's amounts, stroops. */
 export interface FeeAccountRules {
-  /** Spendable balance the fee account keeps above what is locked, and what a top-up restores. */
+  /** Spendable balance the fee account keeps above what is locked, and what a top-up restores, unless the person chose another (`KEEP_CHOICES`). */
   readonly keepSpendable: bigint;
   /** Excess smaller than this stays. */
   readonly moveThreshold: bigint;
@@ -83,6 +83,9 @@ export const DEFAULT_FEE_RULES: FeeAccountRules = {
   activationMinimum: 5n * XLM,
   recoveryMinSpendable: XLM / 20n,
 };
+
+/** What a person can have the fee account keep spendable, stroops. Bounded: only a software key protects it. */
+export const KEEP_CHOICES: readonly bigint[] = [2n * XLM, 5n * XLM, 10n * XLM, 20n * XLM];
 
 export function feeRules(cfg: ChainConfig): FeeAccountRules {
   return { ...DEFAULT_FEE_RULES, ...cfg.feeRules };

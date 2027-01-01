@@ -38,6 +38,12 @@ describe('how much a top-up moves', () => {
     expect(quote(-XLM, 100n * XLM)).toMatchObject({ move: 0n, shortBy: 3n * XLM, feeNow: 0n });
   });
 
+  it('brings it to what the person chose to keep', () => {
+    const feeAccount = { balance: locked + XLM, locked, spendable: XLM, keepSpendable: 10n * XLM };
+    expect(topUpQuote(MAINNET, { feeAccount, wallet: 100n * XLM, need: null })).toMatchObject({ move: 9n * XLM + TOP_UP_FEE, feeAfter: 10n * XLM });
+    expect(topUpQuote(MAINNET, { feeAccount, wallet: 5n * XLM, need: null })).toMatchObject({ move: 0n, shortBy: 9n * XLM });
+  });
+
   it('goes by the network’s own amounts', () => {
     const network = { feeRules: { ...MAINNET.feeRules, keepSpendable: 20n * XLM, topUpFee: XLM / 10n } };
     expect(quote(9n * XLM, 5000n * XLM, null, network)).toMatchObject({ move: 111n * XLM / 10n });

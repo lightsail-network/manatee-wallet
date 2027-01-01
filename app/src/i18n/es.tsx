@@ -401,6 +401,7 @@ export const es: Messages = {
     forFee: (fee: string) => `Para una comisión de red de aprox. ${fee} XLM.`,
     has: (has: string) => `El saldo es de ${has} XLM.`,
     feeAndHas: (fee: string, has: string) => `La comisión de red es de aprox. ${fee} XLM. El saldo es de ${has} XLM.`,
+    toKeep: (amount: string) => `Para mantener ${amount} XLM.`,
     full: 'Tu saldo para comisiones no necesita recarga.',
     move: 'Mover desde tu billetera',
     feeBalance: 'Saldo para comisiones',
@@ -599,6 +600,18 @@ export const es: Messages = {
     balance: 'Saldo para comisiones',
     locked: (amount: string) => `Otros ${amount} XLM están bloqueados por la red.`,
     address: 'Dirección',
+  },
+
+  keep: {
+    title: 'Saldo a mantener',
+    lead: 'Mantén más para recargar con menos frecuencia. Puedes cambiarlo cuando quieras.',
+    hint: 'Lo que supere esa cantidad pasa a tu billetera.',
+    save: 'Guardar',
+    changing: (amount: string) => `Cambiando a ${amount}`,
+    stopped: (amount: string) => `No se terminó de cambiar a ${amount}`,
+    step: 'Guardando en la cuenta intermediaria',
+    low: 'El saldo para comisiones no alcanza para cambiarlo',
+    moves: (amount: string) => `${amount} XLM pasarán a tu billetera en unos 2 minutos.`,
   },
 
   relay: {

@@ -155,7 +155,7 @@ describe('reading balances', () => {
     const { cfg, requests } = rpc(entries);
     const read = await readBalances(cfg, { holder: wallet, tokens, account: fee });
     expect(requests).toHaveLength(1);
-    expect(requests[0]).toHaveLength(6);
+    expect(requests[0]).toHaveLength(7);
     expect([...read.tokens.entries()]).toEqual([
       [tokens[0], { amount: 2_500_000_000n, archived: false }],
       [tokens[1], { amount: 0n, archived: false }],
@@ -179,7 +179,7 @@ describe('reading balances', () => {
     const params = { holder: wallet, tokens, account: fee, accountAssets: [a!, b!, c!] };
     const read = await readBalances(cfg, params);
     expect(requests).toHaveLength(1);
-    expect(requests[0]).toHaveLength(9);
+    expect(requests[0]).toHaveLength(10);
     expect(read.accountModified).toBe(1);
     expect(read.lines.get(a!.contract)).toEqual({ balance: 123n, room: 370n, authorized: true, lastModified: 1 });
     expect(read.lines.get(b!.contract)).toMatchObject({ balance: 0n, authorized: false });
@@ -192,7 +192,7 @@ describe('reading balances', () => {
     const { cfg, requests } = rpc(new Map());
     const read = await readBalances(cfg, { holder: wallet, tokens: [tokens[0]!, tokens[0]!], account: Keypair.random().publicKey() });
     expect(read.account).toEqual({ state: 'missing' });
-    expect(requests[0]).toHaveLength(2);
+    expect(requests[0]).toHaveLength(3);
   });
 
   it('refuses more than 200 keys before asking', async () => {

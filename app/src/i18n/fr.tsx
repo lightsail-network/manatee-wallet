@@ -403,6 +403,7 @@ export const fr: Messages = {
     forFee: (fee: string) => `Pour des frais de réseau d’environ ${fee} XLM.`,
     has: (has: string) => `Le solde est de ${has} XLM.`,
     feeAndHas: (fee: string, has: string) => `Les frais de réseau sont d’environ ${fee} XLM. Le solde est de ${has} XLM.`,
+    toKeep: (amount: string) => `Pour conserver ${amount} XLM.`,
     full: 'Votre solde des frais n’a pas besoin d’être rechargé.',
     move: 'Transférer depuis votre portefeuille',
     feeBalance: 'Solde des frais',
@@ -601,6 +602,18 @@ export const fr: Messages = {
     balance: 'Solde des frais',
     locked: (amount: string) => `Le réseau bloque en plus ${amount} XLM.`,
     address: 'Adresse',
+  },
+
+  keep: {
+    title: 'Solde à conserver',
+    lead: 'Conservez plus pour recharger moins souvent. Vous pouvez changer à tout moment.',
+    hint: 'Tout ce qui dépasse est transféré vers votre portefeuille.',
+    save: 'Enregistrer',
+    changing: (amount: string) => `Passage à ${amount}`,
+    stopped: (amount: string) => `Le passage à ${amount} n’a pas abouti`,
+    step: 'Enregistrement sur le compte relais',
+    low: 'Solde des frais insuffisant pour ce changement',
+    moves: (amount: string) => `${amount} XLM seront transférés vers votre portefeuille dans 2 minutes environ.`,
   },
 
   relay: {

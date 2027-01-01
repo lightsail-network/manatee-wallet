@@ -2,7 +2,8 @@
  * The fee account's money rules. The amounts are the network's (`feeRules`);
  * in brackets, the default ones.
  *
- * - It keeps what the network locks plus `keepSpendable` (2 XLM).
+ * - It keeps what the network locks plus `keepSpendable` (2 XLM), or what
+ *   the person chose instead, which the account itself says (`KEEP_ENTRY`).
  * - More than `moveThreshold` (0.1 XLM) above that is moved into the wallet: a
  *   token transfer from the fee account, which is the transaction's source.
  * - What the wallet shows is the spendable balance (balance minus locked).
@@ -10,9 +11,10 @@
  *   `keepSpendable`.
  */
 import { scvAddress, scvI128 } from '@manatee/core';
-import { type ChainConfig, feeRules } from '../config.ts';
+import { Operation, type xdr } from '@stellar/stellar-sdk/base';
+import { type ChainConfig, type FeeAccountRules, KEEP_CHOICES, feeRules } from '../config.ts';
 import { type AccountAuthorization, type PreparedCall, prepareContractCall } from '../invoke.ts';
-import { type ClassicAccount, readClassicAccount } from '../read.ts';
+import { type ClassicAccount, KEEP_ENTRY, keepValue, readClassicAccount } from '../read.ts';
 import { type FeePayer, FeeAccountMissingError, externalFeePayer, recordFee } from '../tx.ts';
 
 /** The same on every network, in ledgers. The amounts are in `feeRules`. */
@@ -36,10 +38,21 @@ export interface FeeAccountStatus {
   readonly topUpAmount: bigint;
 }
 
-/** By the amounts of `cfg`'s network. */
+/** What the fee account keeps spendable: the person's choice, or the network's amount. */
+export function keptSpendable(rules: Pick<FeeAccountRules, 'keepSpendable'>, account: Pick<ClassicAccount, 'keepSpendable'>): bigint {
+  return account.keepSpendable ?? rules.keepSpendable;
+}
+
+/** Has the fee account keep `stroops`. Null, for the network's amount: removes the entry, which frees the 0.5 XLM it locks. */
+export function keepOp(stroops: bigint | null): xdr.Operation {
+  if (stroops !== null && !KEEP_CHOICES.includes(stroops)) throw new RangeError('not an amount to choose');
+  return Operation.manageData({ name: KEEP_ENTRY, value: stroops === null ? null : keepValue(stroops) });
+}
+
+/** By the amounts of `cfg`'s network, and what the account was told to keep. */
 export function feeAccountStatus(cfg: ChainConfig, account: ClassicAccount): FeeAccountStatus {
   const rules = feeRules(cfg);
-  const keep = account.locked + rules.keepSpendable;
+  const keep = account.locked + keptSpendable(rules, account);
   const excess = account.balance - keep;
   const needsTopUp = account.spendable < rules.lowSpendable;
   return {

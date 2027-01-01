@@ -1,3 +1,4 @@
+import type { Stroops } from '../lib/amount';
 import type {
   AccountRule,
   AssetInfo,
@@ -180,6 +181,8 @@ export interface WalletService {
   getBalances(): Promise<Balances>;
   /** Signed by the session fee key alone. A removal first returns any balance to this wallet. */
   changeRelayAsset(id: string, change: RelayAssetChange, progress?: RelayAssetProgress): Promise<RelayAssetResult>;
+  /** What the Relay account keeps spendable, for every device: one of `KEEP_CHOICES`. Signed by the session fee key alone; moves nothing itself. */
+  changeFeeTarget(amount: Stroops): Promise<RelayAssetResult>;
   /** What the wallet receives on this network: XLM, then the listed assets in order. */
   listedAssets(): AssetInfo[];
   /** The recipient's SEP-29 declaration, used only to set the initial Relay switch. */

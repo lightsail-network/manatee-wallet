@@ -267,6 +267,8 @@ export interface MockSetup {
   signedIn?: boolean;
   wallet?: 'established' | 'all-pq' | 'with-custom' | 'with-ml-dsa';
   fee?: 'full' | 'low' | 'empty';
+  /** What the Relay account was told to keep, and has. */
+  keep?: Stroops;
   incoming?: boolean;
   /** By code. Zero means the relay takes it but holds none. */
   feeAssets?: Record<string, Stroops>;
@@ -312,11 +314,14 @@ interface MockWallet {
   feeAssets: Map<string, Stroops>;
   moveAt: number | null;
   fee: Stroops;
+  /** What the fee account keeps spendable. */
+  keep: Stroops;
   passkeys: MockPasskey[];
   custom: { id: string; name: string }[];
   /** Null: no recovery code rule on the account. */
   recovery: readonly string[] | null;
-  incoming: { amount: Stroops; until: number } | null;
+  /** `excess`: still counted in the fee balance. */
+  incoming: { amount: Stroops; until: number; excess?: true } | null;
   unknownCode: boolean;
 }
 
@@ -420,6 +425,7 @@ export class MockWalletService implements WalletService {
       this.wallet.feeAssets.set(listed.contract, amount);
       if (amount) this.wallet.moveAt = Date.now() + DELAY.incoming * (this.speed || 1);
     }
+    if (setup.keep !== undefined) this.wallet.keep = this.wallet.fee = setup.keep;
     if (setup.fee === 'low') this.wallet.fee = xlm(0, 8_200_000);
     if (setup.fee === 'empty') this.wallet.fee = 0n;
     if (setup.incoming) {
@@ -625,6 +631,7 @@ export class MockWalletService implements WalletService {
       feeAssets: new Map(),
       moveAt: null,
       fee: this.feeTarget(),
+      keep: this.feeTarget(),
       passkeys: [passkey],
       custom: [],
       recovery: creation.words,
@@ -744,6 +751,7 @@ export class MockWalletService implements WalletService {
     await this.read('quick');
     if (w.incoming && Date.now() >= w.incoming.until) {
       w.balance += w.incoming.amount;
+      if (w.incoming.excess) w.fee -= w.incoming.amount;
       w.incoming = null;
     }
     if (w.moveAt !== null && Date.now() >= w.moveAt) {
@@ -759,7 +767,7 @@ export class MockWalletService implements WalletService {
       assets: heldAssets(LISTED, (contract) => this.balanceOf(contract)),
       fee: w.fee,
       feeLocked: this.feeLocked(w),
-      feeTarget: this.feeTarget(),
+      feeTarget: w.keep,
       feeState: w.fee < AMOUNTS.feeEmptyBelow ? 'empty' : w.fee < AMOUNTS.feeRemindBelow ? 'low' : 'ok',
       incoming: w.incoming?.amount ?? null,
     };
@@ -797,6 +805,25 @@ export class MockWalletService implements WalletService {
     }
     this.balanceSource.invalidate();
     return 'done';
+  }
+
+  async changeFeeTarget(amount: Stroops): Promise<RelayAssetResult> {
+    const w = this.wallet;
+    if (w.keep === amount) return 'done';
+    const locks = this.keepLocks(amount) - this.keepLocks(w.keep);
+    if (w.fee < locks + 100n) return 'low';
+    await this.wait('step');
+    if (this.takeFlag('operationStopsOnce')) return 'stopped';
+    w.keep = amount;
+    w.fee -= locks + 100n;
+    const excess = w.fee - amount;
+    w.incoming = excess > MAINNET.feeRules.moveThreshold ? { amount: excess, until: Date.now() + DELAY.incoming * (this.speed || 1), excess: true } : null;
+    this.balanceSource.invalidate();
+    return 'done';
+  }
+
+  private keepLocks(amount: Stroops): Stroops {
+    return amount === this.feeTarget() ? 0n : BASE_RESERVE;
   }
 
   async memoRequired(_address: string): Promise<boolean> {
@@ -936,8 +963,8 @@ export class MockWalletService implements WalletService {
 
   async getTopUpQuote(need: FeeNeed | null): Promise<TopUpQuote> {
     await this.read('quick');
-    const { fee, balance } = this.wallet;
-    return topUpQuote(MAINNET, { feeAccount: { balance: fee, locked: 0n, spendable: fee }, wallet: balance, need });
+    const { fee, balance, keep } = this.wallet;
+    return topUpQuote(MAINNET, { feeAccount: { balance: fee, locked: 0n, spendable: fee, keepSpendable: keep }, wallet: balance, need });
   }
 
   async confirmTopUp(quote: TopUpQuote): Promise<PasskeyResult<SubmissionTicket>> {
@@ -1274,6 +1301,7 @@ export class MockWalletService implements WalletService {
       feeAssets: new Map(),
       moveAt: null,
       fee: this.feeTarget(),
+      keep: this.feeTarget(),
       passkeys: [
         { id: 'pk-1', name: 'manatee#01', protection: kind === 'all-pq' ? 'post-quantum' : 'standard' },
         { id: 'pk-2', name: 'manatee#02', protection: 'post-quantum' },
@@ -1293,7 +1321,7 @@ export class MockWalletService implements WalletService {
   }
 
   private feeLocked(wallet: MockWallet): Stroops {
-    return ACCOUNT_RESERVE + SIGNER_RESERVE * BigInt(wallet.passkeys.length) + BASE_RESERVE * BigInt(wallet.feeAssets.size);
+    return ACCOUNT_RESERVE + SIGNER_RESERVE * BigInt(wallet.passkeys.length) + BASE_RESERVE * BigInt(wallet.feeAssets.size) + this.keepLocks(wallet.keep);
   }
 
   /** What the fee account passes on: everything above what it keeps. */

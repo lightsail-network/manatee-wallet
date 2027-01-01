@@ -465,3 +465,12 @@ text = "MANATEE-CONTACTS-1." || base64url(JSON)      shown as a QR code, in part
 `base64url` is read strictly, as in section 14. Nothing is signed or encrypted: anyone who sees the code or has the file can read the names and addresses, and a reader checks every address and memo as if it had been typed.
 
 Importing, the wallet adds what it does not have and leaves what it has, names included: it never overwrites or deletes. A new contact whose name is already used for another address is pointed out, and is still added unless the person leaves it out. These are the wallet's choices, not part of the format. At 200 contacts the text is at most about 82,000 characters, within the 90,000 of section 15.
+
+## 17. What the Relay account keeps
+
+The spendable XLM the Relay account (the fee account) keeps is 2 XLM, unless the person chose another amount. The choice is a data entry of that account:
+
+- Name: `app.manateewallet_com.fee_balance`, in the `app` namespace of [SEP-18](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0018.md).
+- Value: whole XLM in ASCII digits: `5`, `10` or `20`.
+
+Without the entry, or with any other value, the amount is 2 XLM. Choosing 2 XLM removes the entry. Every device reads the entry with the account, in one request, and moves only what is above the amount into the wallet. The entry locks 0.5 XLM. Any key that signs for the Relay account can change it.

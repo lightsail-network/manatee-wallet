@@ -32,7 +32,7 @@ import {
 } from '@manatee/core';
 import { Address, xdr } from '@stellar/stellar-sdk/base';
 import { type ChainConfig, nativeTokenAddress } from './config.ts';
-import { type ClassicAccount, type EntryState, accountLedgerKey, classicAccountFromEntry, contractInstanceFromEntry, contractInstanceLedgerKey, entryFor } from './read.ts';
+import { type ClassicAccount, type EntryState, accountLedgerKey, classicAccountIn, contractInstanceFromEntry, contractInstanceLedgerKey, entryFor, keepLedgerKey } from './read.ts';
 import { toSdkScVal } from './sdk.ts';
 
 /** A classic Stellar asset. */
@@ -247,8 +247,7 @@ export async function readBalances(
 ): Promise<BalanceRead> {
   const tokens = [...new Set(params.tokens)];
   const keys = tokens.map((t) => tokenBalanceLedgerKey(t, params.holder));
-  const accountKey = params.account === undefined ? null : accountLedgerKey(params.account);
-  const all = accountKey === null ? keys : [...keys, accountKey];
+  const all = params.account === undefined ? keys : [...keys, accountLedgerKey(params.account), keepLedgerKey(params.account)];
   const lineKeys = new Map<string, string>();
   for (const asset of params.accountAssets ?? []) {
     if (!params.account) throw new Error('no account for asset balances');
@@ -269,10 +268,9 @@ export async function readBalances(
   });
   let account: EntryState<ClassicAccount> | null = null;
   let accountModified: number | undefined;
-  if (accountKey !== null && params.account !== undefined) {
-    const entry = entryFor(entries, accountKey);
-    accountModified = entry?.lastModifiedLedgerSeq;
-    account = entry === null ? { state: 'missing' } : { state: 'live', liveUntilLedger: null, value: classicAccountFromEntry(params.account, entry.xdr) };
+  if (params.account !== undefined) {
+    accountModified = entryFor(entries, accountLedgerKey(params.account))?.lastModifiedLedgerSeq;
+    account = classicAccountIn(entries, params.account);
   }
   const lines = new Map<string, AssetLine>();
   for (const [token, key] of lineKeys) {

@@ -1,4 +1,5 @@
 import type { NetworkId } from '../config/networks';
+import type { Stroops } from '../lib/amount';
 import type { CreationStage, FeeNeed, SubmissionKind, TicketOf } from '../wallet/types';
 
 export const PATHS = {
@@ -53,6 +54,8 @@ export function creationPath(stage: CreationStage): string {
 export interface TopUpState {
   from: string;
   need: FeeNeed | null;
+  /** What the Relay account was just told to keep, when that is what it is for. */
+  keep?: Stroops;
 }
 
 /** Router state for a review gone back to from the top-up page: what it shows is read again. */

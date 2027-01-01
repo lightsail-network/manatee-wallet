@@ -402,6 +402,7 @@ export const ptBR: Messages = {
     forFee: (fee: string) => `Para uma taxa de rede de cerca de ${fee} XLM.`,
     has: (has: string) => `O saldo é de ${has} XLM.`,
     feeAndHas: (fee: string, has: string) => `A taxa de rede é de cerca de ${fee} XLM. O saldo é de ${has} XLM.`,
+    toKeep: (amount: string) => `Para manter ${amount} XLM.`,
     full: 'Seu saldo para taxas não precisa de recarga.',
     move: 'Transferir da sua carteira',
     feeBalance: 'Saldo para taxas',
@@ -600,6 +601,18 @@ export const ptBR: Messages = {
     balance: 'Saldo para taxas',
     locked: (amount: string) => `A rede bloqueia mais ${amount} XLM.`,
     address: 'Endereço',
+  },
+
+  keep: {
+    title: 'Saldo a manter',
+    lead: 'Mantenha mais para recarregar com menos frequência. Você pode mudar quando quiser.',
+    hint: 'O que passar desse valor vai para sua carteira.',
+    save: 'Salvar',
+    changing: (amount: string) => `Mudando para ${amount}`,
+    stopped: (amount: string) => `A mudança para ${amount} não terminou`,
+    step: 'Salvando na conta intermediária',
+    low: 'Saldo para taxas insuficiente para fazer esta mudança',
+    moves: (amount: string) => `${amount} XLM vão para sua carteira em cerca de 2 minutos.`,
   },
 
   relay: {

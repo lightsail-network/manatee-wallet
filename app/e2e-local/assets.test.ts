@@ -199,6 +199,31 @@ describe('a listed asset in the wallet', () => {
     expect(device.passkeys.ceremonies).toBe(calls);
   });
 
+  it('keeps what the person chose, on every device, and frees 0.5 XLM when it goes back to 2', async () => {
+    const service = device.service;
+    const calls = device.passkeys.ceremonies;
+    const session = await service.getSession();
+    if (!session) throw new Error('no session');
+    const start = await service.getBalances();
+    expect(start.feeTarget).toBe(2n * XLM);
+    expect(await service.changeFeeTarget(10n * XLM)).toBe('done');
+    const raised = await service.getBalances();
+    expect([raised.feeTarget, raised.feeLocked]).toEqual([10n * XLM, start.feeLocked + BASE_RESERVE]);
+    expect(await readClassicAccount(cfg, session.feeAccount)).toMatchObject({ value: { keepSpendable: 10n * XLM } });
+    expect((await service.getTopUpQuote(null)).feeAfter).toBe(10n * XLM);
+    // 5 XLM more would be excess by the default, and is not by the choice.
+    await exchange.pay(session.feeAccount, 5n * XLM, false);
+    expect((await service.getBalances()).incoming).toBeNull();
+    expect(await service.changeFeeTarget(5n * XLM)).toBe('done');
+    expect((await service.getBalances()).feeLocked).toBe(raised.feeLocked);
+    expect(await service.changeFeeTarget(2n * XLM)).toBe('done');
+    expect(await service.changeFeeTarget(2n * XLM)).toBe('done');
+    const back = await service.getBalances();
+    expect([back.feeTarget, back.feeLocked]).toEqual([2n * XLM, start.feeLocked]);
+    expect(back.incoming).not.toBeNull();
+    expect(device.passkeys.ceremonies).toBe(calls);
+  });
+
   it('waits for 24 quiet ledgers, including an issued payment that only touches its own line', async () => {
     const service = device.service;
     const session = await service.getSession();

@@ -313,7 +313,7 @@ export interface Balances {
   fee: Stroops;
   /** Locked by the network as the fee account's minimum balance. */
   feeLocked: Stroops;
-  /** The spendable fee balance a top-up brings back to. */
+  /** The spendable fee balance the Relay account keeps, and a top-up brings back to: one of `KEEP_CHOICES`. */
   feeTarget: Stroops;
   feeState: FeeState;
   /** XLM on its way from the fee account into the wallet, if any. */

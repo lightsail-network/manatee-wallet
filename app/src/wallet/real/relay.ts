@@ -1,6 +1,6 @@
 import {
   BASE_RESERVE, ContractCallError, FEE_RULES, FeeTooHighError, changeTrustOp, feeAccountStatus, prepareClassic, prepareContractCall, prepareMoveExcess,
-  readBalances, readClassicAccount, recordFee, transferCall,
+  feeRules, keepOp, keptSpendable, readBalances, readClassicAccount, recordFee, transferCall,
   type BalanceRead, type ChainConfig, type FeePayer, type ListedAsset, type Outcome, type TxRecord,
 } from '@manatee/chain';
 import type { RelayAssetProgress, RelayAssetResult } from '../types';
@@ -60,6 +60,22 @@ export async function removeAsset(relay: RelayAccount, asset: ListedAsset, progr
   const record = await prepareClassic(cfg, { feePayer, operations: [changeTrustOp(asset, 0n)], label: 'remove-relay-asset' });
   const outcome = await relay.submit(record);
   return outcome.status === 'confirmed' ? 'done' : 'stopped';
+}
+
+/**
+ * What the Relay account keeps spendable, in a data entry of its own, which
+ * locks 0.5 XLM. The network's own amount needs none. Retries start from the ledger.
+ */
+export async function changeKeep({ cfg, feePayer, submit }: RelayAccount, amount: bigint): Promise<RelayAssetResult> {
+  const account = await readClassicAccount(cfg, feePayer.address);
+  if (account.state !== 'live') return 'stopped';
+  const rules = feeRules(cfg);
+  if (keptSpendable(rules, account.value) === amount) return 'done';
+  const back = amount === rules.keepSpendable;
+  const record = await prepareClassic(cfg, { feePayer, operations: [keepOp(back ? null : amount)], label: 'change-keep' });
+  const locks = back || account.value.keepSpendable !== undefined ? 0n : BASE_RESERVE;
+  if (account.value.spendable < locks + recordFee(record)) return 'low';
+  return (await submit(record)).status === 'confirmed' ? 'done' : 'stopped';
 }
 
 /** Issued payments can change only the line, without touching the G account entry. */

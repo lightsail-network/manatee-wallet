@@ -36,7 +36,7 @@ Every export of `src/index.ts`, grouped by task. `test/unit/api.test.ts` fails i
 - `isKnownAccountCode(cfg, wasmHash): boolean` — for the "unknown code" warning.
 - `readRules(cfg, account): Promise<ContextRule[]>` — `get_context_rules`, page by page: 32 rules a page, halved down to 1 when a page goes over a network limit (many large custom rules).
 - `readTokenBalance(cfg, token, holder): Promise<bigint>` — any token contract; XLM is `cfg.nativeToken`.
-- `readClassicAccount(cfg, address): Promise<EntryState<ClassicAccount>>` — balance, sequence, signers, thresholds, locked, spendable, `sponsoring?`, `sponsored?`. The entry must be this account's; a negative balance or liability is refused, and the reserves counted are never below zero.
+- `readClassicAccount(cfg, address): Promise<EntryState<ClassicAccount>>` — balance, sequence, signers, thresholds, locked, spendable, `sponsoring?`, `sponsored?`, and `keepSpendable?`, what the person has it keep (`KEEP_ENTRY`), read in the same request. The entry must be this account's; a negative balance or liability is refused, and the reserves counted are never below zero.
 - `readMemoRequired(cfg, address): Promise<boolean>` — true for a G address with the [SEP-29](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0029.md) entry `config.memo_required` set to the single ASCII character `1`. Other address types skip the lookup.
 - `signsAlone(account, publicKey): boolean` — the key (or the master key) has weight for every threshold of the account, the high one included.
 - `lookupRecoveryIndex(cfg, lookupPublicKey): Promise<string | null>` — the account for a lookup key.
@@ -204,6 +204,11 @@ What the wallet's authorisation page takes from a site, and checks, before anyth
 
 - `FeeAccountRules` — `{ keepSpendable; moveThreshold; lowSpendable; topUpFee; activationMinimum; recoveryMinSpendable }`, stroops: the Relay account's amounts.
 - `DEFAULT_FEE_RULES` — keep 2 XLM, move above 0.1, top up below 1, 0.02 for the top-up's own fee, activation 5, 0.05 to pay in recovery.
+- `KEEP_CHOICES` — 2, 5, 10 and 20 XLM: what a person can have the Relay account keep spendable.
+- `KEEP_ENTRY`, `keepLedgerKey(address)`, `keepValue(stroops)` — the data entry with that choice (spec/formats.md section 17): its name, ledger key and value.
+- `classicAccountIn(entries, address): EntryState<ClassicAccount>` — the account, with that choice, among the entries of a request for both keys.
+- `keptSpendable(rules, account): bigint` — the choice, or the network's `keepSpendable`.
+- `keepOp(stroops | null): xdr.Operation` — writes the choice; null removes the entry, for the network's amount.
 - `feeRules(cfg): FeeAccountRules` — the defaults with `cfg.feeRules` over them.
 - `feeAccountStatus(cfg, account: ClassicAccount): FeeAccountStatus` — by the network's amounts (`cfg` is new): keep, excess, spendable, whether to move or top up.
 - `prepareMoveExcess(cfg, { feePayer; wallet; token? }): Promise<PreparedCall | null>` — leaves at least `keep` after its own fee: sized from a pass nobody signs, and sized again if the fee comes out higher. Null when what is left to move is not above `moveThreshold`.

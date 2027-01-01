@@ -397,6 +397,7 @@ export const zhHant: Messages = {
     forFee: (fee: string) => `用於支付約 ${fee} XLM 的網路手續費。`,
     has: (has: string) => `現有 ${has} XLM。`,
     feeAndHas: (fee: string, has: string) => `網路手續費約 ${fee} XLM，現有 ${has} XLM。`,
+    toKeep: (amount: string) => `用於保留 ${amount} XLM。`,
     full: '手續費餘額充足，不需要補充。',
     move: '從錢包轉出',
     feeBalance: '手續費餘額',
@@ -593,6 +594,18 @@ export const zhHant: Messages = {
     balance: '手續費餘額',
     locked: (amount: string) => `另有 ${amount} XLM 被網路鎖定。`,
     address: '地址',
+  },
+
+  keep: {
+    title: '保留金額',
+    lead: '多留一些，就不用經常補充。可以隨時更改。',
+    hint: '超出的部分會自動轉入錢包。',
+    save: '儲存',
+    changing: (amount: string) => `正在改為 ${amount}`,
+    stopped: (amount: string) => `未能改為 ${amount}`,
+    step: '正在儲存到中繼帳戶',
+    low: '手續費餘額不足，無法更改',
+    moves: (amount: string) => `${amount} XLM 約 2 分鐘後自動轉入錢包。`,
   },
 
   relay: {

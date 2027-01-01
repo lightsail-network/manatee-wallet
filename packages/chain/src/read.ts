@@ -38,7 +38,7 @@ import {
   scvU32,
 } from '@manatee/core';
 import { Account, Address, Keypair, Operation, TransactionBuilder, xdr } from '@stellar/stellar-sdk/base';
-import { type ChainConfig, knownVerifiers } from './config.ts';
+import { type ChainConfig, KEEP_CHOICES, knownVerifiers } from './config.ts';
 import type { LedgerEntryResult } from './rpc.ts';
 import { fromSdkScVal, toSdkScVal } from './sdk.ts';
 
@@ -528,14 +528,42 @@ export interface ClassicAccount {
   readonly locked: bigint;
   /** `balance − locked`, never below 0. */
   readonly spendable: bigint;
+  /** As a fee account: what the person has it keep spendable. Absent: the network's amount. */
+  readonly keepSpendable?: bigint;
 }
 
-/** A classic account, read through `getLedgerEntries`. */
+/** A classic account, with what it was told to keep, in one `getLedgerEntries` request. */
 export async function readClassicAccount(cfg: ChainConfig, address: string): Promise<EntryState<ClassicAccount>> {
-  const { entry } = await readEntry(cfg, accountLedgerKey(address));
-  if (entry === null) return { state: 'missing' };
-  return { state: 'live', liveUntilLedger: null, value: classicAccountFromEntry(address, entry.xdr) };
+  const r = await cfg.rpc.getLedgerEntries([accountLedgerKey(address), keepLedgerKey(address)]);
+  return classicAccountIn(r.entries ?? [], address);
 }
+
+/** The account among the entries of a request for its `accountLedgerKey` and `keepLedgerKey`. */
+export function classicAccountIn(entries: readonly LedgerEntryResult[], address: string): EntryState<ClassicAccount> {
+  const entry = entryFor(entries, accountLedgerKey(address));
+  if (entry === null) return { state: 'missing' };
+  const keep = keepFromEntry(entryFor(entries, keepLedgerKey(address)));
+  return { state: 'live', liveUntilLedger: null, value: { ...classicAccountFromEntry(address, entry.xdr), ...(keep === null ? {} : { keepSpendable: keep }) } };
+}
+
+/** The fee account's data entry with what the person has it keep, named as SEP-18 has it: whole XLM in ASCII digits. */
+export const KEEP_ENTRY = 'app.manateewallet_com.fee_balance';
+
+export function keepLedgerKey(address: string): string {
+  return xdr.LedgerKey.data(new xdr.LedgerKeyData({ accountId: Keypair.fromPublicKey(address).xdrAccountId(), dataName: Uint8Array.from(KEEP_ENTRY, (c) => c.charCodeAt(0)) })).toXDR('base64');
+}
+
+/** One of `KEEP_CHOICES`; null without the entry, and for any other value. */
+function keepFromEntry(entry: LedgerEntryResult | null): bigint | null {
+  if (entry === null) return null;
+  const data = xdr.LedgerEntryData.fromXDR(entry.xdr, 'base64');
+  if (data.type !== 'data') return null;
+  const text = new TextDecoder().decode(data.data.dataValue.toBytes());
+  return KEEP_CHOICES.find((choice) => keepValue(choice) === text) ?? null;
+}
+
+/** As the entry has it: 10 XLM is `10`. */
+export const keepValue = (stroops: bigint): string => String(stroops / 10_000_000n);
 
 /** SEP-29 applies to G addresses only. A multiplexed destination already carries its own ID. */
 export async function readMemoRequired(cfg: ChainConfig, address: string): Promise<boolean> {

@@ -397,6 +397,7 @@ export const zhHans: Messages = {
     forFee: (fee: string) => `用于支付约 ${fee} XLM 的网络手续费。`,
     has: (has: string) => `现有 ${has} XLM。`,
     feeAndHas: (fee: string, has: string) => `网络手续费约 ${fee} XLM，现有 ${has} XLM。`,
+    toKeep: (amount: string) => `用于保留 ${amount} XLM。`,
     full: '手续费余额充足，无需补充。',
     move: '从钱包转出',
     feeBalance: '手续费余额',
@@ -593,6 +594,18 @@ export const zhHans: Messages = {
     balance: '手续费余额',
     locked: (amount: string) => `另有 ${amount} XLM 被网络锁定。`,
     address: '地址',
+  },
+
+  keep: {
+    title: '保留金额',
+    lead: '多留一些，就不用经常补充。可以随时更改。',
+    hint: '超出的部分会自动转入钱包。',
+    save: '保存',
+    changing: (amount: string) => `正在改为 ${amount}`,
+    stopped: (amount: string) => `未能改为 ${amount}`,
+    step: '正在保存到中转账户',
+    low: '手续费余额不足，无法更改',
+    moves: (amount: string) => `${amount} XLM 约 2 分钟后自动转入钱包。`,
   },
 
   relay: {

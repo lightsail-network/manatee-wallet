@@ -33,6 +33,7 @@ export function TopUp() {
   const fmt = useFormatXlm();
   const service = useWalletService();
   const need = useTopUpState()?.need ?? null;
+  const keep = useTopUpState()?.keep;
   const [quote, setQuote] = useState<TopUpQuote | null>(null);
   const [phase, setPhase] = useState<Phase>({ kind: 'review' });
   const titles = {
@@ -92,7 +93,7 @@ export function TopUp() {
   const reviewing = phase.kind === 'review' || phase.kind === 'waiting';
   return (
     <Screen group="wallet">
-      <Shore>{reviewing ? <BackLink to={PATHS.home} label={m.common.home} /> : <Brand />}</Shore>
+      <Shore>{reviewing ? keep === undefined ? <BackLink to={PATHS.home} label={m.common.home} /> : <BackLink to={PATHS.feeAccount} label={m.feeAccount.title} /> : <Brand />}</Shore>
       <Sea>
         {reviewing && quote && full && (
           <div>
@@ -111,7 +112,7 @@ export function TopUp() {
         {reviewing && quote && !full && (
           <div>
             <Title>{m.topUp.title}</Title>
-            <p className="lead">{quote.forFee === null ? m.topUp.lead : m.topUp.forFee(fmt(quote.forFee))}</p>
+            <p className="lead">{keep !== undefined ? m.topUp.toKeep(fmt(keep, { minDecimals: 0 })) : quote.forFee === null ? m.topUp.lead : m.topUp.forFee(fmt(quote.forFee))}</p>
             <TopUpMove quote={outside === null ? quote : { ...quote, move: 0n, feeAfter: quote.feeNow, walletAfter: quote.walletNow }} />
           </div>
         )}
@@ -123,7 +124,7 @@ export function TopUp() {
         {phase.kind === 'review' && quote && outside !== null && (
           <div>
             <p className="notice warn">
-              <b>{quote.forFee === null ? m.home.emptyTitle : m.connect.feeLow}</b>
+              <b>{quote.forFee === null && keep === undefined ? m.home.emptyTitle : m.connect.feeLow}</b>
               {m.home.emptyLine(fmt(outside))}
             </p>
             <div className="stack">
@@ -142,7 +143,7 @@ export function TopUp() {
               </ConfirmButton>
             </div>
             <Link className="link cancel" to={PATHS.feeAccount}>
-              {m.topUp.about}
+              {keep === undefined ? m.topUp.about : m.protection.notNow}
             </Link>
           </div>
         )}

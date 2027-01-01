@@ -418,6 +418,8 @@ export const en = {
     forFee: (fee: string) => `For a network fee of about ${fee} XLM.`,
     has: (has: string) => `It has ${has} XLM.`,
     feeAndHas: (fee: string, has: string) => `The network fee is about ${fee} XLM. It has ${has} XLM.`,
+    /** In place of `lead`, after choosing what the Relay account keeps. */
+    toKeep: (amount: string) => `To keep ${amount} XLM.`,
     full: 'Your fee balance needs no top-up.',
     move: 'Move from your wallet',
     feeBalance: 'Fee balance',
@@ -619,6 +621,19 @@ export const en = {
     balance: 'Fee balance',
     locked: (amount: string) => `Another ${amount} XLM is locked by the network.`,
     address: 'Address',
+  },
+
+  /** What the Relay account keeps. Amounts come with XLM, except in `moves`. */
+  keep: {
+    title: 'Amount to keep',
+    lead: 'Keep more to top up less often. You can change it any time.',
+    hint: 'Anything above it moves into your wallet.',
+    save: 'Save',
+    changing: (amount: string) => `Changing to ${amount}`,
+    stopped: (amount: string) => `Changing to ${amount} did not finish`,
+    step: 'Saving on Relay account',
+    low: 'Fee balance is too low to change this',
+    moves: (amount: string) => `${amount} XLM moves into your wallet in about 2 minutes.`,
   },
 
   relay: {

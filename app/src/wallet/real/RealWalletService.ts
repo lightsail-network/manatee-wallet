@@ -50,6 +50,7 @@ import {
   checkSend as chainCheckSend,
   priceImpact,
   feeAccountStatus,
+  keptSpendable,
   feeSignerHousekeeping,
   passkeySignature,
   prepareRemoveBackupSigner,
@@ -122,7 +123,7 @@ import {
   type PasskeyPublicKey,
 } from '@manatee/core';
 import { checkDestination, isAccountAddress, normalizeAddress, shortAddress } from '../../lib/address';
-import { feeToShow } from '../../lib/amount';
+import { feeToShow, type Stroops } from '../../lib/amount';
 import { NATIVE, XLM_ASSET, assetInfo, heldAssets, type AssetInfo } from '../../lib/assets';
 import { fromBase64Url, toBase64Url } from '../../lib/base64url';
 import { checkPasskeyName, nextPasskeyName } from '../../lib/names';
@@ -215,7 +216,7 @@ import {
 } from './helpers';
 import { type Built, PreparationRefused, Preparations } from './preparations';
 import type { CeremonyResult, CreatedPasskey, PasskeyAssertion, PasskeyProvider } from './passkeys/PasskeyProvider';
-import { addAsset, canAddAsset, moveReceipts, relayIdle, removeAsset, type RelayAccount } from './relay';
+import { addAsset, canAddAsset, changeKeep, moveReceipts, relayIdle, removeAsset, type RelayAccount } from './relay';
 import { lateAssertion, signaturesFor, signersOf } from './signatures';
 import { bestQuote, priceMovedAt, quoteAt, quoteBy, receivedAt, recordAt, swapProblem, type VenueQuote } from './swapVenues';
 import type { DeviceStore } from './storage/DeviceStore';
@@ -732,7 +733,7 @@ export class RealWalletService implements WalletService {
       assets: heldAssets(this.network.assets, balanceOf),
       fee: spendable,
       feeLocked: status?.locked ?? 0n,
-      feeTarget: this.network.feeRules.keepSpendable,
+      feeTarget: keptSpendable(this.network.feeRules, fee.state === 'live' ? fee.value : {}),
       feeState: spendable < this.network.amounts.feeEmptyBelow ? 'empty' : spendable < this.network.amounts.feeRemindBelow ? 'low' : 'ok',
       feeAssets,
       incoming: status?.shouldMoveExcess ? status.excess : null,
@@ -754,6 +755,19 @@ export class RealWalletService implements WalletService {
         if (change === 'remove') return await removeAsset(relay, asset, progress);
         const result = await addAsset(relay, asset);
         return typeof result === 'bigint' ? 'done' : result;
+      } catch (error) {
+        if (!stoppableChainError(error)) throw error;
+        return 'stopped';
+      }
+    });
+  }
+
+  async changeFeeTarget(amount: Stroops): Promise<RelayAssetResult> {
+    const s = this.requireSession();
+    return this.enqueue(async () => {
+      if (this.session !== s) return 'stopped';
+      try {
+        return await changeKeep(this.relayAccount(s, this.requireChain()), amount);
       } catch (error) {
         if (!stoppableChainError(error)) throw error;
         return 'stopped';

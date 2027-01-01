@@ -6,6 +6,7 @@ import { PATHS } from '../../app/paths';
 import { usePage } from '../../app/usePage';
 import { RelayAssets } from '../wallet/RelayAssets';
 import { useBalances } from '../wallet/useBalances';
+import { KeepAmount } from './KeepAmount';
 
 /** The G account shared by the wallet’s devices. */
 export function FeeAccount() {
@@ -34,6 +35,8 @@ export function FeeAccount() {
                   <small>{m.common.xlm}</small>
                 </p>
                 {balances && <p className="note">{m.feeAccount.locked(fmt(balances.feeLocked))}</p>}
+                <p className="status" role="status">{balances && balances.incoming !== null && m.keep.moves(fmt(balances.incoming))}</p>
+                {balances && <KeepAmount balances={balances} refresh={retry} />}
                 <div className="stack">
                   <Link className="btn" to={PATHS.topUp}>{m.home.topUp}</Link>
                 </div>
