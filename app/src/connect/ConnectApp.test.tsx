@@ -331,7 +331,7 @@ describe('the authorisation page', () => {
 
   describe('a request the fee balance does not cover', () => {
     const short = CONNECT_STATES.find((s) => s.id === 'feeshort')?.setup ?? {};
-    const notice = 'Fee balance is too lowThe network fee is about 6.08 XLM. It has 2.00 XLM.';
+    const notice = 'Fee balance is too lowThe network fee is about 6.08\u00a0XLM. It has 2.00\u00a0XLM.';
     async function asked(setup: MockConnectSetup = {}) {
       const opened = open({ ...short, ...setup });
       opened.site.ask(submitOps());

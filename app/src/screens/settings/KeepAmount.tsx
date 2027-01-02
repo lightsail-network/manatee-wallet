@@ -97,7 +97,7 @@ export function KeepAmount({ balances, refresh }: { balances: Balances; refresh:
         )}
         {panel?.kind === 'saving' && (
           <>
-            <h2 id="keep-h">{panel.stopped ? m.keep.stopped(amount(picked)) : m.keep.changing(amount(picked))}</h2>
+            <h2 id="keep-h">{(panel.stopped ? m.keep.stopped : m.keep.changing)(amount(picked).replace(' ', '\u00a0'))}</h2>
             <Checklist items={[{ key: 'save', label: m.keep.step, state: 'now' }]} running={!panel.stopped} />
             {panel.stopped && (
               <div className="stack">

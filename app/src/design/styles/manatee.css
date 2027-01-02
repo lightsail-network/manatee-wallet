@@ -76,7 +76,7 @@ code { font: inherit; letter-spacing: .04em; }
 
 /* ---------- Text ---------- */
 
-.title { font-size: 28px; font-weight: 800; line-height: 1.2; }
+.title { font-size: 28px; font-weight: 800; line-height: 1.2; text-wrap: balance; }
 .lead { margin-top: 10px; font-size: 17px; max-width: 34em; }
 .small { font-size: 14px; }
 .soft { color: var(--ink-soft); }
@@ -139,7 +139,8 @@ textarea.input { resize: vertical; min-height: 96px; }
 .bed .words li::before { color: var(--on-bed-soft); }
 
 /* Key-value pairs on review screens */
-.kv { display: grid; grid-template-columns: auto 1fr; gap: 10px 16px; margin-top: 18px; }
+/* A long label wraps before its value does: what is left for the value may be too little for a word. */
+.kv { display: grid; grid-template-columns: fit-content(55%) 1fr; gap: 10px 16px; margin-top: 18px; }
 .kv dt { color: var(--ink-soft); }
 .kv dd { text-align: right; font-weight: 700; overflow-wrap: anywhere; }
 .bed .kv dt { color: var(--on-bed-soft); }
@@ -195,7 +196,7 @@ textarea.input { resize: vertical; min-height: 96px; }
 .sheet-backdrop { position: fixed; inset: 0; z-index: 20; display: none; align-items: flex-end; justify-content: center; background: rgba(15,76,92,.45); }
 .sheet-backdrop.open { display: flex; }
 .sheet { width: 100%; max-width: 430px; padding: 24px 22px 28px; border-radius: 28px 28px 0 0; background: var(--mist); color: var(--ink); }
-.sheet h2 { font-size: 20px; font-weight: 800; }
+.sheet h2 { font-size: 20px; font-weight: 800; text-wrap: balance; }
 
 /* ---------- Waiting ---------- */
 

@@ -617,7 +617,7 @@ describe('a swap that does not go through', () => {
     const { service } = renderApp('/swap', { ...HOLDING, flags: { networkFee: 60_800_000n } });
     await toReview();
     const notice = (await screen.findByText('Fee balance is too low')).closest('.notice');
-    expect(notice?.textContent).toBe('Fee balance is too lowIt has 2.00 XLM.');
+    expect(notice?.textContent).toBe('Fee balance is too lowIt has 2.00\u00a0XLM.');
     expect(screen.getByText('about 6.08 XLM')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Confirm with passkey' })).toBeNull();
     await click('Top up fee balance', 'link');

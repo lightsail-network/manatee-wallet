@@ -87,7 +87,7 @@ describe('an account change the network did not confirm', () => {
     await heading('Finish setup on the device where you started');
     await click('Move XLM out');
     type('Send to', 'GDXKUJZDEGXDNCF32EPF3DHODZDOCIS2ILERNJFDBP4CAZQOIUCMT2LM');
-    await click('Send 11.00 XLM');
+    await click('Send 11.00\u00a0XLM');
     expect((await screen.findByRole('alert')).textContent).toBe(PROBLEM);
     await click('Try again');
     await heading('A Stellar wallet you open with a passkey');

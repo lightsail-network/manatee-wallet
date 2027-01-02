@@ -95,7 +95,7 @@
 /* ---------- Done ---------- */
 :where(.ui-settings) .done-mark { width: 64px; height: 64px; border-radius: 50%; background: var(--sun); display: grid; place-items: center; margin-bottom: 20px; }
 :where(.ui-settings) .done-mark svg { width: 30px; height: 30px; }
-:where(.ui-settings) .level-change { display: flex; align-items: center; gap: 10px; margin-top: 18px; font-size: 15px; color: var(--on-bed-soft); }
+:where(.ui-settings) .level-change { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 18px; font-size: 15px; color: var(--on-bed-soft); }
 :where(.ui-settings) .level-change .tag { font-size: 15px; padding: 4px 14px; }
 :where(.ui-settings) .level-change .old { text-decoration: line-through; opacity: .8; }
 

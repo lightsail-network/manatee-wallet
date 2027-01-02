@@ -126,7 +126,7 @@ describe('sending XLM', () => {
     await click('Back to home', 'link');
     await heading('Balance');
     const notice = await screen.findByText('Not confirmed yet');
-    expect(notice.closest('.notice')?.textContent).toContain('40.00 XLM to GDXK…T2LM');
+    expect(notice.closest('.notice')?.textContent).toContain('40.00\u00a0XLM to GDXK…T2LM');
     // A new send waits until this one is settled.
     await click('Send', 'link');
     await heading('Send XLM');
@@ -265,7 +265,7 @@ describe('sends the chain would refuse', () => {
     const refused = fakePreparation('refused', { kind: 'fee-too-high', fee: 12_500_000n }).handle;
     vi.spyOn(service, 'prepare').mockReturnValue(refused);
     await fillSend(SAMPLE_ACCOUNT, '40');
-    expect((await screen.findByRole('alert')).textContent).toBe('The network fee came to 1.25 XLM, more than shown. Nothing was sent.');
+    expect((await screen.findByRole('alert')).textContent).toBe('The network fee came to 1.25\u00a0XLM, more than shown. Nothing was sent.');
     await click('Try again');
     expect(refused.retry).toHaveBeenCalled();
   });

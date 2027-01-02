@@ -6,7 +6,7 @@ import { SAMPLE_ACCOUNT } from '../../src/wallet/mock/fixtures';
 import type { MockWalletService } from '../../src/wallet/mock/MockWalletService';
 import { click, heading, history, renderApp } from '../renderApp';
 
-const SEND = 'Not confirmed yet40.00 XLM to GDXK…T2LMTry again';
+const SEND = 'Not confirmed yet40.00\u00a0XLM to GDXK…T2LMTry again';
 const SWAP = 'Not confirmed yet500.00 XLM for USDCTry again';
 const notices = () => [...document.querySelectorAll('.notice.warn')].map((n) => n.textContent);
 const goTo = (path: string) => act(() => void history.navigate?.(path));

@@ -126,7 +126,7 @@ describe('outcomes without a passkey prompt to blame', () => {
   it('says the fee too where no row shows it, and goes back there after the top-up', async () => {
     renderApp('/settings/protection/pk-1?turn=on', { ...SIGNED_IN, flags: { networkFee: 60_800_000n } });
     const notice = (await screen.findByText('Fee balance is too low')).closest('.notice');
-    expect(notice?.textContent).toBe('Fee balance is too lowThe network fee is about 6.08 XLM. It has 2.00 XLM.');
+    expect(notice?.textContent).toBe('Fee balance is too lowThe network fee is about 6.08\u00a0XLM. It has 2.00\u00a0XLM.');
     expect(screen.queryByRole('link', { name: 'Cancel' })).toBeNull();
     await click('Top up fee balance', 'link');
     await click('Confirm with passkey');

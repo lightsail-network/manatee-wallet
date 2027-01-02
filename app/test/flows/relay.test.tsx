@@ -455,7 +455,7 @@ describe('what the Relay account keeps', () => {
   it('retries a change that stopped, and says when the fee balance is too low for it', async () => {
     const first = renderApp(page, { signedIn: true, keep: 100_000_000n, flags: { operationStopsOnce: true } });
     await pick('5 XLM');
-    await heading('Changing to 5 XLM did not finish');
+    await heading('Changing to 5\u00a0XLM did not finish');
     await click('Try again');
     await screen.findByRole('button', { name: /^Amount to keep.*5 XLM/ });
     first.unmount();

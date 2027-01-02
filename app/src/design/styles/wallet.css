@@ -118,6 +118,7 @@
 :where(.ui-wallet) .topup-move .line + .line { margin-top: 12px; padding-top: 12px; border-top: 1.5px dashed rgba(15,76,92,.22); }
 :where(.ui-wallet) .topup-move .line span { color: var(--ink-soft); }
 :where(.ui-wallet) .topup-move .line b { font-variant-numeric: tabular-nums; text-align: right; }
+:where(.ui-wallet) .topup-move .line:first-child b { white-space: nowrap; }
 :where(.ui-wallet) .topup-move .line b small { display: block; font-size: 13px; font-weight: 400; color: var(--ink-soft); }
 
 @media (max-width: 370px) {
