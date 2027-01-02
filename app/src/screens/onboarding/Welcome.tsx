@@ -9,7 +9,7 @@ import { useDevState } from '../../app/devState';
 import { useOnce } from '../../app/useOnce';
 import { useSignIn } from './useSignIn';
 import { isNetworkUnavailable } from '../../wallet/errors';
-import type { SignInState } from './SignIn';
+import { signInState } from './SignIn';
 
 export function Welcome() {
   const m = useMessages();
@@ -35,8 +35,7 @@ export function Welcome() {
     if (next.kind === 'gone') return;
     setBusy(false);
     if (next.kind === 'cancelled') return;
-    const state: SignInState = { shown: next };
-    navigate(resume ? `${PATHS.signIn}?resume=1` : PATHS.signIn, { state });
+    navigate(resume ? `${PATHS.signIn}?resume=1` : PATHS.signIn, { state: signInState(next) });
   }
 
   // On a network without the wallet's contracts, there is nothing to start. An RPC server that does

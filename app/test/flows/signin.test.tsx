@@ -103,6 +103,14 @@ describe('signing in', () => {
     expect(screen.getByText('This browser or password manager cannot give the wallet what it needs. Your assets are not affected.')).toBeTruthy();
   });
 
+  it('shows a wallet started on another device from the welcome screen too, with its amounts', async () => {
+    renderApp('/welcome', { flags: { signIn: 'other-device' } });
+    await click('Sign in with a passkey');
+    await tapPasskey();
+    await heading('Finish setup on the device where you started');
+    expect(screen.getByText('12.00 XLM')).toBeTruthy();
+  });
+
   it('moves the XLM out of a setup started on another device', async () => {
     renderApp('/signin', { flags: { signIn: 'other-device' } });
     await signIn();

@@ -20,7 +20,33 @@ type Phase =
 
 /** Where Welcome sends a sign-in it started that did not open the wallet. */
 export interface SignInState {
-  shown?: SignInShown;
+  shown: InState<SignInShown>;
+}
+
+/** Amounts as strings, as in all router state (TopUpState). */
+type InState<T> = T extends unknown ? { [K in keyof T]: T[K] extends bigint ? string : T[K] } : never;
+
+export function signInState(shown: SignInShown): SignInState {
+  switch (shown.kind) {
+    case 'unfinished':
+      return { shown: { ...shown, received: String(shown.received), minimum: String(shown.minimum) } };
+    case 'other-device':
+      return { shown: { ...shown, waiting: String(shown.waiting), movable: String(shown.movable) } };
+    default:
+      return { shown };
+  }
+}
+
+function shownIn(state: SignInState | null): SignInShown | undefined {
+  const shown = state?.shown;
+  switch (shown?.kind) {
+    case 'unfinished':
+      return { ...shown, received: BigInt(shown.received), minimum: BigInt(shown.minimum) };
+    case 'other-device':
+      return { ...shown, waiting: BigInt(shown.waiting), movable: BigInt(shown.movable) };
+    default:
+      return shown;
+  }
 }
 
 /** Sign in with a passkey, and every way that can turn out. */
@@ -35,7 +61,7 @@ export function SignIn() {
   const resume = params.get('resume') === '1';
   const dev = useDevState();
   const signIn = useSignIn();
-  const shown = (location.state as SignInState | null)?.shown;
+  const shown = shownIn(location.state as SignInState | null);
   const [phase, setPhase] = useState<Phase>(shown && shown.kind !== 'finish' ? shown : shown ? { kind: 'finishing', stopped: false } : { kind: 'start' });
   const [moveOut, setMoveOut] = useState(false);
   const [retryFinish, setRetryFinish] = useState<() => void>(() => () => undefined);

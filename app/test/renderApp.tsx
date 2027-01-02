@@ -1,6 +1,6 @@
 import { expect } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter, useNavigate, type NavigateFunction } from 'react-router';
+import { MemoryRouter, useLocation, useNavigate, type NavigateFunction } from 'react-router';
 import { AppProviders, AppRoutes } from '../src/app/App';
 import { MockWalletService, type MockSetup } from '../src/wallet/mock/MockWalletService';
 import type { Locale } from '../src/i18n';
@@ -40,6 +40,8 @@ export const history: { navigate: NavigateFunction | null; back: () => void } = 
 
 function History() {
   history.navigate = useNavigate();
+  // Chrome on iOS reloads the page for state this throws on, a BigInt for one (e2e/history.spec.ts). Fails whatever test gets there.
+  JSON.stringify(useLocation().state);
   return null;
 }
 
