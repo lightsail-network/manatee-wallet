@@ -10,7 +10,7 @@ import development from '../../../DEVELOPMENT.md?raw';
 import { VERIFY_BUILD_URL } from '../../src/app/paths';
 import { SAMPLE_ACCOUNT } from '../../src/wallet/mock/fixtures';
 import { xlm as xlmOf } from '../../src/lib/amount';
-import type { TopUpState } from '../../src/app/paths';
+import { topUpState } from '../../src/app/paths';
 import { agreeToTerms, click, heading, history, renderApp, tapPasskey, type } from '../renderApp';
 
 const SIGNED_IN = { signedIn: true } as const;
@@ -140,7 +140,7 @@ describe('outcomes without a passkey prompt to blame', () => {
 async function forSend(fee: bigint, balance?: bigint) {
   const view = renderApp('/home', { ...SIGNED_IN, ...(balance === undefined ? {} : { balance }) });
   await heading('Balance');
-  const state: TopUpState = { from: '/send/review', need: { fee, locks: 0n } };
+  const state = topUpState('/send/review', { fee, locks: 0n });
   act(() => void history.navigate?.('/top-up', { state }));
   return view;
 }

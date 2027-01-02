@@ -6,7 +6,7 @@ import { useSendFlow } from '../wallet/sendFlow';
 import { useSwapFlow } from '../wallet/swapFlow';
 import { parseXlm } from '../../lib/amount';
 import { DEV_GROUPS, devEntryId, findDevEntry, isOwnDocument, type DevEntry } from './entries';
-import { PATHS, type TopUpState } from '../../app/paths';
+import { PATHS, topUpState } from '../../app/paths';
 import { LOCALES, useI18n, type Locale } from '../../i18n';
 import './dev.css';
 
@@ -76,7 +76,7 @@ export default function DevPage() {
         }
       }
     }
-    await refresh(() => navigate(entry.path, { state: entry.from === undefined ? null : ({ from: entry.from, need: entry.need === undefined ? null : { fee: entry.need, locks: 0n } } satisfies TopUpState) }));
+    await refresh(() => navigate(entry.path, { state: entry.from === undefined ? null : topUpState(entry.from, entry.need === undefined ? null : { fee: entry.need, locks: 0n }) }));
   }
 
   return (

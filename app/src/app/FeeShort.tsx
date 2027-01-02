@@ -2,7 +2,7 @@ import { Link, useLocation } from 'react-router';
 import { FeeLow } from '../design/components';
 import { useMessages } from '../i18n';
 import type { ActionCost } from '../wallet/types';
-import { PATHS, type TopUpState } from './paths';
+import { PATHS, topUpState } from './paths';
 
 /**
  * A passkey action the fee account cannot pay for: what the fee balance has,
@@ -17,7 +17,7 @@ export function FeeShort({ cost, onReview = false }: { cost?: ActionCost | null;
       {/* The fee alone may be covered: what is short then is what the transaction locks besides. */}
       <FeeLow fee={cost && cost.fee > cost.feeBalance ? cost.fee : null} has={cost?.feeBalance ?? 0n} inRow={onReview} />
       <div className="stack">
-        <Link className="btn" to={PATHS.topUp} state={{ from: pathname + search, need: cost ? { fee: cost.fee, locks: cost.locks } : null } satisfies TopUpState}>
+        <Link className="btn" to={PATHS.topUp} state={topUpState(pathname + search, cost ?? null)}>
           {m.home.topUp}
         </Link>
       </div>

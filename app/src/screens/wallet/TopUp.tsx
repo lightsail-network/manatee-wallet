@@ -32,8 +32,9 @@ export function TopUp() {
   const m = useMessages();
   const fmt = useFormatXlm();
   const service = useWalletService();
-  const need = useTopUpState()?.need ?? null;
-  const keep = useTopUpState()?.keep;
+  const state = useTopUpState();
+  const need = state?.need ? { fee: BigInt(state.need.fee), locks: BigInt(state.need.locks) } : null;
+  const keep = state?.keep === undefined ? undefined : BigInt(state.keep);
   const [quote, setQuote] = useState<TopUpQuote | null>(null);
   const [phase, setPhase] = useState<Phase>({ kind: 'review' });
   const titles = {

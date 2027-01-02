@@ -2,7 +2,7 @@ import { KEEP_CHOICES } from '@manatee/chain';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useDevState } from '../../app/devState';
-import { PATHS, type TopUpState } from '../../app/paths';
+import { PATHS, topUpState } from '../../app/paths';
 import { useOnce } from '../../app/useOnce';
 import { Checklist, ChevronRight, Sheet } from '../../design/components';
 import { useFormatXlm, useMessages } from '../../i18n';
@@ -34,7 +34,7 @@ export function KeepAmount({ balances, refresh }: { balances: Balances; refresh:
     if (result === 'low') setPanel({ kind: 'low' });
     else if (result === 'stopped') setPanel({ kind: 'saving', stopped: true });
     else if (target > balances.feeTarget && target > balances.fee) {
-      void navigate(PATHS.topUp, { state: { from: PATHS.feeAccount, need: null, keep: target } satisfies TopUpState });
+      void navigate(PATHS.topUp, { state: topUpState(PATHS.feeAccount, null, target) });
       return;
     } else close();
     refresh();

@@ -50,12 +50,21 @@ export function creationPath(stage: CreationStage): string {
   }
 }
 
-/** Router state for the top-up page: the page that found the fee balance short, to go back to, and what its transaction needs. */
+/**
+ * Router state for the top-up page: the page to go back to, and what its
+ * transaction needs when that was short. Amounts are strings: router state
+ * must survive JSON.stringify, or Chrome on iOS loads the next page afresh,
+ * which ends the session (e2e/history.spec.ts).
+ */
 export interface TopUpState {
   from: string;
-  need: FeeNeed | null;
+  need: { fee: string; locks: string } | null;
   /** What the Relay account was just told to keep, when that is what it is for. */
-  keep?: Stroops;
+  keep?: string;
+}
+
+export function topUpState(from: string, need: FeeNeed | null, keep?: Stroops): TopUpState {
+  return { from, need: need && { fee: String(need.fee), locks: String(need.locks) }, ...(keep === undefined ? {} : { keep: String(keep) }) };
 }
 
 /** Router state for a review gone back to from the top-up page: what it shows is read again. */
